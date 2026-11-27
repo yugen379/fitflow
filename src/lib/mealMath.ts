@@ -281,6 +281,28 @@ export const lookupOffline = (name: string, bundled: FoodIndex | null = null): F
 };
 
 /**
+ * Same phrasing rules as lookupOffline, against any other per-100 g index
+ * (the lazily loaded world table). A local split dish never matches here either.
+ */
+// A condiment row answers only when the user named a condiment: "bulgogi" is
+// the beef dish, never "Sauce, Bulgogi sauce" (which scored higher because the
+// word appears twice in it).
+const CONDIMENT = /\b(sauce|paste|dressing|seasoning|marinade|gravy|syrup|stock|powder|essence|extract)\b/i;
+
+export const lookupPer100Index = (name: string, index: FoodIndex): Found | null => {
+  if (localDish(name)) return null;
+  const wantsCondiment = CONDIMENT.test(name);
+  for (const { q, exact } of nameVariants(name)) {
+    const words = q.trim().split(/\s+/).filter(Boolean).length;
+    const floor = exact ? 90 + 20 + 10 * words - 3 : 20 + 4 * words + 6;
+    const hit = searchFoodIndex(index, q, 8)
+      .find((h) => h.score >= floor && (wantsCondiment || !CONDIMENT.test(h.food.name)))?.food;
+    if (hit) return { per100: toPer100(hit), matched: hit.name, source: 'table' };
+  }
+  return null;
+};
+
+/**
  * Grams in ONE item of a named restaurant-chain food ("big mac" -> 219), from
  * the USDA portion stored on the table row, or null when the name is not a
  * chain item (a generic "burger" has no fixed size, so it gets no number).

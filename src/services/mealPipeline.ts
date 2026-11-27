@@ -2,7 +2,8 @@
 //
 //   1. decomposeMeal(): the model lists { ingredient, grams, confidence }.
 //   2. Each ingredient is looked up: reference table -> bundled foods whose
-//      serving states grams -> USDA (per 100 g) -> the model's generic density
+//      serving states grams -> world table (official national tables, lazy
+//      chunk, offline) -> USDA (per 100 g) -> the model's generic density
 //      (labelled "estimate") -> not found (the user types the kcal).
 //   3. mealMath computes (grams / 100) * per_100g and sums only after lookup.
 //
@@ -16,6 +17,7 @@ import {
   sanitizeDecomposition, lookupOffline, makeLine, servingLine, sanePer100, isVagueMeal, pickUsdaHit, mealCacheKey, localDecompose,
   type ReviewLine, type Found, type DecomposedItem,
 } from '../lib/mealMath';
+import { lookupWorld } from '../lib/worldFoods';
 
 export interface MealAnalysis {
   lines: ReviewLine[];
@@ -47,6 +49,8 @@ export const resolveItem = async (item: DecomposedItem): Promise<ReviewLine> => 
   const bundled = await getFoodIndex().catch(() => null);
   const offline = lookupOffline(item.name, bundled);
   if (offline) return makeLine(item, offline);
+  const world = await lookupWorld(item.name).catch(() => null);
+  if (world) return makeLine(item, world);
   const usda = await usdaPer100(item.name);
   return makeLine(item, usda);
 };
