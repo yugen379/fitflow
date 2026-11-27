@@ -51,7 +51,8 @@ rows, rejected = [], {}
 
 
 def add(src, name, kcal, p, c, f, alc=0.0, fib=0.0):
-    if not name or name.lower() == "nan":
+    name = "" if name is None else str(name)
+    if not name.strip() or name.lower() == "nan":
         return
     vals = (kcal, p, c, f)
     if any(v is None or v < 0 for v in vals) or kcal > 950 or p + c + f > 110:
@@ -94,31 +95,10 @@ def kr():
 
 def wa():
     path = os.path.join(D, "FAO_INFOODS_All_Datasets", "www.fao.org", "WAFCT_2019.xlsx")
-    if not os.path.exists(path):
-        return
-    x = pd.ExcelFile(path)
-    sheet = next((s for s in x.sheet_names if "03" in s or "nv" in s.lower()), x.sheet_names[0])
-    raw = x.parse(sheet, header=None)
-    # Find the header row holding the INFOODS tags.
-    hdr = next(i for i in range(40) if "ENERC" in " ".join(map(str, raw.iloc[i].tolist())))
-    tags = [str(t).strip() for t in raw.iloc[hdr].tolist()]
-
-    def col(*cands):
-        for c in cands:
-            for i, t in enumerate(tags):
-                if t.startswith(c):
-                    return i
-        return None
-
-    name_i = next(i for i, t in enumerate(raw.iloc[hdr - 1].tolist()) if "english" in str(t).lower()) \
-        if any("english" in str(t).lower() for t in raw.iloc[hdr - 1].tolist()) else 1
-    kc = next((i for i, t in enumerate(tags) if t.startswith("ENERC") and "kcal" in str(raw.iloc[hdr + 0, i]).lower()), None)
-    ik = [i for i, t in enumerate(tags) if t.startswith("ENERC")]
-    kc = kc if kc is not None else (ik[1] if len(ik) > 1 else ik[0])
-    p, f, c, fib, alc = col("PROT"), col("FAT"), col("CHOAVLDF", "CHOAVL"), col("FIBTG"), col("ALC")
-    for r in raw.iloc[hdr + 1:].itertuples(index=False):
-        add("WA", r[name_i], num(r[kc]), num(r[p]), num(r[c]) if c is not None else None, num(r[f]),
-            num(r[alc]) or 0 if alc is not None else 0, num(r[fib]) or 0 if fib is not None else 0)
+    raw = pd.read_excel(path, sheet_name="03 NV_sum_39 (per 100g EP)", header=None, skiprows=3)
+    # cols: 1 English name, 7 kcal, 9 protein, 10 fat, 11 available carbs, 12 fibre
+    for r in raw.itertuples(index=False):
+        add("WA", r[1], num(r[7]), num(r[9]), num(r[11]), num(r[10]), 0, num(r[12]) or 0)
 
 
 for fn in (uk, au, kr, wa):
