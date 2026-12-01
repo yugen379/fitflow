@@ -93,5 +93,25 @@ ok('resolveItem order: offline -> world -> USDA', iOff > 0 && iWorld > iOff && i
 const ww = readFileSync(new URL('../src/lib/worldFoods.ts', import.meta.url), 'utf8');
 ok('world table is a lazy import (not in the start bundle)', /import\('\.\.\/data\/worldFoods\.json'\)/.test(ww) && !/^import .*worldFoods\.json/m.test(ww));
 
+// Checked against the official KKM Malaysian calorie list (2,536 dishes): a
+// Malay dish name must never collapse to one ingredient word, and a world row
+// must actually name the food (not a dry mix, not a cookie "with apple").
+const offName = async (q) => (lookupOffline(q) || await lookupWorld(q))?.matched || '';
+for (const [q, bad, what] of [['ice kacang', /peanut/i, 'peanuts'], ['ayam goreng dengan badam', /almond/i, 'almonds'], ['daging masak kurma', /^dates/i, 'dates']]) {
+  const m = await offName(q);
+  ok(`"${q}" is not ${what} (Malay names put the food first)`, !bad.test(m), m);
+}
+ok('a known describing word may still be dropped ("crispy fried chicken" finds chicken)', /chicken/i.test(await offName('crispy fried chicken')), await offName('crispy fried chicken'));
+ok('"coke" is a regular soft drink, not diet', lookupOffline('coke')?.matched === 'Soft drink', lookupOffline('coke')?.matched);
+ok('"coffee" is black coffee, not creamer', lookupOffline('coffee')?.matched === 'Black coffee', lookupOffline('coffee')?.matched);
+ok('satay sauce / kuah kacang use the KKM strength (150), bottled peanut sauce stays 250',
+  ['satay sauce', 'kuah kacang', 'kuah sate'].every((q) => lookupOffline(q)?.per100.kcal === 150) && lookupOffline('peanut sauce')?.per100.kcal === 250,
+  ['satay sauce', 'kuah kacang', 'peanut sauce'].map((q) => lookupOffline(q)?.per100.kcal).join('/'));
+const wm = async (q) => (await lookupWorld(q))?.matched || '';
+ok('"red apple" is an apple, not a shortbread cookie', /^apple/i.test(await wm('red apple')), await wm('red apple'));
+ok('"mix vegetables soup" is never an instant dry mix', !/dry mix|powder/i.test(await wm('mix vegetables soup')), await wm('mix vegetables soup'));
+ok('"ginger tea" is never the powder or the sugared preserve', !/powder|preserved/i.test(await wm('ginger tea')), await wm('ginger tea'));
+ok('naming the dry form still finds it ("vegetable soup dry mix")', /dry mix/i.test(await wm('vegetable soup dry mix')), await wm('vegetable soup dry mix'));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

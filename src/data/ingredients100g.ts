@@ -128,7 +128,10 @@ export const INGREDIENTS_HAND: Per100Food[] = [
   // --- Sauces, gravies and broths --------------------------------------------
   f('Sambal', 170, 2, 12, 13, ['chili paste', 'chilli paste', 'sambal tumis', 'sambal belacan', 'sambal oelek', 'belacan']),
   f('Curry gravy', 120, 1.5, 5, 10, ['curry sauce', 'kuah kari', 'curry']),
-  f('Peanut sauce', 250, 9, 17, 17, ['kuah kacang', 'satay sauce']),
+  f('Peanut sauce', 250, 9, 17, 17, ['thai peanut sauce']),
+  // Satay sauce is thinner than bottled peanut sauce: KKM lists kuah sate at
+  // 130 kcal per 86 g (151 per 100 g), so it is peanut sauce at 60% strength.
+  f('Satay sauce', 150, 5.4, 10.2, 10.2, ['kuah kacang', 'kuah sate', 'peanut gravy']),
   f('Laksa broth', 90, 2, 5, 7, ['curry laksa broth', 'coconut curry broth']),
   f('Clear soup', 10, 1, 1, 0.3, ['broth', 'soup', 'noodle soup broth', 'sup']),
   f('Ramen broth', 60, 3, 3, 4, ['tonkotsu broth', 'pork broth']),
@@ -148,11 +151,11 @@ export const INGREDIENTS_HAND: Per100Food[] = [
   f('Low fat milk', 42, 3.4, 5, 1, ['skim milk', 'skimmed milk']),
   f('Teh tarik', 60, 1.2, 10, 1.6, ['milk tea', 'teh susu', 'pulled tea']),
   f('Kopi with condensed milk', 55, 1, 9, 1.5, ['kopi', 'kopi susu', 'white coffee']),
-  f('Black coffee', 2, 0.3, 0, 0, ['kopi o kosong', 'americano', 'espresso']),
+  f('Black coffee', 2, 0.3, 0, 0, ['kopi o kosong', 'americano', 'espresso', 'coffee']),
   f('Sweetened condensed milk', 321, 7.9, 54, 8.7, ['condensed milk', 'susu pekat']),
   f('Sugar', 387, 0, 100, 0, ['gula']),
   f('Honey', 304, 0.3, 82, 0, ['madu']),
-  f('Soft drink', 41, 0, 10.6, 0, ['soda', 'cola', 'fizzy drink']),
+  f('Soft drink', 41, 0, 10.6, 0, ['soda', 'cola', 'fizzy drink', 'coke', 'coca cola', 'pepsi', 'soft drinks']),
   f('Orange juice', 45, 0.7, 10, 0.2, ['juice', 'fruit juice']),
   f('Plain yogurt', 61, 3.5, 4.7, 3.3, ['yogurt', 'yoghurt']),
   f('Greek yogurt', 73, 10, 3.9, 2),

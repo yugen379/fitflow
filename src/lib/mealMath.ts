@@ -178,6 +178,10 @@ const getTableIndex = (): FoodIndex => {
 // "fried" is NOT here: fried chicken is a different food from chicken.
 const PREP = /\b(grilled|roasted|baked|steamed|boiled|poached|sliced|diced|chopped|shredded|boneless|skinless|fresh|plain|cooked|homemade|small|medium|large|piece|pieces|of|portion)\b/g;
 
+// Words that only describe a food (how it is cooked, served or sized). Only
+// these may be dropped to reach a shorter name; see nameVariants.
+const DESCRIBING = /^(extra|very|super|spicy|hot|mild|cold|iced|warm|sweet|sweetened|unsweetened|sour|salty|savory|savoury|crispy|crunchy|creamy|soft|thick|thin|big|mini|jumbo|regular|lean|light|lite|organic|frozen|raw|leftover|whole|half|tasty|classic|original|special|double|triple|single|grilled|roasted|roast|baked|steamed|boiled|poached|sliced|diced|chopped|shredded|minced|ground|boneless|skinless|fresh|plain|cooked|homemade|small|medium|large|fried|deep-fried|deep|pan|stir|stir-fried|smoked|toasted|mashed|scrambled|braised|stewed|sauteed|blanched|marinated|seasoned|dried|canned|chilled|my|some|piece|pieces|portion|of)$/;
+
 const toPer100 = (f: { calories: number; protein: number; carbs: number; fats: number }): Per100 =>
   ({ kcal: f.calories, protein: f.protein, carbs: f.carbs, fats: f.fats });
 
@@ -207,7 +211,11 @@ export const nameVariants = (name: string): { q: string; exact: boolean }[] => {
   // A tail is only tried when every word it drops is a describing word, not a
   // food: "spicy curry gravy" may become "curry gravy", but "chicken curry"
   // must never become "curry" (gravy alone) by dropping the chicken.
-  const droppable = (dropped: string[]) => dropped.every((w) => !strongHit(getTableIndex(), w, true));
+  // A word must also be a KNOWN describing word: an unknown word is not proof
+  // it describes. Malay names put the food first, so dropping unknown words
+  // turned "ice kacang" into peanuts, "ayam goreng dengan badam" into almonds
+  // and "daging masak kurma" into dates (checked against the KKM list).
+  const droppable = (dropped: string[]) => dropped.every((w) => DESCRIBING.test(w) && !strongHit(getTableIndex(), w, true));
   if (words.length > 2 && droppable(words.slice(0, -2))) out.push({ q: words.slice(-2).join(' '), exact: true });
   if (words.length > 1 && droppable(words.slice(0, -1))) out.push({ q: words[words.length - 1], exact: true });
   const seen = new Set<string>();
@@ -289,14 +297,32 @@ export const lookupOffline = (name: string, bundled: FoodIndex | null = null): F
 // word appears twice in it).
 const CONDIMENT = /\b(sauce|paste|dressing|seasoning|marinade|gravy|syrup|stock|powder|essence|extract)\b/i;
 
+// A dry mix, powder or concentrate is 4-7x the calories of the drink or soup
+// made from it: "vegetable soup" must never answer "Soup, vegetable, instant
+// dry mix" unless the user named the dry form.
+const UNPREPARED = /\b(dry mix|powder|powdered|concentrate|dehydrated|preserved with sugar)\b/i;
+const stem = (w: string) => w.replace(/(es|s)$/, '');
+/**
+ * The row must name what the user typed, outside its brackets: "red apple"
+ * must not answer "Shortbread cookie with fruit (apple, red berries)". A
+ * prefix counts ("japchae" -> "Japchaebap"), and any part of a "Category,
+ * kind" name does ("vegemite" -> "Spread, yeast, vegemite").
+ */
+const namesQuery = (rowName: string, q: string): boolean => {
+  const rowWords = rowName.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return q.split(/\s+/).filter((w) => w.length >= 3).some((w) => rowWords.some((r) => r.startsWith(stem(w))));
+};
+
 export const lookupPer100Index = (name: string, index: FoodIndex): Found | null => {
   if (localDish(name)) return null;
   const wantsCondiment = CONDIMENT.test(name);
+  const wantsUnprepared = UNPREPARED.test(name);
   for (const { q, exact } of nameVariants(name)) {
     const words = q.trim().split(/\s+/).filter(Boolean).length;
     const floor = exact ? 90 + 20 + 10 * words - 3 : 20 + 4 * words + 6;
     const hit = searchFoodIndex(index, q, 8)
-      .find((h) => h.score >= floor && (wantsCondiment || !CONDIMENT.test(h.food.name)))?.food;
+      .find((h) => h.score >= floor && (wantsCondiment || !CONDIMENT.test(h.food.name))
+        && (wantsUnprepared || !UNPREPARED.test(h.food.name)) && namesQuery(h.food.name, q))?.food;
     if (hit) return { per100: toPer100(hit), matched: hit.name, source: 'table' };
   }
   return null;
