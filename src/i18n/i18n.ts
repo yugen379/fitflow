@@ -120,6 +120,17 @@ export const msg = (english: string): string => english;
 export const tDyn = (english: string | null | undefined, vars?: Record<string, string | number>): string =>
   english ? t(english, vars) : '';
 
+/**
+ * A muscle-group name. "Back" the muscle and "Back" the button are the same
+ * English word but different words in most languages (Malay: Belakang vs
+ * Kembali), so the muscle has its own key and English shows plain "Back".
+ */
+export const tMuscle = (group: string | null | undefined): string => {
+  if (group !== 'Back') return tDyn(group);
+  const s = t('Back (muscle group)');
+  return s === 'Back (muscle group)' ? 'Back' : s;
+};
+
 /** Test seam for proofs: install a dictionary without a dynamic import. */
 export const __setDictionaryForTest = (lang: Lang, d: Record<string, string>): void => {
   current = lang;

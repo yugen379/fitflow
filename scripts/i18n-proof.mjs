@@ -267,6 +267,18 @@ const main = async () => {
   ok('allowlist has no stale entries', !staleAllow.length || only.length > 0, staleAllow.map((a) => `${a.file}: ${a.text}`).join(' | '));
   if (process.argv.includes('--list')) left.forEach((h) => console.log(`${h.file}:${h.line}\t${h.text}`));
 
+  // "Back" the button and "Back" the muscle are different words in every
+  // other language; one shared key showed "Kembali" (go back) on the Malay
+  // muscle chart and "Punggung" (the body part) on Indonesian back buttons.
+  const same = LOCALES.filter((l) => {
+    const d = JSON.parse(fs.readFileSync(path.join(SRC, 'i18n', 'locales', `${l}.json`), 'utf8'));
+    return !d['Back'] || d['Back'] === d['Back (muscle group)'];
+  });
+  ok('"Back" (button) and "Back" (muscle) are translated as different words', same.length === 0, same.join(', '));
+  const muscleScreens = ['src/pages/Library.tsx', 'src/pages/Analytics.tsx'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  ok('muscle names are shown with tMuscle (never tDyn) on Library and Analytics',
+    muscleScreens.every((s) => /tMuscle\(/.test(s) && !/tDyn\(m\)|tDyn\(subject\)|muscleGroups\.map\(\(m\) => tDyn/.test(s)));
+
   console.log(`\n${pass}/${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 };

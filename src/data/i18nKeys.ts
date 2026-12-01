@@ -10,7 +10,7 @@ export const TAXONOMY_KEYS = [
   // CATEGORIES
   msg('Strength'), msg('Cardio'), msg('HIIT'), msg('Yoga'), msg('Flexibility'), msg('Recovery'),
   // MUSCLE_GROUPS
-  msg('Chest'), msg('Back'), msg('Legs'), msg('Shoulders'), msg('Arms'), msg('Core'), msg('Full Body'),
+  msg('Chest'), msg('Back (muscle group)'), msg('Legs'), msg('Shoulders'), msg('Arms'), msg('Core'), msg('Full Body'),
   // EQUIPMENT
   msg('None'), msg('Dumbbells'), msg('Barbell'), msg('Resistance Band'), msg('Machine'), msg('Kettlebell'),
   msg('Pull-up Bar'), msg('Bench'), msg('Yoga Mat'), msg('Jump Rope'), msg('Box'), msg('Cable'), msg('Wall'),

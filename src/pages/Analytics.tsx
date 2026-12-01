@@ -21,7 +21,7 @@ import exerciseLibrary from '../data/exerciseLibrary.json';
 import { StreakHeatmap } from '../components/StreakHeatmap';
 import { RetentionCard } from '../components/RetentionCard';
 import { getRetentionStats } from '../services/analyticsService';
-import { getLanguage, msg, t, tDyn } from '../i18n/i18n';
+import { getLanguage, msg, t, tDyn, tMuscle } from '../i18n/i18n';
 
 const COLORS = ['#C6FF3D','#7DD3FC','#FF6B6B','#E7FF8C','#FFD38F','#D8B4FE'];
 const RADAR_GROUPS = [msg('Chest'), msg('Back'), msg('Legs'), msg('Shoulders'), msg('Arms'), msg('Core')];
@@ -139,7 +139,7 @@ export const Analytics: React.FC = () => {
       });
     });
     const max=Math.max(...Object.values(counts),1);
-    setMuscleFocus(RADAR_GROUPS.map(subject=>({subject:tDyn(subject),A:counts[subject],fullMark:max})));
+    setMuscleFocus(RADAR_GROUPS.map(subject=>({subject:tMuscle(subject),A:counts[subject],fullMark:max})));
   };
   const buildVolume = (docs: any[]) => {
     const map:Record<string,number>={};

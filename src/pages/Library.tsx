@@ -10,7 +10,7 @@ import { useAuth } from '../hooks/useAuth';
 import { logWorkout } from '../services/dataService';
 import { useToast } from '../hooks/useToast';
 import { cn } from '../lib/utils';
-import { t, tDyn } from '../i18n/i18n';
+import { t, tDyn, tMuscle } from '../i18n/i18n';
 // Data-only module (no three.js): decides whether to offer the 3D demo.
 import { exerciseMotionNote, hasExerciseMotion } from '../biomechanics/exerciseMotions';
 import { useUnits } from '../hooks/useUnits';
@@ -245,7 +245,7 @@ export const Library: React.FC = () => {
                         selectedMuscles.includes(m) ? "bg-accent/20 border-accent text-accent" : "bg-bg/50 border-[#333] text-text-dim"
                       )}
                     >
-                      {tDyn(m)}
+                      {tMuscle(m)}
                     </button>
                   ))}
                 </div>
@@ -564,7 +564,7 @@ export const Library: React.FC = () => {
                   </div>
                   <div className="glass p-3">
                     <Activity className="text-text-dim" size={14} />
-                    <p className="text-sm font-medium text-white mt-1.5 truncate">{selectedExercise.muscleGroups.map((m) => tDyn(m)).join(', ')}</p>
+                    <p className="text-sm font-medium text-white mt-1.5 truncate">{selectedExercise.muscleGroups.map((m) => tMuscle(m)).join(', ')}</p>
                     <p className="text-[10px] text-text-dim font-medium">{t('Focus')}</p>
                   </div>
                   <div className="glass p-3">
