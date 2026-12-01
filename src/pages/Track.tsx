@@ -1084,7 +1084,7 @@ export const Track: React.FC = () => {
             key={m.id || i}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.03 }}
+            transition={{ delay: Math.min(i, 8) * 0.03 }}
             className="glass p-4 flex justify-between items-center cursor-pointer active:scale-[0.99] transition-transform"
             role="button"
             tabIndex={0}

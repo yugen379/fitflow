@@ -62,5 +62,25 @@ ok('every answer adds back up: bar + 2 x side = loaded', [47.5, 102.5, 140, 187.
 }));
 ok('CONTROL: a wrong answer would fail the sum check', !(20 + 2 * (25 + 20) === 100));
 
+// ── Progress per exercise ───────────────────────────────────────────────────
+const { exerciseProgress } = await import('../src/lib/setLog.ts');
+const day = (d) => ({ toMillis: () => Date.UTC(2026, 10, d) });
+const hist = [
+  { timestamp: day(20), exerciseLogs: [{ exerciseId: 'bench', name: 'Bench Press', sets: 3, reps: 8, weight: 60 }] },          // old shape
+  { timestamp: day(10), exerciseLogs: [{ exerciseId: 'squat', name: 'Squat', sets: 3, reps: 5, weight: 100 }] },               // other lift
+  { timestamp: day(25), exerciseLogs: [{ exerciseId: 'bench', name: 'Bench Press', setLog: [
+    { weight: 100, reps: 1, warmup: true }, { weight: 70, reps: 6 }, { weight: 65, reps: 8 }] }] },                            // warm-up heavier than work
+  { timestamp: day(28), exerciseLogs: [{ exerciseId: 'ai-gen-123', name: 'bench press', sets: 3, reps: 5, weight: 72.5 }] },  // AI id, same name
+  { timestamp: 'bad', exerciseLogs: [{ exerciseId: 'bench', sets: 1, reps: 1, weight: 500 }] },                               // junk date
+];
+const pts = exerciseProgress(hist, 'bench', 'Bench Press');
+ok('one point per session with this lift, oldest first', pts.length === 3 && pts[0].at < pts[1].at && pts[1].at < pts[2].at, String(pts.length));
+ok('old single-entry logs still chart (60 x 8)', pts[0].weight === 60 && pts[0].reps === 8);
+ok('a heavy warm-up never becomes the point (70 x 6, not 100 x 1)', pts[1].weight === 70 && pts[1].reps === 6, `${pts[1].weight}x${pts[1].reps}`);
+ok('matched by name when an AI plan gave its own id', pts[2].weight === 72.5);
+ok('other lifts and junk dates are ignored', !pts.some((p) => p.weight === 100 || p.weight === 500));
+ok('points carry the estimated 1RM', pts[0].e1rm === estimate1RM(60, 8));
+ok('no sessions -> empty, not a crash', exerciseProgress([], 'bench').length === 0 && exerciseProgress([{}], 'bench').length === 0);
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

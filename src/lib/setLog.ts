@@ -135,3 +135,48 @@ export const platesFor = (total: number, unit: 'kg' | 'lb'): PlateLoad => {
   const loaded = Math.round((bar + 2 * perSide.reduce((a, b) => a + b, 0)) * 100) / 100;
   return { bar, perSide, loaded, shortBy: Math.round((t - loaded) * 100) / 100, belowBar: false };
 };
+
+// ---- Progress per exercise ----------------------------------------------------
+
+export interface ProgressPoint {
+  /** ms since epoch */
+  at: number;
+  weight: number;
+  reps: number;
+  e1rm: number;
+}
+
+const sameExercise = (log: { exerciseId?: unknown; name?: unknown }, id: string, name: string): boolean => {
+  const n = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  return (!!id && n(log.exerciseId) === n(id)) || (!!name && n(log.name) === n(name));
+};
+
+/**
+ * One point per session that logged this exercise: its top working set
+ * (per-set logs) or its single weight x reps (older logs). Oldest first.
+ * Matched by exercise id, or by name for sessions an AI plan named itself.
+ */
+export const exerciseProgress = (
+  workouts: { timestamp?: unknown; exerciseLogs?: unknown }[],
+  exerciseId: string,
+  name = '',
+): ProgressPoint[] => {
+  const out: ProgressPoint[] = [];
+  for (const w of workouts) {
+    const ts = w.timestamp as { toMillis?: () => number; seconds?: number } | number | undefined;
+    const at = typeof ts === 'number' ? ts : ts?.toMillis?.() ?? (ts?.seconds ? ts.seconds * 1000 : NaN);
+    if (!Number.isFinite(at) || !Array.isArray(w.exerciseLogs)) continue;
+    let best: ProgressPoint | null = null;
+    for (const log of w.exerciseLogs as Record<string, unknown>[]) {
+      if (!log || !sameExercise(log, exerciseId, name)) continue;
+      const top = Array.isArray(log.setLog) && log.setLog.length
+        ? topSet((log.setLog as Partial<SetEntry>[]).map(cleanSet))
+        : cleanSet({ weight: log.weight as number, reps: log.reps as number });
+      if (!top || top.reps <= 0) continue;
+      const p = { at, weight: top.weight, reps: top.reps, e1rm: estimate1RM(top.weight, top.reps) };
+      if (!best || p.e1rm > best.e1rm || (p.e1rm === best.e1rm && p.reps > best.reps)) best = p;
+    }
+    if (best) out.push(best);
+  }
+  return out.sort((a, b) => a.at - b.at);
+};

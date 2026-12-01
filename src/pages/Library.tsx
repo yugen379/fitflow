@@ -11,6 +11,7 @@ import { logWorkout } from '../services/dataService';
 import { useToast } from '../hooks/useToast';
 import { cn } from '../lib/utils';
 import { t, tDyn, tMuscle } from '../i18n/i18n';
+import { ExerciseProgress } from '../components/ExerciseProgress';
 // Data-only module (no three.js): decides whether to offer the 3D demo.
 import { exerciseMotionNote, hasExerciseMotion } from '../biomechanics/exerciseMotions';
 import { useUnits } from '../hooks/useUnits';
@@ -462,7 +463,8 @@ export const Library: React.FC = () => {
             key={ex.id}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: i * 0.05 }}
+            // Capped: 137 cards x 0.05 s left the bottom ones invisible for ~7 s.
+            transition={{ delay: Math.min(i, 8) * 0.04 }}
             className="group relative h-48 rounded-[24px] overflow-hidden border border-[#222] cursor-pointer"
           >
             <ExerciseThumb exercise={ex as Exercise} />
@@ -490,8 +492,12 @@ export const Library: React.FC = () => {
             </div>
 
             <div
+              role="button"
+              tabIndex={0}
+              aria-label={ex.name}
               onClick={() => setSelectedExercise(ex as Exercise)}
-              className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedExercise(ex as Exercise); } }}
+              className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             >
               <div className="w-12 h-12 rounded-full bg-accent text-bg flex items-center justify-center shadow-[0_8px_24px_-4px_rgba(198,255,61,0.5)]">
                 <Play fill="currentColor" size={18} className="ml-0.5" />
@@ -573,6 +579,8 @@ export const Library: React.FC = () => {
                     <p className="text-[10px] text-text-dim font-medium">{t('Equipment')}</p>
                   </div>
                 </div>
+
+                <ExerciseProgress exerciseId={selectedExercise.id} name={selectedExercise.name} />
 
                 {hasExerciseMotion(selectedExercise.id) && (
                   <div className="space-y-1.5">

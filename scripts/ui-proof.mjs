@@ -334,6 +334,34 @@ console.log(`\n${C.b}Per-set logging, warm-ups, RPE, plate calculator${C.x}`);
   check('no errors during per-set logging', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Progress chart per exercise (Library)${C.x}`);
+{
+  errors.length = 0;
+  // Two past bench sessions: an old single-entry log (60 x 8) and a per-set
+  // one whose heavy warm-up (120 x 1) must NOT become the best set (90 x 5).
+  const at = (daysAgo) => Timestamp.fromMillis(Date.now() - daysAgo * 86400000);
+  await db.collection('workouts').add({ userId: UID, type: 'Strength', duration: 40, caloriesBurned: 200, timestamp: at(14),
+    exerciseLogs: [{ exerciseId: 'bench_press', name: 'Bench Press', sets: 3, reps: 8, weight: 60, difficulty: 3 }] });
+  await db.collection('workouts').add({ userId: UID, type: 'Strength', duration: 45, caloriesBurned: 220, timestamp: at(3),
+    exerciseLogs: [{ exerciseId: 'bench_press', name: 'Bench Press', sets: 2, reps: 5, weight: 90, difficulty: 4,
+      setLog: [{ weight: 120, reps: 1, warmup: true }, { weight: 80, reps: 6 }, { weight: 90, reps: 5 }] }] });
+  await page.goto(BASE + '/library', { waitUntil: 'load', timeout: 45000 });
+  await page.getByPlaceholder('Search exercises…').fill('Bench Press').catch((e) => errors.push('search: ' + e.message));
+  const card = page.getByRole('button', { name: 'Bench Press', exact: true }).first();
+  check('the exercise card is a labelled button', await card.waitFor({ state: 'attached', timeout: 15000 }).then(() => true, () => false));
+  await card.click({ force: true }).catch((e) => errors.push('open: ' + e.message));
+  const prog = page.locator('[data-testid="exercise-progress"]');
+  const shown = await page.locator('[data-testid="progress-best"]').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
+  check('opening the exercise shows "Your progress" with a best set', shown);
+  const best = await page.locator('[data-testid="progress-best"]').innerText().catch(() => '');
+  check('best = top WORKING set (90 kg × 5), never the warm-up', /90 kg × 5/.test(best), best);
+  const txt = await prog.innerText().catch(() => '');
+  check('both sessions are counted (old and per-set logs)', /2 sessions/.test(txt), txt.replace(/\s+/g, ' ').slice(0, 80));
+  check('the chart draws one point per session', (await prog.locator('svg circle').count()) === 2);
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors in the progress chart', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 await browser.close();
 
 const total = pass + fail;
