@@ -114,11 +114,21 @@ const signed = await page.evaluate(async ([e, p]) => {
 if (signed !== true) { console.error('sign-in failed:', signed); process.exit(1); }
 await page.waitForFunction(() => document.body.innerText.includes('MISSION'), null, { timeout: 30000 });
 await page.waitForTimeout(2500); // let the first screen settle before measuring
-// First sign-in shows the one-time permissions sheet; a real user dismisses it once.
-const later = page.getByText('Maybe later', { exact: true });
-if (await later.isVisible().catch(() => false)) {
-  await later.click();
-  await page.waitForTimeout(1200);
+// First sign-in shows the one-time permissions sheet, and on Sun/Mon/Tue the
+// weekly recap opens over everything (dock included). A real user dismisses
+// each once; leaving the recap up made every dock tap "intercepted" three
+// days a week and the gate read 0/18 for a reason unrelated to latency.
+for (let pass = 0; pass < 2; pass++) {
+  const later = page.getByText('Maybe later', { exact: true });
+  if (await later.isVisible().catch(() => false)) {
+    await later.click();
+    await page.waitForTimeout(1200);
+  }
+  const recapClose = page.locator('div.fixed.inset-0 button[aria-label="Close"]').first();
+  if (await recapClose.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
+    await recapClose.click();
+    await page.waitForTimeout(1200);
+  }
 }
 if (process.env.LATENCY_SHOT) await page.screenshot({ path: process.env.LATENCY_SHOT });
 
@@ -219,7 +229,19 @@ const summarize = (profile, label) => {
   for (const [k, v] of top(self, 18)) console.log(`  ${v.toFixed(0).padStart(5)} ms  ${k}`);
 };
 
+// A level-up earned by an earlier step (logging water gives XP) opens a dialog
+// over the app. Close it like a user would BEFORE the timer starts, so the next
+// tap measures navigation, not a popup that happened to be in the way.
+const closeLevelUp = async () => {
+  const dlg = page.locator('div[role="dialog"][aria-label^="Level "]');
+  if (await dlg.isVisible().catch(() => false)) {
+    await dlg.locator('button').last().click().catch(() => {});
+    await page.waitForTimeout(600);
+  }
+};
+
 const run = async (label, target, readyFn, arg) => {
+  await closeLevelUp();
   const profiling = PROFILE && label.includes(PROFILE);
   try {
     const tracing = process.env.LATENCY_TRACE && label.includes(process.env.LATENCY_TRACE);
@@ -257,7 +279,7 @@ for (const lap of [1, 2]) {
   await run(`Dock → Fuel (lap ${lap})`, dock('/track'), textVisible, 'DAILY FUEL');
   await run(`Dock → Train (lap ${lap})`, dock('/workout'), textVisible, 'TRAIN');
   await run(`Dock → Coach (lap ${lap})`, dock('/coach'), textVisible, 'AI COACH');
-  await run(`Dock → You (lap ${lap})`, dock('/profile'), textVisible, 'Weight over the last');
+  await run(`Dock → You (lap ${lap})`, dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
   await run(`Dock → Home (lap ${lap})`, dock('/'), textVisible, 'MISSION');
 }
 
@@ -282,9 +304,9 @@ await run('Fuel: open add-meal sheet', 'button[aria-label="Add meal"]',
 // Profile menu → secondary pages.
 await page.locator('button[aria-label="Close"]').first().click().catch(() => {});
 await page.waitForTimeout(500);
-await run('Dock → You (for menu)', dock('/profile'), textVisible, 'Weight over the last');
+await run('Dock → You (for menu)', dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
 await run('You: open Settings', page.getByRole('button', { name: 'Settings', exact: true }).last(), textVisible, 'SETTINGS');
-await run('Dock → You (back)', dock('/profile'), textVisible, 'Weight over the last');
+await run('Dock → You (back)', dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
 await run('You: open Achievements', page.getByRole('button', { name: 'Achievements', exact: true }).last(), textVisible, 'ACHIEVEMENTS');
 
 if (process.env.LATENCY_SHOT_END) await page.screenshot({ path: process.env.LATENCY_SHOT_END });
