@@ -98,9 +98,21 @@ const BY_PATH: Readonly<Record<string, RouteKey>> = {
  *
  * `lab` is deliberately absent: three.js is far too heavy to fetch on spec.
  */
-const SPECULATIVE: RouteKey[] = ['home', 'steps', 'track', 'workout', 'profile'];
+const SPECULATIVE: RouteKey[] = ['home', 'steps', 'track', 'workout', 'profile',
+  // The Profile menu's destinations: small chunks, and once loaded they open
+  // with no loading skeleton at all (see lazyPage).
+  'achievements', 'settings', 'analytics', 'nutritionGoals', 'pro'];
 
 const started = new Set<RouteKey>();
+/** Modules already in memory, so a page can render them without suspending. */
+const loaded = new Map<RouteKey, unknown>();
+
+/** The route's module if it has finished loading, else undefined. Synchronous. */
+export const loadedRoute = (route: RouteKey): unknown => loaded.get(route);
+
+/** Load a route's module (shared by navigation and prefetch) and remember it. */
+export const loadRoute = (route: RouteKey): Promise<unknown> =>
+  loaders[route]().then((m) => { loaded.set(route, m); return m; });
 
 interface NetworkInformation {
   saveData?: boolean;
@@ -126,11 +138,10 @@ export const prefetchAllowed = (): boolean => {
  */
 export const prefetchRoute = (route: RouteKey): void => {
   if (started.has(route)) return;
-  const load = loaders[route];
-  if (!load) return;
+  if (!loaders[route]) return;
   started.add(route);
   try {
-    void load().catch(() => {
+    void loadRoute(route).catch(() => {
       // Let a later real navigation try again rather than caching the failure.
       started.delete(route);
     });

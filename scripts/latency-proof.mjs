@@ -302,10 +302,24 @@ await run('Fuel: open add-meal sheet', 'button[aria-label="Add meal"]',
   () => document.querySelectorAll('button[aria-label="Close"]').length > 0);
 
 // Profile menu → secondary pages.
-await page.locator('button[aria-label="Close"]').first().click().catch(() => {});
+// Kept-alive tabs hold other (hidden) Close buttons; press the visible one,
+// and fail loudly if the sheet does not close (a dead button is a bug).
+await closeLevelUp();
+await page.locator('button[aria-label="Close"]:visible').first().click({ timeout: 5000 });
+await page.waitForFunction(() => ![...document.querySelectorAll('button[aria-label="Close"]')].some((b) => b.offsetParent !== null), null, { timeout: 5000 });
 await page.waitForTimeout(500);
 await run('Dock → You (for menu)', dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
+// LATENCY_RES=1 lists what the Settings tap downloaded (diagnosis only).
+if (process.env.LATENCY_RES) await page.waitForTimeout(2500);
 await run('You: open Settings', page.getByRole('button', { name: 'Settings', exact: true }).last(), textVisible, 'SETTINGS');
+if (process.env.LATENCY_RES) {
+  const res = await page.evaluate(() => {
+    const now = performance.now();
+    return performance.getEntriesByType('resource').filter((e) => e.startTime > now - 2000)
+      .map((e) => `${(e.startTime - now).toFixed(0)}ms +${e.duration.toFixed(0)}ms ${e.name.split('/').pop().slice(0, 60)}`);
+  });
+  console.log(`RES ${res.join('\nRES ')}`);
+}
 await run('Dock → You (back)', dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
 await run('You: open Achievements', page.getByRole('button', { name: 'Achievements', exact: true }).last(), textVisible, 'ACHIEVEMENTS');
 

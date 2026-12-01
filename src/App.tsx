@@ -16,6 +16,7 @@ import { WifiOff } from 'lucide-react';
 import { LoadingBar } from './components/LoadingBar';
 import { initTelemetry, identify } from './lib/telemetry';
 import { warmLikelyRoutes } from './lib/prefetch';
+import { lazyPage } from './lib/lazyPage';
 import { LiquidSkeleton, ParticleField, SpatialPageTransition } from './components/layout/SpatialPageTransition';
 import { DockTabs, type DockTab } from './components/layout/DockTabs';
 import { t } from './i18n/i18n';
@@ -34,19 +35,19 @@ const Track = lazy(() => import('./pages/Track').then(m => ({ default: m.Track }
 const Workout = lazy(() => import('./pages/Workout').then(m => ({ default: m.Workout })));
 const Community = lazy(() => import('./pages/Community').then(m => ({ default: m.Community })));
 const Profile = lazy(() => import('./pages/Profile').then(m => ({ default: m.Profile })));
-const Wellness = lazy(() => import('./pages/Wellness').then(m => ({ default: m.Wellness })));
-const Explore = lazy(() => import('./pages/Explore').then(m => ({ default: m.Explore })));
-const Library = lazy(() => import('./pages/Library').then(m => ({ default: m.Library })));
-const Analytics = lazy(() => import('./pages/Analytics').then(m => ({ default: m.Analytics })));
-const MealPlan = lazy(() => import('./pages/MealPlan').then(m => ({ default: m.MealPlan })));
-const Challenges = lazy(() => import('./pages/Challenges').then(m => ({ default: m.Challenges })));
-const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
+const Wellness = lazyPage('wellness', (m) => m.Wellness);
+const Explore = lazyPage('explore', (m) => m.Explore);
+const Library = lazyPage('library', (m) => m.Library);
+const Analytics = lazyPage('analytics', (m) => m.Analytics);
+const MealPlan = lazyPage('mealPlan', (m) => m.MealPlan);
+const Challenges = lazyPage('challenges', (m) => m.Challenges);
+const Settings = lazyPage('settings', (m) => m.Settings);
 const Privacy = lazy(() => import('./pages/Privacy').then(m => ({ default: m.Privacy })));
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount').then(m => ({ default: m.DeleteAccount })));
 const Terms = lazy(() => import('./pages/Terms').then(m => ({ default: m.Terms })));
-const Pro = lazy(() => import('./pages/Pro').then(m => ({ default: m.Pro })));
+const Pro = lazyPage('pro', (m) => m.Pro);
 const Coach = lazy(() => import('./pages/Coach').then(m => ({ default: m.Coach })));
-const NutritionGoals = lazy(() => import('./pages/NutritionGoals').then(m => ({ default: m.NutritionGoals })));
+const NutritionGoals = lazyPage('nutritionGoals', (m) => m.NutritionGoals);
 // Onboarding renders only for a profile that is still incomplete, so it has no
 // business sitting on the boot path for the millions of loads where it is not shown.
 const Onboarding = lazy(() => import('./pages/Onboarding').then(m => ({ default: m.Onboarding })));
@@ -54,9 +55,9 @@ const Onboarding = lazy(() => import('./pages/Onboarding').then(m => ({ default:
 // when an athlete actually opens the 3D view.
 const Lab = lazy(() => import('./pages/Lab').then(m => ({ default: m.Lab })));
 const TrackActivity = lazy(() => import('./pages/TrackActivity').then(m => ({ default: m.TrackActivity })));
-const Steps = lazy(() => import('./pages/Steps').then(m => ({ default: m.Steps })));
+const Steps = lazyPage('steps', (m) => m.Steps);
 const Squads = lazy(() => import('./pages/Squads').then(m => ({ default: m.Squads })));
-const Achievements = lazy(() => import('./pages/Achievements').then(m => ({ default: m.Achievements })));
+const Achievements = lazyPage('achievements', (m) => m.Achievements);
 
 // The bottom-nav tabs. Kept alive between visits by DockTabs; must match the
 // dock's items in components/layout/FloatingDock.tsx.

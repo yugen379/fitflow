@@ -236,6 +236,22 @@ console.log(`\n${C.b}Part E — no layout measuring on tab switches${C.x}`);
   const homeParts = ['src/components/StepHubWidget.tsx', 'src/components/CoachBriefingCard.tsx', 'src/components/ui/NotificationCenter.tsx'];
   const offenders = homeParts.filter((p) => LAYOUT.test(src(p).split('\n').filter((l) => !/^\s*(\/\/|\*|\{\/\*)/.test(l)).join('\n')));
   check('Home components use no layout / layoutId / popLayout', offenders.length === 0, offenders.join(', '));
+  // React.lazy suspends even when the chunk is already loaded, then holds the
+  // page back up to 300 ms (fallback throttle): Settings 389 ms / Achievements
+  // 341 ms at full CPU, 129 / 46 ms once they render straight from memory.
+  const app = src('src/App.tsx');
+  const pf = src('src/lib/prefetch.ts');
+  const MENU = [['Settings', 'settings'], ['Achievements', 'achievements'], ['Analytics', 'analytics'], ['NutritionGoals', 'nutritionGoals'], ['Pro', 'pro']];
+  const viaLazyPage = (name, key) => new RegExp(`const ${name} = lazyPage\\('${key}'`).test(app);
+  const notLazyPage = MENU.filter(([n, k]) => !viaLazyPage(n, k)).map(([n]) => n);
+  check('Profile-menu pages open from memory (lazyPage, not bare React.lazy)', notLazyPage.length === 0, notLazyPage.join(', '));
+  const spec = pf.slice(pf.indexOf('const SPECULATIVE'), pf.indexOf('];', pf.indexOf('const SPECULATIVE')));
+  const notWarmed = MENU.filter(([, k]) => !spec.includes(`'${k}'`)).map(([n]) => n);
+  check('those pages are warmed on idle after sign-in', notWarmed.length === 0, notWarmed.join(', '));
+  check('prefetch records loaded modules through the same loader navigation uses', /void loadRoute\(route\)/.test(pf) && /loaded\.set\(route, m\)/.test(pf));
+  check('lazyPage picks once per mount (no remount when the module arrives)', /useState\(\(\) => \{[\s\S]*loadedRoute\(route\)/.test(src('src/lib/lazyPage.tsx')));
+  check('CONTROL: the lazyPage check rejects a bare React.lazy page',
+    !new RegExp(`const Settings = lazyPage\\('settings'`).test("const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));"));
   check('CONTROL: the layout pattern catches a layoutId', LAYOUT.test('<motion.div layoutId="x">') && LAYOUT.test('      layout\n') && !LAYOUT.test('className="layout-grid"'));
 }
 
