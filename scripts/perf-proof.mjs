@@ -249,6 +249,11 @@ console.log(`\n${C.b}Part E — no layout measuring on tab switches${C.x}`);
   const notWarmed = MENU.filter(([, k]) => !spec.includes(`'${k}'`)).map(([n]) => n);
   check('those pages are warmed on idle after sign-in', notWarmed.length === 0, notWarmed.join(', '));
   check('prefetch records loaded modules through the same loader navigation uses', /void loadRoute\(route\)/.test(pf) && /loaded\.set\(route, m\)/.test(pf));
+  // The native boot preload (preloadAllRoutes) once called loaders[route]()
+  // directly: it marked routes started but never loaded, so on the phone every
+  // cold start showed Settings' skeleton for React's 300 ms hold.
+  const directLoads = (pf.match(/loaders\[[a-z]+\]\(\)/g) || []).length;
+  check('every route load goes through loadRoute (only it calls loaders[...]())', directLoads === 1, `${directLoads} direct calls`);
   check('lazyPage picks once per mount (no remount when the module arrives)', /useState\(\(\) => \{[\s\S]*loadedRoute\(route\)/.test(src('src/lib/lazyPage.ts')));
   check('CONTROL: the lazyPage check rejects a bare React.lazy page',
     !new RegExp(`const Settings = lazyPage\\('settings'`).test("const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));"));

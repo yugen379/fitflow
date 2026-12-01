@@ -27,6 +27,9 @@ import { trendSeries, localDate } from '../lib/adaptiveTarget';
 import { SmartTargetCard } from '../components/SmartTargetCard';
 import { useUnits } from '../hooks/useUnits';
 import { t, tDyn } from '../i18n/i18n';
+import { prefetchRoute, type RouteKey } from '../lib/prefetch';
+
+const MENU_ROUTES: RouteKey[] = ['achievements', 'settings', 'analytics', 'nutritionGoals', 'pro'];
 
 const ACCENT = '#C6FF3D';
 
@@ -60,6 +63,9 @@ export const Profile: React.FC = () => {
   const nativeHealthLabel = Capacitor.getPlatform() === 'ios' ? 'Apple Health' : 'Health Connect';
 
   useEffect(() => { isHealthAvailable().then(setHealthAvailable); }, []);
+  // Opening You is intent: load its menu screens now, so the first tap on
+  // Settings or Achievements opens from memory instead of a skeleton.
+  useEffect(() => { for (const r of MENU_ROUTES) prefetchRoute(r); }, []);
 
   const handleConnectNativeHealth = async () => {
     if (!profile?.uid) return;

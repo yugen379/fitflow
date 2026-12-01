@@ -125,6 +125,10 @@ interface NetworkInformation {
  */
 export const prefetchAllowed = (): boolean => {
   if (typeof navigator === 'undefined') return false;
+  // In the installed app every chunk is a file on the phone: warming costs no
+  // data, so Save-Data / slow-network reports must not switch it off. (They did
+  // in a phone test: Settings showed its skeleton on every first open.)
+  if ((globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) return true;
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
   if (!connection) return true;
   if (connection.saveData) return false;
@@ -255,7 +259,7 @@ export const preloadAllRoutes = async (): Promise<void> => {
       if (started.has(route)) return;
       started.add(route);
       try {
-        await loaders[route]();
+        await loadRoute(route); // records it, so lazyPage opens it with no skeleton
       } catch {
         started.delete(route);
       }
