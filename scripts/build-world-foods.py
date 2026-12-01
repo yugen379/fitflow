@@ -15,6 +15,8 @@ Sources (all free official releases; credit them in the app's about/legal page):
     WA   West African FCT 2019, FAO/INFOODS
     TH/ID/VN/KH/LA  SMILING project South-East Asia FCTs 2013 (EU FP7), via FAO/INFOODS
     BD   Food Composition Table for Bangladesh 2013 (INFS, Univ. of Dhaka / FAO)
+    JP   Standard Tables of Food Composition in Japan 2015 (7th rev.), English edition, MEXT
+    FR   ANSES Ciqual 2020 food composition table, English version
 """
 import json, math, os, re, sys, warnings
 import pandas as pd
@@ -31,7 +33,7 @@ def num(v):
     if isinstance(v, (int, float)):
         return None if (isinstance(v, float) and math.isnan(v)) else float(v)
     s = str(v).strip().replace(",", ".").strip("()[]* ")
-    if s.lower() in ("tr", "trace", "-", "0.0", "0"):
+    if s.lower() in ("tr", "trace", "traces", "-", "0.0", "0"):
         return 0.0
     try:
         return float(s)
@@ -51,6 +53,13 @@ def clean_name(s):
 
 rows, rejected = [], {}
 
+# Names that start with another food's word, so a search for that word lands on
+# them: "crepe" found the crispy wafer "Crepe dentelle", "soba" a buckwheat biscuit.
+LEAD_WITH_WHAT_IT_IS = [
+    (r"^Crepe dentelle$", "Wafer biscuit, crispy rolled (crepe dentelle)"),
+    (r"^Soba-boro \(", "Buckwheat biscuit, soba-boro ("),
+]
+
 
 def add(src, name, kcal, p, c, f, alc=0.0, fib=0.0):
     name = "" if name is None else str(name)
@@ -63,7 +72,10 @@ def add(src, name, kcal, p, c, f, alc=0.0, fib=0.0):
     if not atwater_ok(kcal, p, c, f, alc, fib):
         rejected[src] = rejected.get(src, 0) + 1
         return
-    rows.append([clean_name(name), round(kcal), round(p, 1), round(c, 1), round(f, 1), src])
+    name = clean_name(name)
+    for pat, repl in LEAD_WITH_WHAT_IT_IS:
+        name = re.sub(pat, repl, name)
+    rows.append([name, round(kcal), round(p, 1), round(c, 1), round(f, 1), src])
 
 
 def uk():
@@ -165,7 +177,54 @@ def bd():
         add("BD", re.sub(r"\bJagggery\b", "Jaggery", str(r[1])),float(m.group(1)) if m else None, num(r[8]), num(r[10]), num(r[9]), 0, num(r[11]) or 0)
 
 
-for fn in (uk, au, kr, wa, sea, bd):
+def jp_name(s):
+    """MEXT names lead with the raw material and quote the dish:
+    'Common wheat, "Udon" (thick wheat noodles), boiled'. Put the dish first so a
+    search for "udon" ranks it: 'Udon (thick wheat noodles), Common wheat, boiled'."""
+    s = re.sub(r"\s+", " ", str(s).replace("*", "")).strip()
+    m = re.search(r'"([^"]+)"\s*(\([^)]*\))?', s)
+    if not m:
+        return s
+    rest = (s[:m.start()] + s[m.end():]).strip(" ,")
+    rest = re.sub(r"\s*,\s*,\s*", ", ", rest)
+    dish = (m.group(1) + (" " + m.group(2) if m.group(2) else "")).strip()
+    return f"{dish}, {rest}" if rest else dish
+
+
+def jp():
+    # MEXT 2015 (7th rev.) English edition: mext.go.jp/en ... 1374049_1r12_1.xlsx
+    raw = pd.read_excel(os.path.join(D, "mext_2015_eng", "mext_2015_eng.xlsx"), sheet_name=0, header=None, dtype=object)
+    # cols: 1 item no, 3 name, 5 kcal, 8 protein, 10 lipid, 16 total carbohydrate, 17 CHOAVLM, 20 total fibre
+    for r in raw.iloc[8:].itertuples(index=False):
+        if not re.match(r"\d{5}$", str(r[1]).strip()):
+            continue
+        tot, fib = num(r[16]), num(r[20])
+        c = max(0.0, tot - (fib or 0)) if tot is not None else num(r[17])
+        add("JP", jp_name(r[3]), num(r[5]), num(r[8]), c, num(r[10]), 0, fib or 0)
+
+
+def fr():
+    # ANSES Ciqual 2020 English (zenodo.org/records/4770202)
+    raw = pd.read_excel(os.path.join(D, "ciqual_2020_eng", "ciqual_2020_eng.xls"), sheet_name=0, dtype=object)
+    h = list(raw.columns)
+    col = lambda pat: next(i for i, c in enumerate(h) if re.match(pat, str(c)))
+    kc1, kc2 = col(r"Energy, Regulation EU.*kcal"), col(r"Energy, N x Jones.*kcal")
+    p, c, f = col(r"Protein \(g"), col(r"Carbohydrate \(g"), col(r"Fat \(g")
+    fib, alc = col(r"Fibres \(g"), col(r"Alcohol \(g")
+    v = lambda x: 0.0 if str(x).strip().startswith("<") else num(x)  # "< 0,5" = below detection
+    for r in raw.itertuples(index=False):
+        kcal = v(r[kc1]) if v(r[kc1]) is not None else v(r[kc2])
+        P, C, F = v(r[p]), v(r[c]), v(r[f])
+        given = lambda x: re.match(r"^(\d+(,\d+)?|traces|<\s?\d+(,\d+)?)$", str(x).strip())
+        if str(r[kc1]).strip() in ("-", "nan") and str(r[kc2]).strip() in ("-", "nan") \
+                and all(given(r[i]) for i in (p, c, f)):
+            # Ciqual leaves energy blank when a minor input (polyols, organic acids) is missing;
+            # recompute with its own EU 1169/2011 factors from the macros it does have.
+            kcal = 4 * P + 4 * C + 9 * F + 2 * (v(r[fib]) or 0) + 7 * (v(r[alc]) or 0)
+        add("FR", r[h.index("alim_nom_eng")], kcal, v(r[p]), v(r[c]), v(r[f]), v(r[alc]) or 0, v(r[fib]) or 0)
+
+
+for fn in (uk, au, kr, wa, sea, bd, jp, fr):
     try:
         before = len(rows)
         fn()

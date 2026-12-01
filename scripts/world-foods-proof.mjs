@@ -47,6 +47,17 @@ for (const [q, kcal] of Object.entries({ hilsa: 262, catla: 103 })) {
 }
 const bdN = ROWS.filter((r) => r[5] === 'BD').length;
 ok('>= 300 BD foods (energy "(kcal)kJ" parsed as kcal, not rejected as kJ)', bdN >= 300, String(bdN));
+// Japan (MEXT 2015 English) + France (Ciqual 2020 English)
+ok('sources JP, FR present', srcs.has('JP') && srcs.has('FR'));
+for (const [q, kcal] of Object.entries({ udon: 105, natto: 200, camembert: 280, baguette: 279, tonkatsu: 388 })) {
+  const w = await lookupWorld(q);
+  ok(`"${q}" found in world table at ${kcal} kcal`, !!w && Math.abs(w.per100.kcal - kcal) <= 2, w ? `${w.matched} ${w.per100.kcal}` : 'none');
+}
+ok('"udon" is a Japanese udon row (dish name hoisted out of quotes)', /^udon\b/i.test((await lookupWorld('udon'))?.matched || ''));
+ok('"crepe" is a crepe, not the crispy wafer biscuit', !/wafer|dentelle/i.test((await lookupWorld('crepe'))?.matched || 'x'));
+ok('"soba" is noodles, not the buckwheat biscuit', /noodle/i.test((await lookupWorld('soba'))?.matched || ''));
+const frN = ROWS.filter((r) => r[5] === 'FR').length;
+ok('>= 2800 FR foods ("traces" read as 0, blank energy recomputed)', frN >= 2800, String(frN));
 ok('"bulgogi sauce" still finds the sauce when asked', /sauce/i.test((await lookupWorld('bulgogi sauce'))?.matched || ''));
 ok('"kimchi" is a kimchi, not a sauce or powder', /kimchi/i.test((await lookupWorld('kimchi'))?.matched || '') && !/sauce|powder/i.test((await lookupWorld('kimchi'))?.matched || ''));
 ok('those foods were missing before (offline tables)', ['haggis', 'vegemite', 'lamington'].every((q) => !lookupOffline(q)));
