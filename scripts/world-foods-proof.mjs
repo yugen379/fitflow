@@ -39,6 +39,14 @@ for (const [q, kcal] of Object.entries({ 'water mimosa': 58, 'morning glory': 31
 }
 ok('"sticky rice" is the steamed rice, not the 305 kcal snack (Laos "Stricky" typo fixed)', /^sticky rice/i.test((await lookupWorld('sticky rice'))?.matched || ''));
 ok('CONTROL: water mimosa not found once its rows are removed', lookupPer100Index('water mimosa', buildFoodIndex(worldRowsToFoods(ROWS.filter((r) => !/water mimosa/i.test(r[0]))))) === null);
+// Bangladesh (FCDB 2013)
+ok('source BD present', srcs.has('BD'));
+for (const [q, kcal] of Object.entries({ hilsa: 262, catla: 103 })) {
+  const w = await lookupWorld(q);
+  ok(`"${q}" found in world table at ${kcal} kcal`, !!w && Math.abs(w.per100.kcal - kcal) <= 2, w ? `${w.matched} ${w.per100.kcal}` : 'none');
+}
+const bdN = ROWS.filter((r) => r[5] === 'BD').length;
+ok('>= 300 BD foods (energy "(kcal)kJ" parsed as kcal, not rejected as kJ)', bdN >= 300, String(bdN));
 ok('"bulgogi sauce" still finds the sauce when asked', /sauce/i.test((await lookupWorld('bulgogi sauce'))?.matched || ''));
 ok('"kimchi" is a kimchi, not a sauce or powder', /kimchi/i.test((await lookupWorld('kimchi'))?.matched || '') && !/sauce|powder/i.test((await lookupWorld('kimchi'))?.matched || ''));
 ok('those foods were missing before (offline tables)', ['haggis', 'vegemite', 'lamington'].every((q) => !lookupOffline(q)));

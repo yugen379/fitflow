@@ -14,6 +14,7 @@ Sources (all free official releases; credit them in the app's about/legal page):
     KR   Korean Food Composition Database 9.3 (English), RDA Korea
     WA   West African FCT 2019, FAO/INFOODS
     TH/ID/VN/KH/LA  SMILING project South-East Asia FCTs 2013 (EU FP7), via FAO/INFOODS
+    BD   Food Composition Table for Bangladesh 2013 (INFS, Univ. of Dhaka / FAO)
 """
 import json, math, os, re, sys, warnings
 import pandas as pd
@@ -153,7 +154,18 @@ def sea():
         print(f"  {src}: +{len(rows) - before}, {rejected.get(src, 0)} rejected")
 
 
-for fn in (uk, au, kr, wa, sea):
+def bd():
+    path = os.path.join(D, "FAO_INFOODS_All_Datasets", "www.fao.org", "FCDB_7_4_14.xlsx")
+    raw = pd.read_excel(path, sheet_name="UserDB_Main_table", header=None, dtype=object)
+    # cols: 0 code NN_NNNN, 1 English name, 6 "(kcal)kJ", 8 protein, 9 fat, 10 available carbs, 11 fibre
+    for r in raw.iloc[1:].itertuples(index=False):
+        if not re.match(r"\d\d_\d{4}$", str(r[0]).strip()):
+            continue  # SD / n / group-header lines
+        m = re.match(r"\s*\((\d+(?:\.\d+)?)\)", str(r[6]))
+        add("BD", re.sub(r"\bJagggery\b", "Jaggery", str(r[1])),float(m.group(1)) if m else None, num(r[8]), num(r[10]), num(r[9]), 0, num(r[11]) or 0)
+
+
+for fn in (uk, au, kr, wa, sea, bd):
     try:
         before = len(rows)
         fn()
