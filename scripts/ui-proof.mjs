@@ -362,6 +362,21 @@ console.log(`\n${C.b}Progress chart per exercise (Library)${C.x}`);
   check('no errors in the progress chart', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Analytics is reachable from You${C.x}`);
+{
+  // The page existed but nothing linked to it (found in the phone test).
+  errors.length = 0;
+  await page.goto(BASE + '/profile', { waitUntil: 'load', timeout: 45000 });
+  const link = page.getByRole('button', { name: 'Analytics', exact: true }).first();
+  await link.scrollIntoViewIfNeeded({ timeout: 15000 }).catch(() => {});
+  check('the You menu has an Analytics entry', await link.isVisible().catch(() => false));
+  await link.click({ timeout: 10000 }).catch((e) => errors.push('open: ' + e.message));
+  const opened = await page.waitForFunction(() => location.pathname === '/analytics' && /Total lifting volume/.test(document.body.innerText), null, { timeout: 15000 }).then(() => true, () => false);
+  check('tapping it opens Analytics with its charts', opened);
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors opening Analytics', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
 {
   // LAST section: it replaces the browser's geolocation for this page.

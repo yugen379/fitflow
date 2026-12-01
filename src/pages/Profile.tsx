@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
   Settings, LogOut, Crown, ChevronRight, Weight, Activity, User as UserIcon,
-  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy,
+  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { WorkoutHistory } from '../components/WorkoutHistory';
@@ -459,6 +459,7 @@ export const Profile: React.FC = () => {
       {/* Menu */}
       <div className="space-y-2">
         <ProfileMenuItem icon={Trophy} label={t('Achievements')} onClick={() => navigate('/achievements')} />
+        <ProfileMenuItem icon={BarChart3} label={t('Analytics')} onClick={() => navigate('/analytics')} />
         <ProfileMenuItem icon={UserIcon} label={t('Account info')} onClick={() => setIsEditingProfile(true)} />
         <ProfileMenuItem icon={Settings} label={t('Settings')} onClick={() => navigate('/settings')} />
         <ProfileMenuItem icon={LogOut} label={t('Sign out')} danger onClick={signOut} />
