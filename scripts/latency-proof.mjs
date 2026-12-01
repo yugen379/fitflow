@@ -248,7 +248,7 @@ const run = async (label, target, readyFn, arg) => {
     if (profiling) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
     if (tracing) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'gpu'] });
     const r = await measure(label, target, readyFn, arg);
-    if (profiling) { const { profile } = await cdp.send('Profiler.stop'); summarize(profile, `${label} (ready ${r.ready} ms)`); }
+    if (profiling) { const { profile } = await cdp.send('Profiler.stop'); summarize(profile, `${label} (ready ${r.ready} ms)`); if (process.env.LATENCY_DUMP) (await import('node:fs')).writeFileSync(`${process.env.LATENCY_DUMP}-${label.replace(/[^a-z0-9]+/gi, '_')}.cpuprofile`, JSON.stringify(profile)); }
     if (tracing) {
       const buf = await browser.stopTracing();
       const events = JSON.parse(buf.toString()).traceEvents || [];

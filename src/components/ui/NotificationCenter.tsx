@@ -195,7 +195,6 @@ const NudgeCard: React.FC<{ nudge: Nudge; onAct: () => void; onDismiss: () => vo
   const color = TONE_HEX[nudge.tone];
   return (
     <motion.div
-      layout
       initial={{ opacity: 0, y: 14, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, x: 40, scale: 0.96 }}
@@ -351,7 +350,8 @@ export const NotificationCenter: React.FC<{
               </div>
 
               <div className="space-y-3">
-                <AnimatePresence mode="popLayout">
+                {/* No popLayout: see CoachBriefingCard - layout nodes on Home cost every tab switch. */}
+                <AnimatePresence initial={false}>
                   {nudges.map((nudge) => (
                     <NudgeCard
                       key={nudge.id}

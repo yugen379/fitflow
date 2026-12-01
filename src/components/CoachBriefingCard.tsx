@@ -120,11 +120,12 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
           </div>
 
           <div className="space-y-2.5">
-            <AnimatePresence mode="popLayout">
+            {/* No popLayout/layout: Home stays mounted behind every tab, and layout nodes made
+                motion re-measure the page (~220 ms at 4x CPU) on each tab switch. */}
+            <AnimatePresence initial={false}>
               {briefing.nudges.map((n, i) => (
                 <motion.button
                   key={n.id}
-                  layout
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}

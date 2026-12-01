@@ -184,8 +184,8 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
   return (
     <motion.div
       ref={cardRef}
-      layoutId="step-hub-transition"
-      transition={SPRING.weighty}
+      // No layoutId morph into /steps: a shared-layout node on Home made motion
+      // re-measure the page (~220 ms at 4x CPU) on every dock tab switch.
       role="button"
       tabIndex={0}
       aria-label={t('Steps today: {steps} of {goal}. Open step analytics.', { steps: Math.round(steps), goal })}

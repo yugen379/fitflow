@@ -229,7 +229,7 @@ export const Steps: React.FC = () => {
         </div>
       </div>
 
-      <motion.section layoutId="step-hub-transition" transition={SPRING.weighty} className="glass-spatial p-5">
+      <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.weighty} className="glass-spatial p-5">
         <p className="text-eyebrow text-accent inline-flex items-center gap-1.5">
           <Footprints size={12} aria-hidden="true" />
           {live.source === 'background-service'

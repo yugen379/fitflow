@@ -220,6 +220,25 @@ check('returning boot never downloads the in-app review code', !returning.chunks
 
 server.close();
 
+// ─── Part E: no layout measuring on tab switches ─────────────────────────────
+// motion's layout projection forced a full-page layout read (measureScroll,
+// 120-220 ms at 4x CPU) on dock taps: once from the draggable dock re-rendering
+// on every navigation, once from layout nodes on Home (always mounted behind
+// the other tabs). Both are invisible in timings until profiled, so guard the source.
+console.log(`\n${C.b}Part E — no layout measuring on tab switches${C.x}`);
+{
+  const src = (p) => readFileSync(p, 'utf8');
+  const dock = src('src/components/layout/FloatingDock.tsx');
+  const impl = dock.slice(dock.indexOf('const FloatingDockImpl'), dock.indexOf('export const FloatingDock'));
+  check('the draggable dock wrapper does not read the route (DockNav does)', impl.length > 0 && !/useLocation\(/.test(impl) && /<DockNav \/>/.test(impl));
+  check('the dock is memoised so parent re-renders skip the drag wrapper', /export const FloatingDock = React\.memo\(FloatingDockImpl\)/.test(dock));
+  const LAYOUT = /\blayoutId=|\slayout(\s|=|$)|mode="popLayout"/m;
+  const homeParts = ['src/components/StepHubWidget.tsx', 'src/components/CoachBriefingCard.tsx', 'src/components/ui/NotificationCenter.tsx'];
+  const offenders = homeParts.filter((p) => LAYOUT.test(src(p).split('\n').filter((l) => !/^\s*(\/\/|\*|\{\/\*)/.test(l)).join('\n')));
+  check('Home components use no layout / layoutId / popLayout', offenders.length === 0, offenders.join(', '));
+  check('CONTROL: the layout pattern catches a layoutId', LAYOUT.test('<motion.div layoutId="x">') && LAYOUT.test('      layout\n') && !LAYOUT.test('className="layout-grid"'));
+}
+
 // ─── Summary ─────────────────────────────────────────────────────────────────
 const total = passCount + failCount;
 console.log(`\n${C.b}Result: ${passCount}/${total} checks passed${C.x}`);
