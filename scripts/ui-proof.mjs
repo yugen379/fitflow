@@ -274,6 +274,66 @@ console.log(`\n${C.b}Workout session runs without voice${C.x}`);
   check('no errors during the session', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Per-set logging, warm-ups, RPE, plate calculator${C.x}`);
+{
+  // Every control is pressed and its EFFECT is checked (a button that renders
+  // but does nothing fails here), then the saved document is read back.
+  errors.length = 0;
+  const before = (await db.collection('workouts').where('userId', '==', UID).get()).size;
+  await page.goto(BASE + '/workout', { waitUntil: 'load', timeout: 45000 });
+  await page.getByText('Lift heavy', { exact: true }).first().click({ timeout: 15000 }).catch((e) => errors.push('start: ' + e.message));
+  const table = page.locator('[data-testid="set-table"]');
+  check('the session shows a set table', await table.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false));
+  const rowCount = () => page.locator('[data-testid^="set-row-"]').count();
+  const n0 = await rowCount();
+  await page.getByRole('button', { name: 'Add set' }).click();
+  check('"Add set" adds a row', (await rowCount()) === n0 + 1, `${n0} -> ${await rowCount()}`);
+  await page.getByRole('button', { name: 'Remove last set' }).click();
+  check('"Remove last set" removes it', (await rowCount()) === n0);
+
+  // Set 1 -> warm-up at 20 kg x 5; set 2 -> 60 kg x 8 at RPE 7.
+  await page.locator('[data-testid="set-row-0"] button').first().click();
+  check('tapping the set number marks a warm-up ("W")', (await page.locator('[data-testid="set-row-0"] button').first().innerText()).trim() === 'W');
+  await page.getByLabel('Set 1 weight').fill('20');
+  await page.getByLabel('Set 1 reps').fill('5');
+  await page.getByLabel('Set 2 weight').fill('60');
+  await page.getByLabel('Set 2 reps').fill('8');
+  await page.getByLabel(/^Set 2 effort \(RPE\)/).click();
+  await page.getByLabel(/^Set 2 effort \(RPE\)/).click();
+  check('the RPE button cycles (6 -> 7)', (await page.getByLabel(/^Set 2 effort \(RPE\)/).innerText()).trim() === '7');
+  await page.getByLabel('Set 3 weight').fill('100');
+  const plates = await page.locator('[data-testid="plate-calc"]').innerText().catch(() => '');
+  check('plate calculator shows the next working set (60 kg = 20 per side)', /Plates per side: 20 on a 20 kg bar/.test(plates), plates);
+
+  // Tick set 1: the rest timer must appear, and Skip rest must close it.
+  await page.getByLabel('Mark set 1 done').click();
+  const rest = page.getByRole('button', { name: /Skip rest/ });
+  check('ticking a set starts the rest timer', await rest.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  await rest.click().catch((e) => errors.push('skip: ' + e.message));
+  check('"Skip rest" closes it', await rest.waitFor({ state: 'hidden', timeout: 5000 }).then(() => true, () => false));
+  check('the ticked set shows as done', (await page.getByLabel('Set 1 done. Tap to undo.').getAttribute('aria-pressed')) === 'true');
+  await page.getByLabel('Mark set 2 done').click();
+  await rest.click({ timeout: 5000 }).catch(() => {});
+  await page.getByLabel('Mark set 3 done').click();
+  await page.getByRole('button', { name: /Skip rest/ }).click({ timeout: 3000 }).catch(() => {});
+
+  await page.getByRole('button', { name: /Finish session/ }).first().click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
+  const saved = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
+  check('finishing saves the session', saved);
+
+  const docs = (await db.collection('workouts').where('userId', '==', UID).get()).docs.map((d) => d.data());
+  const latest = docs.sort((a, b) => (b.timestamp?.toMillis?.() ?? 0) - (a.timestamp?.toMillis?.() ?? 0))[0];
+  const log = latest?.exerciseLogs?.[0] || {};
+  const sl = log.setLog || [];
+  check('a new workout document was written', docs.length === before + 1, `${before} -> ${docs.length}`);
+  check('every set is stored with its own weight and reps', sl.length === 3 && sl[1].weight === 60 && sl[1].reps === 8 && sl[2].weight === 100, JSON.stringify(sl));
+  check('the warm-up is stored as a warm-up', sl[0]?.warmup === true && sl[0].weight === 20 && sl[0].reps === 5);
+  check('RPE is stored on its set', sl[1]?.rpe === 7, String(sl[1]?.rpe));
+  check('the summary counts working sets and the top set (2 x, 100 kg)', log.sets === 2 && log.weight === 100, `${log.sets} sets @ ${log.weight}`);
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors during per-set logging', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 await browser.close();
 
 const total = pass + fail;

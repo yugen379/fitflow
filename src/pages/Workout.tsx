@@ -26,7 +26,8 @@ import { msg, t, tDyn } from '../i18n/i18n';
 import { useBackHandler } from '../lib/backButton';
 import { parseExercise, prettyLabel } from '../lib/exerciseParse';
 import { useUnits } from '../hooks/useUnits';
-import { UnitInput } from '../components/UnitInput';
+import { SetTable } from '../components/SetTable';
+import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
 
 const WORKOUT_TYPES = [
   { id: 'strength', name: msg('Strength'), icon: Dumbbell, hint: msg('Lift heavy') },
@@ -48,7 +49,8 @@ const emphasise = (template: string, values: Record<string, React.ReactNode>): R
     i % 2 === 1 ? <React.Fragment key={i}>{part in values ? values[part] : `{${part}}`}</React.Fragment> : part,
   );
 
-interface ExLog { exerciseId: string; name: string; sets: number; reps: number; weight: number; difficulty: number; }
+/** sets/reps/weight summarise the top working set, so older readers still work; setLog has every set. */
+interface ExLog { exerciseId: string; name: string; sets: number; reps: number; weight: number; difficulty: number; setLog?: SetEntry[]; }
 
 export const Workout: React.FC = () => {
   const { profile } = useAuth();
@@ -65,9 +67,7 @@ export const Workout: React.FC = () => {
   const [exLogs, setExLogs] = useState<ExLog[]>([]);
   const [stack, setStack] = useState<any[]>([]);
   const [progression, setProgression] = useState<ProgressionLog | null>(null);
-  const [sets, setSets] = useState(3);
-  const [reps, setReps] = useState(10);
-  const [weight, setWeight] = useState(20);
+  const [rows, setRows] = useState<SetEntry[]>(() => seedSets(3, 20, 10));
   const [difficulty, setDifficulty] = useState(3);
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
   const restRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -205,13 +205,18 @@ export const Workout: React.FC = () => {
     // history behind it still opens on its own prescription instead of the
     // generic 3 x 10 @ 20. Progression, when there IS history, then overrides —
     // a measured recommendation beats a remembered one.
-    if (typeof ex.sets === 'number' && ex.sets > 0) setSets(ex.sets);
-    if (typeof ex.reps === 'number' && ex.reps > 0) setReps(ex.reps);
-    if (ex.bodyweight) setWeight(0);
-    else if (typeof ex.weight === 'number' && ex.weight > 0) setWeight(ex.weight);
+    const n = typeof ex.sets === 'number' && ex.sets > 0 ? ex.sets : 3;
+    const r = typeof ex.reps === 'number' && ex.reps > 0 ? ex.reps : 10;
+    const w = ex.bodyweight ? 0 : typeof ex.weight === 'number' && ex.weight > 0 ? ex.weight : 20;
+    setRows(seedSets(n, w, r));
     if (!profile?.uid) return;
     analyzeProgression(profile.uid, ex.id).then(p => {
-      if (p) { setProgression(p); if (!ex.bodyweight) setWeight(p.suggestedWeight); setReps(p.suggestedReps); }
+      if (!p) return;
+      setProgression(p);
+      // Only rows not yet lifted take the suggestion; a ticked set is history.
+      setRows(prev => prev.map(row => row.done || row.warmup ? row : {
+        ...row, reps: p.suggestedReps, weight: ex.bodyweight ? row.weight : p.suggestedWeight,
+      }));
     });
   }, [curIdx, activeWorkout]);
 
@@ -267,8 +272,14 @@ export const Workout: React.FC = () => {
   }, [location.state]);
 
   const nextExercise = () => {
-    const log: ExLog = { exerciseId: stack[curIdx].id, name: stack[curIdx].name, sets, reps, weight, difficulty };
-    const updated = [...exLogs, log];
+    const saved = setsToSave(rows);
+    const sum = summarizeSets(saved);
+    const log: ExLog = {
+      exerciseId: stack[curIdx].id, name: stack[curIdx].name,
+      sets: sum.sets, reps: sum.reps, weight: sum.weight, difficulty, setLog: saved,
+    };
+    // An exercise with no reps entered is skipped, not saved as an empty row.
+    const updated = saved.length ? [...exLogs, log] : exLogs;
     setExLogs(updated);
     if (curIdx < stack.length - 1) {
       setRestRemaining(DEFAULT_REST);
@@ -307,6 +318,8 @@ export const Workout: React.FC = () => {
       });
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
+        // Warm-ups only: nothing to progress from or to set a record with.
+        if (!log.sets) continue;
         const pr = await updateProgression(profile.uid, log.exerciseId, {
           completed: true,
           difficulty: log.difficulty,
@@ -588,20 +601,20 @@ export const Workout: React.FC = () => {
                   )}
 
                   <div className="grid grid-cols-2 gap-3">
-                    <NumberField label={t('Sets')} value={sets} onChange={setSets} />
-                    <NumberField label={t('Reps')} value={reps} onChange={setReps} />
                     <div className="col-span-2">
-                      {/* Typed in kg or lb; stored in kg, converted once (units.loadToKg).
-                          A suggested load stays exact kg until the field is edited. */}
-                      <label className="text-xs text-text-dim font-medium ml-1 mb-1.5 block" htmlFor="ff-set-weight">{t('Weight ({unit})', { unit: units.loadUnit })}</label>
-                      <UnitInput
-                        id="ff-set-weight"
-                        value={weight}
-                        unit={units.loadUnit}
-                        toDisplay={units.loadValue}
-                        fromDisplay={units.loadToKg}
-                        onValue={setWeight}
-                        className="num w-full h-14 glass rounded-2xl text-center text-2xl font-semibold text-white focus:outline-none focus:border-accent/40 transition-colors"
+                      {/* One row per set. Weights typed in kg or lb, stored in kg
+                          (units.loadToKg). Ticking a set starts the rest timer. */}
+                      <SetTable
+                        rows={rows}
+                        onRows={setRows}
+                        units={units}
+                        bodyweight={!!stack[curIdx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
+                        onDone={(i) => {
+                          haptic('light');
+                          // Rest after a set only while there is more to lift.
+                          const moreHere = rows.some((r, j) => j !== i && !r.done);
+                          if (moreHere || curIdx < stack.length - 1) setRestRemaining(DEFAULT_REST);
+                        }}
                       />
                     </div>
                     <div className="col-span-2">
@@ -630,7 +643,7 @@ export const Workout: React.FC = () => {
                   >
                     {isSaving ? <Loader2 className="animate-spin" size={18} /> : (
                       <>
-                        <span>{curIdx < stack.length - 1 ? t('Log set & rest') : t('Finish session')}</span>
+                        <span>{curIdx < stack.length - 1 ? t('Next exercise') : t('Finish session')}</span>
                         <ArrowRight size={16} />
                       </>
                     )}
@@ -967,14 +980,3 @@ export const Workout: React.FC = () => {
   );
 };
 
-const NumberField: React.FC<{ label: string; value: number; onChange: (n: number) => void; float?: boolean }> = ({ label, value, onChange, float }) => (
-  <div>
-    <label className="text-xs text-text-dim font-medium ml-1 mb-1.5 block">{label}</label>
-    <input
-      type="number"
-      value={value}
-      onChange={(e) => onChange(float ? parseFloat(e.target.value) || 0 : parseInt(e.target.value) || 0)}
-      className="num w-full h-14 glass rounded-2xl text-center text-2xl font-semibold text-white focus:outline-none focus:border-accent/40 transition-colors"
-    />
-  </div>
-);

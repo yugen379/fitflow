@@ -249,7 +249,7 @@ console.log(`\n${C.b}Part E — no layout measuring on tab switches${C.x}`);
   const notWarmed = MENU.filter(([, k]) => !spec.includes(`'${k}'`)).map(([n]) => n);
   check('those pages are warmed on idle after sign-in', notWarmed.length === 0, notWarmed.join(', '));
   check('prefetch records loaded modules through the same loader navigation uses', /void loadRoute\(route\)/.test(pf) && /loaded\.set\(route, m\)/.test(pf));
-  check('lazyPage picks once per mount (no remount when the module arrives)', /useState\(\(\) => \{[\s\S]*loadedRoute\(route\)/.test(src('src/lib/lazyPage.tsx')));
+  check('lazyPage picks once per mount (no remount when the module arrives)', /useState\(\(\) => \{[\s\S]*loadedRoute\(route\)/.test(src('src/lib/lazyPage.ts')));
   check('CONTROL: the lazyPage check rejects a bare React.lazy page',
     !new RegExp(`const Settings = lazyPage\\('settings'`).test("const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));"));
   check('CONTROL: the layout pattern catches a layoutId', LAYOUT.test('<motion.div layoutId="x">') && LAYOUT.test('      layout\n') && !LAYOUT.test('className="layout-grid"'));

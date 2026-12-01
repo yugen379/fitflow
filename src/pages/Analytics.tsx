@@ -22,6 +22,7 @@ import { StreakHeatmap } from '../components/StreakHeatmap';
 import { RetentionCard } from '../components/RetentionCard';
 import { getRetentionStats } from '../services/analyticsService';
 import { getLanguage, msg, t, tDyn, tMuscle } from '../i18n/i18n';
+import { logVolume } from '../lib/setLog';
 
 const COLORS = ['#C6FF3D','#7DD3FC','#FF6B6B','#E7FF8C','#FFD38F','#D8B4FE'];
 const RADAR_GROUPS = [msg('Chest'), msg('Back'), msg('Legs'), msg('Shoulders'), msg('Arms'), msg('Core')];
@@ -144,7 +145,7 @@ export const Analytics: React.FC = () => {
   const buildVolume = (docs: any[]) => {
     const map:Record<string,number>={};
     for(let i=5;i>=0;i--){ const d=new Date(); d.setMonth(d.getMonth()-i); map[d.toLocaleDateString(getLanguage(),{month:'short'})]=0; }
-    docs.forEach(doc=>{ const ts=doc.timestamp?.toDate?.(); if(!ts)return; const m=ts.toLocaleDateString(getLanguage(),{month:'short'}); if(map[m]===undefined)return; (doc.exerciseLogs||[]).forEach((log:any)=>{ map[m]+=(log.sets||0)*(log.reps||0)*(log.weight||0); }); });
+    docs.forEach(doc=>{ const ts=doc.timestamp?.toDate?.(); if(!ts)return; const m=ts.toLocaleDateString(getLanguage(),{month:'short'}); if(map[m]===undefined)return; (doc.exerciseLogs||[]).forEach((log:any)=>{ map[m]+=logVolume(log); }); });
     setVolumeTrend(Object.entries(map).map(([month,volume])=>({month,volume:Math.round(volume)})));
   };
 

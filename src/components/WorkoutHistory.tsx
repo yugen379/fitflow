@@ -134,9 +134,15 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                     {w.exerciseLogs!.map((log: any, i: number) => (
                       <div key={i} className="flex justify-between items-center py-1.5">
                         <span className="text-white/85 text-sm">{log.name || log.exerciseName || t('Exercise')}</span>
-                        <span className="num text-xs text-text-dim">
-                          {log.sets || 0} × {log.reps || 0}
-                          {log.weight ? ` @ ${units.formatLoad(Number(log.weight))}` : ''}
+                        <span className="num text-xs text-text-dim text-right">
+                          {Array.isArray(log.setLog) && log.setLog.length
+                            // Per-set log: every set as lifted, warm-ups marked W.
+                            ? log.setLog.map((s: any) => `${s.warmup ? 'W ' : ''}${s.weight ? `${units.loadValue(Number(s.weight))}×` : ''}${s.reps}`).join(', ')
+                              + (log.setLog.some((s: any) => s.weight) ? ` ${units.loadUnit}` : '')
+                            : <>
+                              {log.sets || 0} × {log.reps || 0}
+                              {log.weight ? ` @ ${units.formatLoad(Number(log.weight))}` : ''}
+                            </>}
                         </span>
                       </div>
                     ))}

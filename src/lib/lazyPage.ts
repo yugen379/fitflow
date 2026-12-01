@@ -12,13 +12,12 @@
  * loaded the module, the page renders directly: no Suspense, no throttle.
  * Otherwise it falls back to React.lazy exactly as before.
  */
-import React, { lazy, useState } from 'react';
+import React, { createElement, lazy, useState } from 'react';
 import { loadRoute, loadedRoute, type RouteKey } from './prefetch';
 
-export function lazyPage<P extends object>(
-  route: RouteKey,
-  pick: (module: any) => React.ComponentType<P>,
-): React.FC<P> {
+type Pick<P> = (module: any) => React.ComponentType<P>;
+
+export function lazyPage<P extends object>(route: RouteKey, pick: Pick<P>): React.FC<P> {
   const Lazy = lazy(() => loadRoute(route).then((m) => ({ default: pick(m) })));
   const Page: React.FC<P> = (props) => {
     // Decided once per mount: switching from <Lazy> to the real component on a
@@ -28,7 +27,7 @@ export function lazyPage<P extends object>(
       const m = loadedRoute(route);
       return m ? pick(m) : null;
     });
-    return Ready ? <Ready {...props} /> : <Lazy {...props} />;
+    return Ready ? createElement(Ready, props) : createElement(Lazy, props);
   };
   Page.displayName = `lazyPage(${route})`;
   return Page;
