@@ -255,6 +255,25 @@ console.log(`\n${C.b}Coach: mic in, Listen out${C.x}`);
   check('Coach has no Listen button', (await listenButtons()) === 0);
 }
 
+console.log(`\n${C.b}Workout session runs without voice${C.x}`);
+{
+  // The spoken cues were cut out of the session code (PRs, "session complete").
+  // A one-exercise quick start shows "Finish session" (no rest step); finishing
+  // runs exactly that code, so a broken callback shows up here.
+  errors.length = 0;
+  await page.goto(BASE + '/workout', { waitUntil: 'load', timeout: 45000 });
+  await page.getByText('Lift heavy', { exact: true }).first().click({ timeout: 15000 }).catch((e) => errors.push('start: ' + e.message));
+  const finish = page.getByRole('button', { name: /Finish session/ }).first();
+  const started = await finish.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
+  check('a Strength session starts', started);
+  check('no voice toggle in the session', (await page.locator('[aria-label="Toggle voice"]').count()) === 0);
+  await finish.click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
+  const summary = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
+  check('finishing saves the session and shows the summary', summary);
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors during the session', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 await browser.close();
 
 const total = pass + fail;

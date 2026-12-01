@@ -60,10 +60,21 @@ check('language map covers every app language', ['en', 'ms', 'id', 'es', 'pt', '
 console.log(`\n${C.b}Listen buttons removed, mic wired${C.x}`);
 const code = (p) => src(p).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).join('\n');
 const coach = code('src/pages/Coach.tsx');
-const noTts = ['src/pages/Coach.tsx', 'src/components/CoachBriefingCard.tsx', 'src/components/WeeklyRecap.tsx']
-  .filter((p) => /speechSynthesis|SpeechSynthesisUtterance|t\('Listen'\)|Volume2/.test(code(p)));
-check('no Listen button / text-to-speech in Coach, briefing card or recap', noTts.length === 0, noTts.join(', '));
-check('CONTROL: that pattern catches a Listen button', /speechSynthesis|SpeechSynthesisUtterance|t\('Listen'\)|Volume2/.test("<Volume2 size={11} /> {t('Listen')}"));
+// Every voice-OUTPUT control is gone app-wide (Listen buttons, Workout and Form
+// Check speaker toggles, the Profile "Voice coaching" setting): none could
+// work on Android. The Coach microphone is the only voice control left.
+const { readdirSync, statSync } = await import('node:fs');
+const walk = (dir) => readdirSync(dir).flatMap((f) => {
+  const p = `${dir}/${f}`;
+  return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|jsx?)$/.test(f) ? [p] : [];
+});
+const TTS = /speechSynthesis|SpeechSynthesisUtterance|t\('Listen'\)|\bVolume2\b|\bVolumeX\b|voiceCoachingEnabled|setVoiceOn/;
+const files = walk('src');
+const noTts = files.filter((p) => !p.endsWith('types.ts') && TTS.test(code(p)));
+check(`no text-to-speech or speaker toggle anywhere in the app (${files.length} files)`, noTts.length === 0, noTts.join(', '));
+check('CONTROL: that pattern catches a Listen button and a voice toggle', TTS.test("<Volume2 size={11} /> {t('Listen')}") && TTS.test('onClick={() => setVoiceOn(v => !v)}'));
+const mics = files.filter((p) => /startVoiceInput\(/.test(code(p)));
+check('the Coach microphone is the only voice control', mics.length === 1 && mics[0].endsWith('pages/Coach.tsx'), mics.join(', '));
 check('Coach mic uses voiceInput, not the browser API directly', /startVoiceInput\(/.test(coach) && !/webkitSpeechRecognition/.test(coach));
 check('Coach mic is only rendered where voice works', /\{voiceSupported && \(\s*<button/.test(coach));
 check('voice fills the text box instead of sending', /onText: \(heard\) => \{[\s\S]*?setInput\(text\)/.test(coach) && !/onText[\s\S]{0,200}send\(/.test(coach));

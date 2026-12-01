@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Volume2, VolumeX, Sparkles, AlertTriangle, CheckCircle2, Camera as CameraIcon, RefreshCcw, Timer } from 'lucide-react';
+import { X, Sparkles, AlertTriangle, CheckCircle2, Camera as CameraIcon, RefreshCcw, Timer } from 'lucide-react';
 import { analyzeFormFrame, FormFeedback } from '../services/geminiService';
 import { PoseOverlay } from './PoseOverlay';
 import type { FormVerdict } from '../lib/formRules';
-import { speechLang } from '../lib/coachCue';
 import { t, tDyn } from '../i18n/i18n';
 
 export interface FormCheckSummary {
@@ -28,7 +27,6 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const lastSpokenRef = useRef<string>('');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const inflightRef = useRef(false);
   const startedAtRef = useRef<number>(Date.now());
@@ -99,7 +97,6 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [history, setHistory] = useState<FormFeedback[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [paused, setPaused] = useState(false);
@@ -110,22 +107,15 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
     if (countdown <= 0) return;
     const timer = setTimeout(() => {
       setCountdown((c) => c - 1);
-      if (voiceOn && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(countdown - 1 > 0 ? String(countdown - 1) : t('Go'));
-        u.lang = speechLang();
-        window.speechSynthesis.speak(u);
-      }
     }, 1000);
     return () => clearTimeout(timer);
-  }, [countdown, voiceOn]);
+  }, [countdown]);
   const counting = countdown > 0;
   // Measured, on-device verdict — updates ~20x/sec, independent of Gemini.
   const [verdict, setVerdict] = useState<FormVerdict | null>(null);
   // null = still loading the model; false = unavailable, run Gemini-only.
   const [poseReady, setPoseReady] = useState<boolean | null>(null);
 
-  const lastMeasuredSpokenRef = useRef<string>('');
 
   /**
    * Every analysed frame. Records the sample, and speaks only when a DANGER
@@ -139,17 +129,7 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
     measuredRef.current.push({ status: v.status, score: v.score, cue });
     if (measuredRef.current.length > 400) measuredRef.current.shift();
 
-    if (voiceOn && v.status === 'danger' && cue && cue !== lastMeasuredSpokenRef.current && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(tDyn(cue));
-      u.lang = speechLang();
-      u.rate = 1.05;
-      window.speechSynthesis.speak(u);
-      lastMeasuredSpokenRef.current = cue;
-      lastSpokenRef.current = cue;
-    }
-    if (v.status !== 'danger') lastMeasuredSpokenRef.current = '';
-  }, [voiceOn]);
+  }, []);
 
   const start = useCallback(async (mode: 'user' | 'environment') => {
     setError(null);
@@ -176,7 +156,6 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
     return () => {
       streamRef.current?.getTracks().forEach(track => track.stop());
       if (intervalRef.current) clearInterval(intervalRef.current);
-      window.speechSynthesis?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facingMode]);
@@ -205,21 +184,13 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
       setHistory(prev => [fb, ...prev].slice(0, 5));
       allSamplesRef.current = [fb, ...allSamplesRef.current].slice(0, 60);
 
-      if (voiceOn && fb.cue && fb.cue !== lastSpokenRef.current && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(fb.cue);
-        u.lang = speechLang();
-        u.rate = 1.05;
-        window.speechSynthesis.speak(u);
-        lastSpokenRef.current = fb.cue;
-      }
     } catch {
       // swallow — next tick will retry
     } finally {
       setIsAnalyzing(false);
       inflightRef.current = false;
     }
-  }, [exerciseName, voiceOn, paused, counting]);
+  }, [exerciseName, paused, counting]);
   // First Gemini read the moment the countdown hits zero, not 3 s later.
   useEffect(() => { if (!counting) void captureAndAnalyze(); }, [counting]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -270,13 +241,6 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
             aria-label={t('Restart 5 second timer')}
           >
             <Timer size={14} /> {counting ? `${countdown}s` : '5s'}
-          </button>
-          <button
-            onClick={() => setVoiceOn(v => !v)}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${voiceOn ? 'bg-accent/12 border-accent/30 text-accent' : 'glass text-text-dim'}`}
-            aria-label={t('Toggle voice')}
-          >
-            {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
           </button>
           <button
             onClick={() => setFacingMode(m => m === 'user' ? 'environment' : 'user')}

@@ -6,7 +6,7 @@ import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDo
 import { auth, handleFirestoreError } from '../lib/firebase';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { Zap, WifiOff, Volume2, Calendar, HeartPulse, ChefHat, ChevronRight } from 'lucide-react';
+import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { awardXp } from '../services/xpService';

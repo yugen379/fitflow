@@ -14,13 +14,7 @@
 // a pace, a split or a distance. The cues say what to do with effort, which is
 // what the recorded data actually supports.
 
-import { getLanguage, msg, t, tDyn, type Lang } from '../i18n/i18n';
-
-/** BCP-47 voice for spoken coaching in the app's language. */
-const SPEECH_LANG: Record<Lang, string> = { en: 'en-US', ms: 'ms-MY', id: 'id-ID', es: 'es-ES', pt: 'pt-BR', hi: 'hi-IN' };
-
-/** The `lang` to put on a SpeechSynthesisUtterance so cues are read in the app's language. */
-export const speechLang = (): string => SPEECH_LANG[getLanguage()] ?? 'en-US';
+import { msg, t, tDyn } from '../i18n/i18n';
 
 export type Modality = 'strength' | 'cardio' | 'cycling' | 'swimming';
 

@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Play, Plus, Dumbbell, Bike, Waves, Zap, Sparkles, Loader2, ArrowRight,
-  TrendingUp, Trophy, CheckCircle2, Volume2, VolumeX, X, Timer, Camera, Share2, Check, Boxes, Flame, MapPin,
+  TrendingUp, Trophy, CheckCircle2, X, Timer, Camera, Share2, Check, Boxes, Flame, MapPin,
 } from 'lucide-react';
 import { FormCheck, FormCheckSummary } from '../components/FormCheck';
 import { AnimatedNumber } from '../components/AnimatedNumber';
@@ -21,7 +21,7 @@ import { prefetchHandlers } from '../lib/prefetch';
 import { AnatomyViewer } from '../components/3d/AnatomyViewer';
 import { hasClipFor } from '../biomechanics/motions';
 import { exerciseMotionNote } from '../biomechanics/exerciseMotions';
-import { coachCueFor, modalityOf, speechLang } from '../lib/coachCue';
+import { coachCueFor, modalityOf } from '../lib/coachCue';
 import { msg, t, tDyn } from '../i18n/i18n';
 import { useBackHandler } from '../lib/backButton';
 import { parseExercise, prettyLabel } from '../lib/exerciseParse';
@@ -69,7 +69,6 @@ export const Workout: React.FC = () => {
   const [reps, setReps] = useState(10);
   const [weight, setWeight] = useState(20);
   const [difficulty, setDifficulty] = useState(3);
-  const [voiceOn, setVoiceOn] = useState(() => profile?.voiceCoachingEnabled ?? false);
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
   const restRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [showFormCheck, setShowFormCheck] = useState(false);
@@ -84,7 +83,6 @@ export const Workout: React.FC = () => {
   // discard guard; on the summary it just closes the summary.
   useBackHandler(!!activeWorkout, () => {
     if (step === 'summary') {
-      window.speechSynthesis?.cancel();
       setActiveWorkout(null);
       setShared(false);
       return true;
@@ -162,17 +160,6 @@ export const Workout: React.FC = () => {
     units.formatLoad,
   );
 
-  useEffect(() => { if (profile?.voiceCoachingEnabled !== undefined) setVoiceOn(profile.voiceCoachingEnabled); }, [profile?.voiceCoachingEnabled]);
-
-  const speak = useCallback((text: string) => {
-    if (!voiceOn || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = speechLang();
-    u.rate = 1.0;
-    window.speechSynthesis.speak(u);
-  }, [voiceOn]);
-
   useEffect(() => {
     if (profile?.goal && !aiPlan && !isGenerating) {
       setIsGenerating(true);
@@ -234,13 +221,9 @@ export const Workout: React.FC = () => {
     if (restRemaining <= 0) {
       if (restRef.current) clearInterval(restRef.current);
       const nextName = stack[curIdx]?.name;
-      speak(nextName ? t('Rest over. Next: {name}.', { name: nextName }) : t('Rest over. Next: continue.'));
       setRestRemaining(null);
       return;
     }
-    if (restRemaining === 3) speak(t('Three'));
-    if (restRemaining === 2) speak(t('Two'));
-    if (restRemaining === 1) speak(t('One'));
     restRef.current = setTimeout(() => setRestRemaining(r => (r ?? 0) - 1), 1000);
     return () => { if (restRef.current) clearTimeout(restRef.current); };
   }, [restRemaining]);
@@ -255,7 +238,6 @@ export const Workout: React.FC = () => {
     );
     setStack(s); setActiveWorkout(type); setStep('active'); setCurIdx(0); setTimer(0); setExLogs([]);
     setPrs([]); setShared(false); setRestRemaining(null); setFormChecks([]);
-    speak(t('Starting {type}. First up: {name}.', { type: tDyn(type), name: s[0].name }));
   };
 
   // A session handed over from the Library's saved plans.
@@ -289,7 +271,6 @@ export const Workout: React.FC = () => {
     const updated = [...exLogs, log];
     setExLogs(updated);
     if (curIdx < stack.length - 1) {
-      speak(t('Set logged. Rest {n} seconds.', { n: DEFAULT_REST }));
       setRestRemaining(DEFAULT_REST);
       setCurIdx(curIdx + 1);
     } else {
@@ -300,7 +281,6 @@ export const Workout: React.FC = () => {
   const skipRest = () => {
     if (restRef.current) clearTimeout(restRef.current);
     setRestRemaining(null);
-    speak(t('Skipping rest.'));
   };
 
   const [prs, setPrs] = useState<{ name: string; type: 'weight' | 'reps' | '1rm'; value: number }[]>([]);
@@ -339,7 +319,6 @@ export const Workout: React.FC = () => {
       }
       setPrs(newPRs);
       if (newPRs.length > 0) {
-        speak(t('New personal record on {name}!', { name: newPRs[0].name }));
         setTimeout(() => celebratePR(), 250);
         // Asked on the session summary, never mid-set (the Lab's per-set PRs
         // deliberately do not ask).
@@ -350,10 +329,6 @@ export const Workout: React.FC = () => {
       try { await checkAndAwardBadge(profile.uid, 'iron_will'); } catch {}
       try { await checkWorkoutTimeBadge(profile.uid); } catch {}
       try { await checkCalorieBadge(profile.uid, cals); } catch {}
-      const spoken = { min: Math.floor(timer / 60), n: units.formatEnergyNumber(cals) };
-      speak(units.energyUnit === 'kJ'
-        ? t('Session complete. {min} minutes. {n} kilojoules.', spoken)
-        : t('Session complete. {min} minutes. {n} calories.', spoken));
       setStep('summary');
     } catch (err) {
       // logWorkout already queues offline on failure, so the data is safe — just move
@@ -510,16 +485,6 @@ export const Workout: React.FC = () => {
                     <h3 className="font-display text-xl font-bold text-white tracking-tight">{stack[curIdx]?.name}</h3>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => { setVoiceOn(v => { const n = !v; showToast(n ? t('Voice on') : t('Voice off'), 'info'); return n; }); }}
-                      className={cn(
-                        'w-10 h-10 rounded-xl flex items-center justify-center border transition-colors',
-                        voiceOn ? 'bg-accent/12 border-accent/30 text-accent' : 'glass text-text-dim',
-                      )}
-                      aria-label={t('Toggle voice')}
-                    >
-                      {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-                    </button>
                     <div className="glass px-3 py-2 rounded-xl">
                       <span className="num text-white font-semibold text-base">
                         {String(Math.floor(timer / 60)).padStart(2, '0')}:{String(timer % 60).padStart(2, '0')}
@@ -684,7 +649,6 @@ export const Workout: React.FC = () => {
                         setConfirmQuit(true);
                         return;
                       }
-                      window.speechSynthesis?.cancel();
                       setConfirmQuit(false);
                       setActiveWorkout(null);
                     }}
@@ -771,7 +735,7 @@ export const Workout: React.FC = () => {
               <div className="flex flex-col h-full p-6 space-y-5 overflow-y-auto relative">
                 <div className="absolute inset-0 bg-gradient-to-b from-accent/[0.04] to-transparent pointer-events-none" />
                 <button
-                  onClick={() => { window.speechSynthesis?.cancel(); setActiveWorkout(null); }}
+                  onClick={() => { setActiveWorkout(null); }}
                   className="self-end w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white"
                   aria-label={t('Close')}
                 >
@@ -892,7 +856,7 @@ export const Workout: React.FC = () => {
                       : (<><Share2 size={16} /> {t('Share to community feed')}</>)}
                   </button>
                   <button
-                    onClick={() => { window.speechSynthesis?.cancel(); setActiveWorkout(null); setShared(false); }}
+                    onClick={() => { setActiveWorkout(null); setShared(false); }}
                     className="btn-3d w-full h-14"
                   >
                     {t('Done')}

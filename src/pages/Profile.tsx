@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
   Settings, LogOut, Crown, ChevronRight, Weight, Activity, User as UserIcon,
-  LineChart as LineChartIcon, Plus, Loader2, Zap, Volume2, VolumeX, TrendingUp, X, Trophy,
+  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { WorkoutHistory } from '../components/WorkoutHistory';
@@ -188,18 +188,6 @@ export const Profile: React.FC = () => {
     }
   };
 
-  const toggleVoiceCoaching = async () => {
-    if (!profile?.uid) return;
-    try {
-      await updateDoc(doc(db, 'users', profile.uid), {
-        voiceCoachingEnabled: !profile.voiceCoachingEnabled,
-      });
-      showToast(!profile.voiceCoachingEnabled ? t('Voice coaching on') : t('Voice coaching off'));
-    } catch {
-      showToast(t('Toggle failed'), 'error');
-    }
-  };
-
   const ent = getEntitlement(profile);
   // Crown badge appears for anyone with active Pro access (trial or paid).
   const isPremium = ent.isPro;
@@ -363,21 +351,6 @@ export const Profile: React.FC = () => {
         <StatCard icon={Activity} label={t('Body fat')} value={profile?.latestBodyFat?.toString() || '–'} unit="%" />
         <StatCard icon={TrendingUp} label={t('Muscle mass')} {...units.weightParts(profile?.latestMuscleMass)} />
         <StatCard icon={Zap} label="BMI" value={profile?.weight && profile?.height ? calculateBMI(profile.weight, profile.height) || '–' : '–'} unit="" />
-      </div>
-
-      {/* Preferences */}
-      <div className="glass p-5 space-y-4">
-        <h2 className="font-display text-lg font-bold text-white tracking-tight">{t('Preferences')}</h2>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            {profile?.voiceCoachingEnabled ? <Volume2 className="text-accent" size={18} /> : <VolumeX className="text-text-dim" size={18} />}
-            <div>
-              <p className="text-white font-medium text-sm">{t('Voice coaching')}</p>
-              <p className="text-xs text-text-dim">{t('Real-time cues during workouts')}</p>
-            </div>
-          </div>
-          <Toggle on={!!profile?.voiceCoachingEnabled} onChange={toggleVoiceCoaching} />
-        </div>
       </div>
 
       {/* Streak heatmap */}
@@ -642,23 +615,6 @@ const ProfileMenuItem: React.FC<{ icon: any; label: string; danger?: boolean; on
       <span className={cn('font-medium text-sm', danger ? 'text-red-400' : 'text-white')}>{label}</span>
     </div>
     <ChevronRight className="text-text-dim group-hover:text-white transition-colors" size={18} />
-  </button>
-);
-
-const Toggle: React.FC<{ on: boolean; onChange: () => void }> = ({ on, onChange }) => (
-  <button
-    onClick={onChange}
-    className={cn(
-      'w-11 h-6 rounded-full transition-all relative px-0.5 flex items-center',
-      on ? 'bg-accent' : 'bg-white/[0.08]',
-    )}
-    role="switch"
-    aria-checked={on}
-  >
-    <div className={cn(
-      'w-5 h-5 rounded-full bg-white transition-transform',
-      on ? 'translate-x-5' : 'translate-x-0',
-    )} />
   </button>
 );
 
