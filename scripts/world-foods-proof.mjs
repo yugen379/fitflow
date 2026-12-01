@@ -65,6 +65,14 @@ for (const [q, kcal] of Object.entries({ paneer: 305, ragi: 321, bajra: 348 })) 
   const w = await lookupWorld(q);
   ok(`"${q}" found in world table at ${kcal} kcal`, !!w && Math.abs(w.per100.kcal - kcal) <= 2, w ? `${w.matched} ${w.per100.kcal}` : 'none');
 }
+// Every source in the data is credited in Terms section 9.
+const { FOOD_DATA_SOURCES } = await import('../src/data/foodDataSources.ts');
+const credited = (list) => new Set(list.flatMap((l) => l.split(' — ')[0].split(',').map((s) => s.trim())));
+const uncredited = (list) => [...srcs].filter((s) => !credited(list).has(s));
+ok('every world-table source is credited in Terms', uncredited(FOOD_DATA_SOURCES).length === 0, uncredited(FOOD_DATA_SOURCES).join(','));
+ok('CONTROL: dropping the Japan credit is caught', uncredited(FOOD_DATA_SOURCES.filter((l) => !l.startsWith('JP'))).join() === 'JP');
+const terms = readFileSync(new URL('../src/pages/Terms.tsx', import.meta.url), 'utf8');
+ok('Terms page renders the credits list', /<List items=\{FOOD_DATA_SOURCES\} \/>/.test(terms));
 ok('"bulgogi sauce" still finds the sauce when asked', /sauce/i.test((await lookupWorld('bulgogi sauce'))?.matched || ''));
 ok('"kimchi" is a kimchi, not a sauce or powder', /kimchi/i.test((await lookupWorld('kimchi'))?.matched || '') && !/sauce|powder/i.test((await lookupWorld('kimchi'))?.matched || ''));
 ok('those foods were missing before (offline tables)', ['haggis', 'vegemite', 'lamington'].every((q) => !lookupOffline(q)));

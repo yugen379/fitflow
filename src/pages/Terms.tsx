@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { LogoMark } from '../components/Logo';
 import { LEGAL, publisherBlock } from '../lib/legal';
 import { TRIAL_DAYS } from '../lib/billing';
+import { FOOD_DATA_SOURCES } from '../data/foodDataSources';
 
 // Identity comes from src/lib/legal.ts, gated by scripts/check-legal.mjs.
 const COMPANY = LEGAL.name;
@@ -127,6 +128,13 @@ export const Terms: React.FC = () => {
             those services is governed by their own terms; we are not responsible
             for them.
           </p>
+          <p>
+            Food values also come from USDA FoodData Central and from these
+            official food composition tables, which remain the work of their
+            publishers. Values are per 100 g edible portion, and we may have
+            shortened or reworded food names:
+          </p>
+          <List items={FOOD_DATA_SOURCES} />
         </Section>
 
         <Section title="10. Disclaimers">
