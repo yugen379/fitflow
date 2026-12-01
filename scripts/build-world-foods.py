@@ -13,6 +13,7 @@ Sources (all free official releases; credit them in the app's about/legal page):
     AU   AFCD Release 3, Food Standards Australia New Zealand
     KR   Korean Food Composition Database 9.3 (English), RDA Korea
     WA   West African FCT 2019, FAO/INFOODS
+    TH/ID/VN/KH/LA  SMILING project South-East Asia FCTs 2013 (EU FP7), via FAO/INFOODS
 """
 import json, math, os, re, sys, warnings
 import pandas as pd
@@ -101,7 +102,58 @@ def wa():
         add("WA", r[1], num(r[7]), num(r[9]), num(r[11]), num(r[10]), 0, num(r[12]) or 0)
 
 
-for fn in (uk, au, kr, wa):
+def _col(header, *tags):
+    """Index of the first header cell whose INFOODS tag (text before '(' / newline) is one of tags."""
+    norm = [re.split(r"[\s(]", str(h).strip().upper(), 1)[0] for h in header]
+    for t in tags:
+        if t in norm:
+            return norm.index(t)
+    return None
+
+
+# SMILING (EU FP7) South-East Asia FCTs, FAO/INFOODS. (file tag, sheet, header row 0-based, src)
+SMILING = [
+    ("Thailand_150513", "user FCT", 1, "TH"),
+    ("Indonesia_070813", "FCT_INA_05082013_FINAL", 0, "ID"),
+    ("Vietnam_180713", "WP3 FCT", 1, "VN"),
+    ("_Cambodia_010813", "User FCT", 1, "KH"),
+    ("Laos_010813", "FCTB", 0, "LA"),
+]
+
+
+# Spelling slips in the source names that would hide a food from search.
+SEA_TYPOS = {r"\bStricky\b": "Sticky", r"\bTurmeris\b": "Turmeric"}
+
+
+def sea():
+    base = os.path.join(D, "FAO_INFOODS_All_Datasets", "www.fao.org")
+    for tag, sheet, hrow, src in SMILING:
+        raw = pd.read_excel(os.path.join(base, f"D3_5a_SMILING_FCT_{tag}_protected.xlsx"), sheet_name=sheet,
+                            header=None, dtype=object)
+        h = list(raw.iloc[hrow])
+        name = next(i for i, v in enumerate(h) if re.search(r"(corrected food name|name.*engl)", str(v), re.I))
+        # Cambodia lists ENERC as kJ/kcal, original/standardised: take the last kcal one.
+        kcal = [i for i, v in enumerate(h) if re.match(r"\s*(ENERC|ENERGY)\b(?!T)", str(v), re.I)
+                and "KJ" not in str(v).upper()][-1]
+        p = _col(h, "PROTCNT", "PROT", "PROTEIN")
+        f = _col(h, "FAT")
+        avl = _col(h, "CHOAVLDF")
+        tot = _col(h, "CHOCDF")
+        fib = _col(h, "FIBTG", "FIBC")
+        before = len(rows)
+        for r in raw.iloc[hrow + 1:].itertuples(index=False):
+            fb = num(r[fib]) if fib is not None else None
+            c = num(r[avl]) if avl is not None else None
+            if c is None and tot is not None and num(r[tot]) is not None:
+                c = max(0.0, num(r[tot]) - (fb or 0))  # total carbs include fibre
+            nm = str(r[name]).strip()
+            for bad, good in SEA_TYPOS.items():
+                nm = re.sub(bad, good, nm, flags=re.I)
+            add(src, nm[:1].upper() + nm[1:], num(r[kcal]), num(r[p]), c, num(r[f]), 0, fb or 0)
+        print(f"  {src}: +{len(rows) - before}, {rejected.get(src, 0)} rejected")
+
+
+for fn in (uk, au, kr, wa, sea):
     try:
         before = len(rows)
         fn()
