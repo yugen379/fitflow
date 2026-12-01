@@ -181,6 +181,21 @@ const workoutSlice = createSlice({
       resetSetAccumulators(state);
     },
 
+    /**
+     * Swap the movement set (Gym <-> Home) mid-session. Unlike sessionStarted it
+     * keeps the sets already logged and the elapsed time, so switching place
+     * never throws work away. An empty queue is ignored.
+     */
+    queueReplaced(state, action: PayloadAction<{ queue: QueuedExercise[]; equipment: EquipmentId }>) {
+      if (action.payload.queue.length === 0) return;
+      state.queue = action.payload.queue;
+      state.currentIndex = 0;
+      state.equipment = action.payload.equipment;
+      state.restRemaining = null;
+      if (state.status === 'resting') state.status = 'active';
+      resetSetAccumulators(state);
+    },
+
     equipmentChanged(state, action: PayloadAction<EquipmentId>) {
       state.equipment = action.payload;
     },
@@ -316,6 +331,7 @@ export const {
   sessionStarted,
   exerciseSelected,
   exerciseQueued,
+  queueReplaced,
   equipmentChanged,
   repCounted,
   repCountAdjusted,

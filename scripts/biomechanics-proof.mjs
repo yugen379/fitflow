@@ -996,6 +996,45 @@ console.log(`\n${C.b}${C.c}Part F — fuzz (hostile input, zero tolerance)${C.x}
   check('3,000-frame pipeline soak across all clips: zero throws', throws === 0);
 }
 
+// ─── Gym or Home ─────────────────────────────────────────────────────────────
+console.log(`\n${C.c}Gym or Home${C.x}`);
+{
+  const places = await import('../src/biomechanics/places.ts');
+  const { resolveEquipment } = await import('../src/biomechanics/motions.ts');
+  const { readFileSync } = await import('node:fs');
+  const home = places.homeQueue();
+  check('home set has all 5 moves', home.map((q) => q.exerciseId).join() === 'pushups,squats,lunges_db,goblet_squat,dumbbell_row', home.map((q) => q.exerciseId).join());
+  const clips = home.map((q) => getClip(q.clipId));
+  check('every home move has a real, non-simplified 3D clip', clips.every((c) => c && !c.simplified && c.keyframes?.length > 1));
+  check('home clips are library clips, never the gym barbell squat', home.every((q) => q.clipId !== 'squats' && q.clipId.endsWith(q.exerciseId)));
+  const eq = (id) => resolveEquipment(getClip(home.find((q) => q.exerciseId === id).clipId), places.PLACE_EQUIPMENT.home);
+  check('home goblet squat holds a dumbbell, not a kettlebell', eq('goblet_squat') === 'dumbbell', eq('goblet_squat'));
+  check('home push-up and squat stay bodyweight', eq('pushups') === 'bodyweight' && eq('squats') === 'bodyweight');
+  check('bodyweight moves start at 0 kg', home.filter((q) => ['pushups', 'squats'].includes(q.exerciseId)).every((q) => q.targetWeightKg === 0));
+  check('parsePlace accepts gym/home only', places.parsePlace('home') === 'home' && places.parsePlace('gym') === 'gym' && places.parsePlace('HOME') === null && places.parsePlace(undefined) === null);
+  check('loadPlace defaults to gym without storage', places.loadPlace() === 'gym');
+
+  // Switching place mid-session keeps the work already logged.
+  const gymQ = [buildQueueEntry({ exerciseId: 'squats', name: 'Squat', clipId: 'squats' }), buildQueueEntry({ exerciseId: 'deadlift', name: 'Deadlift', clipId: 'deadlift' })];
+  let s = workoutReducer(undefined, sessionStarted({ workoutType: 'Strength', queue: gymQ, equipment: 'barbell' }));
+  s = workoutReducer(s, exerciseSelected(1));
+  s = workoutReducer(s, repCounted());
+  s = workoutReducer(s, setLogged({ weightKg: 100, rpe: 8 }));
+  s = workoutReducer(s, elapsedTicked());
+  const before = { sets: s.completedSets.length, elapsed: s.elapsedSec, id: s.sessionId };
+  const sw = workoutReducer(s, workoutModule.queueReplaced({ queue: home, equipment: 'dumbbell' }));
+  check('queueReplaced swaps in the home set at its first move', sw.queue.length === 5 && sw.currentIndex === 0 && sw.queue[0].exerciseId === 'pushups');
+  check('queueReplaced keeps logged sets, elapsed time and the session', sw.completedSets.length === before.sets && before.sets === 1 && sw.elapsedSec === before.elapsed && sw.sessionId === before.id);
+  check('queueReplaced sets the home equipment', sw.equipment === 'dumbbell');
+  check('queueReplaced ignores an empty queue', workoutReducer(s, workoutModule.queueReplaced({ queue: [], equipment: 'dumbbell' })).queue.length === 2);
+  const CONTROL = workoutReducer(s, sessionStarted({ workoutType: 'Strength', queue: home, equipment: 'dumbbell' }));
+  check('CONTROL: restarting the session instead would have lost the set', CONTROL.completedSets.length === 0);
+
+  const lab = readFileSync(new URL('../src/pages/Lab.tsx', import.meta.url), 'utf8');
+  check('Lab shows a Gym/Home radiogroup', /role="radiogroup" aria-label=\{t\('Where are you training\?'\)\}/.test(lab) && /role="radio"/.test(lab));
+  check('Lab switches place with queueReplaced, not sessionStarted', /dispatch\(queueReplaced\(\{ queue, equipment: PLACE_EQUIPMENT\[place\] \}\)\)/.test(lab));
+}
+
 // ─── Summary ─────────────────────────────────────────────────────────────────
 const total = passCount + failCount;
 console.log(`\n${C.b}Result: ${passCount}/${total} checks passed${C.x}`);

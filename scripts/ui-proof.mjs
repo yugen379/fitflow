@@ -223,6 +223,24 @@ for (const [route, marker, isPublic] of ROUTES) {
   check(`${route.padEnd(18)}${isPublic ? ' (public)' : ''}`, ok, why);
 }
 
+console.log(`\n${C.b}Lab: Gym or Home${C.x}`);
+{
+  const tabs = async () => (await page.locator('[role="tablist"] [role="tab"]').allInnerTexts().catch(() => [])).join(' | ');
+  await page.goto(BASE + '/lab', { waitUntil: 'load', timeout: 45000 });
+  await page.waitForSelector('[data-testid="place-picker"]', { timeout: 20000 }).catch(() => {});
+  const gymTabs = await tabs();
+  check('Lab opens on the gym set (barbell lifts)', /Deadlift/i.test(gymTabs) && !/Push-Ups/i.test(gymTabs), gymTabs);
+  await page.locator('[data-testid="place-picker"] [role="radio"]').nth(1).click().catch(() => {});
+  await page.waitForFunction(() => document.body.innerText.includes('Push-Ups'), null, { timeout: 10000 }).catch(() => {});
+  const homeTabs = await tabs();
+  check('tapping Home shows the 5 home moves', ['Push-Ups', 'Squats', 'Lunges', 'Goblet Squat', 'Dumbbell Row'].every((n) => homeTabs.includes(n)) && !/Deadlift/i.test(homeTabs), homeTabs);
+  check('Home is marked selected and in the URL', (await page.locator('[data-testid="place-picker"] [role="radio"]').nth(1).getAttribute('aria-checked')) === 'true' && new URL(page.url()).searchParams.get('place') === 'home');
+  await page.screenshot({ path: (process.env.TEMP || '.') + '/lab-home.png' });
+  await page.goto(BASE + '/lab', { waitUntil: 'load', timeout: 45000 });
+  await page.waitForFunction(() => document.body.innerText.includes('Push-Ups'), null, { timeout: 10000 }).catch(() => {});
+  check('Home is remembered after leaving and coming back', (await tabs()).includes('Push-Ups'), await tabs());
+}
+
 await browser.close();
 
 const total = pass + fail;

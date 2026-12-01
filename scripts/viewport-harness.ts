@@ -10,7 +10,8 @@
  */
 
 import { AvatarScene } from '../src/biomechanics/avatarScene';
-import { getClip, sampleClip, EQUIPMENT } from '../src/biomechanics/motions';
+import { getClip, sampleClip, EQUIPMENT, resolveEquipment, solveOptionsFor } from '../src/biomechanics/motions';
+import { homeQueue, PLACE_EQUIPMENT } from '../src/biomechanics/places';
 import { barPosition, readJointAngles, solvePose } from '../src/biomechanics/rig';
 import { QUALITY_PROFILES } from '../src/biomechanics/viewportSlice';
 import { MUSCLE_COUNT } from '../src/biomechanics/types';
@@ -127,6 +128,55 @@ const run = async () => {
       `${(coverage * 100).toFixed(2)}% of the canvas is lit`);
   } catch (error) {
     step('pixels can be read back', false, String(error));
+  }
+
+  // The Lab's Home set: generated library clips, solved the way the component
+  // does (solveOptionsFor + the equipment Home resolves to). Each must draw.
+  try {
+    scene.setQuality(QUALITY_PROFILES.balanced, 480, 640, 1);
+    const context = scene.renderer.getContext();
+    const pixels = new Uint8Array(480 * 640 * 4);
+    const dark: string[] = [];
+    let homeFrames = 0;
+    for (const q of homeQueue()) {
+      const clip = getClip(q.clipId!)!;
+      const equipment = resolveEquipment(clip, PLACE_EQUIPMENT.home);
+      const opts = solveOptionsFor(clip, equipment);
+      const framing: Vec3[] = [];
+      for (let i = 0; i <= 24; i++) {
+        const { pose } = sampleClip(clip, i / 24, activation);
+        const s = solvePose(pose, opts);
+        framing.push(s.head, s.toeL, s.toeR, s.kneeR, s.wristR, s.wristL, s.pelvis);
+      }
+      scene.setBarPath([]);
+      scene.setFraming(framing);
+      // Start from an empty canvas so a clip that draws nothing cannot pass on the last clip's pixels.
+      context.clearColor(0, 0, 0, 0);
+      context.clear(context.COLOR_BUFFER_BIT);
+      for (let i = 0; i <= 30; i++) {
+        const t = i / 30;
+        const { pose } = sampleClip(clip, t, activation);
+        const skeleton = solvePose(pose, opts);
+        scene.update({
+          skeleton, activation, trunkDeg: pose.trunkDeg,
+          bar: barPosition(skeleton, clip.barAnchor, pose.trunkDeg),
+          pathProgress: t, equipment, supine: clip.posture === 'supine',
+        }, LAYERS);
+        scene.setCamera(-0.62, Math.PI / 2 - 0.16, 1, 0);
+        scene.render();
+        homeFrames++;
+      }
+      context.readPixels(0, 0, 480, 640, context.RGBA, context.UNSIGNED_BYTE, pixels);
+      let lit = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] > 8 && (pixels[i] > 8 || pixels[i + 1] > 8 || pixels[i + 2] > 8)) lit++;
+      }
+      if (lit / (480 * 640) <= 0.01) dark.push(`${q.exerciseId} ${((lit / (480 * 640)) * 100).toFixed(2)}%`);
+    }
+    step(`Lab Home set: ${homeFrames} frames across 5 home clips`, homeFrames === 155, `got ${homeFrames}`);
+    step('every Home clip actually draws the avatar', dark.length === 0, dark.join(', '));
+  } catch (error) {
+    step('Lab Home set renders', false, String(error));
   }
 
   // Shader programs report their own compile status; an error log here means a

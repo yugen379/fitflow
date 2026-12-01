@@ -8,9 +8,9 @@
  * straight into the movement being discussed.
  */
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Info, Loader2 } from 'lucide-react';
+import { ChevronLeft, Dumbbell, Home as HomeIcon, Info, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { haptic } from '../lib/haptics';
@@ -39,7 +39,8 @@ import { exerciseClipId, getClip, getClipOrDefault } from '../biomechanics/motio
 import { selectCompletedSets, selectCurrentExercise, selectElapsedSec, selectSessionStatus } from '../biomechanics/selectors';
 import { store as biomechanicsStore, useAppDispatch, useAppSelector } from '../biomechanics/store';
 import { useBiomechanicsControls } from '../biomechanics/useBiomechanicsControls';
-import { buildQueueEntry, exerciseQueued, exerciseSelected, sessionFinished, sessionStarted } from '../biomechanics/workoutSlice';
+import { buildQueueEntry, exerciseQueued, exerciseSelected, queueReplaced, sessionFinished, sessionStarted } from '../biomechanics/workoutSlice';
+import { homeQueue, loadPlace, parsePlace, PLACE_EQUIPMENT, savePlace, type TrainingPlace } from '../biomechanics/places';
 
 /**
  * A translated sentence with some values emphasised: `{name}` placeholders in
@@ -73,7 +74,10 @@ const LabInner: React.FC = () => {
   const requestedExercise = searchParams.get('exercise');
   const sessionQueue = useAppSelector((state) => state.workout.queue);
 
-  const queue = useMemo(() => {
+  // Gym or Home: a ?place= deep link wins, then the last choice on this device.
+  const [place, setPlace] = useState<TrainingPlace>(() => parsePlace(searchParams.get('place')) ?? loadPlace());
+
+  const gymQueue = useMemo(() => {
     if (!manifest) return [];
     return manifest.clips.map((clip) =>
       buildQueueEntry({
@@ -86,13 +90,38 @@ const LabInner: React.FC = () => {
       }),
     );
   }, [manifest]);
+  const homeSet = useMemo(() => homeQueue(), []);
+  const queue = place === 'home' ? homeSet : gymQueue;
 
   // Open a session as soon as the manifest lands, so the viewport always has a
   // clip and the telemetry accumulators always have somewhere to go.
   useEffect(() => {
     if (queue.length === 0 || status !== 'idle') return;
-    dispatch(sessionStarted({ workoutType: 'Strength', queue, equipment: 'barbell' }));
-  }, [queue, status, dispatch]);
+    dispatch(sessionStarted({ workoutType: 'Strength', queue, equipment: PLACE_EQUIPMENT[place] }));
+  }, [queue, status, place, dispatch]);
+
+  // The store outlives this screen, so a session opened on the other place's set
+  // (or a ?place= link into a running session) is switched over, keeping its sets.
+  useEffect(() => {
+    if (status === 'idle' || queue.length === 0 || sessionQueue.length === 0) return;
+    if (sessionQueue.some((item) => item.exerciseId === queue[0].exerciseId && item.clipId === queue[0].clipId)) return;
+    dispatch(queueReplaced({ queue, equipment: PLACE_EQUIPMENT[place] }));
+  }, [status, queue, sessionQueue, place, dispatch]);
+
+  const handlePlace = useCallback(
+    (next: TrainingPlace) => {
+      if (next === place) return;
+      haptic('selection');
+      setPlace(next);
+      savePlace(next);
+      const params = new URLSearchParams(searchParams);
+      params.set('place', next);
+      params.delete('clip');
+      params.delete('exercise');
+      setSearchParams(params, { replace: true });
+    },
+    [place, searchParams, setSearchParams],
+  );
 
   // Honour a deep link once the queue exists.
   useEffect(() => {
@@ -246,6 +275,29 @@ const LabInner: React.FC = () => {
           </p>
         </div>
       ) : null}
+
+      {/* Gym or Home */}
+      <div className="glass p-1 grid grid-cols-2 gap-1" role="radiogroup" aria-label={t('Where are you training?')} data-testid="place-picker">
+        {([
+          ['gym', t('Gym'), Dumbbell],
+          ['home', t('Home'), HomeIcon],
+        ] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={place === id}
+            onClick={() => handlePlace(id)}
+            className={cn(
+              'h-11 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors duration-150 active:scale-[0.97]',
+              place === id ? 'bg-accent/10 text-accent' : 'text-text-dim',
+            )}
+          >
+            <Icon size={16} aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
 
       {/* Movement picker */}
       <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1" role="tablist" aria-label={t('Movement')}>
