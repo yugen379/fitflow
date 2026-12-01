@@ -241,6 +241,20 @@ console.log(`\n${C.b}Lab: Gym or Home${C.x}`);
   check('Home is remembered after leaving and coming back', (await tabs()).includes('Push-Ups'), await tabs());
 }
 
+console.log(`\n${C.b}Coach: mic in, Listen out${C.x}`);
+{
+  const listenButtons = () => page.locator('button', { hasText: /^\s*Listen\s*$/ }).count();
+  await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  await page.waitForFunction(() => document.body.innerText.includes('MISSION'), null, { timeout: 15000 }).catch(() => {});
+  check('Home has no Listen button', (await listenButtons()) === 0 && (await page.locator('[aria-label="Read briefing aloud"]').count()) === 0);
+  await page.goto(BASE + '/coach', { waitUntil: 'load', timeout: 45000 });
+  await page.waitForSelector('textarea', { timeout: 15000 }).catch(() => {});
+  const browserHasVoice = await page.evaluate(() => !!(window.SpeechRecognition || window.webkitSpeechRecognition));
+  const mic = await page.locator('[data-testid="coach-mic"]').count();
+  check('Coach mic shown exactly when this browser can do voice', mic === (browserHasVoice ? 1 : 0), `voice=${browserHasVoice} mic=${mic}`);
+  check('Coach has no Listen button', (await listenButtons()) === 0);
+}
+
 await browser.close();
 
 const total = pass + fail;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Volume2, ChevronRight } from 'lucide-react';
+import { Sparkles, ChevronRight } from 'lucide-react';
 import { getCoachBriefing, type CoachContext, type CoachBriefing } from '../services/geminiService';
 import { buildBriefing } from '../services/coachBriefing';
 import { pushTopNudge } from '../services/notificationService';
@@ -9,7 +9,6 @@ import { haptic } from '../lib/haptics';
 import { t, getLanguage } from '../i18n/i18n';
 
 /** Voice for the read-aloud briefing, in the app's language. */
-const SPEECH_LANG: Record<string, string> = { en: 'en-US', ms: 'ms-MY', id: 'id-ID', es: 'es-ES', pt: 'pt-BR', hi: 'hi-IN' };
 
 interface Props {
   uid?: string;
@@ -67,16 +66,6 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
     navigate(n.action.route);
   };
 
-  const speak = () => {
-    if (!briefing || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const text = `${briefing.headline}. ${briefing.nudges.map(n => n.message).join(' ')}`;
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.0;
-    u.lang = SPEECH_LANG[getLanguage()] || 'en-US';
-    window.speechSynthesis.speak(u);
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -92,16 +81,6 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
           <Sparkles size={14} className="text-accent" />
         </div>
         <span className="text-eyebrow text-accent flex-1">{t('Your coach')}</span>
-        {briefing && (
-          <button
-            onClick={speak}
-            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] flex items-center justify-center text-accent transition-colors"
-            aria-label={t('Read briefing aloud')}
-            title={t('Listen')}
-          >
-            <Volume2 size={13} />
-          </button>
-        )}
       </div>
 
       {loading && !briefing ? (

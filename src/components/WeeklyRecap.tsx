@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Sparkles, ArrowRight, Volume2, TrendingUp, Trophy } from 'lucide-react';
+import { X, Sparkles, ArrowRight, TrendingUp, Trophy } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
 import { PremiumGate } from '../components/PremiumGate';
@@ -13,7 +13,6 @@ import { LogoMark } from './Logo';
 import { t, getLanguage, type Lang } from '../i18n/i18n';
 
 /** Voice for read-aloud text, in the app's language. */
-const SPEECH_LANG: Record<Lang, string> = { en: 'en-US', ms: 'ms-MY', id: 'id-ID', es: 'es-ES', pt: 'pt-BR', hi: 'hi-IN' };
 
 const STORAGE_KEY = (uid: string, weekId: string) => `ff_weekly_recap_${uid}_${weekId}`;
 
@@ -150,18 +149,6 @@ export const WeeklyRecap: React.FC<WeeklyRecapProps> = ({ manualOpen, onManualCl
     if (manualOpen && onManualClose) onManualClose();
   };
 
-  const speak = () => {
-    if (!data || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const text = t('{headline}. {highlight} Your win: {win}. Focus next week: {focus}. Try this Monday: {nextStep}.', {
-      headline: data.headline, highlight: data.highlight, win: data.win, focus: data.focus, nextStep: data.nextStep,
-    });
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = SPEECH_LANG[getLanguage()] || 'en-US';
-    u.rate = 1.0;
-    window.speechSynthesis.speak(u);
-  };
-
   return (
     <AnimatePresence>
       {open && (
@@ -253,9 +240,6 @@ export const WeeklyRecap: React.FC<WeeklyRecapProps> = ({ manualOpen, onManualCl
                 </div>
 
                 <div className="flex gap-3 pt-1">
-                  <button onClick={speak} className="btn-ghost h-12 px-4">
-                    <Volume2 size={14} /> {t('Listen')}
-                  </button>
                   <button onClick={dismiss} className="btn-3d h-12 flex-1">
                     {t("Let's go")} <ArrowRight size={14} />
                   </button>

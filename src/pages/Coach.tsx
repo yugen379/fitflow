@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, Send, Sparkles, Loader2, Volume2, Mic, MicOff } from 'lucide-react';
+import { ChevronLeft, Send, Sparkles, Loader2, Mic } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
@@ -12,10 +12,10 @@ import { haptic } from '../lib/haptics';
 import { useToast } from '../hooks/useToast';
 import { AIEntityOrb } from '../components/3d/AIEntityOrb';
 import type { EntityState } from '../components/3d/AIEntityOrb';
-import { t, msg, tDyn, getLanguage, type Lang } from '../i18n/i18n';
+import { t, msg, tDyn } from '../i18n/i18n';
+import { startVoiceInput, voiceInputAvailable } from '../lib/voiceInput';
 
 /** Voice for read-aloud and dictation, in the app's language. */
-const SPEECH_LANG: Record<Lang, string> = { en: 'en-US', ms: 'ms-MY', id: 'id-ID', es: 'es-ES', pt: 'pt-BR', hi: 'hi-IN' };
 
 const STORAGE_KEY = (uid: string) => `ff_coach_chat_${uid}`;
 export const FREE_COACH_PER_DAY = 3;
@@ -82,10 +82,15 @@ export const Coach: React.FC = () => {
         : 'idle';
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const recRef = useRef<any>(null);
-
-  const voiceSupported = typeof window !== 'undefined' &&
-    !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  const stopVoiceRef = useRef<(() => void) | null>(null);
+  // Voice typing: native recogniser in the app, Web Speech in a browser. The mic
+  // is only shown where one of them exists (see lib/voiceInput).
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void voiceInputAvailable().then((ok) => { if (alive) setVoiceSupported(ok); });
+    return () => { alive = false; stopVoiceRef.current?.(); };
+  }, []);
 
   // Load saved conversation on mount
   useEffect(() => {
@@ -154,48 +159,25 @@ export const Coach: React.FC = () => {
     }
   };
 
-  const speak = (text: string) => {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = SPEECH_LANG[getLanguage()] || 'en-US';
-    u.rate = 1.0;
-    window.speechSynthesis.speak(u);
-  };
-
-  const handleVoice = () => {
-    const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
-      showToast(t('Voice input not supported here — try Chrome or Edge'), 'info');
-      return;
-    }
-    // If already listening, stop instead of stacking another recognizer.
-    if (listening && recRef.current) {
-      try { recRef.current.stop(); } catch {}
-      setListening(false);
-      return;
-    }
+  /** Speech fills the text box (live), so the user can check or edit before sending. */
+  const handleVoice = async () => {
+    if (listening) { stopVoiceRef.current?.(); return; }
     haptic('selection');
-    const rec = new SR();
-    recRef.current = rec;
-    rec.lang = SPEECH_LANG[getLanguage()] || 'en-US';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = (e: any) => {
-      setListening(false);
-      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
-        showToast(t('Microphone blocked — allow it in browser settings'), 'error');
-      }
-    };
-    rec.onresult = (e: any) => {
-      const transcript = e.results[0][0].transcript;
-      setListening(false);
-      send(transcript);
-    };
-    try { rec.start(); }
-    catch { setListening(false); }
+    const before = input.trim();
+    setListening(true);
+    stopVoiceRef.current = await startVoiceInput({
+      onText: (heard) => {
+        const text = before ? `${before} ${heard}` : heard;
+        setInput(text);
+        const el = textareaRef.current;
+        if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+      },
+      onEnd: () => { setListening(false); stopVoiceRef.current = null; textareaRef.current?.focus(); },
+      onError: (err) => {
+        if (err === 'denied') showToast(t('Microphone blocked — allow it in your phone settings'), 'error');
+        else if (err === 'failed') showToast(t('Could not hear that — try again'), 'info');
+      },
+    });
   };
 
   return (
@@ -293,15 +275,6 @@ export const Coach: React.FC = () => {
                     : 'glass text-white rounded-tl-md'
                 }`}>
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{m.text}</p>
-                  {m.role === 'coach' && (
-                    <button
-                      onClick={() => speak(m.text)}
-                      className="mt-2 inline-flex items-center gap-1 text-xs text-text-dim hover:text-accent transition-colors"
-                      aria-label={t('Read aloud')}
-                    >
-                      <Volume2 size={11} /> {t('Listen')}
-                    </button>
-                  )}
                 </div>
               </div>
             </motion.div>
@@ -358,28 +331,25 @@ export const Coach: React.FC = () => {
         )}
         <PremiumGate feature="coach-chat" className="min-h-[64px]" unlocked={!locked}>
         <div className="glass rounded-2xl flex items-end gap-2 p-2">
-          <button
-            onClick={handleVoice}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-              listening
-                ? 'bg-accent-2/15 border border-accent-2/30 text-accent-2'
-                : voiceSupported
-                  ? 'bg-white/[0.04] hover:bg-white/[0.08] text-text-dim hover:text-accent'
-                  : 'bg-white/[0.02] text-text-mute'
-            }`}
-            aria-label={listening ? t('Stop voice input') : voiceSupported ? t('Voice input') : t('Voice input not supported')}
-            aria-pressed={listening}
-            title={voiceSupported ? (listening ? t('Listening… tap to stop') : t('Tap to speak')) : t('Voice input not supported in this browser')}
-          >
-            {voiceSupported
-              ? (listening
-                ? <motion.span
-                    animate={{ scale: [1, 1.15, 1] }}
-                    transition={{ duration: 1, repeat: Infinity }}
-                  ><Mic size={16} /></motion.span>
-                : <Mic size={16} />)
-              : <MicOff size={16} />}
-          </button>
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={handleVoice}
+              disabled={thinking}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors disabled:opacity-30 ${
+                listening
+                  ? 'bg-accent-2/15 border border-accent-2/30 text-accent-2'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] text-text-dim hover:text-accent'
+              }`}
+              aria-label={listening ? t('Stop voice input') : t('Voice input')}
+              aria-pressed={listening}
+              data-testid="coach-mic"
+            >
+              {listening
+                ? <motion.span animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 1, repeat: Infinity }}><Mic size={16} /></motion.span>
+                : <Mic size={16} />}
+            </button>
+          )}
           <textarea
             ref={textareaRef}
             value={input}
@@ -392,7 +362,7 @@ export const Coach: React.FC = () => {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input); }
             }}
-            placeholder={t('Ask your coach…')}
+            placeholder={listening ? t('Listening…') : t('Ask your coach…')}
             rows={1}
             className="flex-1 bg-transparent text-white text-sm placeholder:text-text-mute resize-none focus:outline-none py-2 max-h-[120px] leading-snug"
           />
