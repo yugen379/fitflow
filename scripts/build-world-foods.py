@@ -17,6 +17,7 @@ Sources (all free official releases; credit them in the app's about/legal page):
     BD   Food Composition Table for Bangladesh 2013 (INFS, Univ. of Dhaka / FAO)
     JP   Standard Tables of Food Composition in Japan 2015 (7th rev.), English edition, MEXT
     FR   ANSES Ciqual 2020 food composition table, English version
+    IN   Indian Food Composition Tables 2017 (IFCT), NIN-ICMR
 """
 import json, math, os, re, sys, warnings
 import pandas as pd
@@ -224,7 +225,48 @@ def fr():
         add("FR", r[h.index("alim_nom_eng")], kcal, v(r[p]), v(r[c]), v(r[f]), v(r[alc]) or 0, v(r[fib]) or 0)
 
 
-for fn in (uk, au, kr, wa, sea, bd, jp, fr):
+def ind():
+    # IFCT 2017 (NIN, ICMR) Table 1 Proximates, from a PDF->xlsx conversion (one sheet per page).
+    # Row: code A001, name, then n, water, protein, ash, fat, TDF, IDF, SDF, CHOAVLDF, energy kJ.
+    import openpyxl
+    wb = openpyxl.load_workbook(os.path.join(D, "INDIANFOOD.xlsx"), read_only=True, data_only=True)
+    # Table 1 runs from the first A001 until A001 comes round again (Table 2 restarts the codes).
+    # Blank columns vanish in the conversion, so the row width says which are present:
+    #   10 numbers: n, water, protein, ash, fat, TDF, IDF, SDF, carbs, kJ
+    #    7 numbers: n, water, protein, ash, fat, carbs, kJ        (no fibre: juices)
+    #    6 numbers: n, water, protein, ash, fat, kJ               (no fibre/carbs: egg, meat, fish)
+    # The Atwater check in add() rejects any row this reads wrongly.
+    done, started = set(), False
+    for ws in wb.worksheets:
+        for r in ws.iter_rows(values_only=True):
+            code = str(r[0]).strip() if r and r[0] is not None else ""
+            if not re.match(r"^[A-T]\d{3}$", code):
+                continue
+            if code == "A001" and started and "A001" in done:
+                return
+            started = True
+            if code in done:
+                continue
+            cells = [str(c).replace("\n", " ").strip() for c in r[1:] if c is not None and str(c).strip()]
+            if not cells:
+                continue
+            name = cells[0]
+            vals = [num(re.sub(r"±.*", "", c)) for c in cells[1:]]
+            if None in vals:
+                continue
+            if len(vals) == 10:
+                _, _, p, _, f, tdf, _, _, c, kj = vals
+            elif len(vals) == 7:
+                (_, _, p, _, f, c, kj), tdf = vals, 0.0
+            elif len(vals) == 6:
+                (_, _, p, _, f, kj), c, tdf = vals, 0.0, 0.0
+            else:
+                continue  # merged cells - can't tell the columns apart
+            done.add(code)
+            add("IN", name, kj / 4.184, p, c, f, 0, tdf)
+
+
+for fn in (uk, au, kr, wa, sea, bd, jp, fr, ind):
     try:
         before = len(rows)
         fn()

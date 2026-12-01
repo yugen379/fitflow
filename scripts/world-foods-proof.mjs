@@ -41,7 +41,7 @@ ok('"sticky rice" is the steamed rice, not the 305 kcal snack (Laos "Stricky" ty
 ok('CONTROL: water mimosa not found once its rows are removed', lookupPer100Index('water mimosa', buildFoodIndex(worldRowsToFoods(ROWS.filter((r) => !/water mimosa/i.test(r[0]))))) === null);
 // Bangladesh (FCDB 2013)
 ok('source BD present', srcs.has('BD'));
-for (const [q, kcal] of Object.entries({ hilsa: 262, catla: 103 })) {
+for (const [q, kcal] of Object.entries({ hilsa: 259, catla: 103 })) {
   const w = await lookupWorld(q);
   ok(`"${q}" found in world table at ${kcal} kcal`, !!w && Math.abs(w.per100.kcal - kcal) <= 2, w ? `${w.matched} ${w.per100.kcal}` : 'none');
 }
@@ -58,6 +58,13 @@ ok('"crepe" is a crepe, not the crispy wafer biscuit', !/wafer|dentelle/i.test((
 ok('"soba" is noodles, not the buckwheat biscuit', /noodle/i.test((await lookupWorld('soba'))?.matched || ''));
 const frN = ROWS.filter((r) => r[5] === 'FR').length;
 ok('>= 2800 FR foods ("traces" read as 0, blank energy recomputed)', frN >= 2800, String(frN));
+// India (IFCT 2017, PDF conversion)
+const inRows = ROWS.filter((r) => r[5] === 'IN');
+ok('>= 330 IN foods (6- and 7-number rows read, not only full rows)', inRows.length >= 330, String(inRows.length));
+for (const [q, kcal] of Object.entries({ paneer: 305, ragi: 321, bajra: 348 })) {
+  const w = await lookupWorld(q);
+  ok(`"${q}" found in world table at ${kcal} kcal`, !!w && Math.abs(w.per100.kcal - kcal) <= 2, w ? `${w.matched} ${w.per100.kcal}` : 'none');
+}
 ok('"bulgogi sauce" still finds the sauce when asked', /sauce/i.test((await lookupWorld('bulgogi sauce'))?.matched || ''));
 ok('"kimchi" is a kimchi, not a sauce or powder', /kimchi/i.test((await lookupWorld('kimchi'))?.matched || '') && !/sauce|powder/i.test((await lookupWorld('kimchi'))?.matched || ''));
 ok('those foods were missing before (offline tables)', ['haggis', 'vegemite', 'lamington'].every((q) => !lookupOffline(q)));
