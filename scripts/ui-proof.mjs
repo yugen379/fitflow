@@ -362,6 +362,75 @@ console.log(`\n${C.b}Progress chart per exercise (Library)${C.x}`);
   check('no errors in the progress chart', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
+{
+  // LAST section: it replaces the browser's geolocation for this page.
+  // A ~2 km loop; an earlier run on it took 700 s, the simulated one ~480 s.
+  errors.length = 0;
+  const HOME = { lat: 3.15, lng: 101.70 };
+  const loop = [];
+  for (let i = 0; i <= 20; i++) loop.push({ lat: HOME.lat + 0.0045 * i / 20, lng: HOME.lng });
+  for (let i = 1; i <= 20; i++) loop.push({ lat: HOME.lat + 0.0045, lng: HOME.lng + 0.0045 * i / 20 });
+  for (let i = 19; i >= 0; i--) loop.push({ lat: HOME.lat + 0.0045 * i / 20, lng: HOME.lng + 0.0045 });
+  for (let i = 19; i >= 0; i--) loop.push({ lat: HOME.lat, lng: HOME.lng + 0.0045 * i / 20 });
+  await db.collection('workouts').add({ userId: UID, type: 'Running', title: 'Run · 2.0 km', duration: 12, caloriesBurned: 150,
+    timestamp: Timestamp.fromMillis(Date.now() - 5 * 86400000), distanceKm: 2.0, movingSeconds: 700, elevationGainM: 4, route: loop, notes: '' });
+  await db.collection('workouts').add({ userId: UID, type: 'Strength', title: 'Count check', duration: 30, caloriesBurned: 100,
+    timestamp: Timestamp.fromMillis(Date.now() - 4 * 86400000),
+    exerciseLogs: [{ name: 'A', sets: 3, reps: 5, weight: 50 }, { name: 'B', sets: 4, reps: 8, weight: 20 }] });
+
+  await page.addInitScript((pts) => {
+    const t0 = Date.now() - pts.length * 6000;
+    const fake = {
+      getCurrentPosition: (ok) => ok({ coords: { latitude: pts[0].lat, longitude: pts[0].lng, accuracy: 5 }, timestamp: t0 }),
+      watchPosition: (ok) => {
+        let i = 0;
+        const id = setInterval(() => {
+          if (i >= pts.length) { clearInterval(id); return; }
+          const p = pts[i];
+          ok({ coords: { latitude: p.lat, longitude: p.lng, accuracy: 5, altitude: null, speed: null }, timestamp: t0 + i * 6000 });
+          i++;
+        }, 15);
+        return id;
+      },
+      clearWatch: (id) => clearInterval(id),
+    };
+    Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+  }, loop);
+  await page.goto(BASE + '/track-activity', { waitUntil: 'load', timeout: 45000 });
+  await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15000 }).catch((e) => errors.push('start: ' + e.message));
+  await page.waitForTimeout(3000); // 82 positions at 15 ms each
+  await page.getByRole('button', { name: 'Finish', exact: true }).click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
+  const card = page.locator('[data-testid="route-record"]');
+  const shown = await card.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
+  check('a run on a known route shows the route-record card', shown);
+  const cardText = shown ? await card.innerText() : '';
+  check('it is a NEW route record (faster than 700 s)', /New route record!/.test(cardText), cardText.replace(/\s+/g, ' ').slice(0, 90));
+  check('it names how many earlier sessions and the best time (11:40)', /Same route as 1 earlier session\. Best: 11:40/.test(cardText));
+  await page.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 10000 }).catch((e) => errors.push('save: ' + e.message));
+  // The card itself says "New route record!", so wait for the SAVE message.
+  const toast = await page.waitForFunction(() => /Saved — new route record/.test(document.body.innerText), null, { timeout: 15000 }).then(() => true, () => false);
+  check('saving says it was a route record', toast);
+  const runs = (await db.collection('workouts').where('userId', '==', UID).where('type', '==', 'Running').get()).docs.map((d) => d.data());
+  const savedRun = runs.find((r) => r.movingSeconds < 700);
+  check('the run is saved with its route', !!savedRun && Array.isArray(savedRun.route) && savedRun.route.length > 10, `${runs.length} runs`);
+
+  // History: the run opens to its map; the strength entry counts SETS (3 + 4).
+  await page.goto(BASE + '/profile', { waitUntil: 'load', timeout: 45000 });
+  const countRow = page.getByText('7 sets', { exact: true }).first();
+  await page.mouse.wheel(0, 4000);
+  check('history counts real sets (3 + 4 = "7 sets", not "2 sets")', await countRow.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false));
+  const runRow = page.getByRole('button', { name: /Run · 2\.0 km/ }).first();
+  await runRow.scrollIntoViewIfNeeded().catch(() => {});
+  await runRow.click({ timeout: 10000 }).catch((e) => errors.push('open run: ' + e.message));
+  const map = page.locator('[data-testid="history-route"]').first();
+  check('a run in history opens to its route map', await map.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false));
+  check('the map draws the route line', (await map.locator('polyline').count()) === 1);
+  check('distance and moving time are shown (2.00 km, 11:40)', /2\.00 km[\s\S]*11:40/.test(await map.innerText().catch(() => '')), (await map.innerText().catch(() => '')).replace(/\s+/g, ' '));
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors in the run flow', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 await browser.close();
 
 const total = pass + fail;

@@ -7,6 +7,36 @@ import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
 import { getLanguage, t, tDyn } from '../i18n/i18n';
 import { cn } from '../lib/utils';
+import { formatDistance, formatDuration, formatPace, formatSpeed, routeToSvgPoints, type UnitSystem } from '../lib/gpsMath';
+
+const joinVU = (v: { value: string; unit: string }) => `${v.value} ${v.unit}`;
+
+/** A saved walk / run / ride: the route as recorded, with distance, time, pace and climb. */
+const RouteMap: React.FC<{ w: WorkoutEntry; system: UnitSystem }> = ({ w, system }) => {
+  const pts = routeToSvgPoints(w.route || [], 320, 180);
+  if (!pts) return null;
+  const xy = pts.split(' ');
+  const [fx, fy] = xy[0].split(',');
+  const [lx, ly] = xy[xy.length - 1].split(',');
+  const km = w.distanceKm || 0, secs = w.movingSeconds || 0;
+  const ride = /cycl|ride|bike/i.test(w.type || '');
+  const pace = ride ? formatSpeed(secs > 0 ? (km * 1000) / secs : 0, system) : formatPace(km > 0 ? secs / km : 0, system);
+  return (
+    <div className="pt-2 space-y-2" data-testid="history-route">
+      <svg viewBox="0 0 320 180" className="w-full h-auto rounded-xl bg-white/[0.02]" role="img" aria-label={t('Your route')}>
+        <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="text-accent" />
+        <circle cx={fx} cy={fy} r={5} className="fill-white" />
+        <circle cx={lx} cy={ly} r={6} className="fill-accent" />
+      </svg>
+      <div className="grid grid-cols-4 gap-2 text-center num">
+        <div><p className="text-sm font-semibold text-white">{joinVU(formatDistance(km * 1000, system))}</p><p className="text-[10px] text-text-dim">{t('Distance')}</p></div>
+        <div><p className="text-sm font-semibold text-white">{formatDuration(secs)}</p><p className="text-[10px] text-text-dim">{t('Moving time')}</p></div>
+        <div><p className="text-sm font-semibold text-white">{joinVU(pace)}</p><p className="text-[10px] text-text-dim">{ride ? t('Speed') : t('Pace')}</p></div>
+        <div><p className="text-sm font-semibold text-white">{Math.round(system === 'imperial' ? (w.elevationGainM || 0) * 3.28084 : w.elevationGainM || 0)} {system === 'imperial' ? 'ft' : 'm'}</p><p className="text-[10px] text-text-dim">{t('Climb')}</p></div>
+      </div>
+    </div>
+  );
+};
 
 interface WorkoutEntry {
   id: string;
@@ -17,6 +47,11 @@ interface WorkoutEntry {
   timestamp: any;
   exerciseLogs?: any[];
   notes?: string;
+  /** GPS walk / run / ride (TrackActivity). */
+  route?: { lat: number; lng: number }[];
+  distanceKm?: number;
+  movingSeconds?: number;
+  elevationGainM?: number;
 }
 
 const iconFor = (type: string) => {
@@ -42,6 +77,7 @@ const formatRelative = (date: Date) => {
 export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount = 20 }) => {
   const { profile } = useAuth();
   const units = useUnits();
+  const system: UnitSystem = units.prefs.system;
   const [workouts, setWorkouts] = useState<WorkoutEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -90,6 +126,10 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
         const date = w.timestamp?.toDate?.();
         const isOpen = expanded === w.id;
         const hasDetails = (w.exerciseLogs?.length || 0) > 0;
+        const hasRoute = Array.isArray(w.route) && w.route.length > 1;
+        const expandable = hasDetails || hasRoute;
+        // Real sets, not exercises: a 3-exercise, 12-set session used to read "3 sets".
+        const setCount = (w.exerciseLogs || []).reduce((n: number, l: any) => n + (Array.isArray(l?.setLog) ? l.setLog.filter((x: any) => !x?.warmup).length : Number(l?.sets) || 0), 0);
         return (
           <motion.div
             key={w.id}
@@ -98,7 +138,8 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
             className="glass overflow-hidden"
           >
             <button
-              onClick={() => hasDetails && setExpanded(isOpen ? null : w.id)}
+              onClick={() => expandable && setExpanded(isOpen ? null : w.id)}
+              aria-expanded={expandable ? isOpen : undefined}
               className="w-full p-4 flex items-center gap-3 text-left"
             >
               <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center text-accent shrink-0">
@@ -112,10 +153,11 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                 <div className="flex items-center gap-3 mt-1 num text-xs text-text-dim">
                   <span className="flex items-center gap-1"><Clock size={11} />{w.duration || 0}m</span>
                   <span className="flex items-center gap-1"><Flame size={11} />{units.formatEnergy(w.caloriesBurned || 0)}</span>
-                  {hasDetails && <span>{w.exerciseLogs!.length === 1 ? t('1 set') : t('{n} sets', { n: w.exerciseLogs!.length })}</span>}
+                  {hasDetails && setCount > 0 && <span>{setCount === 1 ? t('1 set') : t('{n} sets', { n: setCount })}</span>}
+                  {w.distanceKm ? <span>{joinVU(formatDistance(w.distanceKm * 1000, system))}</span> : null}
                 </div>
               </div>
-              {hasDetails && (
+              {expandable && (
                 <ChevronDown
                   size={16}
                   className={cn('text-text-dim transition-transform shrink-0', isOpen && 'rotate-180')}
@@ -123,7 +165,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
               )}
             </button>
             <AnimatePresence initial={false}>
-              {isOpen && hasDetails && (
+              {isOpen && expandable && (
                 <motion.div
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
@@ -131,7 +173,8 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                   className="overflow-hidden"
                 >
                   <div className="px-4 pb-4 pt-1 space-y-2 border-t border-white/[0.04]">
-                    {w.exerciseLogs!.map((log: any, i: number) => (
+                    {hasRoute && <RouteMap w={w} system={system} />}
+                    {(w.exerciseLogs || []).map((log: any, i: number) => (
                       <div key={i} className="flex justify-between items-center py-1.5">
                         <span className="text-white/85 text-sm">{log.name || log.exerciseName || t('Exercise')}</span>
                         <span className="num text-xs text-text-dim text-right">

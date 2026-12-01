@@ -29,6 +29,7 @@ import type { GpsActivity, GpsPoint, UnitSystem } from '../lib/gpsMath';
 import { GpsTracker, WebGpsRecorder, gpsErrorMessage, hasNativeGps, nativeDistanceUnit } from '../lib/gpsTracker';
 import type { GpsSnapshot, RecordingState } from '../lib/gpsTracker';
 import { t, msg, tDyn } from '../i18n/i18n';
+import { routeRecord, runsFromWorkouts, type RouteRun } from '../lib/routeMatch';
 
 const ACTIVITIES: { id: GpsActivity; label: string; icon: typeof Bike; type: string }[] = [
   // `label` is shown with tDyn(); the saved workout title keeps the English.
@@ -115,6 +116,28 @@ export const TrackActivity: React.FC = () => {
     [points, activity, units, profile?.weight],
   );
 
+  // Earlier GPS sessions, loaded once when a recording stops, for the route
+  // record card (lib/routeMatch.ts, proof:routes). Same query and index as the
+  // history list; non-GPS sessions are skipped.
+  const [pastRuns, setPastRuns] = useState<RouteRun[] | null>(null);
+  useEffect(() => {
+    if (state !== 'stopped' || !profile?.uid || pastRuns) return;
+    let live = true;
+    void (async () => {
+      try {
+        const [{ collection, query, where, orderBy, limit, getDocs }, { db }] = await Promise.all([import('firebase/firestore'), import('../lib/firestore')]);
+        const snap = await getDocs(query(collection(db, 'workouts'), where('userId', '==', profile.uid), orderBy('timestamp', 'desc'), limit(100)));
+        if (live) setPastRuns(runsFromWorkouts(snap.docs.map((d) => d.data())));
+      } catch { if (live) setPastRuns([]); }
+    })();
+    return () => { live = false; };
+  }, [state, profile?.uid, pastRuns]);
+  const record = useMemo(() => {
+    if (state !== 'stopped' || !pastRuns?.length) return null;
+    const type = ACTIVITIES.find((a) => a.id === activity)!.type;
+    return routeRecord({ type, distanceKm: summary.distanceM / 1000, movingSeconds: summary.movingS, route: summary.cleaned }, pastRuns);
+  }, [state, pastRuns, activity, summary]);
+
   // The quick km / mi switch changes the PROFILE setting (distance system
   // only; body weight and energy stay as chosen), so Settings, Steps and the
   // rest of the app follow it. The profile snapshot re-renders this screen.
@@ -199,6 +222,7 @@ export const TrackActivity: React.FC = () => {
     setPoints([]);
     setElapsedMs(0);
     setState('idle');
+    setPastRuns(null); // the next recording compares with this one too
   };
 
   const canSave = summary.distanceM >= 50 || summary.movingS >= 60;
@@ -223,7 +247,9 @@ export const TrackActivity: React.FC = () => {
         route,
         notes: '',
       });
-      showToast(t('Saved to your workouts'), 'success');
+      showToast(record?.isRecord
+        ? t('Saved — new route record, {time} faster than your best!', { time: formatDuration(-record.diffSeconds) })
+        : t('Saved to your workouts'), 'success');
       // Finishing a walk / run / ride is a win. A queued (offline or failed)
       // save is not: the review card cannot load offline anyway.
       if (saved !== 'queued' && saved !== 'offline-queued') {
@@ -387,6 +413,25 @@ export const TrackActivity: React.FC = () => {
             </>
           ) : null}
         </div>
+        {record && canSave ? (
+          <div
+            data-testid="route-record"
+            className={cn('mt-3 rounded-2xl px-4 py-3 border text-sm', record.isRecord ? 'border-accent-4/40 bg-accent-4/10' : 'border-white/10 bg-white/[0.03]')}
+          >
+            <p className={cn('font-semibold', record.isRecord ? 'text-accent-4' : 'text-white')}>
+              {record.isRecord
+                ? t('New route record! {time} faster than your best.', { time: formatDuration(-record.diffSeconds) })
+                : record.diffSeconds === 0
+                  ? t('Equal to your best on this route.')
+                  : t('{time} slower than your best on this route.', { time: formatDuration(record.diffSeconds) })}
+            </p>
+            <p className="text-xs text-text-dim mt-0.5">
+              {record.count === 1
+                ? t('Same route as 1 earlier session. Best: {best}.', { best: formatDuration(record.bestSeconds) })
+                : t('Same route as {n} earlier sessions. Best: {best}.', { n: record.count, best: formatDuration(record.bestSeconds) })}
+            </p>
+          </div>
+        ) : null}
         {state === 'stopped' && !canSave ? (
           <p className="text-[11px] text-text-mute mt-2">{t('Too short to save — record at least a minute of movement.')}</p>
         ) : null}
