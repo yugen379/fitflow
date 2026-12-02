@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Dumbbell, Zap, Bike, Waves, Activity, Clock, Flame, ChevronDown } from 'lucide-react';
-import { collection, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { Dumbbell, Zap, Bike, Waves, Activity, Clock, Flame, ChevronDown, Trash2 } from 'lucide-react';
+import { collection, query, where, orderBy, limit, onSnapshot, deleteDoc, doc } from 'firebase/firestore';
+import { useToast } from '../hooks/useToast';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
@@ -81,6 +82,20 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
   const [workouts, setWorkouts] = useState<WorkoutEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const { showToast } = useToast();
+  /** Second-tap guard on delete: a logged workout is gone for good. */
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const removeWorkout = async (id: string) => {
+    if (confirmDel !== id) { setConfirmDel(id); return; }
+    try {
+      await deleteDoc(doc(db, 'workouts', id));
+      setConfirmDel(null);
+      setExpanded(null);
+      showToast(t('Workout deleted'));
+    } catch {
+      showToast(t("Couldn't delete that session"), 'error');
+    }
+  };
 
   useEffect(() => {
     if (!profile?.uid) return;
@@ -127,7 +142,8 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
         const isOpen = expanded === w.id;
         const hasDetails = (w.exerciseLogs?.length || 0) > 0;
         const hasRoute = Array.isArray(w.route) && w.route.length > 1;
-        const expandable = hasDetails || hasRoute;
+        // Every entry opens, so any logged workout (even a one-line activity) can be deleted.
+        const expandable = true;
         // Real sets, not exercises: a 3-exercise, 12-set session used to read "3 sets".
         const setCount = (w.exerciseLogs || []).reduce((n: number, l: any) => n + (Array.isArray(l?.setLog) ? l.setLog.filter((x: any) => !x?.warmup).length : Number(l?.sets) || 0), 0);
         return (
@@ -189,6 +205,18 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                         </span>
                       </div>
                     ))}
+                    <button
+                      type="button"
+                      data-testid="delete-workout"
+                      onClick={() => void removeWorkout(w.id)}
+                      className={cn(
+                        'mt-1 w-full h-10 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors',
+                        confirmDel === w.id ? 'border-red-500 bg-red-500/15 text-red-400' : 'border-white/10 text-text-dim hover:text-white',
+                      )}
+                    >
+                      <Trash2 size={13} />
+                      {confirmDel === w.id ? t('Tap to confirm') : t('Delete')}
+                    </button>
                   </div>
                 </motion.div>
               )}

@@ -492,7 +492,10 @@ export const Library: React.FC = () => {
             <ExerciseThumb exercise={ex as Exercise} />
             <div className="absolute inset-0 bg-gradient-to-t from-bg via-transparent to-transparent" />
             
-            <div className="absolute inset-x-3 top-3 flex justify-between">
+            {/* z-10 + pointer-events: the full-card "open" overlay below used to sit ON TOP of
+                the add-to-plan "+" on a touch screen, so tapping "+" opened the exercise
+                sheet instead of adding it. Only the button itself takes taps here. */}
+            <div className="absolute inset-x-3 top-3 z-10 flex justify-between pointer-events-none">
               {/* Dark frosted pill: the old accent-on-accent-tint label vanished
                   into bright photos. #FFFFFF, not text-white, so the light-theme
                   .text-white rescue cannot turn it dark on a dark pill — and an
@@ -503,7 +506,7 @@ export const Library: React.FC = () => {
                 <button
                   onClick={(e) => { e.stopPropagation(); addToBuilder(ex as Exercise); }}
                   className={cn(
-                    'w-8 h-8 rounded-lg flex items-center justify-center transition-all',
+                    'w-8 h-8 rounded-lg flex items-center justify-center transition-all pointer-events-auto',
                     selectedForWorkout.some(s => s.id === ex.id) ? 'bg-accent text-bg' : 'bg-black/60 text-white hover:bg-accent hover:text-bg',
                   )}
                   aria-label={t('Add to plan')}
