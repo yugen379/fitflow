@@ -463,6 +463,17 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   const runsAfter = (await db.collection('workouts').where('userId', '==', UID).where('type', '==', 'Running').get()).size;
   check('nothing was saved by discarding', runsAfter === runsBefore, `${runsBefore} -> ${runsAfter}`);
   check('no errors in the stale-recording flow', errors.length === 0, errors[0]?.slice(0, 100) || '');
+
+  // Home: the whole Community card opens the feed, not only the "Open feed" link.
+  await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  const commCard = page.locator('[data-testid="community-card"]');
+  await commCard.waitFor({ state: 'attached', timeout: 15000 }).catch((e) => errors.push('card: ' + e.message));
+  await commCard.scrollIntoViewIfNeeded().catch(() => {});
+  await commCard.click({ position: { x: 20, y: 20 }, timeout: 8000 }).catch((e) => errors.push('card click: ' + e.message));
+  check('tapping the Community card opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false));
+  await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  await page.getByRole('button', { name: 'Open feed', exact: true }).first().click({ timeout: 8000 }).catch((e) => errors.push('open feed: ' + e.message));
+  check('the "Open feed" link still opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false));
 }
 
 await browser.close();

@@ -704,7 +704,15 @@ export const Home: React.FC = () => {
           <h3 className="font-display text-lg font-bold text-white tracking-tight">{t('Community')}</h3>
           <button onClick={() => navigate('/community')} className="text-xs font-semibold text-accent">{t('Open feed')}</button>
         </div>
-        <div className="glass p-4 flex items-center gap-3">
+        <div
+          role="link"
+          tabIndex={0}
+          aria-label={t('Open feed')}
+          data-testid="community-card"
+          onClick={() => navigate('/community')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/community'); } }}
+          className="glass p-4 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition-transform"
+        >
           <div className="flex -space-x-2">
             {[1,2,3].map(i => (
               <img key={i} src={`https://api.dicebear.com/7.x/avataaars/svg?seed=user${i}`} className="w-8 h-8 rounded-full border-2 border-bg" alt={t('user')} />
