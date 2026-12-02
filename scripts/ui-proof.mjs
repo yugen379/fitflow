@@ -334,6 +334,48 @@ console.log(`\n${C.b}Per-set logging, warm-ups, RPE, plate calculator${C.x}`);
   check('no errors during per-set logging', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Supersets${C.x}`);
+{
+  // A saved plan with Bench + Row linked as a superset, then a Squat on its own.
+  errors.length = 0;
+  const ex = (id, name, extra = {}) => ({ id, name, sets: 2, reps: 8, weight: 40, difficulty: 'Moderate', duration: 5, caloriesPerMinute: 5, ...extra });
+  await db.collection('workout_plans').add({
+    userId: UID, name: 'Superset proof', duration: 15, calories: 75, createdAt: Timestamp.now(),
+    exercises: [ex('bench_press', 'Bench Press', { superset: 's1' }), ex('barbell_row', 'Barbell Row', { superset: 's1' }), ex('squat', 'Squat')],
+  });
+  await page.goto(BASE + '/library', { waitUntil: 'load', timeout: 45000 });
+  await page.getByRole('button', { name: 'Start Superset proof' }).click({ timeout: 20000 }).catch((e) => errors.push('start plan: ' + e.message));
+  const badge = page.locator('[data-testid="superset-badge"]');
+  check('the first exercise carries an A1 badge', await badge.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false) && (await badge.innerText()).trim() === 'A1');
+  const member = page.locator('[data-testid="superset-member"]');
+  check('its partner (A2, Barbell Row) is shown on the same screen', (await member.count()) === 1 && /A2/.test(await member.innerText()) && /Barbell Row/.test(await member.innerText()));
+  check('two set tables are on screen', (await page.locator('[data-testid="set-table"]').count()) === 2);
+
+  const rest = page.getByRole('button', { name: /Skip rest/ });
+  await page.getByLabel('Mark set 1 done').first().click();
+  await page.waitForTimeout(700);
+  check('ticking A1 does NOT start a rest (go straight to the partner)', (await rest.count()) === 0);
+  await page.getByLabel('Mark set 1 done').nth(1).click();
+  check('ticking A2 completes the round and starts the rest', await rest.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  await rest.click().catch(() => {});
+
+  // Next exercise leaves the whole group at once, to the Squat.
+  await page.getByRole('button', { name: /Next exercise/ }).click({ timeout: 8000 }).catch((e) => errors.push('next: ' + e.message));
+  await page.getByRole('button', { name: /Skip rest/ }).click({ timeout: 3000 }).catch(() => {});
+  check('after the group the Squat is next, with no superset badge', await page.getByRole('heading', { name: /Squat/ }).waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false) && (await badge.count()) === 0);
+  await page.getByRole('button', { name: /Finish session/ }).first().click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
+  const savedSs = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
+  check('finishing saves the session', savedSs);
+  const docsSs = (await db.collection('workouts').where('userId', '==', UID).get()).docs.map((d) => d.data());
+  const latestSs = docsSs.sort((a, b) => (b.timestamp?.toMillis?.() ?? 0) - (a.timestamp?.toMillis?.() ?? 0))[0];
+  const logsSs = latestSs?.exerciseLogs || [];
+  check('all three exercises are stored, the pair labelled A1 / A2 and the squat unlabelled',
+    logsSs.length === 3 && logsSs[0].superset === 'A1' && logsSs[1].superset === 'A2' && !('superset' in logsSs[2]),
+    JSON.stringify(logsSs.map((l) => [l.name, l.superset ?? null])));
+  const crashedSs = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors in the superset flow', errors.length === 0 && !crashedSs, errors[0]?.slice(0, 100) || (crashedSs ? 'ErrorBoundary shown' : ''));
+}
+
 console.log(`\n${C.b}Progress chart per exercise (Library)${C.x}`);
 {
   errors.length = 0;

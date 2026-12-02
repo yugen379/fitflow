@@ -33,6 +33,8 @@ export interface PlanExercise {
   /** Minutes, used for the plan's estimated duration. */
   duration: number;
   caloriesPerMinute: number;
+  /** Same id on adjacent exercises = a superset (lib/superset). Absent when not linked. */
+  superset?: string;
 }
 
 export interface WorkoutPlan {

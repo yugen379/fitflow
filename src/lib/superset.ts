@@ -9,7 +9,8 @@
  */
 import type { SetEntry } from './setLog';
 
-export interface Linkable { superset?: unknown; [k: string]: unknown }
+/** Anything that may carry a `superset` id (stack items, plan exercises, builder cards). */
+export interface Linkable { superset?: string }
 
 const gid = (e: Linkable | undefined): string =>
   typeof e?.superset === 'string' && e.superset ? e.superset : '';

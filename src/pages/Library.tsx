@@ -17,6 +17,7 @@ import { exerciseMotionNote, hasExerciseMotion } from '../biomechanics/exerciseM
 import { useUnits } from '../hooks/useUnits';
 import { UnitInput } from '../components/UnitInput';
 import { saveWorkoutPlan, listWorkoutPlans, deleteWorkoutPlan, WorkoutPlan } from '../services/workoutPlanService';
+import { isLinkedToNext, normalise, supersetLabel, toggleLink } from '../lib/superset';
 import { MUSCLE_GROUPS, EQUIPMENT, CATEGORIES as TAXONOMY_CATEGORIES, DIFFICULTIES as TAXONOMY_DIFFICULTIES } from '../data/taxonomy';
 
 // Filter vocabulary comes from src/data/taxonomy.ts, the same source the data
@@ -45,7 +46,7 @@ export const Library: React.FC = () => {
   // Exercise Detail & Workout Builder
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [isBuilderMode, setIsBuilderMode] = useState(false);
-  const [selectedForWorkout, setSelectedForWorkout] = useState<(Exercise & { sets: number; reps: number; weight: number; userDifficulty: string })[]>([]);
+  const [selectedForWorkout, setSelectedForWorkout] = useState<(Exercise & { sets: number; reps: number; weight: number; userDifficulty: string; superset?: string })[]>([]);
   const [isSavingWorkout, setIsSavingWorkout] = useState(false);
   const [plans, setPlans] = useState<WorkoutPlan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
@@ -125,7 +126,8 @@ export const Library: React.FC = () => {
   };
 
   const removeFromBuilder = (id: string) => {
-    setSelectedForWorkout(selectedForWorkout.filter(e => e.id !== id));
+    // normalise: removing the middle of a pair must not leave a lone "superset".
+    setSelectedForWorkout(normalise(selectedForWorkout.filter(e => e.id !== id)));
   };
 
   /**
@@ -146,7 +148,7 @@ export const Library: React.FC = () => {
     setIsSavingWorkout(true);
     try {
       const name = `Custom Stack · ${selectedForWorkout.length} exercises`;
-      const exercises = selectedForWorkout.map(ex => ({
+      const exercises = normalise(selectedForWorkout).map(ex => ({
         id: ex.id,
         name: ex.name,
         sets: ex.sets,
@@ -155,6 +157,8 @@ export const Library: React.FC = () => {
         difficulty: ex.userDifficulty,
         duration: ex.duration,
         caloriesPerMinute: ex.calories_per_minute || 5,
+        // Only present when linked: Firestore rejects an `undefined` field.
+        ...(typeof ex.superset === 'string' && ex.superset ? { superset: ex.superset } : {}),
       }));
       const id = await saveWorkoutPlan(profile.uid, name, exercises);
       if (!id) {
@@ -389,7 +393,7 @@ export const Library: React.FC = () => {
               </button>
             </div>
             <div className="flex space-x-4 overflow-x-auto pb-4 scrollbar-hide">
-              {selectedForWorkout.map(ex => (
+              {selectedForWorkout.map((ex, idx) => (
                 <div key={ex.id} className="relative group min-w-[200px] shrink-0">
                   <div className="bg-bg border border-[#333] p-4 rounded-2xl space-y-3">
                     <div className="flex justify-between items-start">
@@ -443,8 +447,26 @@ export const Library: React.FC = () => {
                         </select>
                       </div>
                     </div>
+                    {idx < selectedForWorkout.length - 1 && (
+                      <button
+                        type="button"
+                        data-testid="superset-toggle"
+                        aria-pressed={isLinkedToNext(selectedForWorkout, idx)}
+                        onClick={() => setSelectedForWorkout(prev => toggleLink(prev, idx))}
+                        className={cn(
+                          'w-full rounded-lg border px-2 py-1.5 text-[9px] font-black uppercase transition-colors',
+                          isLinkedToNext(selectedForWorkout, idx)
+                            ? 'border-accent bg-accent/15 text-accent'
+                            : 'border-white/10 text-text-dim hover:text-white',
+                        )}
+                      >
+                        {isLinkedToNext(selectedForWorkout, idx)
+                          ? `${supersetLabel(selectedForWorkout, idx)} → ${supersetLabel(selectedForWorkout, idx + 1)} · ${t('Superset with next')}`
+                          : t('Superset with next')}
+                      </button>
+                    )}
                   </div>
-                  <button 
+                  <button
                     onClick={() => removeFromBuilder(ex.id)}
                     className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1.5 text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"
                   >

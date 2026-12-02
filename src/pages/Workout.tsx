@@ -28,6 +28,7 @@ import { parseExercise, prettyLabel } from '../lib/exerciseParse';
 import { useUnits } from '../hooks/useUnits';
 import { SetTable } from '../components/SetTable';
 import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
+import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
 
 const WORKOUT_TYPES = [
   { id: 'strength', name: msg('Strength'), icon: Dumbbell, hint: msg('Lift heavy') },
@@ -50,7 +51,7 @@ const emphasise = (template: string, values: Record<string, React.ReactNode>): R
   );
 
 /** sets/reps/weight summarise the top working set, so older readers still work; setLog has every set. */
-interface ExLog { exerciseId: string; name: string; sets: number; reps: number; weight: number; difficulty: number; setLog?: SetEntry[]; }
+interface ExLog { exerciseId: string; name: string; sets: number; reps: number; weight: number; difficulty: number; setLog?: SetEntry[]; /** "A1", "A2" ...: set when done as part of a superset. */ superset?: string; }
 
 export const Workout: React.FC = () => {
   const { profile } = useAuth();
@@ -68,6 +69,8 @@ export const Workout: React.FC = () => {
   const [stack, setStack] = useState<any[]>([]);
   const [progression, setProgression] = useState<ProgressionLog | null>(null);
   const [rows, setRows] = useState<SetEntry[]>(() => seedSets(3, 20, 10));
+  /** Set tables of the OTHER members of a superset (the first member uses `rows`), by stack index. */
+  const [extraRows, setExtraRows] = useState<Record<number, SetEntry[]>>({});
   const [difficulty, setDifficulty] = useState(3);
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
   const restRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -209,6 +212,26 @@ export const Workout: React.FC = () => {
     const r = typeof ex.reps === 'number' && ex.reps > 0 ? ex.reps : 10;
     const w = ex.bodyweight ? 0 : typeof ex.weight === 'number' && ex.weight > 0 ? ex.weight : 20;
     setRows(seedSets(n, w, r));
+    // The other exercises of a superset start from their own prescription too.
+    const others = groupAt(stack, curIdx).slice(1);
+    setExtraRows(Object.fromEntries(others.map((idx) => {
+      const o = stack[idx];
+      const on = typeof o.sets === 'number' && o.sets > 0 ? o.sets : 3;
+      const or = typeof o.reps === 'number' && o.reps > 0 ? o.reps : 10;
+      const ow = o.bodyweight ? 0 : typeof o.weight === 'number' && o.weight > 0 ? o.weight : 20;
+      return [idx, seedSets(on, ow, or)];
+    })));
+    if (profile?.uid) {
+      for (const idx of others) {
+        const o = stack[idx];
+        analyzeProgression(profile.uid, o.id).then((p) => {
+          if (!p) return;
+          setExtraRows((prev) => prev[idx] ? { ...prev, [idx]: prev[idx].map((row) => row.done || row.warmup ? row : {
+            ...row, reps: p.suggestedReps, weight: o.bodyweight ? row.weight : p.suggestedWeight,
+          }) } : prev);
+        });
+      }
+    }
     if (!profile?.uid) return;
     analyzeProgression(profile.uid, ex.id).then(p => {
       if (!p) return;
@@ -267,23 +290,32 @@ export const Workout: React.FC = () => {
       sets: e.sets,
       reps: e.reps,
       weight: e.weight,
+      superset: e.superset,
     })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
   const nextExercise = () => {
-    const saved = setsToSave(rows);
-    const sum = summarizeSets(saved);
-    const log: ExLog = {
-      exerciseId: stack[curIdx].id, name: stack[curIdx].name,
-      sets: sum.sets, reps: sum.reps, weight: sum.weight, difficulty, setLog: saved,
-    };
-    // An exercise with no reps entered is skipped, not saved as an empty row.
-    const updated = saved.length ? [...exLogs, log] : exLogs;
+    // A superset is saved as one step: every member's sets, then on to whatever follows it.
+    const group = groupAt(stack, curIdx);
+    let updated = exLogs;
+    for (const idx of group) {
+      const saved = setsToSave(idx === curIdx ? rows : extraRows[idx] || []);
+      const sum = summarizeSets(saved);
+      const label = supersetLabel(stack, idx);
+      const log: ExLog = {
+        exerciseId: stack[idx].id, name: stack[idx].name,
+        sets: sum.sets, reps: sum.reps, weight: sum.weight, difficulty, setLog: saved,
+        ...(label ? { superset: label } : {}),
+      };
+      // An exercise with no reps entered is skipped, not saved as an empty row.
+      if (saved.length) updated = [...updated, log];
+    }
     setExLogs(updated);
-    if (curIdx < stack.length - 1) {
+    const last = group[group.length - 1];
+    if (last < stack.length - 1) {
       setRestRemaining(DEFAULT_REST);
-      setCurIdx(curIdx + 1);
+      setCurIdx(last + 1);
     } else {
       finishSession(updated);
     }
@@ -495,7 +527,12 @@ export const Workout: React.FC = () => {
                 <div className="p-5 flex justify-between items-center border-b border-white/[0.06] bg-surface/60 backdrop-blur-xl">
                   <div>
                     <p className="text-eyebrow text-accent">{tDyn(prettyLabel(activeWorkout))}</p>
-                    <h3 className="font-display text-xl font-bold text-white tracking-tight">{stack[curIdx]?.name}</h3>
+                    <h3 className="font-display text-xl font-bold text-white tracking-tight">
+                      {supersetLabel(stack, curIdx) && (
+                        <span data-testid="superset-badge" className="mr-2 align-middle rounded-md bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{supersetLabel(stack, curIdx)}</span>
+                      )}
+                      {stack[curIdx]?.name}
+                    </h3>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="glass px-3 py-2 rounded-xl">
@@ -611,12 +648,39 @@ export const Workout: React.FC = () => {
                         bodyweight={!!stack[curIdx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
                         onDone={(i) => {
                           haptic('light');
+                          const group = groupAt(stack, curIdx);
+                          if (group.length > 1) {
+                            // Superset: rest only once every member has done this round's set.
+                            const all = group.map((idx) => (idx === curIdx ? rows : extraRows[idx] || []));
+                            if (shouldRest(all, 0, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
+                            return;
+                          }
                           // Rest after a set only while there is more to lift.
                           const moreHere = rows.some((r, j) => j !== i && !r.done);
                           if (moreHere || curIdx < stack.length - 1) setRestRemaining(DEFAULT_REST);
                         }}
                       />
                     </div>
+                    {groupAt(stack, curIdx).slice(1).map((idx, k, others) => (
+                      <div key={idx} className="col-span-2" data-testid="superset-member">
+                        <p className="text-xs font-semibold text-accent ml-1 mb-1.5">
+                          <span className="mr-2 rounded-md bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px]">{supersetLabel(stack, idx)}</span>
+                          {stack[idx]?.name}
+                        </p>
+                        <SetTable
+                          rows={extraRows[idx] || []}
+                          onRows={(r) => setExtraRows((prev) => ({ ...prev, [idx]: r }))}
+                          units={units}
+                          bodyweight={!!stack[idx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
+                          onDone={(i) => {
+                            haptic('light');
+                            const group = groupAt(stack, curIdx);
+                            const all = group.map((gi) => (gi === curIdx ? rows : extraRows[gi] || []));
+                            if (shouldRest(all, k + 1, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
+                          }}
+                        />
+                      </div>
+                    ))}
                     <div className="col-span-2">
                       <label className="text-xs text-text-dim font-medium ml-1 mb-1.5 block">{t('Effort')}</label>
                       <div className="flex glass rounded-2xl h-14 items-center justify-center gap-1.5 px-2">
@@ -643,7 +707,7 @@ export const Workout: React.FC = () => {
                   >
                     {isSaving ? <Loader2 className="animate-spin" size={18} /> : (
                       <>
-                        <span>{curIdx < stack.length - 1 ? t('Next exercise') : t('Finish session')}</span>
+                        <span>{(() => { const g = groupAt(stack, curIdx); return g[g.length - 1] < stack.length - 1; })() ? t('Next exercise') : t('Finish session')}</span>
                         <ArrowRight size={16} />
                       </>
                     )}
