@@ -72,7 +72,8 @@
     "proof:routes": "tsx scripts/routes-proof.mjs",
     "proof:aisheet": "node scripts/aisheet-proof.mjs",
     "proof:savefile": "node scripts/savefile-proof.mjs",
-    "proof:csv": "tsx scripts/workout-csv-proof.mjs"
+    "proof:csv": "tsx scripts/workout-csv-proof.mjs",
+    "proof:superset": "tsx scripts/superset-proof.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",
