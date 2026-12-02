@@ -29,6 +29,7 @@ import {
 } from 'firebase/firestore';
 import { deleteUser } from 'firebase/auth';
 import { cn } from '../lib/utils';
+import { saveTextFile } from '../lib/saveFile';
 /** Injected by vite.config.ts from package.json. */
 declare const __APP_VERSION__: string;
 
@@ -189,18 +190,12 @@ export const Settings: React.FC = () => {
           data[c] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         } catch { data[c] = []; missing.push(c); }
       }
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `fitflow-${profile.uid}-${new Date().toISOString().slice(0, 10)}.json`;
-      // Firefox only follows a click on an anchor that is in the document, and
-      // revoking synchronously after click() can cancel a download the browser
-      // has not started reading yet. Attach, click, then revoke on the next turn.
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 0);
+      await saveTextFile(
+        // Local date, not UTC: just after midnight UTC+8 the UTC date is still "yesterday".
+        `fitflow-${profile.uid}-${new Date().toLocaleDateString('en-CA')}.json`,
+        'application/json',
+        JSON.stringify(data, null, 2),
+      );
       showToast(
         missing.length
           ? t('Exported, but {n} section(s) could not be read — try again', { n: missing.length })
