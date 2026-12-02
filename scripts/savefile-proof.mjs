@@ -31,5 +31,11 @@ ok('native path opens the Share sheet with that file', /Share\.share\(\{[^}]*url
 ok('a cancelled share sheet is not an error', /cancel/i.test(helper));
 ok('plugins are pinned to exact versions', /^\d/.test(pkg.dependencies['@capacitor/share']) && /^\d/.test(pkg.dependencies['@capacitor/filesystem']));
 
+// The CSV button must be wired all the way: button -> exporter -> csv + save.
+const csvFn = (settings.match(/const exportWorkoutsCsv = async \(\) => \{[\s\S]*?\n  \};/) || [''])[0];
+ok('the CSV row is a real button wired to exportWorkoutsCsv', /onClick=\{exportWorkoutsCsv\}[\s\S]{0,200}data-testid="export-csv"/.test(settings));
+ok('exportWorkoutsCsv builds the CSV and hands it to saveTextFile', /workoutsToCsv\(/.test(csvFn) && /saveTextFile\(/.test(csvFn));
+ok('CONTROL: a button with no handler would be caught', !/onClick=\{exportWorkoutsCsv\}/.test('<button data-testid="export-csv">'));
+
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
