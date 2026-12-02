@@ -86,6 +86,9 @@ check('Android registers the plugin', /capacitor-community-speech-recognition/.t
 const vi = src('src/lib/voiceInput.ts');
 const guarded = (t) => /setTimeout\(\(\) => \{\s*void SpeechRecognition\.stop/.test(t) && /arm\(\d+\)/.test(t) && /setTimeout\(\(\) => \{ cleanup\(\); end\(\); \}/.test(t);
 check('native mic ends itself if the recogniser goes silent (watchdog + stop fallback)', guarded(vi));
+const awaitsStop = (t) => /await\s+SpeechRecognition\.stop\(/.test(t);
+check('native mic never awaits SpeechRecognition.stop() (the plugin never replies to it)', !awaitsStop(vi));
+check('CONTROL: an awaited stop() is detected', awaitsStop('await SpeechRecognition.stop().catch(() => {});'));
 check('CONTROL: the old code (no watchdog) would fail that check', !guarded(vi.replace(/arm\(\d+\)/g, '').replace(/setTimeout/g, 'noop')));
 
 const total = pass + fail;
