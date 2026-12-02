@@ -54,19 +54,34 @@ export const startVoiceInput = async (h: VoiceHandlers): Promise<() => void> => 
 
   if (Capacitor.isNativePlatform()) {
     const handles: PluginListenerHandle[] = [];
-    const cleanup = () => { for (const x of handles) void x.remove(); handles.length = 0; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => { if (timer) clearTimeout(timer); for (const x of handles) void x.remove(); handles.length = 0; };
+    // The plugin only reports "stopped" after normal end of speech. When the
+    // recogniser errors (no speech heard, busy, network) it stays silent, so
+    // the mic button would sit on "listening" forever. This watchdog ends the
+    // session if nothing happens for a while; each heard word resets it.
+    const arm = (ms: number) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void SpeechRecognition.stop().catch(() => {});
+        cleanup(); end();
+      }, ms);
+    };
     try {
       let perm = (await SpeechRecognition.checkPermissions()).speechRecognition;
       if (perm !== 'granted') perm = (await SpeechRecognition.requestPermissions()).speechRecognition;
       if (perm !== 'granted') { h.onError('denied'); end(); return () => {}; }
       handles.push(await SpeechRecognition.addListener('partialResults', (d) => {
         const text = d.matches?.[0];
-        if (text) h.onText(text);
+        if (text) { h.onText(text); arm(6000); }
       }));
       handles.push(await SpeechRecognition.addListener('listeningState', (d) => {
         if (d.status === 'stopped') { cleanup(); end(); }
       }));
       // With partialResults the promise resolves at once; text arrives via the listener.
+      // Drop any session a previous tap left behind, so this one starts clean.
+      await SpeechRecognition.stop().catch(() => {});
+      arm(10000); // nothing heard at all within 10 s: give up and reset the button
       const res = await SpeechRecognition.start({ language: speechLang(), maxResults: 1, partialResults: true, popup: false });
       if (res?.matches?.[0]) h.onText(res.matches[0]);
     } catch {
@@ -74,7 +89,11 @@ export const startVoiceInput = async (h: VoiceHandlers): Promise<() => void> => 
       h.onError('failed');
       end();
     }
-    return () => { void SpeechRecognition.stop().catch(() => {}); };
+    return () => {
+      void SpeechRecognition.stop().catch(() => {});
+      // Don't wait for a "stopped" event that may never come.
+      setTimeout(() => { cleanup(); end(); }, 1200);
+    };
   }
 
   const SR = webSR();

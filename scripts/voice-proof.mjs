@@ -82,6 +82,12 @@ const pkg = JSON.parse(src('package.json'));
 check('speech plugin pinned to an exact, inspected version', pkg.dependencies['@capacitor-community/speech-recognition'] === '8.0.0');
 check('Android registers the plugin', /capacitor-community-speech-recognition/.test(src('android/capacitor.settings.gradle')));
 
+// Mic hang found on a phone: after the recogniser errors, the plugin never sends 'stopped', so the button stuck on listening.
+const vi = src('src/lib/voiceInput.ts');
+const guarded = (t) => /setTimeout\(\(\) => \{\s*void SpeechRecognition\.stop/.test(t) && /arm\(\d+\)/.test(t) && /setTimeout\(\(\) => \{ cleanup\(\); end\(\); \}/.test(t);
+check('native mic ends itself if the recogniser goes silent (watchdog + stop fallback)', guarded(vi));
+check('CONTROL: the old code (no watchdog) would fail that check', !guarded(vi.replace(/arm\(\d+\)/g, '').replace(/setTimeout/g, 'noop')));
+
 const total = pass + fail;
 console.log(`\n${C.b}Result: ${pass}/${total} checks passed${C.x}`);
 if (fail) { console.log(`${C.r}${C.b}PROOF FAILED${C.x}`); process.exit(1); }
