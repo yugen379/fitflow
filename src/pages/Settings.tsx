@@ -30,6 +30,10 @@ import {
 import { deleteUser } from 'firebase/auth';
 import { cn } from '../lib/utils';
 import { saveTextFile } from '../lib/saveFile';
+import { workoutsToCsv, type CsvWorkout } from '../lib/workoutCsv';
+
+const dateMs = (t: CsvWorkout['timestamp']): number =>
+  t instanceof Date ? t.getTime() : typeof t === 'number' ? t : t?.toDate?.().getTime() ?? 0;
 /** Injected by vite.config.ts from package.json. */
 declare const __APP_VERSION__: string;
 
@@ -202,6 +206,28 @@ export const Settings: React.FC = () => {
           : t('Data exported'),
         missing.length ? 'error' : undefined,
       );
+    } catch {
+      showToast(t('Export failed'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  /** Every set of every workout as a spreadsheet (see lib/workoutCsv). */
+  const exportWorkoutsCsv = async () => {
+    if (!profile?.uid) return;
+    setExporting(true);
+    try {
+      const snap = await getDocs(query(collection(db, 'workouts'), where('userId', '==', profile.uid)));
+      const list = snap.docs.map((d) => d.data() as CsvWorkout);
+      // Oldest first, so a chart or pivot reads in time order.
+      list.sort((a, b) => (dateMs(a.timestamp) - dateMs(b.timestamp)));
+      await saveTextFile(
+        `fitflow-workouts-${new Date().toLocaleDateString('en-CA')}.csv`,
+        'text/csv',
+        workoutsToCsv(list),
+      );
+      showToast(t('Data exported'));
     } catch {
       showToast(t('Export failed'), 'error');
     } finally {
@@ -484,6 +510,16 @@ export const Settings: React.FC = () => {
           className="w-full text-left disabled:opacity-50"
         >
           <Row icon={Download} label={t('Export my data')} sub={t('Download everything as JSON')}>
+            {exporting ? <Loader2 className="animate-spin text-text-dim" size={16} /> : <ChevronRight size={16} className="text-text-dim" />}
+          </Row>
+        </button>
+        <button
+          onClick={exportWorkoutsCsv}
+          disabled={exporting}
+          className="w-full text-left disabled:opacity-50"
+          data-testid="export-csv"
+        >
+          <Row icon={Download} label={t('Export workouts (CSV)')} sub={t('Every set, ready for Excel or Sheets')}>
             {exporting ? <Loader2 className="animate-spin text-text-dim" size={16} /> : <ChevronRight size={16} className="text-text-dim" />}
           </Row>
         </button>
