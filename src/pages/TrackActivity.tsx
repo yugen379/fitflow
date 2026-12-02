@@ -30,6 +30,7 @@ import { GpsTracker, WebGpsRecorder, gpsErrorMessage, hasNativeGps, nativeDistan
 import type { GpsSnapshot, RecordingState } from '../lib/gpsTracker';
 import { t, msg, tDyn } from '../i18n/i18n';
 import { routeRecord, runsFromWorkouts, type RouteRun } from '../lib/routeMatch';
+import { isStaleSession } from '../lib/gpsStale';
 
 const ACTIVITIES: { id: GpsActivity; label: string; icon: typeof Bike; type: string }[] = [
   // `label` is shown with tDyn(); the saved workout title keeps the English.
@@ -363,6 +364,18 @@ export const TrackActivity: React.FC = () => {
                 {t('Turn on location')}
               </button>
             ) : null}
+          </div>
+        ) : null}
+        {isStaleSession(state, elapsedMs) ? (
+          <div data-testid="stale-recording" className="mt-4 rounded-2xl border border-accent-4/30 bg-accent-4/10 p-3">
+            <p className="text-xs text-accent-4 font-semibold">{t('This recording has been running for over a day. Did you forget to stop it?')}</p>
+            <button
+              type="button"
+              onClick={() => { if (window.confirm(t('Discard this recording?'))) void reset(); }}
+              className="mt-2 h-10 w-full rounded-xl bg-accent-4/20 text-accent-4 text-xs font-semibold"
+            >
+              {t('Discard it')}
+            </button>
           </div>
         ) : null}
         {error ? <p role="alert" className="text-xs text-accent-4 mt-3 leading-relaxed">{error}</p> : null}

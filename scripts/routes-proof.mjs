@@ -5,6 +5,8 @@
  */
 import { sameRoute, routeRecord, runsFromWorkouts, halfwayPoint } from '../src/lib/routeMatch.ts';
 import { haversineM } from '../src/lib/gpsMath.ts';
+import { isStaleSession, STALE_AFTER_MS } from '../src/lib/gpsStale.ts';
+import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? `  (${extra})` : ''}`); };
@@ -61,6 +63,19 @@ const h = halfwayPoint(loop());
 ok('halfway of the loop is the far corner (~0.0045, 0.0045)', h && Math.abs(h.lat - 3.1545) < 0.0006 && Math.abs(h.lng - 101.7045) < 0.0006, JSON.stringify(h));
 ok('CONTROL: without the halfway check the out-and-back WOULD pass the endpoint test',
   haversineM(outBack.route[0], base.route[0]) < 150 && haversineM(outBack.route.at(-1), base.route.at(-1)) < 150);
+
+// A recording forgotten for days (seen on a real phone: 126:58:19, 6,090 kcal).
+const H = 3600 * 1000;
+ok('a 126-hour recording is stale', isStaleSession('recording', 126 * H));
+ok('a paused 30-hour session is stale', isStaleSession('paused', 30 * H));
+ok('a normal 2-hour run is not stale', !isStaleSession('recording', 2 * H));
+ok('a 23-hour ultra is not stale', !isStaleSession('recording', 23 * H));
+ok('exactly 24 hours is not yet stale', !isStaleSession('recording', STALE_AFTER_MS));
+ok('a finished or idle session is never flagged', !isStaleSession('stopped', 200 * H) && !isStaleSession('idle', 200 * H));
+ok('CONTROL: with no threshold the 126-hour session would NOT be caught', !(126 * H > Infinity));
+const page = readFileSync(new URL('../src/pages/TrackActivity.tsx', import.meta.url), 'utf8');
+ok('the recorder page shows the stale banner and discards through reset()',
+  /isStaleSession\(state, elapsedMs\)/.test(page) && /data-testid="stale-recording"[\s\S]{0,700}void reset\(\)/.test(page));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
