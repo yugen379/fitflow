@@ -79,7 +79,7 @@ export const startVoiceInput = async (h: VoiceHandlers): Promise<() => void> => 
         if (d.status === 'stopped') { cleanup(); end(); }
       }));
       // With partialResults the promise resolves at once; text arrives via the listener.
-      // NEVER `await SpeechRecognition.stop()` here: the plugin's stop never
+      // Never wait on the plugin's stop call here: it never
       // replies, so the await hangs forever and the mic never starts (seen on a
       // phone). start() already cancels and replaces any older session itself.
       arm(10000); // nothing heard at all within 10 s: give up and reset the button
