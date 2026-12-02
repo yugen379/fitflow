@@ -112,7 +112,9 @@ export const Track: React.FC = () => {
     catch { showToast(t('Could not delete. Try again.'), 'error'); }
     finally { setEditBusy(false); }
   };
-  useEffect(() => { if (!aiOpen) setAiReview(null); }, [aiOpen]);
+  // Closing the sheet must leave it fresh: the "Not sure what's in this one"
+  // stage used to survive a close and greet the next open (found on a phone).
+  useEffect(() => { if (!aiOpen) { setAiReview(null); setAskHint(false); setHintText(''); } }, [aiOpen]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [meals, setMeals] = useState<MealRecord[]>([]);
   const [loading, setLoading] = useState(true);

@@ -444,6 +444,25 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   check('distance and moving time are shown (2.00 km, 11:40)', /2\.00 km[\s\S]*11:40/.test(await map.innerText().catch(() => '')), (await map.innerText().catch(() => '')).replace(/\s+/g, ' '));
   const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
   check('no errors in the run flow', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+
+  // A recording forgotten for days (126 h on a real phone): the page offers to
+  // discard it instead of showing 6,000 kcal and a Save button. The clock is
+  // moved forward 25 h after a normal start, so the same session crosses the line.
+  errors.length = 0;
+  const runsBefore = (await db.collection('workouts').where('userId', '==', UID).where('type', '==', 'Running').get()).size;
+  await page.goto(BASE + '/track-activity', { waitUntil: 'load', timeout: 45000 });
+  await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15000 }).catch((e) => errors.push('start2: ' + e.message));
+  await page.waitForTimeout(1500);
+  const stale = page.locator('[data-testid="stale-recording"]');
+  check('CONTROL: a fresh recording shows no stale banner', (await stale.count()) === 0);
+  await page.evaluate(() => { const real = Date.now; Date.now = () => real.call(Date) + 25 * 3600 * 1000; });
+  check('a recording past 24 hours shows the stale banner', await stale.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false));
+  page.once('dialog', (d) => { void d.accept(); });
+  await page.getByRole('button', { name: 'Discard it', exact: true }).click({ timeout: 8000 }).catch((e) => errors.push('discard: ' + e.message));
+  check('discarding it returns to Ready with the banner gone', await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false) && (await stale.count()) === 0);
+  const runsAfter = (await db.collection('workouts').where('userId', '==', UID).where('type', '==', 'Running').get()).size;
+  check('nothing was saved by discarding', runsAfter === runsBefore, `${runsBefore} -> ${runsAfter}`);
+  check('no errors in the stale-recording flow', errors.length === 0, errors[0]?.slice(0, 100) || '');
 }
 
 await browser.close();

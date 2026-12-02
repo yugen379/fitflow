@@ -69,7 +69,9 @@
     "proof:ailanguage": "tsx scripts/ai-language-proof.mjs",
     "proof:voice": "tsx scripts/voice-proof.mjs",
     "proof:setlog": "tsx scripts/setlog-proof.mjs",
-    "proof:routes": "tsx scripts/routes-proof.mjs"
+    "proof:routes": "tsx scripts/routes-proof.mjs",
+    "proof:aisheet": "node scripts/aisheet-proof.mjs",
+    "proof:aisheet": "node scripts/aisheet-proof.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",
