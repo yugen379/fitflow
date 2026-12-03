@@ -17,6 +17,16 @@ const plusOk = (s) => /z-10/.test(topRow(s)) && /pointer-events-none/.test(topRo
 ok('the add-to-plan "+" sits above the card overlay and still takes taps', plusOk(lib));
 ok('CONTROL: the old top row (no z-index) is caught', !/z-10/.test(topRow('<div className="absolute inset-x-3 top-3 flex justify-between">')));
 
+// 3. The sheet's Add, while building a session, must add to the SESSION (it logged a finished
+//    activity to history, which read as 'Add does nothing'), and a repeat tap must explain itself.
+const sheetAddOk = (s) => s.includes('data-testid="sheet-add"') && s.includes('if (isBuilderMode) {') && s.slice(s.indexOf('if (isBuilderMode) {')).slice(0, 400).includes('addToBuilder(selectedExercise)');
+const DUP = "showToast(t('Already in your session'), 'info');";
+const dupToast = (s) => s.includes(DUP);
+ok('sheet Add adds to the session while building', sheetAddOk(lib));
+ok('adding an exercise twice says so (never a silent no-op)', dupToast(lib));
+ok('CONTROL: sheet Add that only logs an activity is caught', !sheetAddOk(lib.replace('addToBuilder(selectedExercise)', 'handleSaveToPlan(selectedExercise)')));
+ok('CONTROL: a silent duplicate return is caught', !dupToast(lib.replace(DUP, '')));
+
 const hist = read('src/components/WorkoutHistory.tsx');
 const hasDelete = (s) => /deleteDoc\(doc\(db, 'workouts'/.test(s) && /data-testid="delete-workout"/.test(s) && /confirmDel/.test(s);
 ok('history has a delete with a second-tap confirm', hasDelete(hist));

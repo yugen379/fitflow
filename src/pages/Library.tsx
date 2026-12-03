@@ -105,7 +105,11 @@ export const Library: React.FC = () => {
   };
 
   const addToBuilder = (ex: Exercise) => {
-    if (selectedForWorkout.some(e => e.id === ex.id)) return;
+    if (selectedForWorkout.some(e => e.id === ex.id)) {
+      // Never a silent no-op: say why nothing changed.
+      showToast(t('Already in your session'), 'info');
+      return;
+    }
     if (selectedForWorkout.length >= 8) {
       showToast(t('Max 8 exercises per session'), "info");
       return;
@@ -580,7 +584,19 @@ export const Library: React.FC = () => {
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">{selectedExercise.name}</h2>
                   </div>
                   <button
-                    onClick={() => handleSaveToPlan(selectedExercise)}
+                    data-testid="sheet-add"
+                    onClick={() => {
+                      // While building a session, Add means add to THE SESSION (it used to log a
+                      // finished activity to history, which read as "Add does nothing").
+                      if (isBuilderMode) {
+                        const had = selectedForWorkout.some(e => e.id === selectedExercise.id);
+                        addToBuilder(selectedExercise);
+                        if (!had && selectedForWorkout.length < 8) showToast(t('Added to your session'));
+                        setSelectedExercise(null);
+                      } else {
+                        void handleSaveToPlan(selectedExercise);
+                      }
+                    }}
                     className="btn-3d h-11 px-4 shrink-0"
                   >
                     <Plus size={14} /> {t('Add')}
