@@ -10,6 +10,17 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Baseline security headers for the local/dev server (production is served
+  // by Firebase Hosting, which sets its own in firebase.json).
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
+    next();
+  });
+
   // Increase limit for image uploads
   app.use(express.json({ limit: '10mb' }));
 

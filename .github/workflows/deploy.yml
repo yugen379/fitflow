@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -64,7 +66,7 @@ jobs:
       # call sites all swallow errors, so nothing surfaced: those features did
       # not break loudly, they silently never worked.
       - name: Deploy Hosting + Functions + Rules + Indexes
-        uses: w9jds/firebase-action@v14.10.1
+        uses: w9jds/firebase-action@11a9658ec2576ae4345ec1d5d46d33511febac21 # v14.10.1
         with:
           args: deploy --only hosting,functions,firestore:rules,firestore:indexes
         env:
@@ -84,6 +86,8 @@ jobs:
       PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -165,7 +169,7 @@ jobs:
         run: node scripts/play-tracks.mjs
 
       - name: Upload to Play Console closed-testing track
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ env.PLAY_SA }}
           # Play package is com.fitflow.fitness (com.fitflow.app was taken on Play).
