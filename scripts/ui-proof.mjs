@@ -355,7 +355,8 @@ console.log(`\n${C.b}Supersets${C.x}`);
   await page.getByLabel('Mark set 1 done').first().click();
   await page.waitForTimeout(700);
   check('ticking A1 does NOT start a rest (go straight to the partner)', (await rest.count()) === 0);
-  await page.getByLabel('Mark set 1 done').nth(1).click();
+  // A1's tick turns its label into "Set 1 done. Tap to undo.", so A2's is now the only "Mark set 1 done".
+  await page.getByLabel('Mark set 1 done').first().click();
   check('ticking A2 completes the round and starts the rest', await rest.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
   await rest.click().catch(() => {});
 
@@ -372,6 +373,10 @@ console.log(`\n${C.b}Supersets${C.x}`);
   check('all three exercises are stored, the pair labelled A1 / A2 and the squat unlabelled',
     logsSs.length === 3 && logsSs[0].superset === 'A1' && logsSs[1].superset === 'A2' && !('superset' in logsSs[2]),
     JSON.stringify(logsSs.map((l) => [l.name, l.superset ?? null])));
+  // Clean up: this session logs a Bench Press, which the progress-chart test below would count.
+  for (const d of (await db.collection('workouts').where('userId', '==', UID).get()).docs) {
+    if ((d.data().exerciseLogs || []).some((l) => l.superset === 'A1')) await d.ref.delete();
+  }
   const crashedSs = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
   check('no errors in the superset flow', errors.length === 0 && !crashedSs, errors[0]?.slice(0, 100) || (crashedSs ? 'ErrorBoundary shown' : ''));
 }
