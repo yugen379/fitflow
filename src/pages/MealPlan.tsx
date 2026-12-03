@@ -18,6 +18,7 @@ import { MealDayCard, MEAL_TYPES as DAY_MEAL_TYPES } from '../components/MealDay
 import type { MealType as DayMealType, Recipe } from '../components/MealDayCard';
 import { t, getLanguage } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 type MealType = typeof MEAL_TYPES[number];
 
@@ -87,6 +88,9 @@ export const MealPlan: React.FC = () => {
   const [recipe, setRecipe] = useState<any>(null);
   const [loadingRecipe, setLoadingRecipe] = useState(false);
   const [shoppingOpen, setShoppingOpen] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(shoppingOpen, () => { setShoppingOpen(false); return true; });
+  useBackHandler(!!selectedMeal && !shoppingOpen, () => { setSelectedMeal(null); return true; });
   const [shoppingChecked, setShoppingChecked] = useState<Set<string>>(new Set());
   const [swapping, setSwapping] = useState<{ dayIdx: number; mealKey: MealType } | null>(null);
   const [dailyTarget, setDailyTarget] = useState<number>(() => targetCaloriesFor(profile?.goal));

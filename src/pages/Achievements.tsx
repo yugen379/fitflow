@@ -33,6 +33,7 @@ import {
 import type { AchievementCategory, AchievementProgress, AchievementStats, AchievementTier } from '../lib/achievements';
 import { t, msg, tDyn } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 type Filter = 'all' | AchievementCategory;
 
 /** What fits on the first screen. The rest are built just after the first paint. */
@@ -170,6 +171,8 @@ export const Achievements: React.FC = () => {
 
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<AchievementProgress | null>(null);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(!!open, () => { setOpen(null); return true; });
   const celebrated = useRef(false);
 
   const stats: AchievementStats = useMemo(

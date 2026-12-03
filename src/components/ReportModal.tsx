@@ -3,6 +3,7 @@ import { X, Flag, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { t, msg, tDyn } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 // The reason stored with a report stays English (moderators read it); it is shown translated.
 const REASONS = [
   msg('Spam or misleading'),
@@ -22,6 +23,8 @@ export const ReportModal: React.FC<{
 }> = ({ isOpen, onClose, onSubmit, targetLabel }) => {
   const [selected, setSelected] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(isOpen, () => { if (!submitting) onClose(); return true; });
 
   if (!isOpen) return null;
 

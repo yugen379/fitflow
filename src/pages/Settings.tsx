@@ -32,6 +32,7 @@ import { cn } from '../lib/utils';
 import { saveTextFile } from '../lib/saveFile';
 import { workoutsToCsv, type CsvWorkout } from '../lib/workoutCsv';
 
+import { useBackHandler } from '../lib/backButton';
 const dateMs = (t: CsvWorkout['timestamp']): number =>
   t instanceof Date ? t.getTime() : typeof t === 'number' ? t : t?.toDate?.().getTime() ?? 0;
 /** Injected by vite.config.ts from package.json. */
@@ -46,6 +47,8 @@ export const Settings: React.FC = () => {
   const { user, profile, signOut } = useAuth();
   const { showToast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(confirmDelete, () => { setConfirmDelete(false); return true; });
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [camStatus, setCamStatus] = useState<'idle' | 'granted' | 'denied' | 'checking'>('idle');

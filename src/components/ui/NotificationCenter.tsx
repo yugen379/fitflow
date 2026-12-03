@@ -27,6 +27,7 @@ import { spawnRipple } from './WaterRipple';
 import type { RippleTone } from './WaterRipple';
 import { t } from '../../i18n/i18n';
 
+import { useBackHandler } from '../../lib/backButton';
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------
@@ -259,6 +260,8 @@ export const NotificationCenter: React.FC<{
 }> = ({ context, history = [], className }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(open, () => { setOpen(false); return true; });
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   // Dismissals last the session only — a nudge that is still true tomorrow

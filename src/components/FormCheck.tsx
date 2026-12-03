@@ -6,6 +6,7 @@ import { PoseOverlay } from './PoseOverlay';
 import type { FormVerdict } from '../lib/formRules';
 import { t, tDyn } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 export interface FormCheckSummary {
   exerciseName: string;
   samples: number;
@@ -93,6 +94,8 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose }) => {
   };
 
   const handleClose = () => onClose(buildSummary());
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(true, () => { handleClose(); return true; });
 
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [history, setHistory] = useState<FormFeedback[]>([]);

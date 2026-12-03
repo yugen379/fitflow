@@ -16,6 +16,7 @@ import {
 } from '../services/squadService';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 const fmt = (n: number) => n.toLocaleString();
 
 /** The metric's name in the person's language (METRIC_LABEL is the English source). */
@@ -199,6 +200,8 @@ const SquadDetail: React.FC<{ squadId: string }> = ({ squadId }) => {
   const [now, setNow] = useState(() => new Date());
   const [confirm, setConfirm] = useState<null | { kind: 'leave' } | { kind: 'remove'; uid: string; name: string }>(null);
   const [busy, setBusy] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(!!confirm, () => { if (!busy) setConfirm(null); return true; });
   // Leaving revokes read access to this squad. Its listeners are closed FIRST:
   // a listener denied mid-flight tripped a Firestore SDK internal assertion
   // (ca9) and the page never got back to the squad list.

@@ -20,6 +20,7 @@ import { saveWorkoutPlan, listWorkoutPlans, deleteWorkoutPlan, WorkoutPlan } fro
 import { isLinkedToNext, normalise, supersetLabel, toggleLink } from '../lib/superset';
 import { MUSCLE_GROUPS, EQUIPMENT, CATEGORIES as TAXONOMY_CATEGORIES, DIFFICULTIES as TAXONOMY_DIFFICULTIES } from '../data/taxonomy';
 
+import { useBackHandler } from '../lib/backButton';
 // Filter vocabulary comes from src/data/taxonomy.ts, the same source the data
 // is normalised against. Held separately here, the two drifted: the equipment
 // list omitted six values the dataset actually used (Yoga Mat, Bench, Pull-up
@@ -45,6 +46,8 @@ export const Library: React.FC = () => {
 
   // Exercise Detail & Workout Builder
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(!!selectedExercise, () => { setSelectedExercise(null); return true; });
   const [isBuilderMode, setIsBuilderMode] = useState(false);
   const [selectedForWorkout, setSelectedForWorkout] = useState<(Exercise & { sets: number; reps: number; weight: number; userDifficulty: string; superset?: string })[]>([]);
   const [isSavingWorkout, setIsSavingWorkout] = useState(false);

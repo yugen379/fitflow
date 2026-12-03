@@ -12,6 +12,7 @@ import { generateWeeklyRecap, WeeklyRecap as WeeklyRecapData } from '../services
 import { LogoMark } from './Logo';
 import { t, getLanguage, type Lang } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 /** Voice for read-aloud text, in the app's language. */
 
 const STORAGE_KEY = (uid: string, weekId: string) => `ff_weekly_recap_${uid}_${weekId}`;
@@ -148,6 +149,8 @@ export const WeeklyRecap: React.FC<WeeklyRecapProps> = ({ manualOpen, onManualCl
     setOpen(false);
     if (manualOpen && onManualClose) onManualClose();
   };
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(open, () => { dismiss(); return true; });
 
   return (
     <AnimatePresence>

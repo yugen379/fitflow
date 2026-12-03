@@ -8,6 +8,7 @@ import { PRO_FEATURES, type Feature } from '../lib/features';
 import { purchaseUiAllowed } from '../services/playBillingService';
 import { msg, t, tDyn } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 interface PremiumGateProps {
   /**
    * A Feature id from lib/features, or a free-text label.
@@ -46,6 +47,8 @@ export const PremiumGate: React.FC<PremiumGateProps> = ({ feature, children, cla
   const { profile } = useAuth();
   const navigate = useNavigate();
   const [showModal, setShowModal] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(showModal, () => { setShowModal(false); return true; });
 
   if (unlocked || isProUnlocked(profile)) return <>{children}</>;
 

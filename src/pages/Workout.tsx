@@ -79,6 +79,8 @@ export const Workout: React.FC = () => {
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(customOpen, () => { setCustomOpen(false); return true; });
   /** Second-tap guard on the discard button; resets whenever the session changes. */
   const [confirmQuit, setConfirmQuit] = useState(false);
   // Android Back during a session must never silently throw it away (it used

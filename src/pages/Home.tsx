@@ -39,6 +39,7 @@ import { Sparkles as SparklesIcon } from 'lucide-react';
 import { goalWords } from '../services/coachBriefing';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
 const STEP_GOAL = STEPS_GOAL;
 
@@ -225,6 +226,8 @@ export const Home: React.FC = () => {
   }, [profile?.uid]);
 
   const [waterPicker, setWaterPicker] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(waterPicker, () => { setWaterPicker(false); return true; });
   const [showRecap, setShowRecap] = useState(false);
   const [communityCount, setCommunityCount] = useState<number | null>(null);
 

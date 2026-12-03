@@ -12,6 +12,7 @@ import { ReportModal } from './ReportModal';
 import { useToast } from '../hooks/useToast';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post: Post | null }> = ({ isOpen, onClose, post }) => {
   const { user, profile } = useAuth();
   const { showToast } = useToast();
@@ -21,6 +22,8 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
   const [loading, setLoading] = useState(true);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
   const [reportComment, setReportComment] = useState<any | null>(null);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(isOpen && !!post, () => { onClose(); return true; });
 
   useEffect(() => {
     if (!post?.id || !isOpen) return;

@@ -13,6 +13,7 @@ import { checkChallengeBadge } from '../services/badgeService';
 import { canUse } from '../lib/features';
 import { t, msg, tDyn } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 interface ChallengeDef {
   baseId: string;
   title: string;
@@ -148,6 +149,8 @@ export const Challenges: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'global' | 'my'>('global');
   const [selectedChallenge, setSelectedChallenge] = useState<any | null>(null);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(!!selectedChallenge, () => { setSelectedChallenge(null); return true; });
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(() => new Date());
 

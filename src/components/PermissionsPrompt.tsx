@@ -6,6 +6,7 @@ import { requestPushPermission, isNativeApp, micSupported } from '../lib/pushPer
 import { openAppSettings } from '../lib/appSettings';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 type PermState = 'idle' | 'granted' | 'denied' | 'requesting';
 
 interface Props {
@@ -30,6 +31,8 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
   );
   const [running, setRunning] = useState(false);
   const [denyReason, setDenyReason] = useState<string | null>(null);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(open, () => { if (!running) onClose(); return true; });
 
   const reportError = (kind: 'camera' | 'mic', err: any) => {
     const name = err?.name || err?.message || String(err);

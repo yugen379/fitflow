@@ -6,10 +6,13 @@ import { Post } from '../types';
 import { Avatar } from './Avatar';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; post: Post | null }> = ({ isOpen, onClose, post }) => {
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(isOpen && !!post, () => { onClose(); return true; });
 
   useEffect(() => { if (post) setContent(post.content || ''); }, [post]);
 

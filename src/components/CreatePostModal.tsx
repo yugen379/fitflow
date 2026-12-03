@@ -6,10 +6,13 @@ import { createPost } from '../services/dataService';
 import { Avatar } from './Avatar';
 import { t } from '../i18n/i18n';
 
+import { useBackHandler } from '../lib/backButton';
 export const CreatePostModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { user, profile } = useAuth();
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Android Back closes this overlay instead of leaving the page behind it.
+  useBackHandler(isOpen, () => { onClose(); return true; });
 
   const handleSubmit = async () => {
     if (!user || !profile || !content.trim()) return;
