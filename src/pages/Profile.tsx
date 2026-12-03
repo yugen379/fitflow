@@ -28,6 +28,7 @@ import { SmartTargetCard } from '../components/SmartTargetCard';
 import { useUnits } from '../hooks/useUnits';
 import { t, tDyn } from '../i18n/i18n';
 import { prefetchRoute, type RouteKey } from '../lib/prefetch';
+import { useBackHandler } from '../lib/backButton';
 
 const MENU_ROUTES: RouteKey[] = ['achievements', 'settings', 'analytics', 'nutritionGoals', 'pro'];
 
@@ -625,7 +626,11 @@ const ProfileMenuItem: React.FC<{ icon: any; label: string; danger?: boolean; on
   </button>
 );
 
-const Modal: React.FC<{ onClose: () => void; title: string; size?: 'sm' | 'md'; children: React.ReactNode }> = ({ onClose, title, size = 'md', children }) => (
+const Modal: React.FC<{ onClose: () => void; title: string; size?: 'sm' | 'md'; children: React.ReactNode }> = ({ onClose, title, size = 'md', children }) => {
+  // Android Back closes the sheet instead of leaving the page with it still
+  // open (the kept-alive You tab re-showed it on every later visit).
+  useBackHandler(true, () => { onClose(); return true; });
+  return (
   <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4">
     <motion.div
       initial={{ opacity: 0 }}
@@ -653,7 +658,8 @@ const Modal: React.FC<{ onClose: () => void; title: string; size?: 'sm' | 'md'; 
       {children}
     </motion.div>
   </div>
-);
+  );
+};
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div className="space-y-1.5">
