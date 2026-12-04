@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Camera, CameraOff, Sparkles, X, Loader2, ScanBarcode, Image as ImageIcon, Aperture, Pencil, Settings, ChefHat, Trash2 } from 'lucide-react';
 import { canOpenAppSettings, openAppSettings } from '../lib/appSettings';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
 import { logMeal, updateMeal, deleteMeal } from '../services/dataService';
@@ -915,17 +916,20 @@ export const Track: React.FC = () => {
               )}
             </div>
             <p className="font-display text-3xl font-bold text-white num mt-1">
-              {units.formatEnergyNumber(totalCals)}<span className="text-base text-text-dim font-medium"> / {units.formatEnergyNumber(targetCals)}</span>
+              <AnimatedNumber value={totalCals} format={(n) => units.formatEnergyNumber(n)} /><span className="text-base text-text-dim font-medium"> / {units.formatEnergyNumber(targetCals)}</span>
             </p>
           </div>
           <button onClick={() => navigate('/nutrition-goals')} className="num text-sm text-accent font-semibold flex items-center gap-1">
             {t('{energy} left', { energy: units.formatEnergyNumber(Math.max(targetCals - totalCals, 0)) })}
           </button>
         </div>
-        <div className="w-full h-1.5 bg-white/[0.05] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full transition-all"
-            style={{ width: `${Math.min((totalCals / targetCals) * 100, 100)}%` }}
+        <div className="w-full h-2.5 bg-white/[0.06] rounded-full overflow-hidden">
+          {/* Fills as you log: a spring, so a new meal visibly pushes the bar forward. */}
+          <motion.div
+            className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full"
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.min((totalCals / targetCals) * 100, 100)}%` }}
+            transition={{ type: 'spring', stiffness: 90, damping: 20 }}
           />
         </div>
         <div className="grid grid-cols-3 gap-3 pt-2">
@@ -1741,14 +1745,27 @@ const MacroInput: React.FC<{ label: string; value: number; onChange: (n: number)
   </div>
 );
 
-const Macro: React.FC<{ label: string; value: number; target?: number; color: string }> = ({ label, value, target, color }) => (
-  <div>
-    <p className="text-xs text-text-dim">{label}</p>
-    <p className={`num text-lg font-semibold mt-0.5 ${color}`}>
-      {value}<span className="text-xs text-text-dim font-medium">{target ? `/${target}g` : 'g'}</span>
-    </p>
-  </div>
-);
+const Macro: React.FC<{ label: string; value: number; target?: number; color: string }> = ({ label, value, target, color }) => {
+  const pct = target ? Math.min(value / target, 1) * 100 : 0;
+  return (
+    <div>
+      <p className="text-xs text-text-dim">{label}</p>
+      <p className={`num text-lg font-semibold mt-0.5 ${color}`}>
+        <AnimatedNumber value={Math.round(value)} /><span className="text-xs text-text-dim font-medium">{target ? `/${target}g` : 'g'}</span>
+      </p>
+      {target ? (
+        <div className="mt-1.5 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+          <motion.div
+            className={`h-full rounded-full ${color.replace('text-', 'bg-')}`}
+            initial={{ width: 0 }}
+            animate={{ width: `${pct}%` }}
+            transition={{ type: 'spring', stiffness: 90, damping: 20 }}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const NutritionCell: React.FC<{ label: string; v: any }> = ({ label, v }) => (
   <div className="glass p-2.5 text-center">

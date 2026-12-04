@@ -171,11 +171,27 @@ const sideways = await page.evaluate(() => document.documentElement.scrollWidth 
 check('the last result can be brought on screen', !!box && box.y >= 0 && box.y + box.height <= 640, JSON.stringify(box));
 check('the results do not cause sideways scrolling', sideways <= 1, `${sideways}px wider than the screen`);
 
+// The calorie bar's filled share of its track (-1 if it is not on the page).
+// The VISIBLE calorie bar's filled share of its track (-1 if none is on screen). Kept-alive tabs
+// keep other pages' bars in the DOM at zero width, so an unfiltered query reads the wrong one.
+const barFill = () => page.evaluate(() => {
+  for (const bar of document.querySelectorAll('[class*="from-accent-soft"]')) {
+    const track = bar.parentElement;
+    const tw = track ? track.getBoundingClientRect().width : 0;
+    if (tw > 50) return bar.getBoundingClientRect().width / tw;
+  }
+  return -1;
+});
+const fillBefore = await barFill();
+check('CONTROL: the calorie bar is empty before anything is logged', fillBefore >= 0 && fillBefore < 0.02, `fill ${fillBefore.toFixed(3)}`);
 await rows.first().scrollIntoViewIfNeeded().catch(() => {});
 await rows.first().click();
 const lemak = await until(mealNamed('Nasi Lemak'));
 check('tapping it writes the meal, with the catalog numbers', !!lemak && lemak.calories === 644 && lemak.protein === 17,
   lemak ? `${lemak.name}: ${lemak.calories} kcal, P${lemak.protein}` : 'no meal written');
+await page.waitForTimeout(2200); // the spring settles
+const fillAfter = await barFill();
+check('the calorie bar fills once the meal is logged', fillAfter > 0.05, `fill ${fillAfter.toFixed(3)}`);
 
 // ── Quick-add ────────────────────────────────────────────────────────────────
 section('Track: quick-add by typing');
