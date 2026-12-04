@@ -117,6 +117,14 @@ ok('a model-priced dish already includes its cooking fat -> no oil suggested', p
 // control: a fried line that came from the table (a raw ingredient) still gets the oil choice
 const rawFried = { ...priced, source: 'table', oilIncluded: false };
 ok('CONTROL: a fried table ingredient still suggests oil', suggestedOil([rawFried]) === 'heavy');
+// Offline path (model down): units carry the weight. "2 slices of bread" was 140 g (a whole 70 g
+// serving times 2) and "1 tablespoon of peanut butter" a flat 20 g, which made the meal +82%.
+const toastPb = localDecompose('2 slices of wholemeal bread with 1 tablespoon of peanut butter');
+ok('2 slices of bread = 70 g, 1 tablespoon of peanut butter = 16 g',
+  toastPb.length === 2 && toastPb[0].grams === 70 && toastPb[1].grams === 16 && toastPb[1].name === 'peanut butter',
+  JSON.stringify(toastPb.map((i) => [i.name, i.grams])));
+ok('CONTROL: bread with no unit is still a 70 g serving, one slice of toast is 35 g',
+  localDecompose('wholemeal bread')[0].grams === 70 && localDecompose('1 slice of toast')[0].grams === 35);
 const boiled = line('white rice', 200, { method: 'boiled' });
 ok('boiled rice is not an oil base', oilBaseGrams([boiled]) === 0 && !needsOilChoice([boiled]));
 ok('selector shown for stir-fried veg', needsOilChoice([boiled, veg]));

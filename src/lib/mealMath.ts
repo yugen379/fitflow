@@ -557,6 +557,18 @@ export const localDecompose = (text: string): DecomposedItem[] => {
     if (unit) { grams = Number(unit[1]) * (UNIT_G[unit[2]] ?? 1); rest = rest.replace(unit[0], ' '); }
     const num = /^(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|half|couple)\b/.exec(rest.trim());
     if (num && grams == null) { count = Number(num[1]) || NUMBER_WORDS[num[1]] || 1; rest = rest.trim().slice(num[0].length); }
+    // "2 slices of bread", "1 tablespoon of peanut butter": the unit carries the weight, so
+    // it must not be left in the name or multiplied by a whole serving.
+    const un = /^\s*(slices?|tablespoons?|tbsp|teaspoons?|tsp)\s+(?:of\s+)?/.exec(rest);
+    if (un && grams == null) {
+      const food = rest.slice(un[0].length);
+      const spoon = /^(tablespoons?|tbsp)$/.test(un[1]) ? 1 : /^(teaspoons?|tsp)$/.test(un[1]) ? 1 / 3 : 0;
+      let unitG: number | null = null;
+      if (spoon) unitG = spoon * (/\bpeanut butter\b/.test(food) ? 16 : /\b(oil|butter|ghee|margarine)\b/.test(food) ? 14 : /\b(honey|syrup|jam)\b/.test(food) ? 21 : 15);
+      else if (/\b(bread|toast|loaf)\b/.test(food)) unitG = 35;
+      else if (/\bcheese\b/.test(food) && !/\bpizza\b/.test(food)) unitG = 20;
+      if (unitG != null) { grams = unitG * count; rest = food; }
+    }
     const name = rest.replace(FILLER, ' ').replace(/[^\p{L}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim();
     if (name.length < 2) continue;
     const dish = localDish(name);
