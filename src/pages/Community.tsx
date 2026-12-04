@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Trophy, Flag, Ban } from 'lucide-react';
+import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Trophy, Flag, Ban, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { likePost, blockUser, reportContent } from '../services/dataService';
@@ -173,7 +173,7 @@ export const Community: React.FC = () => {
               ))
             ) : (
               <div className="text-center p-12 space-y-3">
-                <div className="text-4xl opacity-70">🌵</div>
+                <Users size={40} className="mx-auto text-text-mute" aria-hidden="true" />
                 <p className="text-text-dim text-sm">{t('Feed is empty. Be the first to post.')}</p>
                 <button onClick={() => setIsPostModalOpen(true)} className="btn-primary mt-2 px-4 py-2 text-xs">
                   {t('Create post')}

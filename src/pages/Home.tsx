@@ -18,7 +18,6 @@ import { WeeklyRecap } from '../components/WeeklyRecap';
 import { PermissionsPrompt } from '../components/PermissionsPrompt';
 import { DailyHabits } from '../components/DailyHabits';
 import { AnimatedNumber } from '../components/AnimatedNumber';
-import { AnimatedMesh } from '../components/AnimatedMesh';
 import { celebrateSmall } from '../lib/celebrate';
 import { haptic } from '../lib/haptics';
 import { DailyChallenge } from '../components/DailyChallenge';
@@ -340,7 +339,9 @@ export const Home: React.FC = () => {
 
   return (
     <div className="pb-24 pt-4 px-4 space-y-6 bg-bg overflow-x-hidden relative">
-      <AnimatedMesh className="z-0" />
+      {/* One still, quiet glow behind the header. It replaces a drifting three-colour mesh and grid. */}
+      <div className="absolute inset-x-0 top-0 h-72 pointer-events-none" aria-hidden="true"
+        style={{ background: 'radial-gradient(ellipse at 15% 0%, rgba(198,255,61,0.10), transparent 62%)' }} />
       {/* `relative` with NO z-index. A z-index here forms a stacking context,
           which capped every modal rendered inside this page (the water picker
           lives in this subtree) at that level — so the FloatingDock at z-[60]

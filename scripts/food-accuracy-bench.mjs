@@ -35,6 +35,13 @@ const MEALS = [
   ['1.5 cups of spaghetti with meat sauce', 495, 'mixed'],
   ['nasi lemak with fried chicken, sambal, anchovies, peanuts and a fried egg', 800, 'mixed'],
   ['char kuey teow, one plate', 740, 'mixed'],
+  // Added 2026-12-04 with firm published values (brand pages, USDA), so the mixed-dish set is not only hawker dishes.
+  ["a McDonald's cheeseburger", 300, 'mixed'],
+  ['6 piece Chicken McNuggets', 250, 'mixed'],
+  ["a medium McDonald's French fries", 320, 'mixed'],
+  ['1 slice of pepperoni pizza, 14 inch', 313, 'mixed'],
+  ['a grande Starbucks caffe latte with 2% milk', 190, 'mixed'],
+  ['a plain bagel with 2 tablespoons of cream cheese', 370, 'mixed'],
 ];
 
 const rows = [];
@@ -60,4 +67,4 @@ const stat = (rs) => {
 };
 const out = { all: stat(rows), simple: stat(rows.filter((r) => r.kind === 'simple')), mixed: stat(rows.filter((r) => r.kind === 'mixed')) };
 console.log('\n' + JSON.stringify(out, null, 2));
-fs.writeFileSync(new URL('../docs/food-accuracy-results.json', import.meta.url), JSON.stringify({ date: new Date().toISOString(), rows, summary: out }, null, 2));
+fs.writeFileSync(new URL(process.env.BENCH_OUT || '../docs/food-accuracy-results.json', import.meta.url), JSON.stringify({ date: new Date().toISOString(), rows, summary: out }, null, 2));

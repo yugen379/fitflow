@@ -263,11 +263,6 @@
   }
   .glow-accent { text-shadow: 0 0 24px rgba(198,255,61,0.55); }
   .ring-accent-glow { box-shadow: 0 0 0 1px rgba(198,255,61,0.4), 0 0 24px rgba(198,255,61,0.25); }
-  .gradient-text-accent {
-    background: linear-gradient(135deg, #E7FF8C 0%, #C6FF3D 60%, #9CFF1F 100%);
-    -webkit-background-clip: text; background-clip: text;
-    color: transparent;
-  }
 
   /* === Layout helpers === */
   .perspective-1000 { perspective: 1000px; }
@@ -822,15 +817,6 @@
   box-shadow: 0 0 0 3px rgba(94, 122, 0, 0.35);
 }
 
-/* The hero gradient is three volt greens tuned for a black ground; on white it
-   drops to roughly 1.2:1 and the headline effectively disappears. Same gesture,
-   taken down into a legible range. */
-:root[data-theme="light"] .gradient-text-accent {
-  background: linear-gradient(135deg, #6E8F00 0%, #55700A 60%, #3F5A00 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
 
 /* Buttons that paint the volt as a FILL with dark ink on top keep working,
    because --accent is already deepened; but the neon glow around them was

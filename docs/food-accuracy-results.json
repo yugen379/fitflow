@@ -1,12 +1,12 @@
 {
-  "date": "2026-12-04T10:07:52.557Z",
+  "date": "2026-12-04T15:08:04.896Z",
   "rows": [
     {
       "text": "2 scrambled eggs cooked in a little butter",
       "ref": 200,
       "kind": "simple",
-      "got": 254,
-      "err": 0.27,
+      "got": 285,
+      "err": 0.425,
       "note": ""
     },
     {
@@ -37,8 +37,8 @@
       "text": "2 slices of wholemeal bread with 1 tablespoon of peanut butter",
       "ref": 255,
       "kind": "simple",
-      "got": 269,
-      "err": 0.054901960784313725,
+      "got": 294,
+      "err": 0.15294117647058825,
       "note": ""
     },
     {
@@ -101,24 +101,24 @@
       "text": "1 slice of cheese pizza, 14 inch",
       "ref": 285,
       "kind": "mixed",
-      "got": 326,
-      "err": 0.14385964912280702,
+      "got": 309,
+      "err": 0.08421052631578947,
       "note": ""
     },
     {
       "text": "a McDonald's Big Mac",
       "ref": 563,
       "kind": "mixed",
-      "got": 617,
-      "err": 0.09591474245115453,
+      "got": 623,
+      "err": 0.10657193605683836,
       "note": ""
     },
     {
       "text": "Hainanese chicken rice, one plate",
       "ref": 607,
       "kind": "mixed",
-      "got": 640,
-      "err": 0.054365733113673806,
+      "got": 632,
+      "err": 0.04118616144975288,
       "note": ""
     },
     {
@@ -141,51 +141,99 @@
       "text": "1.5 cups of spaghetti with meat sauce",
       "ref": 495,
       "kind": "mixed",
-      "got": 602,
-      "err": 0.21616161616161617,
+      "got": 478,
+      "err": -0.03434343434343434,
       "note": ""
     },
     {
       "text": "nasi lemak with fried chicken, sambal, anchovies, peanuts and a fried egg",
       "ref": 800,
       "kind": "mixed",
-      "got": 1085,
-      "err": 0.35625,
+      "got": 1162,
+      "err": 0.4525,
       "note": ""
     },
     {
       "text": "char kuey teow, one plate",
       "ref": 740,
       "kind": "mixed",
-      "got": 342,
-      "err": -0.5378378378378378,
+      "got": 1142,
+      "err": 0.5432432432432432,
+      "note": ""
+    },
+    {
+      "text": "a McDonald's cheeseburger",
+      "ref": 300,
+      "kind": "mixed",
+      "got": 285,
+      "err": -0.05,
+      "note": ""
+    },
+    {
+      "text": "6 piece Chicken McNuggets",
+      "ref": 250,
+      "kind": "mixed",
+      "got": 307,
+      "err": 0.228,
+      "note": ""
+    },
+    {
+      "text": "a medium McDonald's French fries",
+      "ref": 320,
+      "kind": "mixed",
+      "got": 365,
+      "err": 0.140625,
+      "note": ""
+    },
+    {
+      "text": "1 slice of pepperoni pizza, 14 inch",
+      "ref": 313,
+      "kind": "mixed",
+      "got": 370,
+      "err": 0.18210862619808307,
+      "note": ""
+    },
+    {
+      "text": "a grande Starbucks caffe latte with 2% milk",
+      "ref": 190,
+      "kind": "mixed",
+      "got": 305,
+      "err": 0.6052631578947368,
+      "note": ""
+    },
+    {
+      "text": "a plain bagel with 2 tablespoons of cream cheese",
+      "ref": 370,
+      "kind": "mixed",
+      "got": 382,
+      "err": 0.032432432432432434,
       "note": ""
     }
   ],
   "summary": {
     "all": {
-      "n": 20,
-      "answered": 19,
-      "medianAbsErr": 0.054901960784313725,
-      "within15": 14,
-      "within25": 15,
-      "meanSignedErr": 0.051632497396335054
+      "n": 26,
+      "answered": 25,
+      "medianAbsErr": 0.08421052631578947,
+      "within15": 17,
+      "within25": 20,
+      "meanSignedErr": 0.12948561649810675
     },
     "simple": {
       "n": 12,
       "answered": 11,
       "medianAbsErr": 0,
-      "within15": 10,
+      "within15": 9,
       "within25": 10,
-      "meanSignedErr": 0.048158131359531814
+      "meanSignedErr": 0.07116169642192038
     },
     "mixed": {
-      "n": 8,
-      "answered": 8,
-      "medianAbsErr": 0.21616161616161617,
-      "within15": 4,
-      "within25": 5,
-      "meanSignedErr": 0.05640975069693953
+      "n": 14,
+      "answered": 14,
+      "medianAbsErr": 0.14666666666666667,
+      "within15": 8,
+      "within25": 10,
+      "meanSignedErr": 0.1753115537008246
     }
   }
 }

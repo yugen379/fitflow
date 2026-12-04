@@ -3,7 +3,7 @@ import { useAuth } from '../hooks/useAuth';
 import { db } from '../lib/firestore';
 import { doc, updateDoc, serverTimestamp, addDoc, collection } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
-import { Weight, Ruler, Calendar, Target, ChevronRight, HeartPulse, Salad, Camera, Mic, Bell, Check, X as XIcon, Image as ImageIcon, Sparkles, Loader2 } from 'lucide-react';
+import { Weight, Ruler, Calendar, Target, ChevronRight, HeartPulse, Salad, Camera, Mic, Bell, Check, X as XIcon, Image as ImageIcon, Sparkles, Loader2, Flame, Dumbbell, Sprout, Footprints } from 'lucide-react';
 import { LogoMark } from '../components/Logo';
 import { useToast } from '../hooks/useToast';
 import { useNavigate } from 'react-router-dom';
@@ -16,11 +16,11 @@ import { msg, t, tDyn } from '../i18n/i18n';
 
 type Goal = 'fat_loss' | 'muscle_gain' | 'maintenance' | 'athletic_performance';
 
-const GOAL_OPTIONS: { id: Goal; title: string; sub: string; emoji: string }[] = [
-  { id: 'fat_loss', title: msg('Lose fat'), sub: msg('Lean down sustainably'), emoji: '🔥' },
-  { id: 'muscle_gain', title: msg('Build muscle'), sub: msg('Add strength and size'), emoji: '💪' },
-  { id: 'maintenance', title: msg('Stay healthy'), sub: msg('Maintain and feel great'), emoji: '🌱' },
-  { id: 'athletic_performance', title: msg('Train for performance'), sub: msg('Hit peaks in your sport'), emoji: '🏃' },
+const GOAL_OPTIONS: { id: Goal; title: string; sub: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
+  { id: 'fat_loss', title: msg('Lose fat'), sub: msg('Lean down sustainably'), icon: Flame },
+  { id: 'muscle_gain', title: msg('Build muscle'), sub: msg('Add strength and size'), icon: Dumbbell },
+  { id: 'maintenance', title: msg('Stay healthy'), sub: msg('Maintain and feel great'), icon: Sprout },
+  { id: 'athletic_performance', title: msg('Train for performance'), sub: msg('Hit peaks in your sport'), icon: Footprints },
 ];
 
 // Stored (and sent to the AI) in English; only the chip label is translated.
@@ -224,7 +224,6 @@ export const Onboarding: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-bg flex flex-col px-6 py-10 relative overflow-hidden">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[500px] bg-accent/6 blur-[140px] rounded-full pointer-events-none" />
 
       <div className="flex items-center justify-between mb-8 relative z-10">
         <LogoMark size={32} />
@@ -301,7 +300,7 @@ export const Onboarding: React.FC = () => {
                           : 'bg-surface border-white/[0.06] hover:border-white/15'
                       }`}
                     >
-                      <span className="text-2xl">{g.emoji}</span>
+                      {React.createElement(g.icon, { size: 26, className: active ? 'text-accent' : 'text-text-dim' })}
                       <div className="flex-1">
                         <div className={`font-semibold ${active ? 'text-accent' : 'text-white'}`}>{tDyn(g.title)}</div>
                         <div className="text-xs text-text-dim mt-0.5">{tDyn(g.sub)}</div>

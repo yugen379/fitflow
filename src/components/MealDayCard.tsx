@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Clock, Flame, Replace } from 'lucide-react';
+import { ChevronDown, Clock, Flame, Replace, Sunrise, Sun, Moon, Apple } from 'lucide-react';
 
 import { cn } from '../lib/utils';
 import { haptic } from '../lib/haptics';
@@ -38,11 +38,11 @@ export const MEAL_SHARE: Record<MealType, number> = {
   snack: 0.1,
 };
 
-const MEAL_ICON: Record<MealType, string> = {
-  breakfast: '🌅',
-  lunch: '☀️',
-  dinner: '🌙',
-  snack: '🍎',
+const MEAL_ICON: Record<MealType, React.ComponentType<{ size?: number; className?: string }>> = {
+  breakfast: Sunrise,
+  lunch: Sun,
+  dinner: Moon,
+  snack: Apple,
 };
 
 export interface Recipe {
@@ -141,7 +141,7 @@ export const MealDayCard: React.FC<MealDayCardProps> = ({
               className="w-full px-5 py-3.5 flex items-start gap-3 text-left active:bg-white/[0.03] transition-colors disabled:opacity-50"
             >
               <span className="text-base leading-none mt-0.5 shrink-0" aria-hidden="true">
-                {MEAL_ICON[meal]}
+                {React.createElement(MEAL_ICON[meal], { size: 20, className: 'text-accent-4' })}
               </span>
 
               <span className="min-w-0 flex-1">

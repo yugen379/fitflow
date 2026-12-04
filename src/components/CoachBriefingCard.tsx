@@ -74,7 +74,6 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
       className="glass p-5 flex flex-col gap-4 relative overflow-hidden border-accent/20"
     >
       <div className="absolute inset-0 bg-gradient-to-br from-accent/[0.06] to-transparent pointer-events-none" />
-      <div className="absolute -top-10 -right-10 w-28 h-28 bg-accent/10 blur-3xl rounded-full pointer-events-none" />
 
       <div className="flex items-center gap-2 z-10">
         <div className="w-7 h-7 bg-accent/15 rounded-lg flex items-center justify-center">

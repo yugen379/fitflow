@@ -175,14 +175,14 @@ export const Pro: React.FC = () => {
 
   // Headline + subcopy by state
   const headline = allFree
-    ? splice(t('You have {pro}'), { pro: <span className="gradient-text-accent">FitFlow Pro</span> })
+    ? splice(t('You have {pro}'), { pro: <span className="text-accent">FitFlow Pro</span> })
     : isPaid
-      ? splice(t("You're on {pro}"), { pro: <span className="gradient-text-accent">FitFlow Pro</span> })
+      ? splice(t("You're on {pro}"), { pro: <span className="text-accent">FitFlow Pro</span> })
       : isTrialing
         ? splice(ent.trialDaysLeft === 1 ? t('{n} day left in your trial') : t('{n} days left in your trial'), {
-            n: <span className="gradient-text-accent">{ent.trialDaysLeft}</span>,
+            n: <span className="text-accent">{ent.trialDaysLeft}</span>,
           })
-        : splice(t('Unlock {pro}'), { pro: <span className="gradient-text-accent">FitFlow Pro</span> });
+        : splice(t('Unlock {pro}'), { pro: <span className="text-accent">FitFlow Pro</span> });
 
   const subcopy = allFree
     ? t('Every Pro feature is unlocked while we’re in launch. No payment, no trial countdown. Train.')
@@ -198,7 +198,6 @@ export const Pro: React.FC = () => {
 
   return (
     <div className="pb-28 pt-4 px-5 min-h-screen relative overflow-hidden">
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-accent/10 blur-[160px] rounded-full pointer-events-none" />
 
       <header className="relative flex items-center justify-between mb-6">
         <button onClick={() => navigate(-1)} className="w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}>

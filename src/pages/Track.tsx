@@ -3,6 +3,7 @@ import { Search, Plus, Camera, CameraOff, Sparkles, X, Loader2, ScanBarcode, Ima
 import { canOpenAppSettings, openAppSettings } from '../lib/appSettings';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { MacroVessel } from '../components/MacroVessel';
+import { SwipeRow } from '../components/SwipeRow';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
 import { logMeal, updateMeal, deleteMeal } from '../services/dataService';
@@ -117,14 +118,12 @@ export const Track: React.FC = () => {
     catch { showToast(t('Could not save. Try again.'), 'error'); }
     finally { setEditBusy(false); }
   };
-  const removeMeal = async () => {
-    if (!editMeal?.id) return;
-    if (!confirmDelete) { setConfirmDelete(true); return; }
-    setEditBusy(true);
+  // Deleting a meal always offers Undo, whether it came from the edit sheet or a swipe. Everything but
+  // the ids goes back on Undo, so a slip of the thumb costs one tap.
+  const deleteWithUndo = async (gone: MealRecord) => {
+    if (!gone.id) return;
     try {
-      const gone = editMeal;
-      await deleteMeal(gone.id!);
-      // Everything but the ids goes back on Undo, so a slip of the thumb costs one tap.
+      await deleteMeal(gone.id);
       const { id: _id, timestamp: _ts, userId: _uid, ...restore } = gone as any;
       showToast(t('Removed {name}', { name: gone.name }), 'info', {
         durationMs: 6000,
@@ -138,10 +137,15 @@ export const Track: React.FC = () => {
           },
         },
       });
-      setEditMeal(null);
-    }
-    catch { showToast(t('Could not delete. Try again.'), 'error'); }
-    finally { setEditBusy(false); }
+    } catch { showToast(t('Could not delete. Try again.'), 'error'); }
+  };
+  const removeMeal = async () => {
+    if (!editMeal?.id) return;
+    if (!confirmDelete) { setConfirmDelete(true); return; }
+    setEditBusy(true);
+    await deleteWithUndo(editMeal);
+    setEditMeal(null);
+    setEditBusy(false);
   };
   // Closing the sheet must leave it fresh: the "Not sure what's in this one"
   // stage used to survive a close and greet the next open (found on a phone).
@@ -1111,16 +1115,13 @@ export const Track: React.FC = () => {
             <LoadingBar label={t('Loading meals')} />
           </div>
         ) : filtered.length ? filtered.map((m, i) => (
-          <motion.div
+          <SwipeRow
             key={m.id || i}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(i, 8) * 0.03 }}
-            className="glass p-4 flex justify-between items-center cursor-pointer active:scale-[0.99] transition-transform"
-            role="button"
-            tabIndex={0}
-            aria-label={t('Edit {name}', { name: m.name })}
-            onClick={() => openEdit(m)}
+            delay={Math.min(i, 8) * 0.03}
+            ariaLabel={t('Edit {name}', { name: m.name })}
+            onOpen={() => openEdit(m)}
+            onSwipeDelete={() => { void haptic('warning'); void deleteWithUndo(m); }}
+            className="glass p-4 flex justify-between items-center cursor-pointer"
           >
             <div className="min-w-0">
               <p className="text-white font-medium">{m.name}</p>
@@ -1134,10 +1135,15 @@ export const Track: React.FC = () => {
               <span className="num text-xl font-semibold text-accent">{units.formatEnergyNumber(m.calories)}</span>
               <Pencil size={13} className="text-text-mute" aria-hidden />
             </span>
-          </motion.div>
+          </SwipeRow>
         )) : (
           <div className="glass p-6 flex flex-col items-center justify-center text-center gap-2">
-            <span className="text-3xl opacity-70">🍽️</span>
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-text-mute" aria-hidden="true">
+              <circle cx="32" cy="34" r="17" stroke="currentColor" strokeWidth="2" />
+              <circle cx="32" cy="34" r="10" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.5" />
+              <path d="M9 14v10a4 4 0 0 0 4 4v22M13 14v9M17 14v10a4 4 0 0 1-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M55 14c-4 2-6 8-6 14h6v22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
             <p className="text-sm text-text-dim">{t('Nothing logged yet today.')}</p>
           </div>
         )}

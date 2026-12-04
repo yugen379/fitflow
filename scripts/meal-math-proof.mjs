@@ -125,6 +125,10 @@ ok('2 slices of bread = 70 g, 1 tablespoon of peanut butter = 16 g',
   JSON.stringify(toastPb.map((i) => [i.name, i.grams])));
 ok('CONTROL: bread with no unit is still a 70 g serving, one slice of toast is 35 g',
   localDecompose('wholemeal bread')[0].grams === 70 && localDecompose('1 slice of toast')[0].grams === 35);
+// Deep-fried products' table rows already hold their frying fat (6 McNuggets came out +51% with heavy oil on top).
+ok('chicken nuggets and tempura already include their frying oil',
+  line('chicken nuggets', 100, { method: 'fried' }).oilIncluded && line('prawn tempura', 80, { method: 'fried' }).oilIncluded);
+ok('CONTROL: grilled chicken breast does not claim to include oil', !line('grilled chicken breast', 100, { method: 'grilled' }).oilIncluded);
 const boiled = line('white rice', 200, { method: 'boiled' });
 ok('boiled rice is not an oil base', oilBaseGrams([boiled]) === 0 && !needsOilChoice([boiled]));
 ok('selector shown for stir-fried veg', needsOilChoice([boiled, veg]));

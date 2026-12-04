@@ -343,7 +343,7 @@ export const chainServingGrams = (name: string): number | null => {
 
 // References that already contain their frying or cooking fat; adding the
 // oil selector's grams on top would count the fat twice.
-const OIL_INCLUDED = /fried|goreng|fries|roti canai|prata|paratha|chapati|naan|rendang|sambal|curry|laksa|omelette|scrambled|instant|peanut sauce|coconut rice|nasi lemak|mayonnaise|oil|butter|ghee|margarine|cookies|chocolate|crackers/i;
+const OIL_INCLUDED = /fried|goreng|fries|roti canai|prata|paratha|chapati|naan|rendang|sambal|curry|laksa|omelette|scrambled|instant|peanut sauce|coconut rice|nasi lemak|mayonnaise|oil|butter|ghee|margarine|cookies|chocolate|crackers|nugget|tempura|katsu|schnitzel|battered|breaded|crispy|fritter|pakora|samosa|spring roll|doughnut|donut|churros/i;
 export const includesOil = (name: string): boolean => OIL_INCLUDED.test(name);
 
 /** A review line from a decomposed item and whatever lookup found. */

@@ -17,7 +17,7 @@ import { LoadingBar } from './components/LoadingBar';
 import { initTelemetry, identify } from './lib/telemetry';
 import { warmLikelyRoutes } from './lib/prefetch';
 import { lazyPage } from './lib/lazyPage';
-import { LiquidSkeleton, ParticleField, SpatialPageTransition } from './components/layout/SpatialPageTransition';
+import { LiquidSkeleton, SpatialPageTransition } from './components/layout/SpatialPageTransition';
 import { DockTabs, type DockTab } from './components/layout/DockTabs';
 import { t } from './i18n/i18n';
 // The bottom nav is the only other eager consumer of the animation library and
@@ -232,7 +232,6 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     <div className="min-h-dvh bg-bg text-text font-sans max-w-md mx-auto relative overflow-x-hidden">
       {/* Deliberately OUTSIDE the transition: the atmosphere is continuous
           across routes, so the screen is never actually blank between them. */}
-      <ParticleField />
       {/* The five dock tabs stay alive between visits (see DockTabs); every
           other page mounts fresh through the transition as before. */}
       <DockTabs tabs={DOCK_TABS} pathname={pathname} />
@@ -291,8 +290,6 @@ const LoginView: React.FC = () => {
      * button under the browser chrome.
      */
     <div className="min-h-dvh w-full bg-bg px-6 py-10 overflow-y-auto relative">
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-accent/8 blur-[140px] rounded-full pointer-events-none" />
-      <div className="absolute -bottom-40 left-1/2 -translate-x-1/2 w-[500px] h-[500px] bg-accent-3/6 blur-[140px] rounded-full pointer-events-none" />
 
       <div className="max-w-sm mx-auto w-full relative z-10">
         <div className="flex flex-col items-center text-center">
@@ -302,26 +299,13 @@ const LoginView: React.FC = () => {
 
           <h1 className="ff-rise ff-d1 font-display text-4xl font-extrabold text-white mt-5 tracking-tight leading-[0.95]">
             {t('Train smarter.')}<br/>
-            <span className="gradient-text-accent">{t('Move farther.')}</span>
+            {t('Move farther.')}
           </h1>
 
           <p className="ff-rise ff-d2 text-text-dim text-sm font-medium mt-3 max-w-[300px] leading-relaxed">
             {t('AI workouts, nutrition, recovery and community.')}
           </p>
 
-          {/* Chips rather than the old two-column list: same four proof points,
-              roughly half the vertical space, which the form now needs. */}
-          <ul className="ff-rise ff-d3 mt-4 flex flex-wrap justify-center gap-1.5">
-            {[t('AI coach'), t('Food scan'), t('Live workouts'), t('Wearable sync')].map(f => (
-              <li
-                key={f}
-                className="flex items-center gap-1.5 text-[11px] font-medium text-white/75 bg-white/[0.04] border border-white/10 rounded-full px-2.5 py-1"
-              >
-                <span className="w-1 h-1 rounded-full bg-accent shadow-[0_0_6px_var(--accent)]" />
-                {f}
-              </li>
-            ))}
-          </ul>
         </div>
 
         {/* Email + password first: it is the only route that needs nothing

@@ -694,6 +694,7 @@ const decomposePrompt = (source: string, hint: string): string =>
 ${source}${hint ? `\nThe user adds this hint about what is in it: "${hint}"` : ""}
 List every distinct food actually eaten as a plain generic ingredient name (e.g. "white rice", "coconut rice", "fried chicken", "sambal", "fried anchovies", "peanuts", "cucumber", "boiled egg", "yellow noodles", "curry gravy", "teh tarik").
 For each, estimate the edible weight in grams of the portion described or shown (cooked weight for cooked food, ml for drinks). If no amount is given, use one typical serving.
+Typical weights for ONE person, unless the description says large, double or shared: a plate of cooked rice or noodles 150-250 g; cooked pasta 180-250 g; a bowl of soup, gravy or curry sauce 120-250 g; one egg 50 g; a palm-sized piece of meat or fish 80-150 g; a slice of bread 30-40 g; a fast-food burger 110-220 g; a slice of pizza 100-130 g. Do not inflate portions; when unsure between two weights, give the lower typical one.
 Do NOT list cooking oil as an item; report how each item was cooked in "method" instead.
 Do NOT give calorie totals and do NOT add anything up.
 "confidence" (0 to 1) is how sure you are the item is there AND the weight is right.

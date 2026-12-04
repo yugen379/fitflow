@@ -182,9 +182,6 @@ export const Coach: React.FC = () => {
 
   return (
     <div className="flex flex-col h-dvh bg-bg relative overflow-hidden">
-      {/* Atmospheric backdrop */}
-      <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[500px] h-[500px] bg-accent/8 blur-[140px] rounded-full pointer-events-none" />
-      <div className="absolute -bottom-32 left-1/2 -translate-x-1/2 w-[400px] h-[400px] bg-accent-3/6 blur-[140px] rounded-full pointer-events-none" />
 
       <header className="px-4 pt-4 pb-3 flex items-center gap-3 relative z-10 border-b border-white/[0.05]">
         <button

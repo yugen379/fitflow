@@ -93,7 +93,6 @@ export const DailyChallenge: React.FC = () => {
       animate={{ opacity: 1, y: 0 }}
       className="glass p-5 relative overflow-hidden"
     >
-      <div className="absolute -top-10 -right-10 w-24 h-24 bg-accent/10 blur-2xl rounded-full pointer-events-none" />
 
       <div className="flex items-start justify-between gap-3 relative">
         <div className="flex-1 min-w-0">
