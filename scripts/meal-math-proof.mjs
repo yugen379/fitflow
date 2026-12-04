@@ -111,6 +111,12 @@ const fc = line('fried chicken', 150, { method: 'fried' });
 ok('fried chicken already includes its oil -> no base', fc.oilIncluded && oilBaseGrams([fc]) === 0);
 // control: without the oilIncluded rule the fat would be counted twice
 ok('CONTROL: ignoring oilIncluded would add oil', oilBaseGrams([{ ...fc, oilIncluded: false }]) === 150);
+// A dish the model priced itself (plain dosa, 100 g) is already the cooked dish: no extra oil on top.
+const priced = makeLine(item('plain dosa', 100, { method: 'fried', per100Hint: { kcal: 165, protein: 4, carbs: 25, fats: 5 } }), null);
+ok('a model-priced dish already includes its cooking fat -> no oil suggested', priced.source === 'ai_density' && priced.oilIncluded && suggestedOil([priced]) === 'none');
+// control: a fried line that came from the table (a raw ingredient) still gets the oil choice
+const rawFried = { ...priced, source: 'table', oilIncluded: false };
+ok('CONTROL: a fried table ingredient still suggests oil', suggestedOil([rawFried]) === 'heavy');
 const boiled = line('white rice', 200, { method: 'boiled' });
 ok('boiled rice is not an oil base', oilBaseGrams([boiled]) === 0 && !needsOilChoice([boiled]));
 ok('selector shown for stir-fried veg', needsOilChoice([boiled, veg]));

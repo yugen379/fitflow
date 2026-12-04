@@ -1,0 +1,191 @@
+{
+  "date": "2026-12-04T10:07:52.557Z",
+  "rows": [
+    {
+      "text": "2 scrambled eggs cooked in a little butter",
+      "ref": 200,
+      "kind": "simple",
+      "got": 254,
+      "err": 0.27,
+      "note": ""
+    },
+    {
+      "text": "one medium banana",
+      "ref": 105,
+      "kind": "simple",
+      "got": 105,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "200 g grilled chicken breast, no skin",
+      "ref": 330,
+      "kind": "simple",
+      "got": 330,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "1 cup of cooked white rice",
+      "ref": 205,
+      "kind": "simple",
+      "got": 205,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "2 slices of wholemeal bread with 1 tablespoon of peanut butter",
+      "ref": 255,
+      "kind": "simple",
+      "got": 269,
+      "err": 0.054901960784313725,
+      "note": ""
+    },
+    {
+      "text": "1 cup of cooked oatmeal with 1 tablespoon of honey",
+      "ref": 230,
+      "kind": "simple",
+      "got": 230,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "100 g baked salmon fillet",
+      "ref": 206,
+      "kind": "simple",
+      "got": 231,
+      "err": 0.12135922330097088,
+      "note": ""
+    },
+    {
+      "text": "1 medium baked potato with skin",
+      "ref": 161,
+      "kind": "simple",
+      "got": 168,
+      "err": 0.043478260869565216,
+      "note": ""
+    },
+    {
+      "text": "1 tablespoon of olive oil",
+      "ref": 119,
+      "kind": "simple",
+      "got": null,
+      "err": null,
+      "note": "no items"
+    },
+    {
+      "text": "1 cup of whole milk",
+      "ref": 149,
+      "kind": "simple",
+      "got": 149,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "one medium apple",
+      "ref": 95,
+      "kind": "simple",
+      "got": 95,
+      "err": 0,
+      "note": ""
+    },
+    {
+      "text": "170 g plain non-fat Greek yogurt",
+      "ref": 100,
+      "kind": "simple",
+      "got": 104,
+      "err": 0.04,
+      "note": ""
+    },
+    {
+      "text": "1 slice of cheese pizza, 14 inch",
+      "ref": 285,
+      "kind": "mixed",
+      "got": 326,
+      "err": 0.14385964912280702,
+      "note": ""
+    },
+    {
+      "text": "a McDonald's Big Mac",
+      "ref": 563,
+      "kind": "mixed",
+      "got": 617,
+      "err": 0.09591474245115453,
+      "note": ""
+    },
+    {
+      "text": "Hainanese chicken rice, one plate",
+      "ref": 607,
+      "kind": "mixed",
+      "got": 640,
+      "err": 0.054365733113673806,
+      "note": ""
+    },
+    {
+      "text": "one roti canai",
+      "ref": 300,
+      "kind": "mixed",
+      "got": 256,
+      "err": -0.14666666666666667,
+      "note": ""
+    },
+    {
+      "text": "one plain dosa",
+      "ref": 130,
+      "kind": "mixed",
+      "got": 165,
+      "err": 0.2692307692307692,
+      "note": ""
+    },
+    {
+      "text": "1.5 cups of spaghetti with meat sauce",
+      "ref": 495,
+      "kind": "mixed",
+      "got": 602,
+      "err": 0.21616161616161617,
+      "note": ""
+    },
+    {
+      "text": "nasi lemak with fried chicken, sambal, anchovies, peanuts and a fried egg",
+      "ref": 800,
+      "kind": "mixed",
+      "got": 1085,
+      "err": 0.35625,
+      "note": ""
+    },
+    {
+      "text": "char kuey teow, one plate",
+      "ref": 740,
+      "kind": "mixed",
+      "got": 342,
+      "err": -0.5378378378378378,
+      "note": ""
+    }
+  ],
+  "summary": {
+    "all": {
+      "n": 20,
+      "answered": 19,
+      "medianAbsErr": 0.054901960784313725,
+      "within15": 14,
+      "within25": 15,
+      "meanSignedErr": 0.051632497396335054
+    },
+    "simple": {
+      "n": 12,
+      "answered": 11,
+      "medianAbsErr": 0,
+      "within15": 10,
+      "within25": 10,
+      "meanSignedErr": 0.048158131359531814
+    },
+    "mixed": {
+      "n": 8,
+      "answered": 8,
+      "medianAbsErr": 0.21616161616161617,
+      "within15": 4,
+      "within25": 5,
+      "meanSignedErr": 0.05640975069693953
+    }
+  }
+}

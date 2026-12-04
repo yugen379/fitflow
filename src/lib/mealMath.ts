@@ -359,7 +359,8 @@ export const makeLine = (item: DecomposedItem, found: Found | null): ReviewLine 
     source,
     confidence: item.confidence,
     method: item.method,
-    oilIncluded: includesOil(item.name) || includesOil(found?.matched || ''),
+    // A density the model priced itself is for the dish as prepared, fat included.
+    oilIncluded: source === 'ai_density' || includesOil(item.name) || includesOil(found?.matched || ''),
   };
 };
 
