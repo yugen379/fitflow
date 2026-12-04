@@ -131,7 +131,7 @@ await open('/', 'MISSION');
 await page.locator('button', { hasText: 'Maybe later' }).click({ timeout: 4000 }).catch(() => {});
 await shot('1-home.png');
 
-await open('/track', 'DAILY FUEL');
+await open('/track', 'NUTRITION');
 await shot('2-fuel.png');
 const search = page.locator('input[placeholder^="Search foods"]');
 await search.fill('nasi');

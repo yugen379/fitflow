@@ -138,7 +138,7 @@ if (!(await waitForServer())) {
 // spelling fails on every page — which is exactly what the first run did.
 const ROUTES = [
   ['/', 'MISSION', false],
-  ['/track', 'DAILY FUEL', false],
+  ['/track', 'NUTRITION', false],
   ['/workout', 'TRAIN', false],
   ['/community', 'COMMUNITY', false],
   ['/profile', 'E2E', false],

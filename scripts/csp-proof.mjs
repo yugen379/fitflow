@@ -138,7 +138,7 @@ if (CONTROL && signed !== true) {
   await collect('/');
 
   const ROUTES = [
-    ['/', 'MISSION'], ['/track', 'DAILY FUEL'], ['/workout', 'TRAIN'], ['/community', 'COMMUNITY'], ['/profile', 'CSP'],
+    ['/', 'MISSION'], ['/track', 'NUTRITION'], ['/workout', 'TRAIN'], ['/community', 'COMMUNITY'], ['/profile', 'CSP'],
     ['/wellness', 'RECOVERY'], ['/explore', 'OUTDOOR'], ['/library', 'LIBRARY'], ['/analytics', 'ANALYTICS'],
     ['/meal-plan', 'MEAL PLANS'], ['/challenges', 'COMPETE'], ['/settings', 'SETTINGS'], ['/pro', 'Monthly'],
     ['/coach', 'AI COACH'], ['/nutrition-goals', 'MACRO SPLIT'], ['/lab', 'BIOMECHANICS LAB'], ['/steps', 'STEP ANALYTICS'],

@@ -7,7 +7,11 @@ import { celebrateSession } from '../lib/celebrate';
 import { dayKey } from '../services/retentionUtils';
 import { haptic } from '../lib/haptics';
 import { useUnits } from '../hooks/useUnits';
+import { Dumbbell, Utensils, Footprints } from 'lucide-react';
 import { t } from '../i18n/i18n';
+
+// One icon set: the task data still carries an emoji, the screen draws a line icon.
+const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } as const;
 
 // Home's hero widget — the answer to "what should I do RIGHT NOW?".
 //
@@ -164,7 +168,7 @@ const MissionRow: React.FC<{
           "1341/1,800" does not fit this column, and truncating turned the label
           into "C…". The row wraps instead: the numbers drop to a second line. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="text-sm leading-none">{task.icon}</span>
+        {React.createElement(TASK_ICON[task.id], { size: 16, className: "shrink-0 text-accent", "aria-hidden": true })}
         <span className="text-xs font-medium text-white/85 flex-1 min-w-max">{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">

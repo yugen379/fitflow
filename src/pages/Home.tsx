@@ -6,7 +6,7 @@ import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDo
 import { auth, handleFirestoreError } from '../lib/firebase';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight } from 'lucide-react';
+import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Compass, Users } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { awardXp } from '../services/xpService';
@@ -18,7 +18,6 @@ import { WeeklyRecap } from '../components/WeeklyRecap';
 import { PermissionsPrompt } from '../components/PermissionsPrompt';
 import { DailyHabits } from '../components/DailyHabits';
 import { AnimatedNumber } from '../components/AnimatedNumber';
-import { TiltCard } from '../components/TiltCard';
 import { AnimatedMesh } from '../components/AnimatedMesh';
 import { celebrateSmall } from '../lib/celebrate';
 import { haptic } from '../lib/haptics';
@@ -26,7 +25,6 @@ import { DailyChallenge } from '../components/DailyChallenge';
 import { TrialBanner } from '../components/TrialBanner';
 import { TodayMission } from '../components/TodayMission';
 import { XPBar } from '../components/XPBar';
-import { OrbitalHUD } from '../components/3d/OrbitalHUD';
 import { StepHubWidget } from '../components/StepHubWidget';
 import { prefetchPath } from '../lib/prefetch';
 import { HydrationDrop } from '../components/HydrationDrop';
@@ -35,7 +33,6 @@ import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useSteps } from '../hooks/useSteps';
 import { computeDailyTargets } from '../lib/nutritionTargets';
 import { buildMission, MissionTask, STEPS_GOAL } from '../services/missionUtils';
-import { Sparkles as SparklesIcon } from 'lucide-react';
 import { goalWords } from '../services/coachBriefing';
 import { t } from '../i18n/i18n';
 
@@ -448,13 +445,6 @@ export const Home: React.FC = () => {
         }}
       />
 
-      <div className="grid grid-cols-2 gap-3 perspective-1000">
-        <ActionCard3D icon="🥗" label={t('Log meal')} onClick={() => { haptic('light'); navigate('/track'); }} />
-        <ActionCard3D icon="💪" label={t('Workout')} onClick={() => { haptic('light'); navigate('/workout'); }} />
-        <ActionCard3D icon="🧘" label={t('Recovery')} onClick={() => { haptic('light'); navigate('/wellness'); }} />
-        <ActionCard3D icon="🎯" label={t('Discover')} onClick={() => { haptic('light'); navigate('/explore'); }} />
-      </div>
-
       <div className="grid grid-cols-2 gap-3">
         {/* One step widget, always. Which tier is feeding it (Health Connect,
             the hardware counter, or the accelerometer) is resolved inside
@@ -495,7 +485,7 @@ export const Home: React.FC = () => {
 
         {/* Health Connect is now strictly optional — a bonus source for people
             who already keep data there or wear a watch that writes to it. */}
-        {activityStatus === 'disconnected' ? (
+        {activityStatus === 'disconnected' && !(liveSteps.background?.sensorAvailable && !liveSteps.countsInBackground) ? (
           <button
             onClick={() => void connectActivity()}
             className="col-span-2 glass p-4 flex items-center gap-3 text-left"
@@ -516,7 +506,7 @@ export const Home: React.FC = () => {
           className="glass p-4 flex flex-col justify-between h-32 relative overflow-hidden text-left"
         >
           <div className="flex justify-between items-start z-10">
-            <div className="w-9 h-9 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-base">💧</div>
+            <div className="w-9 h-9 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-accent-3"><Droplets size={18} aria-hidden="true" /></div>
             <span className="text-eyebrow text-text-dim">{t('Tap to add')}</span>
           </div>
           <div className="z-10">
@@ -577,7 +567,7 @@ export const Home: React.FC = () => {
                 className="relative bg-surface w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-6 border border-white/[0.06] space-y-5 max-h-[92dvh] overflow-y-auto overscroll-contain"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-lg">💧</div>
+                  <div className="w-10 h-10 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-accent-3"><Droplets size={18} aria-hidden="true" /></div>
                   <div>
                     <p className="text-eyebrow text-accent-3">{t('Hydration')}</p>
                     <p className="num text-white font-display text-xl font-bold tracking-tight">
@@ -624,7 +614,7 @@ export const Home: React.FC = () => {
           className="glass p-4 flex flex-col justify-between h-32 relative overflow-hidden text-left"
         >
           <div className="flex justify-between items-start">
-            <div className="w-9 h-9 rounded-xl bg-accent-2/12 border border-accent-2/25 flex items-center justify-center text-base">😴</div>
+            <div className="w-9 h-9 rounded-xl bg-accent-2/12 border border-accent-2/25 flex items-center justify-center text-accent-2"><Moon size={18} aria-hidden="true" /></div>
             <span className="text-eyebrow text-text-dim">{t('Log')}</span>
           </div>
           <div>
@@ -643,22 +633,6 @@ export const Home: React.FC = () => {
       />
 
       <DailyChallenge />
-
-      <motion.button
-        whileTap={{ scale: 0.97 }}
-        onClick={() => { haptic('light'); navigate('/coach'); }}
-        className="w-full ai-gradient-box rounded-2xl p-4 flex items-center gap-3 text-left relative overflow-hidden"
-      >
-        <div className="absolute -top-8 -right-8 w-24 h-24 bg-accent/20 blur-2xl rounded-full pointer-events-none" />
-        <div className="w-10 h-10 rounded-xl bg-accent/15 flex items-center justify-center shrink-0 relative">
-          <SparklesIcon size={18} className="text-accent" />
-        </div>
-        <div className="flex-1 relative">
-          <p className="text-eyebrow text-accent">{t('AI Coach Chat')}</p>
-          <p className="text-white font-medium text-sm mt-0.5">{t('Ask anything — training, nutrition, recovery')}</p>
-        </div>
-        <span className="text-accent text-xl relative">›</span>
-      </motion.button>
 
       {/* Meal plan had NO entry point anywhere in the app — the route and the
           whole AI weekly-menu screen existed but nothing linked to it, so it was
@@ -681,24 +655,26 @@ export const Home: React.FC = () => {
         <ChevronRight size={18} className="text-text-mute shrink-0" aria-hidden="true" />
       </button>
 
-      <section className="space-y-3">
-        <div className="flex justify-between items-end">
-          <h3 className="font-display text-lg font-bold text-white tracking-tight">{t('Featured workouts')}</h3>
-          <button onClick={() => navigate('/library')} className="text-xs font-semibold text-accent">{t('View all')}</button>
-        </div>
-        <div className="flex space-x-4 overflow-x-auto pb-4 -mx-4 px-4 scrollbar-hide">
-          <HighlightCard 
-            title={t('HIIT Explosions')} 
-            type={t('Cardio')} 
-            img="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=400&q=80" 
-            onClick={() => navigate('/library')}
-          />
-          <HighlightCard 
-            title={t('Iron Strength')} 
-            type={t('Weightlifting')} 
-            img="https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?w=400&q=80" 
-            onClick={() => navigate('/library')}
-          />
+      {/* Everything that used to be four tiles and a photo carousel: plain rows, one
+          icon set, no stock photos. */}
+      <section className="space-y-2" aria-label={t('Explore')}>
+        <h3 className="font-display text-lg font-bold text-white tracking-tight">{t('Explore')}</h3>
+        <div className="glass divide-y divide-white/[0.06]">
+          {([
+            { to: '/library', label: t('Exercise library'), Icon: BookOpen },
+            { to: '/wellness', label: t('Recovery'), Icon: Leaf },
+            { to: '/explore', label: t('Discover'), Icon: Compass },
+          ] as const).map(({ to, label, Icon }) => (
+            <button
+              key={to}
+              onClick={() => { void haptic('light'); navigate(to); }}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-white/[0.04] transition-colors"
+            >
+              <Icon size={18} className="text-accent shrink-0" aria-hidden="true" />
+              <span className="flex-1 text-sm font-medium text-white">{label}</span>
+              <ChevronRight size={18} className="text-text-mute shrink-0" aria-hidden="true" />
+            </button>
+          ))}
         </div>
       </section>
 
@@ -716,10 +692,8 @@ export const Home: React.FC = () => {
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/community'); } }}
           className="glass p-4 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition-transform"
         >
-          <div className="flex -space-x-2">
-            {[1,2,3].map(i => (
-              <img key={i} src={`https://api.dicebear.com/7.x/avataaars/svg?seed=user${i}`} className="w-8 h-8 rounded-full border-2 border-bg" alt={t('user')} />
-            ))}
+          <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center text-accent shrink-0">
+            <Users size={18} aria-hidden="true" />
           </div>
           {communityCount === null ? (
             <p className="text-sm text-white/80 leading-snug">{t('Train alongside the FitFlow community.')}</p>
@@ -759,19 +733,6 @@ export const Home: React.FC = () => {
 
       </div>
 
-      {/* Floating scan FAB */}
-      <motion.button
-        whileTap={{ scale: 0.88 }}
-        onClick={() => { haptic('medium'); navigate('/track'); }}
-        initial={{ scale: 0, rotate: -90 }}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.4 }}
-        className="fixed bottom-24 right-5 w-14 h-14 bg-accent rounded-full flex items-center justify-center shadow-[0_16px_40px_-8px_rgba(198,255,61,0.5)] z-50 text-bg"
-        aria-label={t('Scan food')}
-      >
-        <div className="absolute inset-0 rounded-full bg-accent/30 ring-pulse" />
-        <span className="text-xl relative">📸</span>
-      </motion.button>
     </div>
   );
 };
@@ -793,50 +754,3 @@ const CommunityLine: React.FC<{ who: string; sentence: string }> = ({ who, sente
     </p>
   );
 };
-
-const HighlightCard: React.FC<{ title: string; type: string; img: string; onClick: () => void }> = ({ title, type, img, onClick }) => (
-  <motion.button
-    whileTap={{ scale: 0.97 }}
-    onClick={onClick}
-    className="min-w-[220px] h-36 rounded-2xl glass relative overflow-hidden text-left"
-  >
-    <img src={img} className="absolute inset-0 w-full h-full object-cover opacity-35 transition-opacity" alt="" loading="lazy" />
-    <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/40 to-transparent" />
-    <div className="absolute bottom-4 left-4 right-4">
-      <p className="text-eyebrow text-accent leading-none mb-1.5">{type}</p>
-      <h4 className="font-display text-lg font-bold text-white tracking-tight leading-tight">{title}</h4>
-    </div>
-  </motion.button>
-);
-
-const ActionCard3D: React.FC<{ icon: string; label: string; onClick: () => void }> = ({ icon, label, onClick }) => (
-  <TiltCard
-    onClick={onClick}
-    className="glass p-4 h-[100px] flex flex-col items-center justify-center gap-2 text-center relative overflow-hidden group cursor-pointer rounded-2xl"
-    max={10}
-  >
-    <div className="absolute inset-0 bg-gradient-to-br from-accent/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-    <motion.span
-      className="text-3xl relative"
-      style={{ transform: 'translateZ(20px)' }}
-      whileHover={{ scale: 1.15 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-    >
-      {icon}
-    </motion.span>
-    <span className="text-sm font-medium text-white/85 group-hover:text-white transition-colors relative" style={{ transform: 'translateZ(10px)' }}>
-      {label}
-    </span>
-  </TiltCard>
-);
-
-const ActionCard: React.FC<{ icon: string, label: string, onClick: () => void }> = ({ icon, label, onClick }) => (
-  <motion.button 
-    whileTap={{ scale: 0.95 }}
-    onClick={onClick}
-    className="bg-[#1A1A1A] border border-[#222] rounded-[16px] p-4 h-[100px] flex flex-col items-center justify-center space-y-2 text-center group"
-  >
-    <span className="text-2xl">{icon}</span>
-    <span className="text-[11px] font-black text-white uppercase tracking-wider group-hover:text-accent transition-colors">{label}</span>
-  </motion.button>
-);

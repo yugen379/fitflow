@@ -276,7 +276,7 @@ const dock = (path) => `nav[aria-label="Primary"] a[href="${path}"]`;
 
 // Two laps of the dock: lap 1 includes any cold route-chunk load, lap 2 is warm.
 for (const lap of [1, 2]) {
-  await run(`Dock → Fuel (lap ${lap})`, dock('/track'), textVisible, 'DAILY FUEL');
+  await run(`Dock → Fuel (lap ${lap})`, dock('/track'), textVisible, 'NUTRITION');
   await run(`Dock → Train (lap ${lap})`, dock('/workout'), textVisible, 'TRAIN');
   await run(`Dock → Coach (lap ${lap})`, dock('/coach'), textVisible, 'AI COACH');
   await run(`Dock → You (lap ${lap})`, dock('/profile'), textVisible, 'Weigh-ins, with the dashed trend line');
@@ -297,7 +297,7 @@ await page.locator('button', { hasText: /^Cancel$/ }).first().click().catch(() =
 await page.waitForTimeout(500);
 
 // Track: open the add-meal sheet.
-await run('Dock → Fuel (for sheet)', dock('/track'), textVisible, 'DAILY FUEL');
+await run('Dock → Fuel (for sheet)', dock('/track'), textVisible, 'NUTRITION');
 await run('Fuel: open add-meal sheet', 'button[aria-label="Add meal"]',
   () => document.querySelectorAll('button[aria-label="Close"]').length > 0);
 

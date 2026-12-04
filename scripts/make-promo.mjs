@@ -234,7 +234,7 @@ await page.waitForTimeout(1200);
 // 2. Fuel -> /track. Real macros from the seeded meals.
 await tap('/track');
 mark('TRACK');
-await settle('DAILY FUEL', 900);
+await settle('NUTRITION', 900);
 await mountCaptions();
 await caption('Every macro, tracked as you eat.');
 await page.waitForTimeout(1700);
