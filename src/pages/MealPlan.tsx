@@ -94,6 +94,17 @@ export const MealPlan: React.FC = () => {
   const [shoppingChecked, setShoppingChecked] = useState<Set<string>>(new Set());
   const [swapping, setSwapping] = useState<{ dayIdx: number; mealKey: MealType } | null>(null);
   const [dailyTarget, setDailyTarget] = useState<number>(() => targetCaloriesFor(profile?.goal));
+  // The target the saved plan's meals were generated for. A plan keeps its own
+  // number, so after the target changes the dishes may be sized for a different one.
+  const [planTarget, setPlanTarget] = useState<number | null>(null);
+
+  // Every day's kcal follows the current target. A plan saved at 3,500 kcal used to
+  // keep showing 3,500 a day (24,500 a week) after the target became 1,900.
+  useEffect(() => {
+    if (days.length && days.some((d) => d.calories !== dailyTarget)) {
+      setDays((prev) => prev.map((d) => ({ ...d, calories: dailyTarget })));
+    }
+  }, [days, dailyTarget]);
 
   /**
    * Recipes by dish name, cached across the session and to localStorage.
@@ -247,6 +258,7 @@ export const MealPlan: React.FC = () => {
       if (snap.exists()) {
         const data = snap.data();
         setDays(data.days || []);
+        setPlanTarget(typeof data.dailyTarget === 'number' && data.dailyTarget > 0 ? data.dailyTarget : null);
         // Only adopt the plan's target when the profile has no explicit one:
         // the profile is what Daily Fuel reads, and a saved plan must never
         // silently pull the shared target backwards.
@@ -302,6 +314,7 @@ export const MealPlan: React.FC = () => {
       nextDays = nextDays.map(d => ({ ...d, calories: target }));
 
       setDays(nextDays);
+      setPlanTarget(target);
       await persistPlan(nextDays, target);
       // Generating IS choosing a target — make sure Daily Fuel agrees.
       await persistCalorieTarget(target);
@@ -313,6 +326,7 @@ export const MealPlan: React.FC = () => {
       showToast(t('Generation failed — using a starter plan'), 'info');
       const nextDays = fallbackWeek(dailyTarget).map(d => ({ ...d, calories: dailyTarget }));
       setDays(nextDays);
+      setPlanTarget(dailyTarget);
       await persistPlan(nextDays, dailyTarget);
     } finally {
       setLoading(false);
@@ -556,6 +570,19 @@ export const MealPlan: React.FC = () => {
                 </div>
               </div>
             </div>
+            {planTarget !== null && Math.abs(planTarget - dailyTarget) / dailyTarget > 0.1 && (
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] p-3 flex items-center gap-3">
+                <p className="text-xs text-accent-4 flex-1">
+                  {t('These meals were planned for {from}/day, not {to}. Rebuild the week to match.', {
+                    from: units.formatEnergy(planTarget), to: units.formatEnergy(dailyTarget),
+                  })}
+                </p>
+                <button onClick={generate} disabled={loading}
+                  className="text-xs font-semibold text-accent px-2 py-1 rounded-md bg-white/[0.06] disabled:opacity-60">
+                  {loading ? t('Building your week…') : t('Rebuild')}
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-5 pt-1 border-t border-white/[0.06]">
               {(() => {
                 const macros = macroGramsFor(dailyTarget, profile?.goal);
