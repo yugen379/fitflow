@@ -137,11 +137,22 @@ const FloatingDockImpl: React.FC = () => {
         (el as HTMLElement).isContentEditable);
     const sync = () => setTyping(isField(document.activeElement));
     const later = () => { setTimeout(sync, 0); };
+    // Android's Back closes the keyboard but leaves the field focused, so the dock
+    // stayed hidden for good. The window growing back to full height means the
+    // keyboard is gone: drop the focus so the dock returns.
+    let tallest = window.innerHeight;
+    const onResize = () => {
+      tallest = Math.max(tallest, window.innerHeight);
+      const el = document.activeElement as HTMLElement | null;
+      if (window.innerHeight >= tallest - 80 && isField(el)) el?.blur();
+    };
     document.addEventListener('focusin', sync);
     document.addEventListener('focusout', later);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('focusin', sync);
       document.removeEventListener('focusout', later);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
   const handleDragEnd = (_event: unknown, info: PanInfo) => {
