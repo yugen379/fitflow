@@ -74,6 +74,17 @@ export const Track: React.FC = () => {
   // open must not keep the camera streaming in the background — close it the
   // moment the tab is hidden, which stops the stream via the effect below.
   const tabVisible = useTabVisible();
+  // Home's "Log meal" leaves a one-shot flag; the moment this tab is on screen the AI log sheet opens,
+  // so logging is one tap from Home to typing. Cleared on use, so nothing reopens it later.
+  useEffect(() => {
+    if (!tabVisible) return;
+    try {
+      if (sessionStorage.getItem('ff_open_ai') === '1') {
+        sessionStorage.removeItem('ff_open_ai');
+        setAiOpen(true);
+      }
+    } catch { /* storage blocked: the user just taps the buttons */ }
+  }, [tabVisible]);
   useEffect(() => {
     if (!tabVisible) setScanOpen(false);
   }, [tabVisible]);

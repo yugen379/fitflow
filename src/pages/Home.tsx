@@ -333,6 +333,8 @@ export const Home: React.FC = () => {
     // Steps always opens the Steps page: it owns the permission/background
     // setup. (Tapping it used to fire a Health Connect prompt and go nowhere.)
     if (task.id === 'steps') { navigate('/steps'); return; }
+    // Logging a meal lands on Fuel with the AI sheet already open (Fuel reads this flag once).
+    if (task.id === 'calories' && task.state !== 'over') { try { sessionStorage.setItem('ff_open_ai', '1'); } catch { /* ignore */ } }
     navigate(task.action.route);
   };
 

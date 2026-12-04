@@ -195,14 +195,24 @@ check('the calorie bar fills once the meal is logged', fillAfter > 0.05, `fill $
 
 // ── Delete a meal, then Undo ─────────────────────────────────────────────
 section('Track: removing a meal can be undone');
-await page.getByRole('button', { name: 'Edit Nasi Lemak' }).first().click({ timeout: 8000 }).catch(() => {});
+// Logging earns XP; the level-up card then sits over the page and swallows clicks. Tap it away first.
+const dismissLvl = async () => {
+  await page.waitForTimeout(900);
+  const go = page.locator('[role="dialog"][aria-label^="Level"] button');
+  if (await go.count()) { await go.first().click().catch(() => {}); await page.waitForTimeout(500); }
+};
+await dismissLvl();
+let editErr = '';
+// The logged list is filtered by the search box; the earlier typo search must not hide the meal.
+await page.locator('input[placeholder^="Search foods"]').fill('');
+await page.getByRole('button', { name: 'Edit Nasi Lemak' }).first().click({ timeout: 8000 }).catch((e) => { editErr = String(e.message).slice(0, 300); });
 await page.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 8000 }).catch(() => {}); // arms the confirm
 await page.getByRole('button', { name: 'Tap to confirm' }).click({ timeout: 8000 }).catch(() => {});
 const stillThere = async () => {
   for (let i = 0; i < 40; i++) { if (!(await mealNamed('Nasi Lemak')())) return false; await new Promise((r) => setTimeout(r, 250)); }
   return true;
 };
-check('CONTROL: confirming the delete removes the meal', (await stillThere()) === false);
+check('CONTROL: confirming the delete removes the meal', (await stillThere()) === false, editErr);
 await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 8000 }).catch(() => {});
 const restored = await until(mealNamed('Nasi Lemak'));
 check('Undo on the toast puts the meal back', !!restored && restored.calories === 644, restored ? `${restored.name}: ${restored.calories} kcal` : 'meal not restored');
