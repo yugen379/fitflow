@@ -642,7 +642,19 @@ check('at 50% of the ceiling the cosmetic rewrite stops, without using allowance
   (await guard.checkAiAllowance(lowUid, 'call', true, L_NOW, 0, true)) === 'global_limit' && !(await usageOf(lowUid)));
 check('while requests people asked for still go through', (await guard.checkAiAllowance(lowUid, 'call', true, L_NOW, 0, false)) === null);
 delete process.env.AI_GLOBAL_CALLS_PER_DAY;
-check('the default app-wide limit is the agreed 1,000 a day', guard.AI_LIMITS.globalCallsPerDay === 1000, String(guard.AI_LIMITS.globalCallsPerDay));
+check('the default app-wide limit is 3,000 a day', guard.AI_LIMITS.globalCallsPerDay === 3000, String(guard.AI_LIMITS.globalCallsPerDay));
+
+// A request the models never answered gives its allowance back.
+const rUid = `aiRefund_${WEEK}`;
+const R_NOW = Date.UTC(2032, 0, 1, 12);
+await guard.takeUserAllowance(rUid, 'coach', false, R_NOW);
+await guard.takeUserAllowance(rUid, 'coach', false, R_NOW);
+await guard.refundAiAllowance(rUid, 'coach', R_NOW);
+check('a refund gives back exactly one unit of that kind', (await usageOf(rUid)).coach === 1, JSON.stringify(await usageOf(rUid)));
+await guard.refundAiAllowance(rUid, 'coach', R_NOW);
+await guard.refundAiAllowance(rUid, 'coach', R_NOW);
+check('refunds never take the count below zero', (await usageOf(rUid)).coach === 0, JSON.stringify(await usageOf(rUid)));
+check('a refund for a user with no usage does not throw', (await guard.refundAiAllowance(`aiNone_${WEEK}`, 'call', R_NOW)) === undefined);
 
 // =============================================================================
 section('12 · The free trial starts once per account');

@@ -35,7 +35,8 @@ export const AI_LIMITS = {
   // Free users can try the coach chat (it used to be a hard Pro wall, so most
   // never saw the app's best feature before the paywall).
   get freeCoachPerDay() { return envInt("AI_FREE_COACH_PER_DAY", 3); },
-  get globalCallsPerDay() { return envInt("AI_GLOBAL_CALLS_PER_DAY", 1_000); },
+  // 1,000 was reached by about 150 active users; free users stop at 80% of this.
+  get globalCallsPerDay() { return envInt("AI_GLOBAL_CALLS_PER_DAY", 3_000); },
 };
 
 /** Free users stop here, so paying users keep AI as the ceiling approaches. */
@@ -154,6 +155,27 @@ export const checkAiAllowance = async (
   if (!(await takeUserAllowance(uid, kind, isPro, now))) return "daily_limit";
   await countGlobalCall(now);
   return null;
+};
+
+/**
+ * Gives back one unit taken by checkAiAllowance, for a request the models never
+ * answered. Best effort: a failed refund must never turn into a server error.
+ */
+export const refundAiAllowance = async (uid: string, kind: AiKind, now = Date.now()): Promise<void> => {
+  const field = kind === "frame" ? "frames" : kind === "briefing" ? "briefings" : kind === "coach" ? "coach" : "calls";
+  const day = dayKey(now);
+  try {
+    await db.runTransaction(async (tx) => {
+      const ref = db.doc(`users/${uid}/private/ai_usage`);
+      const data = (await tx.get(ref)).data();
+      const used = data?.day === day ? Number(data?.[field]) || 0 : 0;
+      if (used > 0) tx.update(ref, { [field]: used - 1 });
+    });
+    const shard = Math.floor(Math.random() * GLOBAL_SHARDS);
+    await db.doc(`ai_global_usage/${day}_${shard}`).set({ calls: FieldValue.increment(-1) }, { merge: true });
+  } catch (err: any) {
+    console.warn("AI allowance refund failed for", uid, err?.code || err);
+  }
 };
 
 // --- Model cooldown ---------------------------------------------------------

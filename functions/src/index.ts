@@ -7,7 +7,7 @@ import { unitsPromptLine } from "./unitsPrompt";
 // decomposeMeal) stay English: the app looks their names up in English tables.
 import { languageLineAfter } from "./languagePrompt";
 import {
-  checkAiAllowance, coolModel, isQuotaError, modelIsCooling, secondsUntilAnyModel,
+  checkAiAllowance, refundAiAllowance, coolModel, isQuotaError, modelIsCooling, secondsUntilAnyModel,
 } from "./aiGuard";
 import {
   AI_PROXY, INTERACTIVE, PAYMENTS, SCHEDULED_JOB, SCHEDULED_RECAP, USER_TRIGGER,
@@ -770,11 +770,10 @@ export const geminiProxy = functions.https.onRequest(
     // users get AI_FREE_COACH_PER_DAY messages, counted server-side in the same
     // transactional allowance doc, so a modified client cannot exceed it.
     const freeCoach = action === "askCoach" && !isPro;
+    const allowanceKind = freeCoach ? "coach"
+      : action === "analyzeFormFrame" ? "frame" : action === "coachBriefing" ? "briefing" : "call";
     const refusal = await checkAiAllowance(
-      callerUid,
-      freeCoach ? "coach"
-        : action === "analyzeFormFrame" ? "frame" : action === "coachBriefing" ? "briefing" : "call",
-      isPro, undefined, undefined, action === "coachBriefing",
+      callerUid, allowanceKind, isPro, undefined, undefined, action === "coachBriefing",
     );
     if (refusal && freeCoach && refusal === "daily_limit") {
       res.status(402).json({ error: "Free coach messages used for today", code: "coach_trial_used" });
@@ -786,6 +785,15 @@ export const geminiProxy = functions.https.onRequest(
       return;
     }
 
+    // The allowance is taken above, before the models run. If they never answer
+    // (all over quota, timed out) or the request errors, give it back once the
+    // response is sent, so a failure doesn't cost a free user one of their few
+    // daily messages.
+    let noAnswer = false;
+    res.on("finish", () => {
+      if (noAnswer || res.statusCode >= 500) void refundAiAllowance(callerUid, allowanceKind);
+    });
+
     const apiKey = geminiApiKey.value() || process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("Gemini API key is not configured in Firebase");
     const ai = new GoogleGenAI({ apiKey });
@@ -796,6 +804,7 @@ export const geminiProxy = functions.https.onRequest(
     // failure so the client always receives usable structured content.
     const json = async (contents: any, fallback: any) => {
       const text = await cascadeOnce(ai, contents, deadline);
+      if (!text) noAnswer = true;
       return text ? safeJsonParse(text, fallback) : fallback;
     };
     const vision = (base64Image: string, mimeType: string, text: string) => ({
@@ -922,6 +931,7 @@ Calories today: ${Number(payload.calories) || 0}, Water: ${Number(payload.water)
 Return ONLY plain text, no JSON.`,
           { deadline },
         );
+        if (!text) noAnswer = true;
         res.json({ text: (text || "").replace(/[*_`#]/g, "").trim() });
         return;
       }
@@ -945,6 +955,7 @@ Coach:`,
         // Strip stray markdown and apply the same substance gate the client used.
         // An empty string tells the client to use its on-device heuristic reply.
         const clean = (text || "").replace(/[*_`#]/g, "").trim();
+        if (clean.length < 15) noAnswer = true;
         res.json({ text: clean.length >= 15 ? clean : "" });
         return;
       }
@@ -985,6 +996,7 @@ If you cannot parse any food, return [].`,
           deadline,
           { models: FAST_MODELS, callTimeoutMs: FAST_CALL_TIMEOUT_MS },
         );
+        if (!fastText) noAnswer = true;
         const out = fastText ? safeJsonParse(fastText, []) : [];
         res.json(Array.isArray(out) ? out.slice(0, 20) : []);
         return;
@@ -1002,6 +1014,7 @@ If you cannot parse any food, return [].`,
             deadline,
             { models: FAST_MODELS, callTimeoutMs: FAST_CALL_TIMEOUT_MS },
           );
+        if (!text) noAnswer = true;
         const out = text ? safeJsonParse(text, null) : null;
         const items = Array.isArray(out?.items) ? out.items.slice(0, 15) : Array.isArray(out) ? out.slice(0, 15) : [];
         // ok:false = the model never answered; the app falls back to its older paths.
@@ -1013,6 +1026,7 @@ If you cannot parse any food, return [].`,
         const base = boundBriefing(payload.base);
         const text = await cascadeOnce(ai, briefingPrompt(payload.ctx?.goal, base, payload.language), deadline);
         // Null tells the app to keep its own wording.
+        if (!text) noAnswer = true;
         res.json(text ? sanitizePolish(base, safeJsonParse(text, null)) : null);
         return;
       }
