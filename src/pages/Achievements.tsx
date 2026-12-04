@@ -233,7 +233,7 @@ export const Achievements: React.FC = () => {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-eyebrow" style={{ color: TIER_COLORS.gold }}>
-              {t('Level {n}', { n: level.level })}
+              {t('Rank {n}', { n: level.level })}
             </p>
             <p className="font-display text-xl font-bold text-white mt-0.5 truncate">{tDyn(level.title)}</p>
           </div>

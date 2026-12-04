@@ -6,7 +6,7 @@ import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDo
 import { auth, handleFirestoreError } from '../lib/firebase';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Compass, Users } from 'lucide-react';
+import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Users } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { awardXp } from '../services/xpService';
@@ -663,7 +663,6 @@ export const Home: React.FC = () => {
           {([
             { to: '/library', label: t('Exercise library'), Icon: BookOpen },
             { to: '/wellness', label: t('Recovery'), Icon: Leaf },
-            { to: '/explore', label: t('Discover'), Icon: Compass },
           ] as const).map(({ to, label, Icon }) => (
             <button
               key={to}

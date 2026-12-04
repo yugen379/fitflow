@@ -406,71 +406,8 @@ export const Workout: React.FC = () => {
         </button>
       </div>
 
-      {/* Type grid */}
-      <div className="grid grid-cols-2 gap-3">
-        {WORKOUT_TYPES.map(w => (
-          <motion.button
-            key={w.id}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => { haptic('medium'); startSession(w.name); }}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: WORKOUT_TYPES.indexOf(w) * 0.06, type: 'spring', stiffness: 240, damping: 22 }}
-            className="glass p-5 h-36 flex flex-col justify-between text-left relative overflow-hidden group"
-          >
-            <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center">
-              <w.icon size={20} className="text-accent" />
-            </div>
-            <div>
-              <p className="text-white font-semibold text-base">{tDyn(w.name)}</p>
-              <p className="text-xs text-text-dim mt-0.5">{tDyn(w.hint)}</p>
-            </div>
-          </motion.button>
-        ))}
-      </div>
-
-      {/* GPS walk / run / ride recorder (lazy route). */}
-      <button
-        type="button"
-        onClick={() => { void haptic('light'); navigate('/track-activity'); }}
-        className="glass w-full p-5 flex items-center gap-4 text-left"
-      >
-        <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center shrink-0">
-          <MapPin size={20} className="text-accent" aria-hidden="true" />
-        </div>
-        <div className="flex-1">
-          <p className="text-white font-semibold text-base">{t('Record a walk / run')}</p>
-          <p className="text-xs text-text-dim mt-0.5">{t('GPS route, pace, splits — walk, run or ride.')}</p>
-        </div>
-      </button>
-
-      {/* Biomechanics Lab entry — 3D form work, separate from the live session. */}
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.98 }}
-        onClick={() => { haptic('light'); navigate('/lab'); }}
-        // The Lab pulls in three.js, so its chunk is never fetched on a hunch —
-        // only once a pointer actually lands on this card.
-        {...prefetchHandlers('lab')}
-        className="glass w-full p-5 flex items-center gap-4 text-left relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-accent-3/[0.05] to-accent/[0.04] pointer-events-none" />
-        <div className="w-11 h-11 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center shrink-0 relative z-10">
-          <Boxes size={20} className="text-accent-3" />
-        </div>
-        <div className="flex-1 relative z-10">
-          <p className="text-eyebrow text-accent-3">{t('New')}</p>
-          <p className="text-white font-semibold text-base mt-0.5">{t('Biomechanics Lab')}</p>
-          <p className="text-xs text-text-dim mt-0.5 leading-relaxed">
-            {t('Rotate a 3D model of the lift, scrub every phase, see which muscles take the load.')}
-          </p>
-        </div>
-        <ArrowRight size={18} className="text-text-mute shrink-0 relative z-10" />
-      </motion.button>
-
       {/* AI plan */}
       <div className="glass p-5 space-y-4 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-accent/[0.04] to-accent-3/[0.03] pointer-events-none" />
         <div className="flex items-center gap-3 relative z-10">
           <div className="w-10 h-10 ai-gradient-box rounded-xl flex items-center justify-center">
             <Sparkles size={16} className="text-accent" />
@@ -512,6 +449,68 @@ export const Workout: React.FC = () => {
           </div>
         ) : null}
       </div>
+
+      {/* The recommended session comes first; these are the alternatives. */}
+      <p className="text-eyebrow text-text-dim">{t('Or choose a session')}</p>
+      <div className="grid grid-cols-2 gap-3">
+        {WORKOUT_TYPES.map(w => (
+          <motion.button
+            key={w.id}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => { haptic('medium'); startSession(w.name); }}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: WORKOUT_TYPES.indexOf(w) * 0.06, type: 'spring', stiffness: 240, damping: 22 }}
+            className="glass p-4 h-28 flex flex-col justify-between text-left relative overflow-hidden group"
+          >
+            <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center">
+              <w.icon size={20} className="text-accent" />
+            </div>
+            <div>
+              <p className="text-white font-semibold text-base">{tDyn(w.name)}</p>
+              <p className="text-xs text-text-dim mt-0.5">{tDyn(w.hint)}</p>
+            </div>
+          </motion.button>
+        ))}
+      </div>
+
+      {/* GPS walk / run / ride recorder (lazy route). */}
+      <button
+        type="button"
+        onClick={() => { void haptic('light'); navigate('/track-activity'); }}
+        className="glass w-full p-5 flex items-center gap-4 text-left"
+      >
+        <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center shrink-0">
+          <MapPin size={20} className="text-accent" aria-hidden="true" />
+        </div>
+        <div className="flex-1">
+          <p className="text-white font-semibold text-base">{t('Record a walk / run')}</p>
+          <p className="text-xs text-text-dim mt-0.5">{t('GPS route, pace, splits — walk, run or ride.')}</p>
+        </div>
+      </button>
+
+      {/* Biomechanics Lab entry — 3D form work, separate from the live session. */}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.98 }}
+        onClick={() => { haptic('light'); navigate('/lab'); }}
+        // The Lab pulls in three.js, so its chunk is never fetched on a hunch —
+        // only once a pointer actually lands on this card.
+        {...prefetchHandlers('lab')}
+        className="glass w-full p-5 flex items-center gap-4 text-left relative overflow-hidden"
+      >
+        <div className="w-11 h-11 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center shrink-0 relative z-10">
+          <Boxes size={20} className="text-accent-3" />
+        </div>
+        <div className="flex-1 relative z-10">
+          <p className="text-eyebrow text-accent-3">{t('New')}</p>
+          <p className="text-white font-semibold text-base mt-0.5">{t('Biomechanics Lab')}</p>
+          <p className="text-xs text-text-dim mt-0.5 leading-relaxed">
+            {t('Rotate a 3D model of the lift, scrub every phase, see which muscles take the load.')}
+          </p>
+        </div>
+        <ArrowRight size={18} className="text-text-mute shrink-0 relative z-10" />
+      </motion.button>
 
       {/* Live workout overlay */}
       <AnimatePresence>
