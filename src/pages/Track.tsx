@@ -939,7 +939,7 @@ export const Track: React.FC = () => {
             to the Fuel tab first, so the link belongs here as well as on Home. */}
         <button
           onClick={() => navigate('/meal-plan')}
-          className="shrink-0 h-11 px-3 rounded-2xl bg-accent-4/12 border border-accent-4/30 text-accent-4 text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
+          className="shrink-0 h-11 px-3.5 rounded-full bg-accent-4/12 border border-accent-4/30 text-accent-4 text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
         >
           <ChefHat size={14} aria-hidden="true" />
           {t('Meal plan')}
@@ -947,18 +947,18 @@ export const Track: React.FC = () => {
       </div>
 
       {/* Macro card */}
-      <div className="glass p-5 space-y-4">
+      <div className="space-y-4 px-1 pt-2">
         <div className="flex justify-between items-baseline">
           <div>
             <div className="flex items-center gap-2">
-              <p className="text-xs text-text-dim">{units.energyUnit === 'kJ' ? t('Energy (kJ)') : t('Calories')}</p>
+              <p className="text-[13px] uppercase tracking-wider font-semibold text-text-dim">{units.energyUnit === 'kJ' ? t('Energy (kJ)') : t('Calories')}</p>
               {targets.dayType !== 'base' && (
                 <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded bg-accent/15 text-accent">
                   {targets.dayType === 'workout' ? t('Gym day') : t('Rest day')}
                 </span>
               )}
             </div>
-            <p className="font-display text-3xl font-bold text-white num mt-1">
+            <p className="font-display text-[40px] leading-none font-bold text-white num mt-2">
               <AnimatedNumber value={totalCals} format={(n) => units.formatEnergyNumber(n)} /><span className="text-base text-text-dim font-medium"> / {units.formatEnergyNumber(targetCals)}</span>
             </p>
           </div>
@@ -966,7 +966,7 @@ export const Track: React.FC = () => {
             {t('{energy} left', { energy: units.formatEnergyNumber(Math.max(targetCals - totalCals, 0)) })}
           </button>
         </div>
-        <div className="w-full h-2.5 bg-white/[0.06] rounded-full overflow-hidden">
+        <div className="w-full h-2 bg-white/[0.08] rounded-full overflow-hidden">
           {/* Fills as you log: a spring, so a new meal visibly pushes the bar forward. */}
           <motion.div
             className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full"
@@ -975,7 +975,7 @@ export const Track: React.FC = () => {
             transition={{ type: 'spring', stiffness: 90, damping: 20 }}
           />
         </div>
-        <div className="grid grid-cols-3 gap-3 pt-3">
+        <div className="grid grid-cols-3 gap-3 pt-5">
           <MacroVessel label={t('Protein')} value={totalProtein} target={targets.proteinG} color="text-accent" />
           <MacroVessel label={t('Carbs')} value={totalCarbs} target={targets.carbsG} color="text-accent-3" />
           <MacroVessel label={t('Fats')} value={totalFats} target={targets.fatsG} color="text-accent-2" />
@@ -988,18 +988,20 @@ export const Track: React.FC = () => {
         </button>
       </div>
 
+      {/* One elevated surface holds every way to log: search on top, four 72px actions below, hairlines between. */}
+      <div className="rounded-xl border border-white/[0.08] bg-surface-2 focus-within:border-accent/30 transition-colors">
       {/* Search. The field sits low on the page and its results open beneath
           it — which, left alone, is behind the dock, and on a phone behind the
           keyboard. `searchBox` lets the results effect bring the field to the
           top of the screen so the list is in view (scroll-mt keeps it off the
           very edge). */}
-      <div className="relative scroll-mt-4" ref={searchBox}>
+      <div className="relative scroll-mt-4 border-b border-white/[0.08]" ref={searchBox}>
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-dim" size={16} />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder={t("Search foods or today's meals…")}
-          className="w-full h-12 glass rounded-2xl pl-11 pr-10 text-white text-sm placeholder:text-text-dim/50 focus:outline-none focus:border-accent/30 transition-colors"
+          className="w-full h-14 bg-transparent pl-11 pr-10 text-white text-sm placeholder:text-text-dim/50 focus:outline-none"
         />
         {aiSearching && (
           <Loader2 size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-text-dim animate-spin" />
@@ -1007,7 +1009,7 @@ export const Track: React.FC = () => {
         {aiSuggestions.length > 0 && (
           // Up to eight rows now: the list scrolls inside a capped height, so the
           // last results stay reachable above the on-screen keyboard.
-          <div className="absolute z-30 left-0 right-0 top-full mt-2 bg-surface border border-white/[0.06] rounded-2xl overflow-y-auto overscroll-contain max-h-[42vh] shadow-2xl">
+          <div className="absolute z-30 left-0 right-0 top-full mt-2 bg-surface border border-white/[0.08] rounded-xl overflow-y-auto overscroll-contain max-h-[42vh] shadow-2xl">
             <p className="sticky top-0 z-10 bg-surface px-4 py-2 text-eyebrow text-accent border-b border-white/[0.04]">{t('Tap to log instantly')}</p>
             {aiSuggestions.map((s, i) => (
               <button
@@ -1032,48 +1034,29 @@ export const Track: React.FC = () => {
         )}
       </div>
 
-      {/* CTA row */}
-      <div className="grid grid-cols-4 gap-2">
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={() => setAiOpen(true)}
-          className="glass p-3 flex flex-col items-center gap-1.5 border-accent/40"
-        >
-          <div className="w-10 h-10 ai-gradient-box rounded-xl flex items-center justify-center">
-            <Sparkles size={18} className="text-accent" />
-          </div>
-          <span className="text-[11px] font-medium text-white">{t('AI log')}</span>
+      {/* The four ways to log: one row, 72px tall, hairline-divided. Each is its own clear tap target. */}
+      <div className="grid grid-cols-4 divide-x divide-white/[0.08]">
+        <motion.button whileTap={{ scale: 0.97 }} onClick={() => setAiOpen(true)} className="h-[72px] flex flex-col items-center justify-center gap-1.5">
+          <Sparkles size={20} className="text-accent" />
+          <span className="text-xs font-semibold text-white">{t('AI log')}</span>
+        </motion.button>
+        <motion.button whileTap={{ scale: 0.97 }} onClick={() => fileRef.current?.click()} className="h-[72px] flex flex-col items-center justify-center gap-1.5">
+          <Camera size={20} className="text-accent-3" />
+          <span className="text-xs font-semibold text-white">{t('Photo')}</span>
+        </motion.button>
+        <motion.button whileTap={{ scale: 0.97 }} onClick={openScanner} className="h-[72px] flex flex-col items-center justify-center gap-1.5">
+          <ScanBarcode size={20} className="text-accent-2" />
+          <span className="text-xs font-semibold text-white">{t('Scan')}</span>
         </motion.button>
         <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={() => fileRef.current?.click()}
-          className="glass p-3 flex flex-col items-center gap-1.5"
-        >
-          <div className="w-10 h-10 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center">
-            <Camera size={18} className="text-accent-3" />
-          </div>
-          <span className="text-[11px] font-medium text-white">{t('Photo')}</span>
-        </motion.button>
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={openScanner}
-          className="glass p-3 flex flex-col items-center gap-1.5"
-        >
-          <div className="w-10 h-10 rounded-xl bg-accent-2/12 border border-accent-2/25 flex items-center justify-center">
-            <ScanBarcode size={18} className="text-accent-2" />
-          </div>
-          <span className="text-[11px] font-medium text-white">{t('Scan')}</span>
-        </motion.button>
-        <motion.button
-          whileTap={{ scale: 0.96 }}
+          whileTap={{ scale: 0.97 }}
           onClick={() => { setManualName(''); setManualCals(0); setManualP(0); setManualC(0); setManualF(0); setManualOpen(true); }}
-          className="glass p-3 flex flex-col items-center gap-1.5"
+          className="h-[72px] flex flex-col items-center justify-center gap-1.5"
         >
-          <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center">
-            <Pencil size={18} className="text-white/85" />
-          </div>
-          <span className="text-[11px] font-medium text-white">{t('Manual')}</span>
+          <Pencil size={20} className="text-white/85" />
+          <span className="text-xs font-semibold text-white">{t('Manual')}</span>
         </motion.button>
+      </div>
       </div>
 
       {/* Hidden file input for top photo button — no `capture` so the browser lets the user
@@ -1114,14 +1097,14 @@ export const Track: React.FC = () => {
           <div className="py-10">
             <LoadingBar label={t('Loading meals')} />
           </div>
-        ) : filtered.length ? filtered.map((m, i) => (
+        ) : filtered.length ? (<div className="border-t border-white/[0.08]">{filtered.map((m, i) => (
           <SwipeRow
             key={m.id || i}
             delay={Math.min(i, 8) * 0.03}
             ariaLabel={t('Edit {name}', { name: m.name })}
             onOpen={() => openEdit(m)}
             onSwipeDelete={() => { void haptic('warning'); void deleteWithUndo(m); }}
-            className="glass p-4 flex justify-between items-center cursor-pointer"
+            className="px-1 py-4 flex justify-between items-center cursor-pointer"
           >
             <div className="min-w-0">
               <p className="text-white font-medium">{m.name}</p>
@@ -1136,8 +1119,8 @@ export const Track: React.FC = () => {
               <Pencil size={13} className="text-text-mute" aria-hidden />
             </span>
           </SwipeRow>
-        )) : (
-          <div className="glass p-6 flex flex-col items-center justify-center text-center gap-2">
+        ))}</div>) : (
+          <div className="py-10 flex flex-col items-center justify-center text-center gap-2 border-t border-white/[0.08]">
             <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-text-mute" aria-hidden="true">
               <circle cx="32" cy="34" r="17" stroke="currentColor" strokeWidth="2" />
               <circle cx="32" cy="34" r="10" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.5" />

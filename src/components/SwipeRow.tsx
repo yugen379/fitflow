@@ -29,14 +29,14 @@ export const SwipeRow: React.FC<Props> = ({ onSwipeDelete, onOpen, ariaLabel, cl
 
   return (
     <motion.div
-      className="relative"
+      className="relative border-b border-white/[0.08] last:border-b-0"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
     >
       <motion.div
         style={{ opacity: reveal }}
-        className="absolute inset-0 rounded-[1.25rem] bg-accent-2/20 border border-accent-2/30 flex items-center justify-end pr-6 text-accent-2"
+        className="absolute inset-0 bg-accent-2/20 flex items-center justify-end pr-6 text-accent-2"
         aria-hidden="true"
       >
         <Trash2 size={20} />
