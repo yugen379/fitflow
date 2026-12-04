@@ -26,6 +26,9 @@ export const SwipeRow: React.FC<Props> = ({ onSwipeDelete, onOpen, ariaLabel, cl
   const x = useMotionValue(0);
   const reveal = useTransform(x, [-THRESHOLD, -24, 0], [1, 0.45, 0]);
   const armed = useRef(false);
+  // A finger that moved is a swipe, not a tap. Without this the tap handler fires on release, so a delete
+  // swipe also opened the edit sheet for the meal it had just removed.
+  const dragged = useRef(false);
 
   return (
     <motion.div
@@ -47,6 +50,7 @@ export const SwipeRow: React.FC<Props> = ({ onSwipeDelete, onOpen, ariaLabel, cl
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: 0.7, right: 0 }}
         style={{ x }}
+        onDragStart={() => { dragged.current = true; }}
         onDrag={(_, info) => {
           const past = info.offset.x < -THRESHOLD;
           if (past && !armed.current) { armed.current = true; void haptic('medium'); }
@@ -54,9 +58,11 @@ export const SwipeRow: React.FC<Props> = ({ onSwipeDelete, onOpen, ariaLabel, cl
         }}
         onDragEnd={(_, info) => {
           armed.current = false;
+          // Cleared after the release's tap event has been delivered.
+          setTimeout(() => { dragged.current = false; }, 60);
           if (info.offset.x < -THRESHOLD || info.velocity.x < -800) onSwipeDelete();
         }}
-        onTap={onOpen}
+        onTap={() => { if (!dragged.current) onOpen(); }}
         role="button"
         tabIndex={0}
         aria-label={ariaLabel}
