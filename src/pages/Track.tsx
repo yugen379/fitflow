@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Camera, CameraOff, Sparkles, X, Loader2, ScanBarcode, Image as ImageIcon, Aperture, Pencil, Settings, ChefHat, Trash2 } from 'lucide-react';
 import { canOpenAppSettings, openAppSettings } from '../lib/appSettings';
 import { AnimatedNumber } from '../components/AnimatedNumber';
+import { MacroVessel } from '../components/MacroVessel';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
 import { logMeal, updateMeal, deleteMeal } from '../services/dataService';
@@ -970,10 +971,10 @@ export const Track: React.FC = () => {
             transition={{ type: 'spring', stiffness: 90, damping: 20 }}
           />
         </div>
-        <div className="grid grid-cols-3 gap-3 pt-2">
-          <Macro label={t('Protein')} value={totalProtein} target={targets.proteinG} color="text-accent" />
-          <Macro label={t('Carbs')} value={totalCarbs} target={targets.carbsG} color="text-accent-3" />
-          <Macro label={t('Fats')} value={totalFats} target={targets.fatsG} color="text-accent-2" />
+        <div className="grid grid-cols-3 gap-3 pt-3">
+          <MacroVessel label={t('Protein')} value={totalProtein} target={targets.proteinG} color="text-accent" />
+          <MacroVessel label={t('Carbs')} value={totalCarbs} target={targets.carbsG} color="text-accent-3" />
+          <MacroVessel label={t('Fats')} value={totalFats} target={targets.fatsG} color="text-accent-2" />
         </div>
         <button
           onClick={() => navigate('/nutrition-goals')}
@@ -1783,28 +1784,6 @@ const MacroInput: React.FC<{ label: string; value: number; onChange: (n: number)
     />
   </div>
 );
-
-const Macro: React.FC<{ label: string; value: number; target?: number; color: string }> = ({ label, value, target, color }) => {
-  const pct = target ? Math.min(value / target, 1) * 100 : 0;
-  return (
-    <div>
-      <p className="text-xs text-text-dim">{label}</p>
-      <p className={`num text-lg font-semibold mt-0.5 ${color}`}>
-        <AnimatedNumber value={Math.round(value)} /><span className="text-xs text-text-dim font-medium">{target ? `/${target}g` : 'g'}</span>
-      </p>
-      {target ? (
-        <div className="mt-1.5 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-          <motion.div
-            className={`h-full rounded-full ${color.replace('text-', 'bg-')}`}
-            initial={{ width: 0 }}
-            animate={{ width: `${pct}%` }}
-            transition={{ type: 'spring', stiffness: 90, damping: 20 }}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-};
 
 const NutritionCell: React.FC<{ label: string; v: any }> = ({ label, v }) => (
   <div className="glass p-2.5 text-center">
