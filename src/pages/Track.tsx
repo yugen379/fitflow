@@ -26,7 +26,6 @@ import { useToast } from '../hooks/useToast';
 import { useNavigate } from 'react-router-dom';
 import { computeDailyTargets } from '../lib/nutritionTargets';
 import { useBackHandler } from '../lib/backButton';
-import { MacroMatrix } from '../components/3d/MacroMatrix';
 import { useTabVisible } from '../components/layout/DockTabs';
 import { useUnits } from '../hooks/useUnits';
 import { UnitInput } from '../components/UnitInput';
@@ -903,18 +902,44 @@ export const Track: React.FC = () => {
         </button>
       </div>
 
-      {/* Fuel gauge + macro orbitals, over what has actually been logged today.
-          The 3D spheres are code-split; the numbers paint immediately. */}
-      <MacroMatrix
-        caloriesConsumed={totalCals}
-        calorieTarget={targetCals}
-        proteinG={totalProtein}
-        proteinTargetG={targets.proteinG}
-        carbsG={totalCarbs}
-        carbsTargetG={targets.carbsG}
-        fatsG={totalFats}
-        fatsTargetG={targets.fatsG}
-      />
+      {/* Macro card */}
+      <div className="glass p-5 space-y-4">
+        <div className="flex justify-between items-baseline">
+          <div>
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-text-dim">{units.energyUnit === 'kJ' ? t('Energy (kJ)') : t('Calories')}</p>
+              {targets.dayType !== 'base' && (
+                <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded bg-accent/15 text-accent">
+                  {targets.dayType === 'workout' ? t('Gym day') : t('Rest day')}
+                </span>
+              )}
+            </div>
+            <p className="font-display text-3xl font-bold text-white num mt-1">
+              {units.formatEnergyNumber(totalCals)}<span className="text-base text-text-dim font-medium"> / {units.formatEnergyNumber(targetCals)}</span>
+            </p>
+          </div>
+          <button onClick={() => navigate('/nutrition-goals')} className="num text-sm text-accent font-semibold flex items-center gap-1">
+            {t('{energy} left', { energy: units.formatEnergyNumber(Math.max(targetCals - totalCals, 0)) })}
+          </button>
+        </div>
+        <div className="w-full h-1.5 bg-white/[0.05] rounded-full overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full transition-all"
+            style={{ width: `${Math.min((totalCals / targetCals) * 100, 100)}%` }}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-3 pt-2">
+          <Macro label={t('Protein')} value={totalProtein} target={targets.proteinG} color="text-accent" />
+          <Macro label={t('Carbs')} value={totalCarbs} target={targets.carbsG} color="text-accent-3" />
+          <Macro label={t('Fats')} value={totalFats} target={targets.fatsG} color="text-accent-2" />
+        </div>
+        <button
+          onClick={() => navigate('/nutrition-goals')}
+          className="w-full text-center text-xs text-text-dim hover:text-white transition-colors pt-1"
+        >
+          {t('Adjust macro targets →')}
+        </button>
+      </div>
 
       {/* Search. The field sits low on the page and its results open beneath
           it — which, left alone, is behind the dock, and on a phone behind the
@@ -960,54 +985,12 @@ export const Track: React.FC = () => {
         )}
       </div>
 
-      {/* Macro card */}
-      <div className="glass p-5 space-y-4">
-        <div className="flex justify-between items-baseline">
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-xs text-text-dim">{units.energyUnit === 'kJ' ? t('Energy (kJ)') : t('Calories')}</p>
-              {targets.dayType !== 'base' && (
-                <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded bg-accent/15 text-accent">
-                  {targets.dayType === 'workout' ? t('Gym day') : t('Rest day')}
-                </span>
-              )}
-            </div>
-            <p className="font-display text-3xl font-bold text-white num mt-1">
-              {units.formatEnergyNumber(totalCals)}<span className="text-base text-text-dim font-medium"> / {units.formatEnergyNumber(targetCals)}</span>
-            </p>
-          </div>
-          <button onClick={() => navigate('/nutrition-goals')} className="num text-sm text-accent font-semibold flex items-center gap-1">
-            {t('{energy} left', { energy: units.formatEnergyNumber(Math.max(targetCals - totalCals, 0)) })}
-          </button>
-        </div>
-        <div className="w-full h-1.5 bg-white/[0.05] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full transition-all"
-            style={{ width: `${Math.min((totalCals / targetCals) * 100, 100)}%` }}
-          />
-        </div>
-        <div className="grid grid-cols-3 gap-3 pt-2">
-          <Macro label={t('Protein')} value={totalProtein} target={targets.proteinG} color="text-accent" />
-          <Macro label={t('Carbs')} value={totalCarbs} target={targets.carbsG} color="text-accent-3" />
-          <Macro label={t('Fats')} value={totalFats} target={targets.fatsG} color="text-accent-2" />
-        </div>
-        <button
-          onClick={() => navigate('/nutrition-goals')}
-          className="w-full text-center text-xs text-text-dim hover:text-white transition-colors pt-1"
-        >
-          {t('Adjust macro targets →')}
-        </button>
-      </div>
-
-      {/* Speaks up only when the user's own data says the target is off. */}
-      <SmartTargetCard compact />
-
       {/* CTA row */}
       <div className="grid grid-cols-4 gap-2">
         <motion.button
           whileTap={{ scale: 0.96 }}
           onClick={() => setAiOpen(true)}
-          className="glass p-3 flex flex-col items-center gap-1.5"
+          className="glass p-3 flex flex-col items-center gap-1.5 border-accent/40"
         >
           <div className="w-10 h-10 ai-gradient-box rounded-xl flex items-center justify-center">
             <Sparkles size={18} className="text-accent" />
@@ -1049,6 +1032,9 @@ export const Track: React.FC = () => {
       {/* Hidden file input for top photo button — no `capture` so the browser lets the user
           pick camera OR gallery. Phones with denied camera permission can still log via gallery. */}
       <input type="file" ref={fileRef} onChange={handleImage} accept="image/*" className="hidden" />
+
+      {/* Speaks up only when the user's own data says the target is off. */}
+      <SmartTargetCard compact />
 
       {/* One-tap re-log — your recent foods, logged again instantly */}
       {recentLogs.length > 0 && (
@@ -1107,12 +1093,9 @@ export const Track: React.FC = () => {
             </span>
           </motion.div>
         )) : (
-          <div className="glass p-10 flex flex-col items-center justify-center text-center gap-3">
+          <div className="glass p-6 flex flex-col items-center justify-center text-center gap-2">
             <span className="text-3xl opacity-70">🍽️</span>
             <p className="text-sm text-text-dim">{t('Nothing logged yet today.')}</p>
-            <button onClick={() => setAiOpen(true)} className="btn-primary mt-2 px-4 py-2 text-xs">
-              <Sparkles size={12} /> {t('Log with AI')}
-            </button>
           </div>
         )}
       </div>
