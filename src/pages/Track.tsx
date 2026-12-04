@@ -17,6 +17,7 @@ import { lookupCatalog, lookupBarcodeFood, saveBarcodeFood } from '../services/f
 import { labelPlausible } from '../services/foodCatalogUtils';
 import { searchBrandedFoods, fetchProductServing } from '../services/remoteFoodSearch';
 import { cn } from '../lib/utils';
+import { haptic } from '../lib/haptics';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { MealRecord } from '../types';
 import { db, safeUnsubscribe } from '../lib/firestore';
@@ -108,7 +109,25 @@ export const Track: React.FC = () => {
     if (!editMeal?.id) return;
     if (!confirmDelete) { setConfirmDelete(true); return; }
     setEditBusy(true);
-    try { await deleteMeal(editMeal.id); showToast(t('Removed {name}', { name: editMeal.name }), 'success'); setEditMeal(null); }
+    try {
+      const gone = editMeal;
+      await deleteMeal(gone.id!);
+      // Everything but the ids goes back on Undo, so a slip of the thumb costs one tap.
+      const { id: _id, timestamp: _ts, userId: _uid, ...restore } = gone as any;
+      showToast(t('Removed {name}', { name: gone.name }), 'info', {
+        durationMs: 6000,
+        action: {
+          label: t('Undo'),
+          onClick: () => {
+            if (!profile?.uid) return;
+            logMeal(profile.uid, restore)
+              .then(() => showToast(t('Meal restored'), 'success'))
+              .catch(() => showToast(t('Could not restore.'), 'error'));
+          },
+        },
+      });
+      setEditMeal(null);
+    }
     catch { showToast(t('Could not delete. Try again.'), 'error'); }
     finally { setEditBusy(false); }
   };
@@ -132,6 +151,7 @@ export const Track: React.FC = () => {
   const [scanBlocked, setScanBlocked] = useState(false);
   const gestureStreamRef = useRef<MediaStream | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [shakeManual, setShakeManual] = useState(0);
   // Android Back closes the open sheet instead of the app.
   useBackHandler(aiOpen || scanOpen || manualOpen || !!editMeal, () => {
     if (editMeal) setEditMeal(null);
@@ -716,7 +736,14 @@ export const Track: React.FC = () => {
   };
 
   const submitManual = async () => {
-    if (!profile?.uid || !manualName.trim() || manualCals <= 0) return;
+    if (!profile?.uid) return;
+    if (!manualName.trim() || manualCals <= 0) {
+      // A disabled button says nothing. Shake, buzz and say what is missing.
+      setShakeManual((n) => n + 1);
+      void haptic('error');
+      showToast(t('Add a name and a calorie amount to log this meal.'), 'error');
+      return;
+    }
     setIsAnalyzing(true);
     await logMeal(profile.uid, {
       name: manualName.trim(),
@@ -1717,9 +1744,10 @@ export const Track: React.FC = () => {
                 <MacroInput label={t('Fats (g)')} value={manualF} onChange={setManualF} />
               </div>
               <button
+                key={shakeManual}
                 onClick={submitManual}
-                disabled={isAnalyzing || !manualName.trim() || manualCals <= 0}
-                className="btn-3d w-full h-12 disabled:opacity-50"
+                disabled={isAnalyzing}
+                className={cn('btn-3d w-full h-12 disabled:opacity-50', shakeManual > 0 && 'shake-x')}
               >
                 {isAnalyzing ? <Loader2 className="animate-spin" size={16} /> : <><Plus size={14} /> {t('Log meal')}</>}
               </button>

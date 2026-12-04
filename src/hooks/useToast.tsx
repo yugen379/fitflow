@@ -7,7 +7,7 @@ import { noteReviewError } from '../lib/reviewPrompt';
 const ToastViewport = lazy(() => import('../components/ToastViewport'));
 
 interface ToastContextType {
-  showToast: (message: string, variant?: ToastVariant) => void;
+  showToast: (message: string, variant?: ToastVariant, options?: { action?: Toast['action']; durationMs?: number }) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -15,14 +15,14 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const showToast = useCallback((message: string, variant: ToastVariant = 'success') => {
+  const showToast = useCallback((message: string, variant: ToastVariant = 'success', options?: { action?: Toast['action']; durationMs?: number }) => {
     const id = Math.random().toString(36).substring(2, 9);
     // Never ask for a review right after the user saw something go wrong.
     if (variant === 'error') noteReviewError();
-    setToasts((prev) => [...prev, { id, message, variant }]);
+    setToasts((prev) => [...prev, { id, message, variant, action: options?.action }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
+    }, options?.durationMs ?? 3500);
   }, []);
 
   const removeToast = (id: string) => {

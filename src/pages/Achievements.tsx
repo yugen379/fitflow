@@ -105,7 +105,7 @@ const Card: React.FC<{ entry: AchievementProgress; onOpen: () => void }> = ({ en
         : t('{name}. {pct} percent complete', { name: tDyn(achievement.name), pct: Math.round(ratio * 100) })}
       className={cn(
         'relative rounded-[22px] p-3.5 text-left overflow-hidden isolate border transition-shadow',
-        unlocked ? 'bg-white/[0.045]' : 'bg-white/[0.02]',
+        unlocked ? 'bg-white/[0.045] badge-shimmer' : 'bg-white/[0.02]',
       )}
       style={{
         borderColor: unlocked ? `${color}44` : 'rgba(255,255,255,0.06)',
@@ -288,7 +288,7 @@ export const Achievements: React.FC = () => {
         })}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 stagger-in">
         {rendered.map((entry) => (
           <Card key={entry.achievement.id} entry={entry} onOpen={() => openCard(entry)} />
         ))}

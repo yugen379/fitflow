@@ -22,6 +22,8 @@ export interface Toast {
   id: string;
   message: string;
   variant: ToastVariant;
+  /** A button on the toast, e.g. Undo. Tapping it also dismisses the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface Props {
@@ -50,6 +52,14 @@ const ToastViewport: React.FC<Props> = ({ toasts, onDismiss }) => (
         >
           <Icon size={16} />
           <p className="flex-1 text-sm font-medium text-white leading-snug">{toast.message}</p>
+          {toast.action && (
+            <button
+              onClick={() => { toast.action!.onClick(); onDismiss(toast.id); }}
+              className="h-8 px-3 rounded-lg text-xs font-bold text-accent bg-white/[0.06] active:bg-white/[0.12]"
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             onClick={() => onDismiss(toast.id)}
             className="w-7 h-7 rounded-lg flex items-center justify-center text-text-dim hover:text-white transition-colors"

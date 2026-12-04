@@ -33,6 +33,7 @@ import { saveTextFile } from '../lib/saveFile';
 import { workoutsToCsv, type CsvWorkout } from '../lib/workoutCsv';
 
 import { useBackHandler } from '../lib/backButton';
+import { HoldToConfirm } from '../components/HoldToConfirm';
 const dateMs = (t: CsvWorkout['timestamp']): number =>
   t instanceof Date ? t.getTime() : typeof t === 'number' ? t : t?.toDate?.().getTime() ?? 0;
 /** Injected by vite.config.ts from package.json. */
@@ -603,13 +604,14 @@ export const Settings: React.FC = () => {
               </div>
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setConfirmDelete(false)} className="btn-ghost h-12 flex-1">{t('Cancel')}</button>
-                <button
-                  onClick={deleteAccount}
+                <HoldToConfirm
+                  label={t('Hold to delete')}
+                  onConfirm={deleteAccount}
                   disabled={deleting}
-                  className="h-12 flex-1 bg-accent-2 text-white font-semibold rounded-2xl flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="h-12 flex-1 bg-accent-2 text-white font-semibold rounded-2xl disabled:opacity-50"
                 >
-                  {deleting ? <Loader2 className="animate-spin" size={16} /> : t('Delete')}
-                </button>
+                  {deleting ? <Loader2 className="animate-spin" size={16} /> : t('Hold to delete')}
+                </HoldToConfirm>
               </div>
             </motion.div>
           </div>

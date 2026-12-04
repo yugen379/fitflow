@@ -193,6 +193,20 @@ await page.waitForTimeout(2200); // the spring settles
 const fillAfter = await barFill();
 check('the calorie bar fills once the meal is logged', fillAfter > 0.05, `fill ${fillAfter.toFixed(3)}`);
 
+// ── Delete a meal, then Undo ─────────────────────────────────────────────
+section('Track: removing a meal can be undone');
+await page.getByRole('button', { name: 'Edit Nasi Lemak' }).first().click({ timeout: 8000 }).catch(() => {});
+await page.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 8000 }).catch(() => {}); // arms the confirm
+await page.getByRole('button', { name: 'Tap to confirm' }).click({ timeout: 8000 }).catch(() => {});
+const stillThere = async () => {
+  for (let i = 0; i < 40; i++) { if (!(await mealNamed('Nasi Lemak')())) return false; await new Promise((r) => setTimeout(r, 250)); }
+  return true;
+};
+check('CONTROL: confirming the delete removes the meal', (await stillThere()) === false);
+await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 8000 }).catch(() => {});
+const restored = await until(mealNamed('Nasi Lemak'));
+check('Undo on the toast puts the meal back', !!restored && restored.calories === 644, restored ? `${restored.name}: ${restored.calories} kcal` : 'meal not restored');
+
 // ── Quick-add ────────────────────────────────────────────────────────────────
 section('Track: quick-add by typing');
 // v1.6.10 celebrates a level-up with a card; a user taps it away.
@@ -797,6 +811,45 @@ for (let i = 1; i <= 3; i++) {
   await c2.close();
 }
 check('all three reach Home without pressing anything', stranded.length === 0, stranded.join('; '));
+
+section('Settings: deleting the account needs a long hold');
+{
+  // Own browser context, signed in as the main test user; the delete call is answered by the test
+  // and counted, so nothing is really deleted and the main page's session is untouched.
+  const cd = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
+  const pd = await cd.newPage();
+  let deleteCalls = 0;
+  await pd.route('**/deleteAccount*', (route) => {
+    deleteCalls++;
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { ok: true } }) });
+  });
+  await pd.goto(BASE, { waitUntil: 'load', timeout: 45000 });
+  await pd.waitForFunction(() => typeof window.__e2eSignIn === 'function', { timeout: 30000 });
+  await pd.evaluate(async ([e, p]) => { await window.__e2eSignIn(e, p); }, [EMAIL, PASSWORD]);
+  await pd.goto(BASE + '/settings', { waitUntil: 'load', timeout: 45000 });
+  await pd.getByText('Delete account', { exact: true }).first().click({ timeout: 15000 }).catch(() => {});
+  const hold = pd.getByRole('button', { name: 'Hold to delete' });
+  await hold.waitFor({ timeout: 10000 }).catch(() => {});
+  const hb = await hold.boundingBox().catch(() => null);
+  if (hb) {
+    await pd.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await pd.mouse.down();
+    await pd.waitForTimeout(500);
+    await pd.mouse.up();
+    await pd.waitForTimeout(900);
+  }
+  check('a short press on "Hold to delete" does nothing', !!hb && deleteCalls === 0, `box ${!!hb}, delete calls ${deleteCalls}`);
+  check('the confirmation is still open after the short press', await hold.isVisible().catch(() => false));
+  if (hb) {
+    await pd.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await pd.mouse.down();
+    await pd.waitForTimeout(1900);
+    await pd.mouse.up();
+  }
+  await pd.waitForTimeout(500);
+  check('CONTROL: holding for the full time does delete (once)', deleteCalls === 1, `delete calls ${deleteCalls}`);
+  await cd.close();
+}
 
 section('Nothing was refused or thrown along the way');
 // In the control run the refused edit is the point, so it is reported, not hidden.
