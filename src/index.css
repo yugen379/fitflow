@@ -689,20 +689,20 @@
   color-scheme: light;
 
   /* Canvas */
-  --color-bg: #F4F6FB;
+  --color-bg: #EDF3F8;
   --color-surface: #FFFFFF;
-  --color-surface-2: #EEF1F7;
+  --color-surface-2: #FAFCFE;
 
   /* Brand, deepened for contrast on a light ground */
-  --color-accent: #5E7A00;
-  --color-accent-soft: #6B8A00;
-  --color-accent-bright: #4C6300;
-  --color-accent-2: #C81E48;
-  --color-accent-3: #00778C;
-  --color-accent-4: #8F6400;
+  --color-accent: #3E7F00;
+  --color-accent-soft: #4A8F00;
+  --color-accent-bright: #2F6600;
+  --color-accent-2: #DB1B4D;
+  --color-accent-3: #007F9A;
+  --color-accent-4: #A36A00;
 
   --color-text: #0B1220;
-  --color-text-dim: #4A5567;
+  --color-text-dim: #3F4C60;
   /* #7C879A measured 3.63:1 on the light canvas — under AA for the small
      uppercase labels this token is used for. #626E80 clears 4.5:1. */
   --color-text-mute: #626E80;
@@ -710,28 +710,28 @@
   --color-glass: rgba(255, 255, 255, 0.78);
   --color-glass-border: rgba(11, 18, 32, 0.10);
 
-  --color-laser-lime: #5E7A00;
-  --color-cyber-aqua: #00778C;
-  --color-infrared-coral: #C81E48;
-  --color-solar-amber: #8F6400;
-  --color-accent-alt: #C81E48;
+  --color-laser-lime: #3E7F00;
+  --color-cyber-aqua: #007F9A;
+  --color-infrared-coral: #DB1B4D;
+  --color-solar-amber: #A36A00;
+  --color-accent-alt: #DB1B4D;
 
   /* The non-prefixed aliases the base layer and the .glass classes read. */
-  --bg: #F4F6FB;
+  --bg: #EDF3F8;
   --surface: #FFFFFF;
-  --surface-2: #EEF1F7;
-  --accent: #5E7A00;
-  --accent-2: #C81E48;
-  --accent-3: #00778C;
-  --accent-4: #8F6400;
-  --accent-alt: #C81E48;
+  --surface-2: #FAFCFE;
+  --accent: #3E7F00;
+  --accent-2: #DB1B4D;
+  --accent-3: #007F9A;
+  --accent-4: #A36A00;
+  --accent-alt: #DB1B4D;
   --text: #0B1220;
-  --text-dim: #4A5567;
+  --text-dim: #3F4C60;
   --glass-surface: rgba(255, 255, 255, 0.78);
   --border-subtle: rgba(11, 18, 32, 0.10);
   /* Deepened so the near-white `text-bg` label on top stays readable. */
-  --gradient-accent-banner: linear-gradient(135deg, #5E7A00 0%, #47600A 100%);
-  --shadow-accent-banner: 0 12px 30px -12px rgba(94, 122, 0, 0.45);
+  --gradient-accent-banner: linear-gradient(135deg, #3E7F00 0%, #2A5C00 100%);
+  --shadow-accent-banner: 0 12px 30px -12px rgba(62, 127, 0, 0.45);
   --color-border-tertiary: rgba(11, 18, 32, 0.10);
   --color-background-secondary: rgba(11, 18, 32, 0.04);
 }
@@ -741,8 +741,10 @@
   color: var(--text);
   background-color: var(--bg);
   background-image:
-    radial-gradient(circle at 10% 0%, rgba(94, 122, 0, 0.07) 0%, transparent 45%),
-    radial-gradient(circle at 100% 100%, rgba(0, 119, 140, 0.06) 0%, transparent 45%);
+    radial-gradient(120% 55% at 0% 0%, rgba(150, 214, 0, 0.22) 0%, transparent 60%),
+    radial-gradient(90% 45% at 100% 8%, rgba(0, 160, 200, 0.14) 0%, transparent 60%),
+    radial-gradient(100% 40% at 50% 100%, rgba(255, 120, 80, 0.08) 0%, transparent 70%);
+  background-attachment: fixed;
 }
 
 :root[data-theme="light"] ::selection {
@@ -789,21 +791,21 @@
 
 /* Subtle surface fills. One value covers the 0.02–0.08 band the app uses;
    they were never meant to be individually distinguishable. */
-:root[data-theme="light"] :where([class*="bg-white/"]) {
-  background-color: rgba(11, 18, 32, 0.045);
+:root[data-theme="light"] :where([class*=" bg-white/"], [class^="bg-white/"]) {
+  background-color: rgba(20, 70, 110, 0.075);
 }
 
 /* Hover and press still have to move, or every interactive surface in the app
    goes flat — the blanket override above would otherwise eat both states. */
-:root[data-theme="light"] :where([class*="bg-white/"]):hover {
-  background-color: rgba(11, 18, 32, 0.075);
+:root[data-theme="light"] :where([class*=" bg-white/"], [class^="bg-white/"]):hover {
+  background-color: rgba(20, 70, 110, 0.12);
 }
-:root[data-theme="light"] :where([class*="bg-white/"]):active {
-  background-color: rgba(11, 18, 32, 0.10);
+:root[data-theme="light"] :where([class*=" bg-white/"], [class^="bg-white/"]):active {
+  background-color: rgba(62, 127, 0, 0.10);
 }
 
 :root[data-theme="light"] :where([class*="border-white/"]) {
-  border-color: rgba(11, 18, 32, 0.10);
+  border-color: rgba(20, 60, 90, 0.13);
 }
 
 /* Scrims over modals: a black veil on a light page is heavier than it needs
@@ -963,3 +965,9 @@ input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], ti
 
 /* The scanner library paints its own white corner marks and a shaded box inside #ff-reader. The app draws its own lime frame, so on a dark preview the library marks show as stray white squares. */
 #ff-reader #qr-shaded-region { display: none !important; }
+
+/* Light mode: raised panes read as white paper with a soft cool shadow. */
+:root[data-theme="light"] .bg-surface-2,
+:root[data-theme="light"] .bg-surface {
+  box-shadow: 0 1px 2px rgba(20, 50, 80, 0.06), 0 14px 32px -18px rgba(20, 70, 110, 0.30);
+}
