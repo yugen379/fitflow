@@ -75,7 +75,7 @@ const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 // src/pages/Pro.tsx and the docs in BILLING.md.
 const STRIPE_PRICE_BY_PLAN: Record<"monthly" | "yearly", string> = {
   monthly: "price_1Tu4a8CPnUsfeV9QUlYGWG7j", // $4.99 / month
-  yearly: "price_1Tu4a9CPnUsfeV9QaheBo4Ls", // $60.10 / year
+  yearly: "price_1UjG90CPnUsfeV9QTK3EoLa3", // $39.99 / year
 };
 
 // Post-checkout redirects may only land on origins we own (or localhost dev).

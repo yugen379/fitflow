@@ -42,7 +42,7 @@ const FEATURES = [
 // USD fallbacks shown until live store prices load. Keep in sync with the
 // server-enforced Stripe prices (STRIPE_PRICE_BY_PLAN in functions/src/index.ts).
 const USD_MONTHLY = 4.99;
-const USD_YEARLY = 60.10;
+const USD_YEARLY = 39.99;
 
 const PLANS = [
   { id: 'monthly' as const, label: msg('Monthly') },
@@ -199,7 +199,9 @@ export const Pro: React.FC = () => {
   };
 
   const manage = async () => {
-    if (playReady) { await openPlaySubscriptions(); return; }
+    // A subscription bought on Google Play can only be changed or cancelled on Google Play,
+    // whatever this particular build is configured with. The server records where it came from.
+    if (playReady || (profile as any)?.billingSource === 'play') { await openPlaySubscriptions(); return; }
     if (!isPortalConfigured()) {
       showToast(t('Subscription management is being set up — try again shortly.'), 'info');
       return;

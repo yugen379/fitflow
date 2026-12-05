@@ -75,22 +75,9 @@ export const Settings: React.FC = () => {
           ? t('Trial ended · subscribe to unlock Pro')
           : t('Free plan');
 
-  const manageBilling = async () => {
-    if (ent.source !== 'paid') { navigate('/pro'); return; }
-    if (!isPortalConfigured()) {
-      showToast(
-        isPlayStoreBuild()
-          ? t('Manage your subscription from the FitFlow web app.')
-          : t('Subscription management is being set up.'),
-        'info',
-      );
-      return;
-    }
-    setManagingBilling(true);
-    const result = await openBillingPortal();
-    setManagingBilling(false);
-    if (!result.ok) showToast(result.reason || t('Could not open billing portal'), 'error');
-  };
+  // Always land on the Pro screen: it shows the plan and renewal date, and carries the
+  // button that opens Stripe's billing portal. Jumping straight to Stripe hid all of that.
+  const manageBilling = () => { navigate('/pro'); };
 
   const testCamera = async () => {
     setCamStatus('checking');

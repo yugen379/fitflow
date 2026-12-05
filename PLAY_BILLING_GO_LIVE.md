@@ -22,7 +22,7 @@ The remaining steps are all dashboard clicks that only the account owner can do:
 2. **Create the two subscriptions**: Play Console → FitFlow → Monetize →
    Products → Subscriptions → Create:
    - ID `fitflow_pro_monthly` — base plan `monthly-autorenew`, price **$4.99/month**
-   - ID `fitflow_pro_yearly` — base plan `yearly-autorenew`, price **$60.10/year**
+   - ID `fitflow_pro_yearly` — base plan `yearly-autorenew`, price **$39.99/year**
    - Activate both base plans.
 
 ## 2. RevenueCat (~10 min, free account)

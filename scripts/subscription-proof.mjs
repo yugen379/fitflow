@@ -247,14 +247,14 @@ check('.env legacy price ids match the server allowlist',
 
 const uiMonthly = /USD_MONTHLY = ([\d.]+)/.exec(proSrc)?.[1];
 const uiYearly = /USD_YEARLY = ([\d.]+)/.exec(proSrc)?.[1];
-check('paywall fallback prices are $4.99/mo and $60.10/yr', uiMonthly === '4.99' && uiYearly === '60.10');
-check('server comments carry the same amounts', fnSrc.includes('$4.99 / month') && fnSrc.includes('$60.10 / year'));
-check('Terms shows the same prices', termsSrc.includes('($4.99)') && termsSrc.includes('($60.10)'));
+check('paywall fallback prices are $4.99/mo and $39.99/yr', uiMonthly === '4.99' && uiYearly === '39.99');
+check('server comments carry the same amounts', fnSrc.includes('$4.99 / month') && fnSrc.includes('$39.99 / year'));
+check('Terms shows the same prices', termsSrc.includes('($4.99)') && termsSrc.includes('($39.99)'));
 check('PremiumGate shows the monthly price', gateSrc.includes('$4.99'));
 check('no stale hard-coded savings claim', !proSrc.includes('72') || !/save \$?72/.test(proSrc));
 const savePct = Math.round((1 - Number(uiYearly) / 12 / Number(uiMonthly)) * 100);
-check('save badge only when yearly is truly cheaper (honest math)',
-  proSrc.includes('yearlySavePct > 0') && (savePct > 0) === false, `computed save=${savePct}%`);
+check('yearly is genuinely cheaper per month than monthly, and the badge is gated on it',
+  proSrc.includes('yearlySavePct > 0') && savePct > 0, `computed save=${savePct}%`);
 
 check('geminiProxy is rate-limited per uid', fnSrc.includes('rateLimited(callerUid)'));
 check('prompt inputs are length-clamped', fnSrc.includes('clip(payload.message, 2000)'));
