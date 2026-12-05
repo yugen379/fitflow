@@ -2005,5 +2005,15 @@
   "↓ Deload": "↓ डीलोड",
   "↓ Recover": "↓ रिकवर करें",
   "≈ {price}/mo · one payment a year": "≈ {price}/महीना · साल में एक बार पेमेंट",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/महीना · {pct}% बचाएँ"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/महीना · {pct}% बचाएँ",
+  "Nutrition per 100 ml": "प्रति 100 ml पोषण",
+  "Portion (ml)": "हिस्सा (ml)",
+  "One serving ({amount} ml)": "एक सर्विंग ({amount} ml)",
+  "100 ml": "100 ml",
+  "= {energy} for {amount} ml": "= {amount} ml के लिए {energy}",
+  "One serving ({amount} g)": "एक सर्विंग ({amount} g)",
+  "Activating your subscription…": "आपकी सदस्यता चालू की जा रही है…",
+  "Activating": "चालू हो रहा है",
+  "Thanks for subscribing. Your subscription is being activated, this usually takes a few seconds.": "सदस्यता लेने के लिए धन्यवाद। आपकी सदस्यता चालू की जा रही है, इसमें आमतौर पर कुछ सेकंड लगते हैं।",
+  "This account has every Pro feature free. Subscribing is optional.": "इस खाते में सभी Pro फ़ीचर मुफ़्त हैं। सदस्यता लेना वैकल्पिक है।"
 }

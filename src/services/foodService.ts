@@ -7,7 +7,9 @@ import {
 } from './foodSearchIndex';
 
 const USDA_API_KEY = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
-const CACHE_PREFIX = 'food_cache_';
+// v2: scanned products now carry a unit (g or ml) and a serving; entries cached before that
+// would show a drink as grams for a week, so they are not read.
+const CACHE_PREFIX = 'food_cache_v2_';
 const TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface FoodProduct {
@@ -17,6 +19,10 @@ export interface FoodProduct {
   carbs: number;
   fats: number;
   brand?: string;
+  /** 'ml' for a drink scanned by barcode (the numbers are per 100 ml). Absent means grams. */
+  unit?: 'g' | 'ml';
+  /** One serving as printed on the pack, in the product's unit. */
+  serving?: { amount: number; label: string };
   source: 'OFF' | 'USDA' | 'AI' | 'LOCAL';
 }
 
@@ -243,6 +249,8 @@ export const lookupBarcode = async (barcode: string): Promise<FoodProduct | null
     carbs: raw.carbs,
     fats: raw.fats,
     brand: raw.brand,
+    unit: raw.unit,
+    serving: raw.serving,
     source: raw.source === 'USDA' ? 'USDA' : 'OFF',
   };
   await saveToCache(clean, product);

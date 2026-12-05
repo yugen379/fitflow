@@ -2005,5 +2005,15 @@
   "↓ Deload": "↓ Descarga",
   "↓ Recover": "↓ Recuperar",
   "≈ {price}/mo · one payment a year": "≈ {price}/mes · un pago al año",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/mes · ahorra {pct}%"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/mes · ahorra {pct}%",
+  "Nutrition per 100 ml": "Nutrición por 100 ml",
+  "Portion (ml)": "Porción (ml)",
+  "One serving ({amount} ml)": "Una porción ({amount} ml)",
+  "100 ml": "100 ml",
+  "= {energy} for {amount} ml": "= {energy} por {amount} ml",
+  "One serving ({amount} g)": "Una porción ({amount} g)",
+  "Activating your subscription…": "Activando tu suscripción…",
+  "Activating": "Activando",
+  "Thanks for subscribing. Your subscription is being activated, this usually takes a few seconds.": "Gracias por suscribirte. Tu suscripción se está activando, suele tardar unos segundos.",
+  "This account has every Pro feature free. Subscribing is optional.": "Esta cuenta tiene todas las funciones Pro gratis. Suscribirse es opcional."
 }

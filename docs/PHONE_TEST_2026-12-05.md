@@ -54,3 +54,15 @@ Active workout, Coach chat, Community, Library, You screens beyond a glance, Set
 - Achievements and the workout effort picker use emoji icons (design refactor list).
 - Exercise library reuses one photo for several different exercises; the "Focus" tile truncates ("Legs, Ca...").
 - Scan: needs a real barcode, owner to test.
+
+## Round 3: two bugs reported by the owner after scanning a real product
+
+**1. Barcode scan of a drink showed grams.** A lychee drink (19 kcal per 100 ml, 48 kcal per 250 ml serving, 250 ml pack) came up as "Nutrition per 100g", portion "100 g", 19 kcal.
+Cause: the scanner treated every product as per 100 g and never read the serving or the unit. Fixed:
+- `src/services/barcodeUtils.ts`: detects a drink (serving text, pack size or unit fields naming ml/cl/l/fl oz) and reads the serving (numeric field, then the text, then the pack size for a drink). Also stops reading a kJ figure as kcal when only kJ is on file (about 4x too high).
+- `src/pages/Track.tsx`: a drink shows "Nutrition per 100 ml", "Portion (ml)", opens at the pack's serving (250 ml), has "One serving (250 ml)" and "100 ml" buttons, shows "= 115 kcal for 250 ml", and logs as "Name (250 ml)". Solids with a serving get a "One serving (14 g)" button. The previous portion no longer carries over to the next scan.
+- Cached lookups from before (7 days) are ignored (`food_cache_v2_`), otherwise a drink scanned last week would still show grams.
+- Verified on the phone with a barcode image of a real 250 ml drink (Red Bull, 9002490100070) through the scanner's photo option: "Nutrition per 100 ml", 250 ml, 115 kcal; the 100 ml button gives 46 kcal. Solids stay in grams (Nutella, biscuits). Permanent check: `npm run proof:liquid` (17 checks, controls included). The owner's lychee drink itself was not re-scanned; only a live camera scan can do that.
+
+**2. Pro screen never showed "subscribed".** The owner's account is the creator account (free for everything), and that rule hid the fact that it ALSO holds a real Yearly subscription (confirmed: Manage subscription opens the Stripe billing portal). The Pro page kept saying "Unlock FitFlow Pro" and Settings said "free during launch".
+Fixed in `src/pages/Pro.tsx` and `src/pages/Settings.tsx`: the subscription is evaluated on its own (creator rule off), so a paying account always reads paid. Settings now shows "Subscribed · Yearly plan" with Manage subscription (seen on the phone). Also new: right after a successful Play purchase the Pro page says "You're on FitFlow Pro / Activating your subscription…" at once (checks the server every 5 s, up to 2 min) instead of showing the sales pitch again, and returning from an external checkout re-checks the subscription immediately. A creator account that never paid now reads "You have FitFlow Pro. Subscribing is optional." The Pro page itself was not opened on the phone after the change (no button leads there for a subscribed account); the entitlement logic was checked directly, with controls.

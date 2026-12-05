@@ -13,11 +13,15 @@
 
 export interface BarcodeProduct {
   name: string;
-  calories: number; // per 100g
+  calories: number; // per 100 g (per 100 ml when unit is 'ml')
   protein: number;
   carbs: number;
   fats: number;
   brand?: string;
+  /** 'ml' for drinks: every number above is then per 100 ml, and portions are millilitres. */
+  unit?: 'g' | 'ml';
+  /** One serving as printed on the pack (grams, or ml for a drink), when the pack states one. */
+  serving?: { amount: number; label: string };
   source: 'OFF' | 'OFF_V0' | 'USDA';
   code: string; // the variant that actually resolved
 }
@@ -116,12 +120,48 @@ const num = (v: any): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * Is this product sold by volume? A drink's numbers are per 100 ml, not per 100 g, and
+ * showing "100 g" for it is simply wrong. Open Food Facts states the unit in several
+ * places (the serving text, the pack size, the unit fields); any of them naming a
+ * volume unit is enough.
+ */
+export const isLiquidProduct = (p: any): boolean => {
+  const text = [p?.serving_size, p?.quantity, p?.serving_quantity_unit, p?.product_quantity_unit]
+    .filter(Boolean).join(' ').toLowerCase();
+  return /(^|[\d\s.,])(ml|cl|dl|l|litre|liter|fl\.? ?oz)\b/.test(text);
+};
+
+/**
+ * The serving printed on the pack, in grams (or ml for a drink), if it is a believable amount.
+ * Order: the numeric serving field; the number written in the serving text ("250 ml");
+ * for a drink with neither, the pack size (a 250 ml carton is one serving).
+ */
+export const servingOf = (p: any, liquid = false): { amount: number; label: string } | null => {
+  const ok = (n: number) => n >= 5 && n <= 2000;
+  const text = String(p?.serving_size ?? '').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  let amount = num(p?.serving_quantity);
+  if (!ok(amount)) {
+    const m = text.match(/(\d+(?:[.,]\d+)?)\s*(ml|g)\b/i);
+    amount = m ? num(m[1].replace(',', '.')) : 0;
+  }
+  if (!ok(amount) && liquid) amount = num(p?.product_quantity);
+  if (!ok(amount)) return null;
+  return { amount: Math.round(amount), label: text };
+};
+
 const offToProduct = (p: any, code: string, source: 'OFF' | 'OFF_V0'): BarcodeProduct | null => {
   if (!p) return null;
   const nu = p.nutriments || {};
-  const calories = num(nu['energy-kcal_100g'] ?? nu['energy-kcal'] ?? nu['energy_100g']);
+  const kcal = num(nu['energy-kcal_100g'] ?? nu['energy-kcal']);
+  // Only kilojoules on file: convert, instead of reading a kJ figure as kcal (about 4x too high).
+  const calories = kcal > 0 ? kcal : num(nu['energy_100g']) / 4.184;
   if (calories <= 0) return null; // product exists but has no usable nutrition
+  const unit: 'g' | 'ml' = isLiquidProduct(p) ? 'ml' : 'g';
+  const serving = servingOf(p, unit === 'ml') || undefined;
   return {
+    unit,
+    ...(serving ? { serving } : {}),
     name: p.product_name || p.generic_name || 'Unknown product',
     calories: Math.round(calories),
     protein: Math.round(num(nu.proteins_100g)),
@@ -146,7 +186,7 @@ export async function lookupBarcodeRaw(
   // TIER 1 — Open Food Facts v2 (fast, field-scoped).
   for (const code of variants) {
     const data = await fetchJson(
-      `https://world.openfoodfacts.org/api/v2/product/${code}?fields=product_name,generic_name,brands,nutriments`,
+      `https://world.openfoodfacts.org/api/v2/product/${code}?fields=product_name,generic_name,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit`,
       opts,
     );
     if (data?.status === 1 && data.product) {

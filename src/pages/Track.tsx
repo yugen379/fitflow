@@ -443,8 +443,11 @@ export const Track: React.FC = () => {
     });
 
   // Map either a FoodProduct (DB) or ScannedNutrition (AI) into the modal shape.
-  const showProduct = (p: { name: string; brand?: string; calories: number; protein: number; carbs: number; fats: number; source?: string }, barcode?: string | null) => {
+  const showProduct = (p: { name: string; brand?: string; calories: number; protein: number; carbs: number; fats: number; source?: string; unit?: 'g' | 'ml'; serving?: { amount: number; label: string } }, barcode?: string | null) => {
     setLabelFor(null);
+    // Start on the pack's own serving when it states one (a 250 ml drink opens at 250 ml, not at
+    // 100), otherwise on 100. The old value of the previous scan must not carry over.
+    setPortionSize(p.serving?.amount || 100);
     setScannedProduct({
       barcode: barcode || null,
       name: p.name || t('Scanned product'),
@@ -453,6 +456,8 @@ export const Track: React.FC = () => {
       protein100g: Math.round(p.protein) || 0,
       carbs100g: Math.round(p.carbs) || 0,
       fats100g: Math.round(p.fats) || 0,
+      unit: p.unit === 'ml' ? 'ml' : 'g',
+      serving: p.serving || null,
       source: p.source || 'OFF',
     });
   };
@@ -598,7 +603,7 @@ export const Track: React.FC = () => {
     const r = portionSize / 100;
     // logMeal queues offline on any failure — safe to always show success.
     await logMeal(profile.uid, {
-      name: scannedProduct.name,
+      name: scannedProduct.unit === 'ml' ? `${scannedProduct.name} (${portionSize} ml)` : scannedProduct.name,
       calories: Math.round(scannedProduct.calories100g * r),
       protein: Math.round(scannedProduct.protein100g * r),
       carbs: Math.round(scannedProduct.carbs100g * r),
@@ -1316,7 +1321,7 @@ export const Track: React.FC = () => {
                     {scannedProduct.brand && <p className="text-eyebrow text-accent">{scannedProduct.brand}</p>}
                     <p className="font-display text-xl font-bold text-white leading-tight tracking-tight mt-1">{scannedProduct.name}</p>
                     <div className="flex items-center gap-1.5 mt-1">
-                      <p className="text-xs text-text-dim">{t('Nutrition per 100g')}</p>
+                      <p className="text-xs text-text-dim">{scannedProduct.unit === 'ml' ? t('Nutrition per 100 ml') : t('Nutrition per 100g')}</p>
                       {scannedProduct.source === 'SHARED' && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-accent bg-accent/10 rounded-full px-2 py-0.5">
                           {t("From a FitFlow user's label")}
@@ -1336,23 +1341,61 @@ export const Track: React.FC = () => {
                     <NutritionCell label="F" v={`${scannedProduct.fats100g}g`} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-xs text-text-dim font-medium" htmlFor="ff-portion">{t('Portion ({unit})', { unit: units.foodMassUnit })}</label>
-                    <div className="flex gap-2">
-                      {/* Typed in g or oz; kept in whole grams (converted once). */}
-                      <UnitInput
-                        id="ff-portion"
-                        value={portionSize}
-                        unit={units.foodMassUnit}
-                        toDisplay={units.foodMassValue}
-                        fromDisplay={units.foodMassToG}
-                        onValue={g => setPortionSize(Math.round(g))}
-                        className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
-                      />
-                      <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
-                    </div>
-                    <p className="num text-xs text-text-dim">
-                      {t('= {energy} for {amount}', { energy: units.formatEnergy(Math.round(scannedProduct.calories100g * portionSize / 100)), amount: units.formatFoodMass(portionSize) })}
-                    </p>
+                    {scannedProduct.unit === 'ml' ? (
+                      <>
+                        {/* A drink: millilitres, typed as a plain number. */}
+                        <label className="text-xs text-text-dim font-medium" htmlFor="ff-portion">{t('Portion (ml)')}</label>
+                        <div className="flex gap-2">
+                          <input
+                            id="ff-portion"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={5000}
+                            value={portionSize}
+                            onChange={e => setPortionSize(Math.max(0, Math.min(5000, Math.round(Number(e.target.value) || 0))))}
+                            className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
+                          />
+                          <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
+                        </div>
+                        <div className="flex gap-2">
+                          {scannedProduct.serving && (
+                            <button onClick={() => setPortionSize(scannedProduct.serving.amount)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">
+                              {t('One serving ({amount} ml)', { amount: scannedProduct.serving.amount })}
+                            </button>
+                          )}
+                          <button onClick={() => setPortionSize(100)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">{t('100 ml')}</button>
+                        </div>
+                        <p className="num text-xs text-text-dim">
+                          {t('= {energy} for {amount} ml', { energy: units.formatEnergy(Math.round(scannedProduct.calories100g * portionSize / 100)), amount: portionSize })}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <label className="text-xs text-text-dim font-medium" htmlFor="ff-portion">{t('Portion ({unit})', { unit: units.foodMassUnit })}</label>
+                        <div className="flex gap-2">
+                          {/* Typed in g or oz; kept in whole grams (converted once). */}
+                          <UnitInput
+                            id="ff-portion"
+                            value={portionSize}
+                            unit={units.foodMassUnit}
+                            toDisplay={units.foodMassValue}
+                            fromDisplay={units.foodMassToG}
+                            onValue={g => setPortionSize(Math.round(g))}
+                            className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
+                          />
+                          <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
+                        </div>
+                        {scannedProduct.serving && (
+                          <button onClick={() => setPortionSize(scannedProduct.serving.amount)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">
+                            {t('One serving ({amount} g)', { amount: scannedProduct.serving.amount })}
+                          </button>
+                        )}
+                        <p className="num text-xs text-text-dim">
+                          {t('= {energy} for {amount}', { energy: units.formatEnergy(Math.round(scannedProduct.calories100g * portionSize / 100)), amount: units.formatFoodMass(portionSize) })}
+                        </p>
+                      </>
+                    )}
                   </div>
                   <button onClick={() => setScannedProduct(null)} className="w-full text-center text-sm text-text-dim hover:text-white transition-colors">
                     {t('← Scan another')}

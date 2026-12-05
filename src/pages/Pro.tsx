@@ -12,7 +12,7 @@ import {
   restorePlayPurchases, openPlaySubscriptions, purchaseUiAllowed,
   getPlayPlanPrices, StorePlanPrice,
 } from '../services/playBillingService';
-import { allFeaturesFree, getEntitlement, TRIAL_DAYS } from '../lib/billing';
+import { allFeaturesFree, getEntitlement, computeEntitlement, TRIAL_DAYS } from '../lib/billing';
 import { msg, t, tDyn } from '../i18n/i18n';
 
 /**
@@ -76,8 +76,43 @@ export const Pro: React.FC = () => {
   const showPurchaseUi = purchaseUiAllowed();
   const billingReady = playReady || (showPurchaseUi && isStripeConfigured());
   const ent = getEntitlement(profile);
-  const isPaid = ent.isPro && ent.source === 'paid';
+  // The creator account gets every feature free, which hides whether it ALSO holds a real
+  // subscription: the page kept saying "Unlock FitFlow Pro" after a purchase. Evaluate the
+  // subscription on its own (same rules, creator rule off) so a paid account always shows as paid.
+  const subEnt = profile
+    ? computeEntitlement({ ...profile, authEmail: undefined, email: undefined } as any, Date.now(), false)
+    : ent;
+  const creatorFree = !allFree && ent.source === 'launch';
+  const isPaid = (ent.isPro && ent.source === 'paid') || (creatorFree && subEnt.isPro && subEnt.source === 'paid');
+  const paidEnt = ent.source === 'paid' ? ent : subEnt;
   const isTrialing = ent.isPro && ent.source === 'trial';
+
+  // Right after a successful Play purchase the profile still says free until the server confirms
+  // (a few seconds). Remember the purchase so the page says "subscribed, activating" at once
+  // instead of showing the sales pitch again. Cleared when the profile catches up, or after 30 min.
+  const PENDING_KEY = profile?.uid ? `ff_pro_pending_${profile.uid}` : '';
+  const readPending = () => {
+    try { const ts = Number(localStorage.getItem(PENDING_KEY)); return !!PENDING_KEY && ts > 0 && Date.now() - ts < 30 * 60 * 1000; } catch { return false; }
+  };
+  const [pendingFlag, setPendingFlag] = useState(readPending);
+  const pending = pendingFlag && !isPaid;
+  useEffect(() => {
+    if (isPaid && PENDING_KEY) { try { localStorage.removeItem(PENDING_KEY); } catch { /* storage blocked */ } setPendingFlag(false); }
+  }, [isPaid, PENDING_KEY]);
+  // While activating, ask the server every few seconds (bounded), so it usually flips on its own.
+  useEffect(() => {
+    if (!pending) return;
+    let tries = 0;
+    const timer = window.setInterval(() => { if (++tries > 24) { window.clearInterval(timer); return; } void syncSubscription(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [pending]);
+  // Coming back from an external checkout (web / sideloaded build): check straight away.
+  useEffect(() => {
+    if (isPaid || !profile?.uid) return;
+    const onVisible = () => { if (document.visibilityState === 'visible') void syncSubscription(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [isPaid, profile?.uid]);
 
   // Paid but the profile still says free (missed webhook): ask the server to
   // check with Stripe / Play directly. Runs on open, and again after checkout.
@@ -136,6 +171,8 @@ export const Pro: React.FC = () => {
       setStarting(false);
       if (result.ok) {
         showToast(t('Subscribed to FitFlow Pro — unlocking…'), 'success');
+        try { if (PENDING_KEY) localStorage.setItem(PENDING_KEY, String(Date.now())); } catch { /* storage blocked */ }
+        setPendingFlag(true);
         // Don't wait on the webhook: confirm with the server now, retry once.
         void syncSubscription().then((ok) => { if (!ok) setTimeout(() => void syncSubscription(), 4000); });
         // The RevenueCat webhook flips subscriptionType server-side; the profile
@@ -176,8 +213,10 @@ export const Pro: React.FC = () => {
   // Headline + subcopy by state
   const headline = allFree
     ? splice(t('You have {pro}'), { pro: <span className="text-accent">FitFlow Pro</span> })
-    : isPaid
+    : isPaid || pending
       ? splice(t("You're on {pro}"), { pro: <span className="text-accent">FitFlow Pro</span> })
+      : creatorFree
+        ? splice(t('You have {pro}'), { pro: <span className="text-accent">FitFlow Pro</span> })
       : isTrialing
         ? splice(ent.trialDaysLeft === 1 ? t('{n} day left in your trial') : t('{n} days left in your trial'), {
             n: <span className="text-accent">{ent.trialDaysLeft}</span>,
@@ -188,6 +227,10 @@ export const Pro: React.FC = () => {
     ? t('Every Pro feature is unlocked while we’re in launch. No payment, no trial countdown. Train.')
     : isPaid
       ? t('Thanks for going Pro. The full AI coach, native wearable sync, and unlimited everything are yours.')
+      : pending
+        ? t('Thanks for subscribing. Your subscription is being activated, this usually takes a few seconds.')
+        : creatorFree
+          ? t('This account has every Pro feature free. Subscribing is optional.')
       : isTrialing
         ? t('You’re on a free {n}-day trial with everything unlocked — no card needed.', { n: TRIAL_DAYS })
           + (showPurchaseUi ? ` ${t('Subscribe any time to keep Pro after it ends.')}` : '')
@@ -221,25 +264,26 @@ export const Pro: React.FC = () => {
       </div>
 
       {/* Paid state — manage subscription */}
-      {!allFree && isPaid && (
+      {!allFree && (isPaid || pending) && (
         <div className="glass p-4 mb-5 space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
               <Crown size={16} />
             </div>
             <div className="flex-1">
-              <p className="text-eyebrow text-accent">{ent.plan === 'yearly' ? t('Yearly plan') : t('Monthly plan')}</p>
+              <p className="text-eyebrow text-accent">{pending ? t('Activating your subscription…') : paidEnt.plan === 'yearly' ? t('Yearly plan') : t('Monthly plan')}</p>
               <p className="text-white text-sm font-medium mt-0.5">
-                {ent.cancelAtPeriodEnd
-                  ? t('Access until {date}', { date: fmtDate(ent.renewsAt) })
-                  : ent.renewsAt ? t('Renews {date}', { date: fmtDate(ent.renewsAt) }) : t('Active')}
+                {pending ? t('Activating')
+                  : paidEnt.cancelAtPeriodEnd
+                  ? t('Access until {date}', { date: fmtDate(paidEnt.renewsAt) })
+                  : paidEnt.renewsAt ? t('Renews {date}', { date: fmtDate(paidEnt.renewsAt) }) : t('Active')}
               </p>
             </div>
             <span className="flex items-center gap-1 bg-accent/15 border border-accent/30 text-accent text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-full shrink-0">
               <Check size={10} /> {t('Subscribed')}
             </span>
           </div>
-          {showPurchaseUi ? (
+          {pending ? null : showPurchaseUi ? (
             <button onClick={manage} disabled={managing} className="btn-3d w-full h-12 disabled:opacity-60">
               <SettingsIcon size={14} />
               {managing ? t('Opening…') : t('Manage subscription')}
@@ -264,7 +308,7 @@ export const Pro: React.FC = () => {
       )}
 
       {/* Plan picker — shown when not already paid, not in launch mode, and purchasable */}
-      {!allFree && !isPaid && showPurchaseUi && (
+      {!allFree && !isPaid && !pending && showPurchaseUi && (
         <div className="glass p-2 grid grid-cols-2 gap-2 mb-5">
           {PLANS.map(p => {
             const active = plan === p.id;
@@ -319,9 +363,9 @@ export const Pro: React.FC = () => {
       {/* Primary CTA */}
       {allFree ? (
         <button onClick={() => navigate('/')} className="btn-3d w-full h-14">{t('Continue training')}</button>
-      ) : isPaid ? (
+      ) : isPaid || pending ? (
         <div className="w-full h-14 rounded-2xl bg-accent/15 border border-accent/30 flex items-center justify-center gap-2 text-accent font-bold">
-          <Check size={18} /> {t('Subscribed to FitFlow Pro')}
+          <Check size={18} /> {pending ? t('Activating your subscription…') : t('Subscribed to FitFlow Pro')}
         </div>
       ) : !showPurchaseUi ? (
         <p className="text-center text-xs text-text-mute leading-relaxed">

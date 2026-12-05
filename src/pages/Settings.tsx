@@ -16,7 +16,7 @@ import {
 import { PermissionsPrompt } from '../components/PermissionsPrompt';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { allFeaturesFree, getEntitlement, isPlayStoreBuild } from '../lib/billing';
+import { allFeaturesFree, getEntitlement, computeEntitlement, isPlayStoreBuild } from '../lib/billing';
 import { openBillingPortal, isPortalConfigured } from '../services/stripeService';
 import { purchaseUiAllowed } from '../services/playBillingService';
 import { app, auth, resendVerificationEmail } from '../lib/firebase';
@@ -57,7 +57,11 @@ export const Settings: React.FC = () => {
   const [permsPromptOpen, setPermsPromptOpen] = useState(false);
   const [managingBilling, setManagingBilling] = useState(false);
 
-  const ent = getEntitlement(profile);
+  const baseEnt = getEntitlement(profile);
+  // The creator account is free for everything, but it can ALSO hold a real subscription; evaluate
+  // that on its own so a paying creator reads "Subscribed" instead of "free during launch".
+  const subEnt = profile ? computeEntitlement({ ...profile, authEmail: undefined, email: undefined } as any, Date.now(), false) : baseEnt;
+  const ent = !allFeaturesFree() && baseEnt.source === 'launch' && subEnt.isPro && subEnt.source === 'paid' ? subEnt : baseEnt;
   // source 'launch' = every feature free: launch mode OR the creator account.
   // It used to fall through to "Free plan" + "Upgrade to Pro" for the creator.
   const billingLabel = allFeaturesFree() || ent.source === 'launch'

@@ -2005,5 +2005,15 @@
   "↓ Deload": "↓ Deload",
   "↓ Recover": "↓ Pulihkan",
   "≈ {price}/mo · one payment a year": "≈ {price}/bln · sekali bayar setahun",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/bln · hemat {pct}%"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/bln · hemat {pct}%",
+  "Nutrition per 100 ml": "Nutrisi per 100 ml",
+  "Portion (ml)": "Porsi (ml)",
+  "One serving ({amount} ml)": "Satu sajian ({amount} ml)",
+  "100 ml": "100 ml",
+  "= {energy} for {amount} ml": "= {energy} untuk {amount} ml",
+  "One serving ({amount} g)": "Satu sajian ({amount} g)",
+  "Activating your subscription…": "Mengaktifkan langgananmu…",
+  "Activating": "Mengaktifkan",
+  "Thanks for subscribing. Your subscription is being activated, this usually takes a few seconds.": "Terima kasih sudah berlangganan. Langgananmu sedang diaktifkan, biasanya hanya beberapa detik.",
+  "This account has every Pro feature free. Subscribing is optional.": "Akun ini mendapat semua fitur Pro gratis. Berlangganan itu opsional."
 }
