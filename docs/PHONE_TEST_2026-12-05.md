@@ -14,11 +14,18 @@
 | Back arrow on Meal plan | BUG FOUND AND FIXED IN CODE. It always went Home, even from Fuel. Now goes back one step. NOT checked on the device. |
 | Sign-in | See below. |
 
-## Blocker found: App Check on a sideloaded build
+## Follow-up fixes (same day, verified on the phone)
 
-`adb logcat` shows `FirebaseAppCheck: Get App Check token failed ... 403 App attestation failed`. The Play Integrity provider only attests apps installed from Google Play.
-Seen on this phone: signed out after every force-stop, Google sign-in slow or failing on the first try, today's meals empty after sign-in, writes taking about 1.5 minutes. The four test meals logged earlier today were gone after the first sign-out, so they were probably only in the local cache.
-Not proven: whether Play-installed users are affected. Probably not. To test sideloaded builds properly, a debug token must be registered in the Firebase console (App Check, Manage debug tokens) and set as `VITE_APPCHECK_DEBUG_TOKEN`. Not done: it adds a lasting bypass credential to the production project.
+Back arrow on Meal plan now returns to Fuel; the scanner's white corner squares are gone (both seen on the device).
+
+**Cold-start login flash and slow data: found and fixed.** With a debuggable one-off build (not committed) the boot was traced over adb:
+- Auth restore (accounts:lookup) did not even start until 8-20 s after launch, because Auth, Firestore and Functions all waited for a native Play Integrity attestation that fails slowly on a sideloaded build (log: , 403).
+- The app gives up on auth after 12 s and shows the login page, so a user who was still signed in saw the login screen and sometimes never got back to the app.
+- App Check enforcement is UNENFORCED for Firestore and Auth (checked with the App Check admin API), so nothing needs the token at boot.
+
+Fixes:  hands back a cached token or starts attestation in the background and lets the request go out without waiting (one flag, , restores waiting if enforcement is ever switched on). : a user who was signed in last time gets 30 s instead of 12 s before the login page can appear (, a hint only, cleared when auth reports no user).
+Result on the phone: cold start to Home in about 5-7 s in 5 of 6 traced runs and 3 of 3 clean-build runs (before: 9-25 s, login page on 4 of 6). One run on a slow network response (7 s lookup) still flashed the login page for 2 s before the 30 s change; the clean build has not been through a slow-network run.
+No debug token was registered in Firebase.
 
 ## Not tested
 Active workout, Coach chat, Community, Library, You screens beyond a glance, Settings, notifications, Health Connect, steps. Pro/billing.

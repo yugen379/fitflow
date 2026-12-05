@@ -39,6 +39,35 @@ const loadAppCheck = (): Promise<AppCheckModule> => {
 let initialized = false;
 
 const HOUR_MS = 60 * 60 * 1000;
+const ATTEST_TIMEOUT_MS = 10000;
+const ATTEST_RETRY_MS = 5 * 60 * 1000;
+const WAIT_FOR_ATTESTATION = false;
+let attestBlockedUntil = 0;
+let cachedToken: { token: string; expireTimeMillis: number } | null = null;
+let attestInFlight: Promise<{ token: string; expireTimeMillis: number }> | null = null;
+
+/** One native attestation at a time, bounded, remembered for 5 min after a failure. */
+const fetchNativeToken = (): Promise<{ token: string; expireTimeMillis: number }> => {
+  if (attestInFlight) return attestInFlight;
+  if (Date.now() < attestBlockedUntil) return Promise.reject(new Error('app-check: attestation recently failed'));
+  attestInFlight = (async () => {
+    try {
+      const { FirebaseAppCheck } = await import('@capacitor-firebase/app-check');
+      const { token, expireTimeMillis } = await Promise.race([
+        FirebaseAppCheck.getToken(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('app-check: attestation timed out')), ATTEST_TIMEOUT_MS)),
+      ]);
+      cachedToken = { token, expireTimeMillis: expireTimeMillis ?? Date.now() + HOUR_MS };
+      return cachedToken;
+    } catch (e) {
+      attestBlockedUntil = Date.now() + ATTEST_RETRY_MS;
+      throw e;
+    } finally {
+      attestInFlight = null;
+    }
+  })();
+  return attestInFlight;
+};
 
 export const initAppCheck = async (app: FirebaseApp): Promise<void> => {
   if (initialized) return;
@@ -60,8 +89,20 @@ export const initAppCheck = async (app: FirebaseApp): Promise<void> => {
         isTokenAutoRefreshEnabled: true,
         provider: new CustomProvider({
           getToken: async () => {
-            const { token, expireTimeMillis } = await FirebaseAppCheck.getToken();
-            return { token, expireTimeMillis: expireTimeMillis ?? Date.now() + HOUR_MS };
+            // Attestation must never sit on the boot path. Auth, Firestore and Functions
+            // all ask for a token before their first request; when the device cannot be
+            // attested quickly (sideloaded build, slow Play Integrity, flaky network)
+            // that wait was 8-20 s at launch, the screen gave up after 12 s and showed
+            // the login page to a user who was in fact still signed in.
+            // So: hand back a token only if one is already cached, otherwise start the
+            // attestation in the background and let this request go out without one.
+            // That is safe while enforcement is off for Firestore and Auth (checked with
+            // the App Check admin API). If enforcement is ever switched on, turn
+            // WAIT_FOR_ATTESTATION on so requests wait for a real token again.
+            if (cachedToken && cachedToken.expireTimeMillis - Date.now() > 60_000) return cachedToken;
+            if (WAIT_FOR_ATTESTATION) return await fetchNativeToken();
+            void fetchNativeToken().catch(() => {});
+            throw new Error('app-check: token not ready, continuing without it');
           },
         }),
       });

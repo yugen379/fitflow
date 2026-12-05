@@ -59,6 +59,16 @@ const PROFILE_TIMEOUT_MS = 12000;
  * actually waits.
  */
 const BOOT_TIMEOUT_MS = 12000;
+/**
+ * A user who was signed in last time gets longer before the app gives up on auth.
+ * Restoring a session needs one round trip to Google (accounts:lookup), and on a slow
+ * connection that took 7+ s; with the 12 s ceiling the login page flashed up for a
+ * user who was still signed in. The hint is only a hint (it never grants access) and
+ * is cleared as soon as auth reports no user.
+ */
+const BOOT_TIMEOUT_WITH_SESSION_MS = 30000;
+const SESSION_HINT_KEY = 'ff_session_hint';
+const hadSession = (): boolean => { try { return localStorage.getItem(SESSION_HINT_KEY) === '1'; } catch { return false; } };
 /** How many times a refused profile read is silently asked again before it is shown. */
 const MAX_PROFILE_RETRIES = 2;
 
@@ -116,7 +126,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfileErrorCode((prev) => prev ?? `boot timeout after ${BOOT_TIMEOUT_MS}ms — auth or Firestore never answered`);
       setProfileUnreachable(true);
       setLoading(false);
-    }, BOOT_TIMEOUT_MS);
+    }, hadSession() ? BOOT_TIMEOUT_WITH_SESSION_MS : BOOT_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [retryToken]);
 
@@ -148,6 +158,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      try { if (user) localStorage.setItem(SESSION_HINT_KEY, '1'); else localStorage.removeItem(SESSION_HINT_KEY); } catch { /* storage blocked */ }
       setUser(user);
       const myGeneration = ++generation;
       clearWatchdog();
