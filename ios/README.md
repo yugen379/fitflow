@@ -50,7 +50,7 @@ These need console access, not a Mac, and none of them are wired yet:
   upload it to Firebase Cloud Messaging, and add the Push Notifications +
   Background Modes (remote notifications) capabilities in Xcode.
 - **In-app purchase.** App Store Connect: create the `pro` monthly ($4.99) and
-  yearly ($39.99) auto-renewing subscriptions, add an iOS app to RevenueCat, then
+  yearly ($60.10) auto-renewing subscriptions, add an iOS app to RevenueCat, then
   set `VITE_REVENUECAT_IOS_KEY` in the build env. Until that key is set the iOS
   build shows **no purchase UI at all** — deliberately: Guideline 3.1.1 forbids
   sending users to external (Stripe) checkout for digital goods, so the app

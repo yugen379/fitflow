@@ -42,7 +42,7 @@ const FEATURES = [
 // USD fallbacks shown until live store prices load. Keep in sync with the
 // server-enforced Stripe prices (STRIPE_PRICE_BY_PLAN in functions/src/index.ts).
 const USD_MONTHLY = 4.99;
-const USD_YEARLY = 39.99;
+const USD_YEARLY = 60.10;
 
 const PLANS = [
   { id: 'monthly' as const, label: msg('Monthly') },
