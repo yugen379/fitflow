@@ -27,6 +27,13 @@ const CATEGORY_TONE: Record<DailyChallengeData['category'], string> = {
   mindfulness: 'bg-purple-400/12 border-purple-400/25 text-purple-300',
 };
 
+/** Text cached earlier in the day may quote an old streak ("protect your 4th day
+ *  streak"); show the live number so it always matches the header flame. */
+export const syncStreakText = (text: string, streak: number): string =>
+  text.replace(/\b\d+(?:st|nd|rd|th)?[- ]day streak/gi, (m) =>
+    /\d(?:st|nd|rd|th)[- ]day/i.test(m) ? `${streak}${ordinal(streak)} day streak` : `${streak}-day streak`);
+const ordinal = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] || 'th');
+
 export const DailyChallenge: React.FC = () => {
   const { profile } = useAuth();
   const units = useUnits();
@@ -110,7 +117,7 @@ export const DailyChallenge: React.FC = () => {
           <h3 className={`font-display text-lg font-bold tracking-tight leading-tight transition-colors ${completed ? 'text-text-dim line-through' : 'text-white'}`}>
             {data.title}
           </h3>
-          <p className="text-sm text-text-dim mt-1 leading-snug">{data.description}</p>
+          <p className="text-sm text-text-dim mt-1 leading-snug">{syncStreakText(data.description, profile?.streak || 0)}</p>
           <p className="num text-xs text-accent font-semibold mt-2">
             {data.target} {data.unit}
           </p>

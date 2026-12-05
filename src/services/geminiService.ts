@@ -812,8 +812,8 @@ export const generateDailyChallenge = async (profile: { goal?: string; streak?: 
     catch { return fallback; }
   }
   return direct(
-    `Generate ONE specific, doable daily fitness micro-challenge for someone with goal "${profile.goal || 'general fitness'}" and a ${profile.streak || 0}-day streak.
-Pick something they can finish in a single day. Vary the category.
+    `Generate ONE specific, doable daily fitness micro-challenge for someone with goal "${profile.goal || 'general fitness'}".
+Pick something they can finish in a single day. Vary the category. Never mention streaks or day counts in the text.
 ${unitsPromptLine(profile.units)}${languageLineAfter(getLanguage())}
 Return ONLY valid JSON: {"title":"<8 words max>","description":"<one short sentence>","target":<number>,"unit":"<short unit string>","category":"movement"|"nutrition"|"recovery"|"mindfulness"}`,
     fallback,

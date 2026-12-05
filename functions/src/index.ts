@@ -914,8 +914,8 @@ Return ONLY valid JSON: {"name": string, "calories": number, "protein": number, 
       case "dailyChallenge": {
         const p = payload.profile || {};
         const out = await json(
-          `Generate ONE specific, doable daily fitness micro-challenge for someone with goal "${clip(p.goal, 100) || "general fitness"}" and a ${Number(p.streak) || 0}-day streak.
-Pick something they can finish in a single day. Vary the category.
+          `Generate ONE specific, doable daily fitness micro-challenge for someone with goal "${clip(p.goal, 100) || "general fitness"}".
+Pick something they can finish in a single day. Vary the category. Never mention streaks or day counts in the text.
 ${unitsPromptLine(p.units)}${languageLineAfter(payload.language)}
 Return ONLY valid JSON: {"title":"<8 words max>","description":"<one short sentence>","target":<number>,"unit":"<short unit string>","category":"movement"|"nutrition"|"recovery"|"mindfulness"}`,
           { title: "Move 30 minutes", description: "Any sustained movement — walk, lift, ride.", target: 30, unit: "minutes", category: "movement" },
