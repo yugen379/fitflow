@@ -32,6 +32,7 @@ import { computeDailyTargets } from '../lib/nutritionTargets';
 import { useBackHandler } from '../lib/backButton';
 import { useTabVisible } from '../components/layout/DockTabs';
 import { useUnits } from '../hooks/useUnits';
+import { useDayKey } from '../hooks/useDayKey';
 import { UnitInput } from '../components/UnitInput';
 import { msg, t, tDyn } from '../i18n/i18n';
 
@@ -206,6 +207,7 @@ export const Track: React.FC = () => {
   const [aiSearching, setAiSearching] = useState(false);
   const [recentLogs, setRecentLogs] = useState<any[]>([]);
 
+  const dayKey = useDayKey();
   useEffect(() => {
     if (!profile?.uid) return;
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -218,7 +220,7 @@ export const Track: React.FC = () => {
       () => setLoading(false),
     );
     return () => safeUnsubscribe(unsub);
-  }, [profile?.uid]);
+  }, [profile?.uid, dayKey]);
 
   useEffect(() => {
     if (!scanOpen || scannedProduct || scanBlocked || labelFor) return;

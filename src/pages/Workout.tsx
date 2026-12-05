@@ -94,7 +94,7 @@ export const Workout: React.FC = () => {
     }
     if (!confirmQuit) {
       setConfirmQuit(true);
-      showToast(t('Workout in progress. Tap "Tap again to discard" to quit.'), 'info');
+      showToast(t('Workout in progress. Tap "I don\'t want to workout" twice to quit.'), 'info');
     }
     return true;
   });

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Trophy, Flag, Ban, Users } from 'lucide-react';
+import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Flag, Ban, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { likePost, blockUser, reportContent } from '../services/dataService';
@@ -212,9 +212,6 @@ export const Community: React.FC = () => {
                   <p className="num font-display text-base font-bold text-white leading-none">{u.points || 0}</p>
                   <p className="text-xs text-accent font-medium mt-1">XP</p>
                 </div>
-                {i === 0 && (
-                  <Trophy size={48} className="absolute top-0 right-0 p-2 text-accent opacity-15" />
-                )}
               </div>
             ))}
           </motion.div>

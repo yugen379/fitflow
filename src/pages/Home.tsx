@@ -34,6 +34,7 @@ import { computeDailyTargets } from '../lib/nutritionTargets';
 import { buildMission, MissionTask, STEPS_GOAL } from '../services/missionUtils';
 import { goalWords } from '../services/coachBriefing';
 import { t } from '../i18n/i18n';
+import { useDayKey } from '../hooks/useDayKey';
 
 import { useBackHandler } from '../lib/backButton';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
@@ -131,6 +132,7 @@ export const Home: React.FC = () => {
     return () => unsubNotifs();
   }, [profile?.uid]);
 
+  const dayKey = useDayKey();
   useEffect(() => {
     if (!profile?.uid) return;
 
@@ -219,7 +221,7 @@ export const Home: React.FC = () => {
       unsubWater();
       unsubSleep();
     };
-  }, [profile?.uid]);
+  }, [profile?.uid, dayKey]);
 
   const [waterPicker, setWaterPicker] = useState(false);
   // Android Back closes this overlay instead of leaving the page behind it.

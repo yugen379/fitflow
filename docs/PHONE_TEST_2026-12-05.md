@@ -29,3 +29,28 @@ No debug token was registered in Firebase.
 
 ## Not tested
 Active workout, Coach chat, Community, Library, You screens beyond a glance, Settings, notifications, Health Connect, steps. Pro/billing.
+
+## Round 2 (same day): the remaining screens, all on the phone
+
+| Screen | Result |
+|---|---|
+| Coach | PASS. Chat history loads; a live question got a correct answer (2 large eggs = 143 kcal, 13 g protein) that used the user's own numbers. |
+| You | PASS. Weight, BMI, 13-week activity map, recent workouts, 14/22 achievements, Health Connect row, Analytics, Account info, Settings. |
+| Analytics | PASS. Streaks, 16 sessions, consistency, retention milestones, weekly chart. |
+| Settings | PASS (not tapped: delete account, sign out, export). Legal links, version v1.6.16. |
+| Pro | PASS (viewed only). See the pricing note below. |
+| Community | PASS. Feed and Leaderboard load. FIXED: the faint trophy on row 1 overlapped the XP number (decoration removed). |
+| Library | PASS. Search ("squat" returns only squats), filters, detail sheet (Add, tutorial search, 3D, steps). |
+| Train and active workout | PASS. AI plan loads, Strength session, set tick starts the rest timer, Skip rest, Back is guarded, discard returns to Train, nothing saved (checked on the server). FIXED: the guard message read `Tap "Tap again to discard" to quit`; it now reads `Tap "I don't want to workout" twice to quit` (5 locales updated). |
+| Scroll after a tab switch | NOT a bug. On Home (a long page) the position was identical before leaving and 8 s after returning. |
+
+## Meal history (checked on the server, read-only)
+72 meal records, July to December, all intact. The four meals logged last night (22:35 to 23:51 local, 12-04) are there. They were shown as "today" at 11:33 on 12-05, which exposed a real bug:
+
+**Day rollover bug, fixed.** Fuel and Home asked for "meals since the start of today" once, when the screen mounted. Tabs stay alive, so a phone left open past midnight kept showing yesterday's meals (and Home's calories, water, workouts, sleep) as today's. New `src/hooks/useDayKey.ts` changes at local midnight and when the app returns to the foreground; Fuel and Home rebuild their queries when it changes. Not tested across a real midnight on the phone; the logic is a timer to the next midnight plus a check on resume.
+
+## Found, not changed (owner decisions)
+- Pro pricing: yearly RM 264.99 is about RM 22.08 per month, MORE than monthly RM 21.99. A yearly plan is normally cheaper.
+- Achievements and the workout effort picker use emoji icons (design refactor list).
+- Exercise library reuses one photo for several different exercises; the "Focus" tile truncates ("Legs, Ca...").
+- Scan: needs a real barcode, owner to test.
