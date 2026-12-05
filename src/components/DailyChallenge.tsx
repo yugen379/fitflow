@@ -91,7 +91,7 @@ export const DailyChallenge: React.FC = () => {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="border-t border-white/[0.08] pt-5 relative"
+      className="border-t border-white/[0.08] pt-5"
     >
 
       <div className="flex items-start justify-between gap-3 relative">
@@ -116,6 +116,7 @@ export const DailyChallenge: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-col items-center gap-1 shrink-0">
         <button
           onClick={toggleComplete}
           aria-label={completed ? t('Mark incomplete') : t('Mark complete')}
@@ -127,16 +128,16 @@ export const DailyChallenge: React.FC = () => {
         >
           {completed ? <Check size={20} strokeWidth={3} /> : <Sparkles size={18} />}
         </button>
+        <button
+          onClick={() => load(true)}
+          disabled={refreshing}
+          className="w-12 h-11 rounded-lg text-text-mute hover:text-white transition-colors flex items-center justify-center disabled:opacity-50"
+          aria-label={t('New challenge')}
+        >
+          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+        </button>
+        </div>
       </div>
-
-      <button
-        onClick={() => load(true)}
-        disabled={refreshing}
-        className="absolute top-3 right-3 w-7 h-7 rounded-lg text-text-mute hover:text-white transition-colors flex items-center justify-center disabled:opacity-50"
-        aria-label={t('New challenge')}
-      >
-        <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
-      </button>
     </motion.div>
   );
 };
