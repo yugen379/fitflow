@@ -66,3 +66,19 @@ Cause: the scanner treated every product as per 100 g and never read the serving
 
 **2. Pro screen never showed "subscribed".** The owner's account is the creator account (free for everything), and that rule hid the fact that it ALSO holds a real Yearly subscription (confirmed: Manage subscription opens the Stripe billing portal). The Pro page kept saying "Unlock FitFlow Pro" and Settings said "free during launch".
 Fixed in `src/pages/Pro.tsx` and `src/pages/Settings.tsx`: the subscription is evaluated on its own (creator rule off), so a paying account always reads paid. Settings now shows "Subscribed · Yearly plan" with Manage subscription (seen on the phone). Also new: right after a successful Play purchase the Pro page says "You're on FitFlow Pro / Activating your subscription…" at once (checks the server every 5 s, up to 2 min) instead of showing the sales pitch again, and returning from an external checkout re-checks the subscription immediately. A creator account that never paid now reads "You have FitFlow Pro. Subscribing is optional." The Pro page itself was not opened on the phone after the change (no button leads there for a subscribed account); the entitlement logic was checked directly, with controls.
+
+## Round 4: the "fixed in code / not tested" list, tested
+
+| Item | Result |
+|---|---|
+| Midnight rollover (Fuel/Home) | PROVEN in a real browser with a controllable clock (new check in `proof:ui`): before midnight today's meals are listed and stay listed; after crossing midnight the list is empty. The browser test, not a real midnight on the phone. |
+| Pro screen states | PROVEN in a real browser (new checks in `proof:ui`, with controls): creator who paid reads "You're on FitFlow Pro" + Yearly plan, creator who never paid reads "You have FitFlow Pro", ordinary payer reads subscribed, expired does NOT, right after a purchase reads "Activating your subscription" and an old (30+ min) purchase flag is ignored. `proof:ui` is now 99/99. A real purchase was NOT made (it spends money). |
+| Lychee drink | Resolver run on 7 real lychee drinks from Open Food Facts (cans, cartons, bottles, serving printed or only the pack size): all read in ml with a sensible serving. The owner's exact product could not be found by name, so it needs one live scan. Found and fixed on the way: a 2 L bottle with no printed serving defaulted to "2000 ml = 1040 kcal"; the pack size now counts as a serving only up to 750 ml (`proof:liquid` 18/18). |
+| Photo logging speed | Re-measured on the phone: about 10-13 s (was about 40 s). The 40 s was the App Check delay fixed earlier; no further change needed. |
+| Health Connect | PASS. "Sync now" shows "Health Connect connected" (0 steps, 0 kcal today; the phone lay on a desk). |
+| Push notifications | PASS. Permission granted, device registered, a real test push was sent through Firebase Cloud Messaging and arrived in the phone's notification list. |
+| Emoji icons | FIXED. Achievements use line icons (new `src/components/BadgeIcon.tsx`, seen on the phone); the workout effort picker is a 1-5 scale with a caption "1 = easy, 5 = all out" (seen on the phone). Emoji remain only inside plain-text toasts and pushes. |
+| Library "Focus" tile cut off | FIXED: the Focus and Equipment tiles wrap to two lines instead of truncating. Not re-checked on the phone. |
+| Library reusing one photo | NOT A BUG: photos come from a small pool of 18 stock photos that were each checked by eye, shared across 137 exercises. Fixing it needs more checked photos. |
+| Yearly price above monthly | NOT CHANGED: prices live in Stripe and Google Play and the owner holds a yearly subscription. Owner decision. |
+| Real purchase, live camera scan | Not testable by me. |

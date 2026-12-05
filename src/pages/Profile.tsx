@@ -14,6 +14,7 @@ import { cn } from '../lib/utils';
 import { logWeight } from '../services/dataService';
 import { query, collection, where, orderBy, limit, onSnapshot, doc, updateDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 import { ALL_BADGES } from '../services/badgeService';
+import { BadgeIcon } from '../components/BadgeIcon';
 import { computeLevel } from '../services/missionUtils';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -392,7 +393,7 @@ export const Profile: React.FC = () => {
                     ? 'bg-accent/12 border border-accent/30 text-accent shadow-[0_0_24px_rgba(198,255,61,0.18)]'
                     : 'bg-surface border border-white/[0.06] grayscale opacity-30',
                 )}>
-                  {badge.icon}
+                  <BadgeIcon id={badge.id} />
                 </div>
                 <p className={cn(
                   'text-[10px] text-center leading-tight font-medium',

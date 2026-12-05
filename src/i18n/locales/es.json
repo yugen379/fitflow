@@ -2015,5 +2015,7 @@
   "Activating your subscription…": "Activando tu suscripción…",
   "Activating": "Activando",
   "Thanks for subscribing. Your subscription is being activated, this usually takes a few seconds.": "Gracias por suscribirte. Tu suscripción se está activando, suele tardar unos segundos.",
-  "This account has every Pro feature free. Subscribing is optional.": "Esta cuenta tiene todas las funciones Pro gratis. Suscribirse es opcional."
+  "This account has every Pro feature free. Subscribing is optional.": "Esta cuenta tiene todas las funciones Pro gratis. Suscribirse es opcional.",
+  "Effort {n} of 5": "Esfuerzo {n} de 5",
+  "1 = easy, 5 = all out": "1 = fácil, 5 = al límite"
 }

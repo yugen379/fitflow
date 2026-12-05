@@ -145,7 +145,9 @@ export const servingOf = (p: any, liquid = false): { amount: number; label: stri
     const m = text.match(/(\d+(?:[.,]\d+)?)\s*(ml|g)\b/i);
     amount = m ? num(m[1].replace(',', '.')) : 0;
   }
-  if (!ok(amount) && liquid) amount = num(p?.product_quantity);
+  // A pack is only one serving when it is single-serve (a can, a carton, a small bottle): a 1.5 L or 2 L
+  // bottle is not a serving, so those open at 100 ml instead.
+  if (!ok(amount) && liquid) { const pack = num(p?.product_quantity); if (pack >= 5 && pack <= 750) amount = pack; }
   if (!ok(amount)) return null;
   return { amount: Math.round(amount), label: text };
 };

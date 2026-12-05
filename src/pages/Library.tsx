@@ -614,12 +614,12 @@ export const Library: React.FC = () => {
                   </div>
                   <div className="glass p-3">
                     <Activity className="text-text-dim" size={14} />
-                    <p className="text-sm font-medium text-white mt-1.5 truncate">{selectedExercise.muscleGroups.map((m) => tMuscle(m)).join(', ')}</p>
+                    <p className="text-sm font-medium text-white mt-1.5 leading-snug break-words line-clamp-2">{selectedExercise.muscleGroups.map((m) => tMuscle(m)).join(', ')}</p>
                     <p className="text-[10px] text-text-dim font-medium">{t('Focus')}</p>
                   </div>
                   <div className="glass p-3">
                     <Dumbbell className="text-text-dim" size={14} />
-                    <p className="text-sm font-medium text-white mt-1.5 truncate">{(selectedExercise.equipment && selectedExercise.equipment.map((q) => tDyn(q)).join(', ')) || t('None')}</p>
+                    <p className="text-sm font-medium text-white mt-1.5 leading-snug break-words line-clamp-2">{(selectedExercise.equipment && selectedExercise.equipment.map((q) => tDyn(q)).join(', ')) || t('None')}</p>
                     <p className="text-[10px] text-text-dim font-medium">{t('Equipment')}</p>
                   </div>
                 </div>

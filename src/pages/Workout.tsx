@@ -689,15 +689,18 @@ export const Workout: React.FC = () => {
                           <button
                             key={v}
                             onClick={() => setDifficulty(v)}
+                            aria-label={t('Effort {n} of 5', { n: v })}
+                            aria-pressed={difficulty === v}
                             className={cn(
-                              'flex-1 py-2 rounded-xl text-xl transition-all',
+                              'flex-1 py-2 rounded-xl num font-display text-xl font-bold transition-all',
                               difficulty === v ? 'bg-accent text-bg shadow-[0_8px_24px_-4px_rgba(198,255,61,0.4)]' : 'text-text-dim hover:text-white',
                             )}
                           >
-                            {v === 1 ? '😊' : v === 2 ? '🙂' : v === 3 ? '😐' : v === 4 ? '😤' : '🔥'}
+                            {v}
                           </button>
                         ))}
                       </div>
+                      <p className="text-xs text-text-mute mt-1.5 ml-1">{t('1 = easy, 5 = all out')}</p>
                     </div>
                   </div>
 

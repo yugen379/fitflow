@@ -22,6 +22,7 @@ check('numeric serving field wins', eq(servingOf({ serving_quantity: 250, servin
 check('serving read from the text', eq(servingOf({ serving_size: '250 ml' }, true)?.amount, 250));
 check('comma decimal in text', eq(servingOf({ serving_size: '33,5 g' }, false)?.amount, 34));
 check('drink with only a pack size uses the pack', eq(servingOf({ product_quantity: '250' }, true)?.amount, 250));
+check('CONTROL: a 2 L bottle with only a pack size is not a serving', servingOf({ product_quantity: '2000' }, true) === null);
 check('CONTROL: solid with only a pack size has no serving', servingOf({ product_quantity: '304' }, false) === null);
 check('CONTROL: 2 g is a pinch, not a serving', servingOf({ serving_quantity: 2 }, false) === null);
 check('CONTROL: 5 kg is not a serving', servingOf({ serving_quantity: 5000 }, false) === null);

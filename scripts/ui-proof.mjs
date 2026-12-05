@@ -523,6 +523,92 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   check('the "Open feed" link still opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false));
 }
 
+// ── Pro screen: an account that holds a subscription must READ as subscribed ──
+// The owner's account is the creator account (every feature free), and that rule hid its real
+// yearly subscription: the page kept saying "Unlock FitFlow Pro" and Settings said "free during
+// launch". These states are checked in a real browser, with controls that can fail.
+{
+  console.log(`\n${C.b}Pro screen states${C.x}`);
+  const CREATOR = 'yugentiran2011@gmail.com';
+  const future = Timestamp.fromMillis(Date.now() + 20 * 86400000);
+  const baseDoc = (await db.doc(`users/${UID}`).get()).data();
+  const proText = async () => {
+    await page.goto(BASE + '/pro', { waitUntil: 'load', timeout: 45000 });
+    await page.waitForTimeout(3000);
+    return page.locator('body').innerText();
+  };
+  const setUser = (extra) => db.doc(`users/${UID}`).set({ ...baseDoc, ...extra });
+
+  await setUser({ email: CREATOR, subscriptionType: 'premium', subscriptionStatus: 'active', plan: 'yearly', currentPeriodEnd: future });
+  let txt = await proText();
+  check('creator account that PAID: says "You\'re on FitFlow Pro"', /you.re on\s+fitflow pro/i.test(txt), txt.slice(0, 80).replace(/\s+/g, ' '));
+  check('creator account that PAID: shows the Subscribed badge and the yearly plan', /subscribed/i.test(txt) && /yearly plan/i.test(txt));
+  check('creator account that PAID: no sales pitch (plan cards gone)', !/billed .* monthly/i.test(txt) && !/monthly\s*\n/i.test(txt));
+
+  await setUser({ email: CREATOR, subscriptionType: 'free' });
+  txt = await proText();
+  check('creator account that never paid: says "You have FitFlow Pro" and subscribing is optional', /you have/i.test(txt) && /subscribing is optional/i.test(txt));
+  check('CONTROL: creator who never paid is NOT shown as subscribed', !/yearly plan|monthly plan/i.test(txt));
+
+  await setUser({ subscriptionType: 'premium', subscriptionStatus: 'active', plan: 'monthly', currentPeriodEnd: future });
+  txt = await proText();
+  check('ordinary paying user: says "You\'re on FitFlow Pro" with the monthly plan', /you.re on\s+fitflow pro/i.test(txt) && /monthly plan/i.test(txt));
+
+  await setUser({ subscriptionType: 'premium', subscriptionStatus: 'expired' });
+  txt = await proText();
+  check('CONTROL: an expired subscription is NOT shown as subscribed', !/you.re on\s+fitflow pro/i.test(txt) && !/yearly plan|monthly plan/i.test(txt));
+
+  await setUser({ subscriptionType: 'free' });
+  await proText();
+  await page.evaluate((u) => localStorage.setItem(`ff_pro_pending_${u}`, String(Date.now())), UID);
+  txt = await proText();
+  check('right after a purchase (profile not updated yet): says activating, not the sales pitch', /activating your subscription/i.test(txt) && /you.re on\s+fitflow pro/i.test(txt));
+  await page.evaluate((u) => localStorage.removeItem(`ff_pro_pending_${u}`), UID);
+  txt = await proText();
+  check('CONTROL: without the purchase flag there is no "activating" message', !/activating your subscription/i.test(txt));
+  await page.evaluate((u) => localStorage.setItem(`ff_pro_pending_${u}`, String(Date.now() - 31 * 60 * 1000)), UID);
+  txt = await proText();
+  check('CONTROL: a purchase flag older than 30 minutes is ignored', !/activating your subscription/i.test(txt));
+  await page.evaluate((u) => localStorage.removeItem(`ff_pro_pending_${u}`), UID);
+  await db.doc(`users/${UID}`).set(baseDoc);
+  errors.length = 0;
+}
+
+// ── Midnight: Fuel must rebuild "today" when the day turns over ──────────────
+// Tabs stay mounted, so a screen opened at 23:59 kept asking for "since the start of
+// (yesterday)" and showed yesterday's meals as today's until the app was killed.
+{
+  console.log(`\n${C.b}Fuel rolls over at midnight${C.x}`);
+  const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'UTC' });
+  const p2 = await ctx2.newPage();
+  const fake = new Date(); fake.setUTCHours(23, 59, 20, 0);
+  await p2.clock.install({ time: fake });
+  await db.collection('meals').add({
+    userId: UID, name: 'Midnight canary', calories: 123, protein: 1, carbs: 1, fat: 1,
+    mealType: 'snack', timestamp: Timestamp.fromMillis(fake.getTime() - 60000),
+  });
+  await p2.goto(BASE, { waitUntil: 'load', timeout: 45000 });
+  await p2.waitForFunction(() => typeof window.__e2eSignIn === 'function', { timeout: 30000 });
+  await p2.evaluate(([e, p]) => window.__e2eSignIn(e, p), [EMAIL, PASSWORD]);
+  await p2.waitForTimeout(3000);
+  await p2.goto(BASE + '/track', { waitUntil: 'load', timeout: 45000 });
+  await p2.waitForTimeout(4000);
+  const countOf = async () => {
+    const t = await p2.locator('body').innerText();
+    const m = /(\d+)\s+items?/i.exec(t);
+    return m ? Number(m[1]) : -1;
+  };
+  const before = await countOf();
+  check('before midnight, today\'s meals are listed (including the canary)', before >= 2, `count ${before}`);
+  await p2.waitForTimeout(3000);
+  check('CONTROL: still the same a few seconds later, before midnight', (await countOf()) === before);
+  await p2.clock.fastForward('02:00'); // 23:59:20 -> 00:01:20 next day
+  await p2.waitForTimeout(4000);
+  const after = await countOf();
+  check('after midnight, yesterday\'s meals are no longer shown as today\'s', after === 0, `count ${after}`);
+  await ctx2.close();
+}
+
 await browser.close();
 
 const total = pass + fail;
