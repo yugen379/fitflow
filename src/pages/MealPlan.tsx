@@ -439,7 +439,7 @@ export const MealPlan: React.FC = () => {
     <div className="pb-28 pt-4 px-4 min-h-screen space-y-5">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate('/')} className="w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}><ChevronLeft size={18} /></button>
+          <button onClick={() => { if ((window.history.state?.idx ?? 0) > 0) navigate(-1); else navigate('/'); }} className="w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}><ChevronLeft size={18} /></button>
           <div>
             <p className="text-eyebrow text-accent">{t('Meal plans')}</p>
             <h1 className="font-display text-2xl font-bold text-white tracking-tight leading-tight">{t('AI weekly menu')}</h1>

@@ -960,3 +960,6 @@ input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], ti
   .stagger-in > :nth-child(11) { animation-delay: 400ms; }
   .stagger-in > :nth-child(12) { animation-delay: 440ms; }
 }
+
+/* The scanner library paints its own white corner marks and a shaded box inside #ff-reader. The app draws its own lime frame, so on a dark preview the library marks show as stray white squares. */
+#ff-reader #qr-shaded-region { display: none !important; }
