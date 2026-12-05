@@ -7,7 +7,7 @@ import { celebrateSession } from '../lib/celebrate';
 import { dayKey } from '../services/retentionUtils';
 import { haptic } from '../lib/haptics';
 import { useUnits } from '../hooks/useUnits';
-import { Dumbbell, Utensils, Footprints } from 'lucide-react';
+import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
@@ -54,42 +54,31 @@ export const TodayMission: React.FC<Props> = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className={`glass p-5 relative overflow-hidden transition-shadow duration-500 ${
-        risk
-          ? 'border-accent-2/40 shadow-[0_0_50px_-18px_rgba(255,107,107,0.45)]'
-          : mission.complete && !loading
-            ? 'shadow-[0_0_60px_-20px_rgba(198,255,61,0.4)]'
-            : ''
-      }`}
+      className="relative px-1"
     >
-      <div
-        className={`absolute -top-12 -right-12 w-32 h-32 blur-3xl rounded-full pointer-events-none ${
-          risk ? 'bg-accent-2/12' : 'bg-accent/8'
-        }`}
-      />
 
       {loading ? (
         <div className="h-40 flex items-center justify-center">
           <span className="text-sm text-text-dim pulse-soft">{t('Loading your day…')}</span>
         </div>
       ) : (
-        <div className="relative space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold text-white tracking-tight leading-tight">
+        <div className="relative space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-display text-[28px] font-bold text-white tracking-tight leading-[1.1]">
               {mission.headline}
             </h2>
             {risk ? (
-              <span className="shrink-0 text-[10px] font-bold text-accent-2 bg-accent-2/12 border border-accent-2/30 rounded-full px-2.5 py-1 whitespace-nowrap">
-                🔥 {t('Streak at risk')}
+              <span className="shrink-0 mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-accent-2 bg-accent-2/12 border border-accent-2/30 rounded-full px-2.5 py-1 whitespace-nowrap">
+                <Flame size={12} aria-hidden="true" /> {t('Streak at risk')}
               </span>
             ) : mission.complete ? (
               <motion.span
                 initial={{ scale: 0.5, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 16 }}
-                className="shrink-0 text-[10px] font-bold text-accent bg-accent/12 border border-accent/30 rounded-full px-2.5 py-1 whitespace-nowrap"
+                className="shrink-0 mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-accent bg-accent/12 border border-accent/30 rounded-full px-2.5 py-1 whitespace-nowrap"
               >
-                ✓ {t('Complete')}
+                <Check size={12} strokeWidth={3} aria-hidden="true" /> {t('Complete')}
               </motion.span>
             ) : null}
           </div>
@@ -113,14 +102,14 @@ export const TodayMission: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex-1 min-w-0">
               {mission.tasks.map((task, i) => (
                 <MissionRow key={task.id} task={task} index={i} onAction={onAction} />
               ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-4 pt-1 border-t border-white/[0.06]">
+          <div className="flex items-center gap-4 pt-4 border-t border-white/[0.08]">
             <p className="text-xs text-text-dim">
               {t('Burned')}{' '}
               <span className="num text-white font-semibold">
@@ -128,7 +117,7 @@ export const TodayMission: React.FC<Props> = ({
               </span>{' '}
               {units.energyUnit}
             </p>
-            <div className="w-px h-3 bg-white/[0.06]" />
+            <div className="w-px h-3 bg-white/[0.08]" />
             <p className="text-xs text-text-dim">
               {t('Active')}{' '}
               <span className="num text-white font-semibold">
@@ -159,9 +148,7 @@ const MissionRow: React.FC<{
     <motion.button
       whileTap={{ scale: 0.97 }}
       onClick={() => { haptic('light'); onAction(task); }}
-      className={`w-full text-left rounded-xl px-2.5 py-2 -mx-1 transition-colors ${
-        isNext ? 'bg-accent/[0.07] border border-accent/25' : 'border border-transparent'
-      }`}
+      className="w-full text-left py-3 min-h-[48px] border-t border-white/[0.08] first:border-t-0 transition-colors"
       aria-label={`${task.label}: ${task.action.label}`}
     >
       {/* The label is never cut short. On a 360 px phone "Calories" beside
@@ -169,7 +156,7 @@ const MissionRow: React.FC<{
           into "C…". The row wraps instead: the numbers drop to a second line. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {React.createElement(TASK_ICON[task.id], { size: 16, className: "shrink-0 text-accent", "aria-hidden": true })}
-        <span className="text-xs font-medium text-white/85 flex-1 min-w-max">{task.label}</span>
+        <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">
         <span className={`num text-[11px] font-semibold ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>

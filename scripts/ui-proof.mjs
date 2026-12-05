@@ -609,6 +609,41 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   await ctx2.close();
 }
 
+// ── Home: scrolling with a finger that starts on the Steps card must not open Steps ──────────
+// The card used to navigate on pointerdown, so a scroll that began on it threw the user into /steps.
+{
+  console.log(`\n${C.b}Home: steps card opens on a tap, not on a scroll${C.x}`);
+  // The first-run permissions popup would sit on top of the card and swallow the tap.
+  await page.evaluate((u) => localStorage.setItem('ff_perms_prompted_' + u, '1'), UID);
+  await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  const card = page.locator('[role="button"][aria-label^="Steps today"]').first();
+  await card.waitFor({ state: 'attached', timeout: 20000 }).catch((e) => errors.push('steps card: ' + e.message));
+  await card.scrollIntoViewIfNeeded().catch(() => {});
+  const box = await card.boundingBox();
+  if (box) {
+    const x = box.x + box.width / 2, y = Math.min(Math.max(box.y + 40, 120), 780);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, Math.max(5, y - 140), { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    check('a drag that starts on the Steps card does not open Steps', new URL(page.url()).pathname === '/', new URL(page.url()).pathname);
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForTimeout(900);
+    const b2 = await card.boundingBox();
+    let hit = 'no box';
+    if (b2) {
+      const cx = b2.x + b2.width / 2, cy = b2.y + Math.min(60, b2.height / 2);
+      hit = JSON.stringify(b2) + ' sy=' + await page.evaluate(([px, py]) => { const e = document.elementFromPoint(px, py); return window.scrollY + ' ' + (e ? e.tagName + '|' + (e.textContent || '').slice(0, 40) + '|' + e.parentElement?.className?.toString().slice(0, 40) : 'none'); }, [cx, cy]);
+      await page.mouse.click(cx, cy);
+    }
+    check('CONTROL: a plain tap on the Steps card opens Steps', await page.waitForURL(/\/steps$/, { timeout: 8000 }).then(() => true, () => false), `hit ${hit} url ${new URL(page.url()).pathname}`);
+  } else {
+    check('the Steps card is on Home', false, 'not found');
+  }
+  errors.length = 0;
+}
+
 await browser.close();
 
 const total = pass + fail;

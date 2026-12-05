@@ -1,14 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, ChevronRight } from 'lucide-react';
+import { MessageCircle, ChevronRight, Droplets, Utensils, Dumbbell, Moon, Footprints, Target, type LucideIcon } from 'lucide-react';
 import { getCoachBriefing, type CoachContext, type CoachBriefing } from '../services/geminiService';
 import { buildBriefing } from '../services/coachBriefing';
 import { pushTopNudge } from '../services/notificationService';
 import { haptic } from '../lib/haptics';
 import { t, getLanguage } from '../i18n/i18n';
 
-/** Voice for the read-aloud briefing, in the app's language. */
+/** One line icon per nudge, chosen by where it leads (the engine's emoji stay in the data, not on screen). */
+const nudgeIcon = (n: CoachBriefing['nudges'][number]): LucideIcon => {
+  if (n.action.kind === 'water') return Droplets;
+  const r = n.action.route || '';
+  if (r.startsWith('/track')) return Utensils;
+  if (r.startsWith('/workout')) return Dumbbell;
+  if (r.startsWith('/wellness')) return Moon;
+  if (r.startsWith('/steps')) return Footprints;
+  return Target;
+};
 
 interface Props {
   uid?: string;
@@ -71,37 +80,55 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
       initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      className="glass p-5 flex flex-col gap-4 relative overflow-hidden border-accent/20"
+      className="rounded-xl bg-surface-2 border border-white/[0.08] p-5 flex flex-col gap-4"
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-accent/[0.06] to-transparent pointer-events-none" />
-
-      <div className="flex items-center gap-2 z-10">
-        <div className="w-7 h-7 bg-accent/15 rounded-lg flex items-center justify-center">
-          <Sparkles size={14} className="text-accent" />
-        </div>
+      <div className="flex items-center gap-2">
+        <MessageCircle size={14} className="text-accent" aria-hidden="true" />
         <span className="text-eyebrow text-accent flex-1">{t('Your coach')}</span>
       </div>
 
       {loading && !briefing ? (
-        <div className="space-y-3 z-10">
+        <div className="space-y-3">
           <div className="h-6 w-2/3 rounded bg-white/[0.06] shimmer" />
           <div className="h-3 rounded bg-white/[0.06] shimmer" />
           <div className="h-3 w-4/5 rounded bg-white/[0.06] shimmer" />
         </div>
       ) : briefing ? (
-        <div className="z-10 space-y-4">
+        <div className="space-y-4">
           <div>
-            <h4 className="font-display text-2xl font-bold text-white leading-tight tracking-tight">
+            <h4 className="font-display text-[28px] font-bold text-white leading-[1.1] tracking-tight">
               {briefing.headline}
             </h4>
-            <p className="text-text-dim text-xs mt-1">{briefing.subtitle}</p>
+            <p className="text-text-dim text-sm mt-1.5">{briefing.subtitle}</p>
           </div>
 
-          <div className="space-y-2.5">
-            {/* No popLayout/layout: Home stays mounted behind every tab, and layout nodes made
-                motion re-measure the page (~220 ms at 4x CPU) on each tab switch. */}
-            <AnimatePresence initial={false}>
-              {briefing.nudges.map((n, i) => (
+          {/* No popLayout/layout: Home stays mounted behind every tab, and layout nodes made
+              motion re-measure the page (~220 ms at 4x CPU) on each tab switch. */}
+          <AnimatePresence initial={false}>
+            {briefing.nudges.map((n, i) => {
+              const Icon = nudgeIcon(n);
+              // The first nudge is THE next step: its text and one 52px button. The rest are plain rows.
+              return i === 0 ? (
+                <motion.div
+                  key={n.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="border-t border-white/[0.08] pt-4 space-y-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <Icon size={20} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white font-semibold text-base leading-snug">{n.title}</p>
+                      <p className="text-white/65 text-sm leading-relaxed mt-1">{n.message}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => runAction(n)} className="btn-3d w-full h-[52px] text-sm font-semibold">
+                    {n.action.label}
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </motion.div>
+              ) : (
                 <motion.button
                   key={n.id}
                   initial={{ opacity: 0, y: 8 }}
@@ -110,23 +137,19 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
                   transition={{ delay: i * 0.06 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAction(n)}
-                  className="w-full text-left flex items-center gap-3 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] p-3.5 transition-colors group"
+                  className="w-full text-left flex items-center gap-3 border-t border-white/[0.08] py-3.5 min-h-[56px] active:bg-white/[0.03] transition-colors group"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.05] flex items-center justify-center text-lg shrink-0">
-                    {n.icon}
-                  </div>
+                  <Icon size={18} className="text-text-dim shrink-0" aria-hidden="true" />
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold text-sm leading-snug">{n.title}</p>
                     <p className="text-white/65 text-xs leading-relaxed mt-0.5">{n.message}</p>
-                    <span className="inline-flex items-center gap-1 text-accent text-xs font-semibold mt-2">
-                      {n.action.label}
-                      <ChevronRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
-                    </span>
+                    <span className="text-accent text-xs font-semibold mt-1.5 block">{n.action.label}</span>
                   </div>
+                  <ChevronRight size={16} className="text-text-mute shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                 </motion.button>
-              ))}
-            </AnimatePresence>
-          </div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       ) : null}
     </motion.div>

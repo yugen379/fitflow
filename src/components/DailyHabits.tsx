@@ -27,7 +27,7 @@ export const DailyHabits: React.FC<Props> = ({ water, meals, workouts, sleep }) 
   const pct = (completed / habits.length) * 100;
 
   return (
-    <div className="glass p-5">
+    <div className="border-t border-white/[0.08] pt-5">
       <div className="flex items-end justify-between mb-4">
         <div>
           <p className="text-eyebrow text-accent">{t('Today')}</p>
@@ -57,7 +57,7 @@ export const DailyHabits: React.FC<Props> = ({ water, meals, workouts, sleep }) 
               title={`${h.label} · ${h.show(h.current)} / ${h.show(h.goal)}`}
             >
               <div className={cn(
-                'relative w-12 h-12 rounded-2xl border flex items-center justify-center transition-all',
+                'relative w-12 h-12 rounded-xl border flex items-center justify-center transition-all',
                 isDone ? toneClass : 'bg-white/[0.03] border-white/[0.06] text-text-dim',
               )}>
                 <h.icon size={16} />

@@ -82,3 +82,12 @@ Fixed in `src/pages/Pro.tsx` and `src/pages/Settings.tsx`: the subscription is e
 | Library reusing one photo | NOT A BUG: photos come from a small pool of 18 stock photos that were each checked by eye, shared across 137 exercises. Fixing it needs more checked photos. |
 | Yearly price above monthly | NOT CHANGED: prices live in Stripe and Google Play and the owner holds a yearly subscription. Owner decision. |
 | Real purchase, live camera scan | Not testable by me. |
+
+## Round 5: Home refactor (step 3 of docs/REFACTOR_PLAN.md)
+
+Hero anchor: today's mission, borderless, 28px headline, ring plus three hairline rows (no boxed "next" row; the next step is lime text). Primary action: the coach card is the one raised surface (surface-2, 12px corners); its first suggestion is the 52px button, the rest are hairline rows with line icons (the engine's emoji no longer show). Data rows: steps, water (kept as the one tile, now full width), sleep, background-counting and Health Connect prompts, habits, daily challenge, meal plan, Explore, community and weekly summary are hairline rows or sections, no card inside a card, no uniform tiles.
+Inventory kept wired: theme toggle, notification centre, XP bar, trial banner, all three mission rows and their routes, mission celebration, coach nudges (water opens the picker), steps widget, both step prompts, water picker and presets, sleep to Recovery, habits, challenge (complete / new), meal plan, library, recovery, community card (`data-testid="community-card"`, "Open feed"), weekly summary, permissions prompt, weekly recap. Nothing was removed.
+
+**Pre-existing bug found and fixed on the way:** the Steps card opened the Steps page on pointer-down, so scrolling Home with a finger that happened to start on that card threw you into Steps. It now opens on a tap only. New browser test (drag does not navigate, tap does); confirmed that the old behaviour FAILS it. `proof:ui` is 101/101.
+
+Checks: tsc clean, proof:ui 101/101, proof:flows 80/80, proof:mission 36/36, APK 9/9. On the phone (before the steps fix): hero and coach card seen. The final build was not installed because the phone locked itself; the rest of Home (water sheet, sleep, meal plan, Explore, community, weekly summary) is checked by the browser tests but not yet seen on the phone after the refactor.

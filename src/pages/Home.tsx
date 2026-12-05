@@ -6,7 +6,7 @@ import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDo
 import { auth, handleFirestoreError } from '../lib/firebase';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { Zap, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Users } from 'lucide-react';
+import { Footprints, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Users } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { awardXp } from '../services/xpService';
@@ -42,6 +42,9 @@ const STEP_GOAL = STEPS_GOAL;
 
 /** Daily hydration target. Was hard-coded as 3000 in three separate places. */
 const WATER_GOAL_ML = 3000;
+
+/** A full-width tappable row between two hairlines: no box, no icon tile. */
+const ROW = 'w-full flex items-center gap-3 py-4 min-h-[56px] text-left border-y border-white/[0.08] active:bg-white/[0.03] transition-colors';
 
 export const Home: React.FC = () => {
   const { profile } = useAuth();
@@ -473,18 +476,16 @@ export const Home: React.FC = () => {
         {liveSteps.background?.sensorAvailable && !liveSteps.countsInBackground ? (
           <button
             onClick={() => void liveSteps.enableBackgroundCounting()}
-            className="col-span-2 glass p-4 flex items-center gap-3 text-left"
+            className={ROW + ' col-span-2'}
           >
-            <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center text-accent shrink-0">
-              <Zap size={16} />
-            </div>
+            <Footprints size={18} className="text-accent shrink-0" aria-hidden="true" />
             <div className="flex-1">
               <p className="text-white text-sm font-medium">{t('Count steps even when FitFlow is closed')}</p>
               <p className="text-xs text-text-dim mt-0.5">
                 {t('Uses your phone’s own step sensor. No wearable, no Google account, no Health Connect.')}
               </p>
             </div>
-            <span className="text-eyebrow text-accent shrink-0">{t('Turn on')} →</span>
+            <span className="text-eyebrow text-accent shrink-0 inline-flex items-center gap-0.5">{t('Turn on')}<ChevronRight size={14} aria-hidden="true" /></span>
           </button>
         ) : null}
 
@@ -493,25 +494,23 @@ export const Home: React.FC = () => {
         {activityStatus === 'disconnected' && !(liveSteps.background?.sensorAvailable && !liveSteps.countsInBackground) ? (
           <button
             onClick={() => void connectActivity()}
-            className="col-span-2 glass p-4 flex items-center gap-3 text-left"
+            className={ROW + ' col-span-2'}
           >
-            <div className="w-10 h-10 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-accent-3 shrink-0">
-              <HeartPulse size={16} />
-            </div>
+            <HeartPulse size={18} className="text-accent-3 shrink-0" aria-hidden="true" />
             <div className="flex-1">
               <p className="text-white text-sm font-medium">{t('Also pull in Health Connect')}</p>
               <p className="text-xs text-text-dim mt-0.5">{t('Optional — folds in steps your watch or other apps recorded.')}</p>
             </div>
-            <span className="text-eyebrow text-accent-3 shrink-0">{t('Connect')} →</span>
+            <span className="text-eyebrow text-accent-3 shrink-0 inline-flex items-center gap-0.5">{t('Connect')}<ChevronRight size={14} aria-hidden="true" /></span>
           </button>
         ) : null}
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={() => setWaterPicker(true)}
-          className="glass p-4 flex flex-col justify-between h-32 relative overflow-hidden text-left"
+          className="col-span-2 rounded-xl bg-surface-2 border border-white/[0.08] p-4 flex flex-col justify-between h-32 relative overflow-hidden text-left"
         >
           <div className="flex justify-between items-start z-10">
-            <div className="w-9 h-9 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center text-accent-3"><Droplets size={18} aria-hidden="true" /></div>
+            <Droplets size={18} className="text-accent-3" aria-hidden="true" />
             <span className="text-eyebrow text-text-dim">{t('Tap to add')}</span>
           </div>
           <div className="z-10">
@@ -616,16 +615,15 @@ export const Home: React.FC = () => {
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={() => navigate('/wellness')}
-          className="glass p-4 flex flex-col justify-between h-32 relative overflow-hidden text-left"
+          className={ROW + ' col-span-2'}
         >
-          <div className="flex justify-between items-start">
-            <div className="w-9 h-9 rounded-xl bg-accent-2/12 border border-accent-2/25 flex items-center justify-center text-accent-2"><Moon size={18} aria-hidden="true" /></div>
-            <span className="text-eyebrow text-text-dim">{t('Log')}</span>
+          <Moon size={18} className="text-accent-2 shrink-0" aria-hidden="true" />
+          <div className="flex-1">
+            <p className="text-sm text-text-dim">{t('Sleep last night')}</p>
+            <h3 className="num font-display text-2xl font-bold text-white leading-none mt-1">{sleep}<span className="text-sm text-text-dim font-medium ml-0.5">h</span></h3>
           </div>
-          <div>
-            <h3 className="num font-display text-2xl font-bold text-white leading-none">{sleep}<span className="text-sm text-text-dim font-medium ml-0.5">h</span></h3>
-            <p className="text-xs text-text-dim mt-1">{t('Sleep last night')}</p>
-          </div>
+          <span className="text-eyebrow text-text-dim shrink-0">{t('Log')}</span>
+          <ChevronRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
         </motion.button>
       </div>
 
@@ -645,11 +643,9 @@ export const Home: React.FC = () => {
       <button
         onClick={() => { void haptic('light'); prefetchPath('/meal-plan'); navigate('/meal-plan'); }}
         onPointerEnter={() => prefetchPath('/meal-plan')}
-        className="w-full glass p-4 flex items-center gap-3 text-left active:scale-[0.99] transition-transform"
+        className={ROW}
       >
-        <div className="w-11 h-11 rounded-2xl bg-accent-4/12 border border-accent-4/25 flex items-center justify-center text-accent-4 shrink-0">
-          <ChefHat size={18} />
-        </div>
+        <ChefHat size={20} className="text-accent-4 shrink-0" aria-hidden="true" />
         <div className="flex-1 min-w-0">
           <p className="text-eyebrow text-accent-4">{t('Meal plan')}</p>
           <p className="text-white text-sm font-medium mt-0.5">{t('Your AI week of meals')}</p>
@@ -664,7 +660,7 @@ export const Home: React.FC = () => {
           icon set, no stock photos. */}
       <section className="space-y-2" aria-label={t('Explore')}>
         <h3 className="font-display text-lg font-bold text-white tracking-tight">{t('Explore')}</h3>
-        <div className="glass divide-y divide-white/[0.06]">
+        <div className="border-y border-white/[0.08] divide-y divide-white/[0.08]">
           {([
             { to: '/library', label: t('Exercise library'), Icon: BookOpen },
             { to: '/wellness', label: t('Recovery'), Icon: Leaf },
@@ -672,7 +668,7 @@ export const Home: React.FC = () => {
             <button
               key={to}
               onClick={() => { void haptic('light'); navigate(to); }}
-              className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-white/[0.04] transition-colors"
+              className="w-full flex items-center gap-3 py-3.5 min-h-[52px] text-left active:bg-white/[0.03] transition-colors"
             >
               <Icon size={18} className="text-accent shrink-0" aria-hidden="true" />
               <span className="flex-1 text-sm font-medium text-white">{label}</span>
@@ -694,11 +690,9 @@ export const Home: React.FC = () => {
           data-testid="community-card"
           onClick={() => navigate('/community')}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/community'); } }}
-          className="glass p-4 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition-transform"
+          className={ROW + ' cursor-pointer'}
         >
-          <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center text-accent shrink-0">
-            <Users size={18} aria-hidden="true" />
-          </div>
+          <Users size={18} className="text-accent shrink-0" aria-hidden="true" />
           {communityCount === null ? (
             <p className="text-sm text-white/80 leading-snug">{t('Train alongside the FitFlow community.')}</p>
           ) : communityCount === 0 ? (
@@ -720,16 +714,14 @@ export const Home: React.FC = () => {
       <motion.button
         whileTap={{ scale: 0.97 }}
         onClick={() => { haptic('light'); setShowRecap(true); }}
-        className="w-full glass p-4 flex items-center gap-3 text-left relative overflow-hidden"
+        className={ROW}
       >
-        <div className="w-10 h-10 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center shrink-0">
-          <Calendar size={18} className="text-accent-3" />
-        </div>
+        <Calendar size={18} className="text-accent-3 shrink-0" aria-hidden="true" />
         <div className="flex-1">
           <p className="text-eyebrow text-accent-3">{t('Weekly summary')}</p>
           <p className="text-white font-medium text-sm mt-0.5">{t('Last 7 days · AI recap')}</p>
         </div>
-        <span className="text-accent-3 text-xl">›</span>
+        <ChevronRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
       </motion.button>
 
       <WeeklyRecap manualOpen={showRecap} onManualClose={() => setShowRecap(false)} />

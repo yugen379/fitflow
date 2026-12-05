@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Crown, Clock } from 'lucide-react';
+import { Crown, Clock, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { allFeaturesFree, getEntitlement } from '../lib/billing';
@@ -31,8 +31,8 @@ export const TrialBanner: React.FC<{ className?: string }> = ({ className }) => 
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       onClick={() => navigate('/pro')}
-      className={`w-full glass p-3.5 flex items-center gap-3 text-left ${className ?? ''} ${
-        urgent ? 'border border-accent/40' : ''
+      className={`w-full rounded-xl bg-surface-2 border p-3.5 flex items-center gap-3 text-left ${className ?? ''} ${
+        urgent ? 'border-accent/40' : 'border-white/[0.08]'
       }`}
       aria-label={t('View FitFlow Pro plans')}
     >
@@ -54,7 +54,7 @@ export const TrialBanner: React.FC<{ className?: string }> = ({ className }) => 
             : isExpired ? t('Subscribe to bring Pro back.') : t('Tap to subscribe and keep Pro.')}
         </p>
       </div>
-      <span className="text-eyebrow text-accent shrink-0">Pro →</span>
+      <span className="text-eyebrow text-accent shrink-0 inline-flex items-center gap-0.5">Pro<ChevronRight size={14} aria-hidden="true" /></span>
     </motion.button>
   );
 };

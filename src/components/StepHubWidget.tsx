@@ -157,10 +157,10 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
   /**
    * Guards against activating twice.
    *
-   * The card opens on `pointerdown` so the ripple starts under the finger
-   * rather than a frame later — but pointerdown is followed by a real `click`,
-   * and that click has to be handled too (see below). Without this, an ordinary
-   * tap would navigate twice.
+   * The card opens on `click` only. It used to open on `pointerdown`, which fired the moment a
+   * finger touched it, so scrolling Home with a finger that happened to start on this card
+   * threw the user into the Steps page. A scroll never produces a click; a tap does. The guard
+   * stays so a keyboard Enter followed by a click cannot navigate twice.
    */
   const activatedAt = useRef(0);
 
@@ -189,7 +189,6 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
       role="button"
       tabIndex={0}
       aria-label={t('Steps today: {steps} of {goal}. Open step analytics.', { steps: Math.round(steps), goal })}
-      onPointerDown={(event) => open(event.clientX, event.clientY, event.currentTarget)}
       // ALSO on click, not only pointerdown. Screen readers activate a
       // role="button" by dispatching a synthetic click — no pointer events at
       // all — so a pointerdown-only handler is unreachable with TalkBack or
@@ -208,20 +207,11 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
         }
       }}
       onPointerEnter={() => prefetchRoute('steps')}
-      style={reduced ? undefined : { rotateX, rotateY, transformPerspective: 1100, transformStyle: 'preserve-3d' }}
       className={cn(
-        'glass-spatial p-5 relative overflow-hidden isolate cursor-pointer spatial-press',
+        'relative isolate cursor-pointer border-t border-white/[0.08] pt-5 active:bg-white/[0.02] transition-colors',
         className,
       )}
     >
-      {!reduced && (
-        <motion.span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-[inherit] mix-blend-overlay"
-          style={{ background: glare }}
-        />
-      )}
-
       <div className="relative" style={layer(28)}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -248,7 +238,6 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
           style={{
             width: `${Math.max(2, ratio * 100)}%`,
             background: 'linear-gradient(90deg, #CCFF00 0%, #D4FF00 55%, #00F5FF 100%)',
-            boxShadow: '0 0 18px -2px rgba(204,255,0,0.7)',
           }}
         >
           <span
@@ -294,7 +283,7 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
             void haptic('selection');
             onEnable();
           }}
-          className="mt-4 w-full h-11 rounded-2xl bg-accent/12 border border-accent/30 text-accent text-xs font-semibold active:scale-[0.98] transition-transform relative"
+          className="mt-4 w-full h-12 rounded-xl bg-accent/12 border border-accent/30 text-accent text-sm font-semibold active:scale-[0.98] transition-transform relative"
         >
           {t('Enable motion access to count steps')}
         </button>

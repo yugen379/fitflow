@@ -79,7 +79,7 @@ export const DailyChallenge: React.FC = () => {
 
   if (loading || !data) {
     return (
-      <div className="glass p-5 h-28">
+      <div className="border-t border-white/[0.08] pt-5 h-28">
         <div className="h-3 w-20 bg-white/[0.06] rounded shimmer" />
         <div className="h-5 w-3/4 bg-white/[0.06] rounded shimmer mt-3" />
         <div className="h-3 w-1/2 bg-white/[0.06] rounded shimmer mt-2" />
@@ -91,7 +91,7 @@ export const DailyChallenge: React.FC = () => {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="glass p-5 relative overflow-hidden"
+      className="border-t border-white/[0.08] pt-5 relative"
     >
 
       <div className="flex items-start justify-between gap-3 relative">
@@ -119,10 +119,10 @@ export const DailyChallenge: React.FC = () => {
         <button
           onClick={toggleComplete}
           aria-label={completed ? t('Mark incomplete') : t('Mark complete')}
-          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-all ${
+          className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all ${
             completed
-              ? 'bg-accent text-bg shadow-[0_8px_24px_-4px_rgba(198,255,61,0.5)]'
-              : 'glass text-text-dim hover:text-accent'
+              ? 'bg-accent text-bg'
+              : 'border border-white/[0.08] text-text-dim hover:text-accent'
           }`}
         >
           {completed ? <Check size={20} strokeWidth={3} /> : <Sparkles size={18} />}
