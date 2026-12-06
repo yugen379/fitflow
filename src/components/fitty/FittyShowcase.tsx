@@ -31,8 +31,8 @@ const CHARGE_SCORES: Record<FittyChargeLevel, number> = {
   exhausted: 24,
 };
 
-/** Exact timestamp (seconds) where Fitty finishes speaking the last word ("started"). */
-const LAST_WORD_TIMESTAMP_SEC = 14.35;
+/** Timestamp (seconds) after Fitty says "Let's get started" (~14.45s) + brief poised hold before CTA appears. */
+const LAST_WORD_TIMESTAMP_SEC = 14.9;
 
 /**
  * Standalone 9:16 Phone Studio for Fitty (served on /character-preview.html).

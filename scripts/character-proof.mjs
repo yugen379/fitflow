@@ -344,6 +344,9 @@ const ASSET_FILES = [
   'src/assets/fitty/remove-bg.py',
   'src/assets/fitty/slice-layers.py',
   'src/assets/fitty/encode-fitty-video.py',
+  'src/assets/fitty/extract-endhold.py',
+  'src/assets/fitty/fitty-endhold-bg.webp',
+  'src/assets/fitty/fitty-endhold-fg.webp',
   'src/assets/fitty/rig-fitty-3d.py',
   'src/assets/fitty/fitty-3d.glb',
   'src/assets/fitty/fitty-cinematic-9x16.mp4',
@@ -396,7 +399,7 @@ const SHOTS_DIR = process.env.FITTY_SHOTS_DIR || '';
 if (SHOTS_DIR) mkdirSync(SHOTS_DIR, { recursive: true });
 
 const vite = await createViteServer({
-  server: { port: 0, host: '127.0.0.1', strictPort: false },
+  server: { port: 54321, host: '127.0.0.1', strictPort: false, hmr: false },
   logLevel: 'silent',
 });
 await vite.listen();
@@ -492,34 +495,44 @@ try {
         pageHiddenDuringVideo: !controls,
       };
     });
-    // Advance to the last spoken word ("Let's get started!") -> ONLY "Get Started" button appears
+    // Advance to the end of "Let's get started!" (14.95s) -> live behind-particle hold + ONLY "Get Started" button
     await page.evaluate(async () => {
       const v = document.querySelector('[data-testid="fitty-cinematic"] video');
       if (!v) return;
       v.pause();
-      v.currentTime = 14.6;
+      v.currentTime = 14.95;
       await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
       v.dispatchEvent(new Event('timeupdate'));
+      v.dispatchEvent(new Event('ended'));
     });
     const btnShownAtEnd = await page.locator('[data-testid="get-started-btn"]').waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
+    const holdAttr = await page.locator('[data-testid="fitty-cinematic"]').getAttribute('data-hold-active');
+    await page.waitForTimeout(420); // let 380ms hold crossfade complete
+    const screenBox = await page.locator('[data-testid="phone-screen-9x16"]').boundingBox();
+    const holdShotA = await page.screenshot({ clip: screenBox || undefined });
+    await page.waitForTimeout(360);
+    const holdShotB = await page.screenshot({ clip: screenBox || undefined });
+    const holdParticleDiff = meanPixelDiff(holdShotA, holdShotB);
     const pageStillHiddenBeforeClick = !(await page.locator('[data-testid="fitty-studio-controls"]').isVisible().catch(() => false));
     await page.click('[data-testid="get-started-btn"]');
     const stage3dOpened = await page.locator('[data-testid="fitty-3d-stage"], [data-testid="fitty-character"]').first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
     const controlsPopped = await page.locator('[data-testid="fitty-studio-controls"]').isVisible().catch(() => false);
     const ratioOk = Boolean(beforeEnd && beforeEnd.nh > 0 && Math.abs(beforeEnd.nw / beforeEnd.nh - 9 / 16) < 0.02);
     check(
-      '9:16 intro video hides Get Started & page until last spoken word, then Get Started pops the live 3D Fitty page',
+      '9:16 intro video holds Fitty poised with flowing behind-particles at video end, shows ONLY Get Started, then opens 3D page',
       vidReady &&
         Boolean(beforeEnd?.fitsInsidePhone) &&
         ratioOk &&
         Boolean(beforeEnd?.btnHiddenDuringVideo) &&
         Boolean(beforeEnd?.pageHiddenDuringVideo) &&
         btnShownAtEnd &&
+        holdAttr === 'true' &&
+        holdParticleDiff > 0.04 &&
         pageStillHiddenBeforeClick &&
         stage3dOpened &&
         controlsPopped &&
         errors.length === 0,
-      `dims=${beforeEnd?.nw}x${beforeEnd?.nh} btnAtEnd=${btnShownAtEnd} opened3d=${stage3dOpened}`,
+      `dims=${beforeEnd?.nw}x${beforeEnd?.nh} hold=${holdAttr} particleDiff=${holdParticleDiff.toFixed(3)} opened3d=${stage3dOpened}`,
     );
     await page.close();
   }
