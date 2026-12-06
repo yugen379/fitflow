@@ -344,6 +344,8 @@ const ASSET_FILES = [
   'src/assets/fitty/remove-bg.py',
   'src/assets/fitty/slice-layers.py',
   'src/assets/fitty/encode-fitty-video.py',
+  'src/assets/fitty/rig-fitty-3d.py',
+  'src/assets/fitty/fitty-3d.glb',
   'src/assets/fitty/fitty-cinematic-9x16.mp4',
   'src/assets/fitty/fitty-intro-fast-9x16.mp4',
   'src/assets/fitty/fitty-cinematic-poster.webp',
@@ -466,17 +468,19 @@ try {
     await page.close();
   }
 
-  // 4b. 9:16 Cinematic Phone Studio (exact 9:16 aspect video fit, live charge tint, sound toggle & puppet hand-off)
+  // 4b. 9:16 Intro Video -> post-video "Get Started" CTA -> Live 3D Fitty page flow
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(studioUrl, { waitUntil: 'networkidle' });
     const vidReady = await page.locator('[data-testid="fitty-cinematic"] video').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
-    await page.waitForTimeout(300);
-    const vidInfo = await page.evaluate(() => {
+    await page.waitForTimeout(250);
+    const beforeEnd = await page.evaluate(() => {
       const v = document.querySelector('[data-testid="fitty-cinematic"] video');
       const screen = document.querySelector('[data-testid="phone-screen-9x16"]');
+      const getStartedBtn = document.querySelector('[data-testid="get-started-btn"]');
+      const controls = document.querySelector('[data-testid="fitty-studio-controls"]');
       if (!v || !screen) return null;
       const vr = v.getBoundingClientRect();
       const sr = screen.getBoundingClientRect();
@@ -484,27 +488,38 @@ try {
         nw: v.videoWidth,
         nh: v.videoHeight,
         fitsInsidePhone: vr.left >= sr.left - 1 && vr.right <= sr.right + 1 && vr.top >= sr.top - 1 && vr.bottom <= sr.bottom + 1,
-        filterFull: getComputedStyle(v).filter,
+        btnHiddenDuringVideo: !getStartedBtn,
+        pageHiddenDuringVideo: !controls,
       };
     });
-    await page.click('[data-testid="charge-btn-low"]');
-    await page.waitForTimeout(120);
-    const filterLow = await page.evaluate(() => {
+    // Advance to the last spoken word ("Let's get started!") -> ONLY "Get Started" button appears
+    await page.evaluate(async () => {
       const v = document.querySelector('[data-testid="fitty-cinematic"] video');
-      return v ? getComputedStyle(v).filter : '';
+      if (!v) return;
+      v.pause();
+      v.currentTime = 14.6;
+      await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
+      v.dispatchEvent(new Event('timeupdate'));
     });
-    await page.click('[data-testid="toggle-sound-btn"]');
-    const isUnmuted = await page.evaluate(() => {
-      const v = document.querySelector('[data-testid="fitty-cinematic"] video');
-      return v ? !v.muted : false;
-    });
-    await page.click('[data-testid="skip-cinematic-btn"]');
-    const handoffOk = await page.locator('[data-testid="fitty-character"]').waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
-    const ratioOk = Boolean(vidInfo && vidInfo.nh > 0 && Math.abs(vidInfo.nw / vidInfo.nh - 9 / 16) < 0.02);
+    const btnShownAtEnd = await page.locator('[data-testid="get-started-btn"]').waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
+    const pageStillHiddenBeforeClick = !(await page.locator('[data-testid="fitty-studio-controls"]').isVisible().catch(() => false));
+    await page.click('[data-testid="get-started-btn"]');
+    const stage3dOpened = await page.locator('[data-testid="fitty-3d-stage"], [data-testid="fitty-character"]').first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
+    const controlsPopped = await page.locator('[data-testid="fitty-studio-controls"]').isVisible().catch(() => false);
+    const ratioOk = Boolean(beforeEnd && beforeEnd.nh > 0 && Math.abs(beforeEnd.nw / beforeEnd.nh - 9 / 16) < 0.02);
     check(
-      '9:16 phone cinematic fits 100% inside 9:16 frame, tints live with charge, unmutes, and hands off to interactive puppet',
-      vidReady && Boolean(vidInfo?.fitsInsidePhone) && ratioOk && filterLow !== vidInfo?.filterFull && isUnmuted && handoffOk && errors.length === 0,
-      `dims=${vidInfo?.nw}x${vidInfo?.nh} fits=${vidInfo?.fitsInsidePhone} unmuted=${isUnmuted} handoff=${handoffOk}`,
+      '9:16 intro video hides Get Started & page until last spoken word, then Get Started pops the live 3D Fitty page',
+      vidReady &&
+        Boolean(beforeEnd?.fitsInsidePhone) &&
+        ratioOk &&
+        Boolean(beforeEnd?.btnHiddenDuringVideo) &&
+        Boolean(beforeEnd?.pageHiddenDuringVideo) &&
+        btnShownAtEnd &&
+        pageStillHiddenBeforeClick &&
+        stage3dOpened &&
+        controlsPopped &&
+        errors.length === 0,
+      `dims=${beforeEnd?.nw}x${beforeEnd?.nh} btnAtEnd=${btnShownAtEnd} opened3d=${stage3dOpened}`,
     );
     await page.close();
   }
