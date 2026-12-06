@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import cinematicFastUrl from '../../assets/fitty/fitty-intro-fast-9x16.mp4';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
 import { useBackHandler } from '../../lib/backButton';
@@ -6,6 +7,7 @@ import { prefersReducedMotion } from '../../lib/motion';
 import { dayKey, daysBetweenKeys } from '../../services/retentionUtils';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
+import { FittyCinematic } from './FittyCinematic';
 import { resolveFittyCharge, type FittyChargeLevel } from './fittyCharge';
 import { getTapReactionPool, pickNonRepeating, selectGreetingLine } from './fittyLines';
 import {
@@ -76,8 +78,14 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
   const [tapCount, setTapCount] = useState(0);
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [customLine, setCustomLine] = useState<string | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
   const swipeStartY = useRef<number | null>(null);
   const dismissedRef = useRef(false);
+  const useFastCinematic =
+    !reduced &&
+    decisionRef.current.variant === 'full' &&
+    !videoFailed &&
+    !forceImageError;
 
   // Live streak from the SAME source Home's header flame reads (`profile.streak`)
   const liveStreak = overrideStreak ?? (profile?.streak ?? 0);
@@ -224,51 +232,97 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
       }}
       className="fixed inset-0 z-[120] flex flex-col items-center justify-center px-6 select-none"
     >
-      {/* Simple pill speech bubble (NO card inside a card) */}
-      <div className="min-h-[44px] mb-3 flex items-center justify-center">
-        {pres.showBubble && (
-          <p
-            data-testid="fitty-speech-pill"
-            className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2 border border-white/[0.10] text-sm font-semibold text-white text-center max-w-[300px]"
+      {/* Full-fit 9:16 fast cinematic on cold start (<= 2.5s cap, muted), with automatic 12-layer puppet fallback */}
+      {useFastCinematic ? (
+        <div
+          className="relative flex flex-col items-center justify-center w-full h-full max-w-[420px]"
+          style={{ aspectRatio: '9 / 16', maxHeight: '100dvh' }}
+        >
+          <div className="absolute inset-0">
+            <FittyCinematic
+              src={cinematicFastUrl}
+              variant="fast"
+              charge={activeCharge}
+              theme={theme}
+              muted={true}
+              onEnded={() => {
+                if (!authLoading) dismiss();
+              }}
+              onError={() => setVideoFailed(true)}
+            />
+          </div>
+
+          <div className="relative z-10 mt-auto mb-4 px-4 flex flex-col items-center gap-3">
+            {pres.showBubble && (
+              <p
+                data-testid="fitty-speech-pill"
+                className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2/90 border border-white/[0.12] text-sm font-semibold text-white text-center max-w-[300px]"
+              >
+                {spokenLine}
+              </p>
+            )}
+            <button
+              type="button"
+              data-testid="fitty-skip-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismiss();
+              }}
+              className="min-h-[48px] px-5 rounded-full text-xs font-semibold text-text-dim"
+            >
+              {t('Tap anywhere to skip')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Simple pill speech bubble (NO card inside a card) */}
+          <div className="min-h-[44px] mb-3 flex items-center justify-center">
+            {pres.showBubble && (
+              <p
+                data-testid="fitty-speech-pill"
+                className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2 border border-white/[0.10] text-sm font-semibold text-white text-center max-w-[300px]"
+              >
+                {spokenLine}
+              </p>
+            )}
+          </div>
+
+          {/* Centred Fitty — ~45% of phone screen height, NO box around Fitty */}
+          <div
+            style={{ height: '45dvh', maxHeight: 360, minHeight: 220, aspectRatio: '420 / 460', overflow: 'visible' }}
+            className="flex items-center justify-center"
           >
-            {spokenLine}
-          </p>
-        )}
-      </div>
+            <FittyCharacter
+              charge={activeCharge}
+              move={pres.move}
+              face={pres.face}
+              theme={theme}
+              shardBurst={pres.shardBurst}
+              lookX={look.x}
+              lookY={look.y}
+              moveKey={tapCount}
+              interactive={true}
+              onTap={handleFittyTap}
+              onImageError={dismiss}
+              forceImageError={forceImageError}
+              className="w-full h-full"
+            />
+          </div>
 
-      {/* Centred Fitty — ~45% of phone screen height, NO box around Fitty */}
-      <div
-        style={{ height: '45dvh', maxHeight: 360, minHeight: 220, aspectRatio: '420 / 460', overflow: 'visible' }}
-        className="flex items-center justify-center"
-      >
-        <FittyCharacter
-          charge={activeCharge}
-          move={pres.move}
-          face={pres.face}
-          theme={theme}
-          shardBurst={pres.shardBurst}
-          lookX={look.x}
-          lookY={look.y}
-          moveKey={tapCount}
-          interactive={true}
-          onTap={handleFittyTap}
-          onImageError={dismiss}
-          forceImageError={forceImageError}
-          className="w-full h-full"
-        />
-      </div>
-
-      <button
-        type="button"
-        data-testid="fitty-skip-btn"
-        onClick={(e) => {
-          e.stopPropagation();
-          dismiss();
-        }}
-        className="mt-6 min-h-[48px] px-5 rounded-full text-xs font-semibold text-text-dim"
-      >
-        {t('Tap anywhere to skip')}
-      </button>
+          <button
+            type="button"
+            data-testid="fitty-skip-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              dismiss();
+            }}
+            className="mt-6 min-h-[48px] px-5 rounded-full text-xs font-semibold text-text-dim"
+          >
+            {t('Tap anywhere to skip')}
+          </button>
+        </>
+      )}
     </div>
   );
 };

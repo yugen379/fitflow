@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Moon, Play, RotateCcw, Sun } from 'lucide-react';
+import { Moon, Play, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
+import cinematicFullUrl from '../../assets/fitty/fitty-cinematic-9x16.mp4';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
 import { FittyCharge } from './FittyChargeBadge';
+import { FittyCinematic } from './FittyCinematic';
 import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 import {
   getChargeLine,
@@ -11,9 +13,6 @@ import {
   getGoalDoneLine,
   getStreakLine,
   getTapReactionPool,
-  getTimeOfDay,
-  getTimeOfDayLines,
-  isMilestoneStreak,
   pickNonRepeating,
 } from './fittyLines';
 import {
@@ -32,8 +31,9 @@ const CHARGE_SCORES: Record<FittyChargeLevel, number> = {
 
 /**
  * Standalone 9:16 Phone Studio for Fitty (served on /character-preview.html).
- * Lets the owner inspect and test every Fitty move, face reaction, charge colour,
- * cold-start intro sequence, dark/light theme, and finger-follow reaction live.
+ * Plays the full 15s 9:16 portrait cinematic inside the phone frame with live
+ * charge-colour tinting and voice audio, then hands off directly to the
+ * interactive 12-layer 2-joint Fitty puppet (moves, faces, tap, finger-follow).
  */
 export const FittyShowcase: React.FC = () => {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -53,6 +53,17 @@ export const FittyShowcase: React.FC = () => {
     const q = params?.get('face') as FittyFace | null;
     return q && ALL_FITTY_FACES.includes(q) ? q : CHARGE_VISUALS[charge].defaultFace;
   });
+  // Start in full 9:16 cinematic mode by default; open straight in puppet mode when query asks for a specific move/face/charge inspect
+  const [stageMode, setStageMode] = useState<'cinematic' | 'puppet'>(() => {
+    if (params?.get('mode') === 'cinematic') return 'cinematic';
+    if (params?.get('mode') === 'puppet' || params?.has('move') || params?.has('face') || params?.has('charge') || params?.has('theme')) {
+      return 'puppet';
+    }
+    return 'cinematic';
+  });
+  const [muted, setMuted] = useState(true);
+  const [videoKey, setVideoKey] = useState(0);
+  const [cinematicCaption, setCinematicCaption] = useState<string | null>(null);
   const [doubleTumble, setDoubleTumble] = useState(false);
   const [streak, setStreak] = useState(() => {
     const n = Number(params?.get('streak'));
@@ -78,6 +89,7 @@ export const FittyShowcase: React.FC = () => {
   }, []);
 
   const triggerMove = (nextMove: FittyMove, opts?: { double?: boolean; burst?: boolean; nextFace?: FittyFace; line?: string }) => {
+    setStageMode('puppet');
     setDoubleTumble(Boolean(opts?.double));
     setMove(nextMove);
     if (opts?.nextFace) setFace(opts.nextFace);
@@ -97,23 +109,30 @@ export const FittyShowcase: React.FC = () => {
 
   const replayIntro = () => {
     setShardBurst(false);
-    setMove('fly-in');
+    setCinematicCaption(null);
+    // User gesture allows full booming voice audio immediately!
+    setMuted(false);
+    setStageMode('cinematic');
+    setVideoKey((k) => k + 1);
+  };
+
+  const handleCinematicEnded = () => {
+    setCinematicCaption(null);
+    setStageMode('puppet');
+    setMove('wave');
     setFace('excited');
-    setSpeech(getTimeOfDayLines(getTimeOfDay(new Date().getHours()))[0]);
+    setSpeech(t("Let's get started!"));
     setMoveKey((k) => k + 1);
-    window.setTimeout(() => {
-      setMove('wave');
-      setFace('happy');
-      setMoveKey((k) => k + 1);
-    }, 520);
-    window.setTimeout(() => {
-      const milestone = isMilestoneStreak(streak);
-      setMove(milestone ? 'thumbs-up' : 'hover');
-      setFace(milestone ? 'proud' : CHARGE_VISUALS[charge].defaultFace);
-      setShardBurst(milestone);
-      setSpeech(getStreakLine(streak) ?? getChargeLine(charge));
-      setMoveKey((k) => k + 1);
-    }, 920);
+  };
+
+  const handleCinematicTime = (sec: number) => {
+    if (sec >= 6.8 && sec <= 10.6) {
+      setCinematicCaption(t("What's up, my warrior?"));
+    } else if (sec >= 12.6) {
+      setCinematicCaption(t("Let's get started!"));
+    } else {
+      setCinematicCaption(null);
+    }
   };
 
   const handleTapFitty = () => {
@@ -160,6 +179,7 @@ export const FittyShowcase: React.FC = () => {
           >
             <div
               data-testid="phone-screen-9x16"
+              data-stage-mode={stageMode}
               style={
                 isDesktop
                   ? {
@@ -190,78 +210,159 @@ export const FittyShowcase: React.FC = () => {
               }}
               onPointerLeave={() => setLook({ x: 0, y: 0 })}
             >
-              {isDesktop && (
-                <div
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 24px 6px', position: 'relative', flexShrink: 0 }}
-                  className="bg-bg"
-                >
-                  <span className="num text-[12px] font-bold text-white">9:41</span>
-                  <span aria-hidden="true" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '8px', width: '94px', height: '24px', borderRadius: '9999px', background: '#000000' }} />
-                  <span className="num text-[11px] font-semibold text-text-dim">5G</span>
-                </div>
-              )}
-
-              {/* Clean Fitty Stage — centred ~45% phone height, NO box around Fitty, NO extra gradients */}
-              <main className="flex-1 flex flex-col items-center justify-between px-5 py-5">
-                <div className="w-full flex items-center justify-between border-b border-white/[0.08] pb-3">
-                  <FittyCharge input={{ recoveryScore: CHARGE_SCORES[charge] }} />
-                  <span className="num text-xs font-bold text-text-dim">
-                    {t('{n} day streak', { n: streak })}
-                  </span>
-                </div>
-
-                {/* Simple pill speech bubble (no card-in-card) */}
-                <div className="w-full flex flex-col items-center justify-center flex-1 gap-4">
-                  <p
-                    data-testid="fitty-speech-pill"
-                    className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2 border border-white/[0.10] text-sm font-semibold text-white text-center max-w-[290px]"
-                  >
-                    {speech}
-                  </p>
-
-                  <div
-                    style={{ height: isDesktop ? '288px' : '45dvh', maxHeight: 330, aspectRatio: '420 / 460', overflow: 'visible' }}
-                    className="flex items-center justify-center"
-                  >
-                    <FittyCharacter
+              {/* Full-bleed 9:16 Cinematic Stage (plays inside the 9:16 phone frame, zero cropping!) */}
+              {stageMode === 'cinematic' ? (
+                <div className="relative flex-1 w-full h-full flex flex-col" style={{ backgroundColor: '#04060A' }}>
+                  <div className="absolute inset-0">
+                    <FittyCinematic
+                      src={cinematicFullUrl}
+                      variant="full"
                       charge={charge}
-                      move={move}
-                      face={face}
                       theme={theme}
-                      doubleTumble={doubleTumble}
-                      shardBurst={shardBurst}
-                      lookX={look.x}
-                      lookY={look.y}
-                      moveKey={moveKey}
-                      interactive={true}
-                      onTap={handleTapFitty}
-                      className="w-full h-full"
+                      muted={muted}
+                      playKey={videoKey}
+                      onEnded={handleCinematicEnded}
+                      onError={handleCinematicEnded}
+                      onTimeUpdate={handleCinematicTime}
                     />
                   </div>
-                </div>
 
-                <div className="w-full flex items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
-                  <button
-                    type="button"
-                    data-testid="replay-intro-btn"
-                    onClick={replayIntro}
-                    className="flex-1 min-h-[48px] rounded-full bg-accent text-bg font-bold text-xs px-4 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Play size={14} aria-hidden="true" />
-                    {t('Replay intro')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleTapFitty}
-                    className="min-h-[48px] px-4 rounded-full bg-surface-2 border border-white/[0.10] text-xs font-semibold text-white"
-                  >
-                    {t('Tap Fitty')}
-                  </button>
+                  {/* Subtle top status bar over void */}
+                  {isDesktop && (
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 24px 6px', position: 'relative', zIndex: 10, flexShrink: 0 }}
+                    >
+                      <span className="num text-[12px] font-bold text-white">9:41</span>
+                      <span aria-hidden="true" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '8px', width: '94px', height: '24px', borderRadius: '9999px', background: '#000000' }} />
+                      <span className="num text-[11px] font-semibold text-text-dim">5G</span>
+                    </div>
+                  )}
+
+                  {/* Top Charge badge + streak overlay */}
+                  <div className="relative z-10 px-5 pt-3 flex items-center justify-between">
+                    <FittyCharge input={{ recoveryScore: CHARGE_SCORES[charge] }} />
+                    <button
+                      type="button"
+                      data-testid="toggle-sound-btn"
+                      onClick={() => setMuted((m) => !m)}
+                      className="min-h-[44px] px-3 rounded-full bg-surface-2/85 border border-white/[0.12] text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                    >
+                      {muted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+                      {muted ? t('Muted') : t('Sound on')}
+                    </button>
+                  </div>
+
+                  <div className="flex-1" />
+
+                  {/* Live synchronized voice caption pill + bottom actions */}
+                  <div className="relative z-10 px-5 pb-5 flex flex-col items-center gap-3">
+                    <div className="min-h-[38px] flex items-center justify-center">
+                      {cinematicCaption && (
+                        <p
+                          data-testid="fitty-speech-pill"
+                          className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2/90 border border-white/[0.12] text-sm font-semibold text-white text-center"
+                        >
+                          {cinematicCaption}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="w-full flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="replay-intro-btn"
+                        onClick={replayIntro}
+                        className="flex-1 min-h-[48px] rounded-full bg-accent text-bg font-bold text-xs px-4 inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Play size={14} aria-hidden="true" />
+                        {t('Replay intro')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="skip-cinematic-btn"
+                        onClick={handleCinematicEnded}
+                        className="min-h-[48px] px-4 rounded-full bg-surface-2/90 border border-white/[0.12] text-xs font-semibold text-white"
+                      >
+                        {t('Skip to interactive')}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </main>
+              ) : (
+                <>
+                  {isDesktop && (
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 24px 6px', position: 'relative', flexShrink: 0 }}
+                      className="bg-bg"
+                    >
+                      <span className="num text-[12px] font-bold text-white">9:41</span>
+                      <span aria-hidden="true" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '8px', width: '94px', height: '24px', borderRadius: '9999px', background: '#000000' }} />
+                      <span className="num text-[11px] font-semibold text-text-dim">5G</span>
+                    </div>
+                  )}
+
+                  {/* Interactive 12-Layer 2-Joint Fitty Stage (hand-off after cinematic) */}
+                  <main className="flex-1 flex flex-col items-center justify-between px-5 py-5">
+                    <div className="w-full flex items-center justify-between border-b border-white/[0.08] pb-3">
+                      <FittyCharge input={{ recoveryScore: CHARGE_SCORES[charge] }} />
+                      <span className="num text-xs font-bold text-text-dim">
+                        {t('{n} day streak', { n: streak })}
+                      </span>
+                    </div>
+
+                    <div className="w-full flex flex-col items-center justify-center flex-1 gap-4">
+                      <p
+                        data-testid="fitty-speech-pill"
+                        className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2 border border-white/[0.10] text-sm font-semibold text-white text-center max-w-[290px]"
+                      >
+                        {speech}
+                      </p>
+
+                      <div
+                        style={{ height: isDesktop ? '288px' : '45dvh', maxHeight: 330, aspectRatio: '420 / 460', overflow: 'visible' }}
+                        className="flex items-center justify-center"
+                      >
+                        <FittyCharacter
+                          charge={charge}
+                          move={move}
+                          face={face}
+                          theme={theme}
+                          doubleTumble={doubleTumble}
+                          shardBurst={shardBurst}
+                          lookX={look.x}
+                          lookY={look.y}
+                          moveKey={moveKey}
+                          interactive={true}
+                          onTap={handleTapFitty}
+                          className="w-full h-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="w-full flex items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
+                      <button
+                        type="button"
+                        data-testid="replay-intro-btn"
+                        onClick={replayIntro}
+                        className="flex-1 min-h-[48px] rounded-full bg-accent text-bg font-bold text-xs px-4 inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Play size={14} aria-hidden="true" />
+                        {t('Replay intro')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleTapFitty}
+                        className="min-h-[48px] px-4 rounded-full bg-surface-2 border border-white/[0.10] text-xs font-semibold text-white"
+                      >
+                        {t('Tap Fitty')}
+                      </button>
+                    </div>
+                  </main>
+                </>
+              )}
 
               {isDesktop && (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0', flexShrink: 0 }} className="bg-bg" aria-hidden="true">
+                <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0', flexShrink: 0, backgroundColor: stageMode === 'cinematic' ? '#04060A' : undefined }} className={stageMode === 'cinematic' ? '' : 'bg-bg'} aria-hidden="true">
                   <span style={{ width: '112px', height: '4px', borderRadius: '9999px', background: 'rgba(148,163,184,0.35)' }} />
                 </div>
               )}
@@ -293,7 +394,7 @@ export const FittyShowcase: React.FC = () => {
             </button>
           </div>
 
-          {/* 4 Charge Levels */}
+          {/* 4 Charge Levels (works LIVE on both the 9:16 video and the interactive puppet!) */}
           <div className="space-y-2">
             <span className="text-xs font-semibold text-text-dim">{t('Charge level')}</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -377,6 +478,7 @@ export const FittyShowcase: React.FC = () => {
                   type="button"
                   data-testid={`face-btn-${f.id}`}
                   onClick={() => {
+                    setStageMode('puppet');
                     setFace(f.id);
                     if (f.id === 'worried-but-kind') setSpeech(getComebackLine());
                     else if (f.id === 'excited') setSpeech(getFirstLaunchLine());
@@ -408,6 +510,7 @@ export const FittyShowcase: React.FC = () => {
               onClick={() => {
                 setStreak(7);
                 selectCharge('full');
+                replayIntro();
               }}
               className="min-h-[48px] rounded-lg bg-surface-2 border border-white/[0.08] text-xs font-semibold text-text-dim inline-flex items-center justify-center gap-1"
             >

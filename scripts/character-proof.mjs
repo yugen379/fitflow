@@ -343,6 +343,11 @@ const ASSET_FILES = [
   'src/assets/fitty/fitty-original.jpg',
   'src/assets/fitty/remove-bg.py',
   'src/assets/fitty/slice-layers.py',
+  'src/assets/fitty/encode-fitty-video.py',
+  'src/assets/fitty/fitty-cinematic-9x16.mp4',
+  'src/assets/fitty/fitty-intro-fast-9x16.mp4',
+  'src/assets/fitty/fitty-cinematic-poster.webp',
+  'src/assets/fitty/fitty-9x16-video-check.png',
   'src/assets/fitty/fitty-cutout-1x.webp',
   'src/assets/fitty/fitty-cutout-2x.webp',
   'src/assets/fitty/fitty-cutout-1x.png',
@@ -447,17 +452,60 @@ try {
     await context.close();
   }
 
-  // 4. Image-load failure fail-safe
+  // 4. Media-load failure (video + image) fail-safe
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route(/layer-.*\.webp/, (route) => route.abort());
+    await page.route(/layer-.*\.webp|fitty-.*\.mp4/, (route) => route.abort());
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(900);
     const introStillBlocking = await page.locator('[data-testid="fitty-intro"]').isVisible().catch(() => false);
     const appVisible = await page.locator('h1, button').first().isVisible();
-    check('image-load failure skips intro silently and opens the app with zero crashes', !introStillBlocking && appVisible && errors.length === 0, errors.join('; '));
+    check('media-load failure skips intro silently and opens the app with zero crashes', !introStillBlocking && appVisible && errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // 4b. 9:16 Cinematic Phone Studio (exact 9:16 aspect video fit, live charge tint, sound toggle & puppet hand-off)
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(studioUrl, { waitUntil: 'networkidle' });
+    const vidReady = await page.locator('[data-testid="fitty-cinematic"] video').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    await page.waitForTimeout(300);
+    const vidInfo = await page.evaluate(() => {
+      const v = document.querySelector('[data-testid="fitty-cinematic"] video');
+      const screen = document.querySelector('[data-testid="phone-screen-9x16"]');
+      if (!v || !screen) return null;
+      const vr = v.getBoundingClientRect();
+      const sr = screen.getBoundingClientRect();
+      return {
+        nw: v.videoWidth,
+        nh: v.videoHeight,
+        fitsInsidePhone: vr.left >= sr.left - 1 && vr.right <= sr.right + 1 && vr.top >= sr.top - 1 && vr.bottom <= sr.bottom + 1,
+        filterFull: getComputedStyle(v).filter,
+      };
+    });
+    await page.click('[data-testid="charge-btn-low"]');
+    await page.waitForTimeout(120);
+    const filterLow = await page.evaluate(() => {
+      const v = document.querySelector('[data-testid="fitty-cinematic"] video');
+      return v ? getComputedStyle(v).filter : '';
+    });
+    await page.click('[data-testid="toggle-sound-btn"]');
+    const isUnmuted = await page.evaluate(() => {
+      const v = document.querySelector('[data-testid="fitty-cinematic"] video');
+      return v ? !v.muted : false;
+    });
+    await page.click('[data-testid="skip-cinematic-btn"]');
+    const handoffOk = await page.locator('[data-testid="fitty-character"]').waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
+    const ratioOk = Boolean(vidInfo && vidInfo.nh > 0 && Math.abs(vidInfo.nw / vidInfo.nh - 9 / 16) < 0.02);
+    check(
+      '9:16 phone cinematic fits 100% inside 9:16 frame, tints live with charge, unmutes, and hands off to interactive puppet',
+      vidReady && Boolean(vidInfo?.fitsInsidePhone) && ratioOk && filterLow !== vidInfo?.filterFull && isUnmuted && handoffOk && errors.length === 0,
+      `dims=${vidInfo?.nw}x${vidInfo?.nh} fits=${vidInfo?.fitsInsidePhone} unmuted=${isUnmuted} handoff=${handoffOk}`,
+    );
     await page.close();
   }
 
