@@ -2,4 +2,4 @@
 description: FitFlow scope lock — only build and test the character feature
 alwaysApply: true
 ---
-Read AGENTS.md at the repo root before any work. You may ONLY build and test the character feature (new files, plus at most a one-line hook-in). Do not modify any existing screen, service, billing, steps, food, auth, rules, Android or functions code. No deploys, pushes or tags. All existing gates must still pass.
+Read AGENTS.md at the repo root before any work. You may ONLY build and test the character feature (new files, plus at most a one-line hook-in). Do not modify any existing screen, service, billing, steps, food, auth, rules, Android or functions code. Build and save locally first; NEVER git push until the owner approves in chat. No deploys or tags. All existing gates must still pass.
