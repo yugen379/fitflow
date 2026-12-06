@@ -6,6 +6,8 @@ Written 2026-12-06 as a handoff from Claude Code. Read this whole file before to
 
 Build and test **the character** (the new character feature the owner is building for the app) and nothing else.
 
+The character's name is **Fitty** (the FitFlow mascot, like Duolingo's Duo). Code lives under `src/components/fitty/`. Fitty greets and reacts to the user, speaks in short friendly first-person lines, and never guilt-trips or shames.
+
 **Everything else in this repo is finished, tested and shipped-quality. Do not touch it.**
 
 ## 0b. Build first, save locally, NO push until the owner approves
