@@ -28,9 +28,11 @@ import {
   STREAK_TIERS,
   applyStreakSaver,
   buildCharacterSnapshot,
+  buildWeekStreakStrip,
   computeDailyEnergy,
   computeFlowState,
   getStreakTier,
+  getTapReaction,
   resolveCharacterVisual,
 } from '../src/character/characterEngine.ts';
 
@@ -109,6 +111,13 @@ const lightStandby = resolveCharacterVisual('standby', STREAK_TIERS[0], 'light')
 const day7Visual = resolveCharacterVisual('full', STREAK_TIERS[1], 'dark');
 check('light Standby uses transparent hero-light asset', lightStandby.asset === HERO_LIGHT_ASSET && lightStandby.usesTransparentHero);
 check('Day 7+ uses evolved Blaze armor and flame assets', day7Visual.asset === '/character/tier-day7.webp' && day7Visual.flameAsset === '/character/flame-day7.webp');
+
+const week5 = buildWeekStreakStrip(5, false);
+const weekSaved = buildWeekStreakStrip(5, true);
+check('7-day Duolingo streak strip marks 5 active slots on Day 5 and saved badge when Streak Saver active', week5.length === 7 && week5.filter((d) => d.status === 'done').length === 5 && weekSaved.some((d) => d.status === 'saved'));
+const r1 = getTapReaction('standby', 'spark', 1);
+const r2 = getTapReaction('standby', 'spark', 2);
+check('tap-to-interact cycles distinct Duolingo-style companion reactions', Boolean(r1 && r2 && r1 !== r2));
 
 // Fuzz 1,000 hostile inputs
 let fuzzOk = true;
@@ -216,9 +225,16 @@ try {
 
     const imgsLoaded = await page.evaluate(() => {
       const imgs = [...document.querySelectorAll('img')];
-      return imgs.length >= 4 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+      return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0);
     });
-    check('desktop dark: all character, flame, orb and avatar images loaded', imgsLoaded);
+    check('desktop dark: all character, flame and orb images loaded', imgsLoaded);
+
+    // Duolingo tap-to-interact test: tapping the character changes its speech bubble
+    const speechBefore = await page.locator('[data-testid="companion-speech"]').textContent();
+    await page.click('[data-testid="character-stage"]');
+    const speechAfter = await page.locator('[data-testid="companion-speech"]').textContent();
+    const weekStripVisible = await page.locator('[data-testid="week-streak-strip"]').isVisible();
+    check('tapping character triggers Duolingo reaction and 7-day streak strip is visible', Boolean(speechAfter && speechAfter !== speechBefore && weekStripVisible), `${speechBefore} -> ${speechAfter}`);
 
     if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, 'desktop-dark-standby.png') });
 
@@ -235,13 +251,15 @@ try {
       `state=${flowAfterWorkout} score=${scoreText}`,
     );
 
-    // Evolve through Day 7+, Day 14+, Day 30+
+    // Evolve through Day 7+, Day 14+, Day 30+ (scroll inner phone screen back to top for clean Apex screenshot)
     await page.click('[data-testid="preset-day-7"]');
     const tier7 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
     await page.click('[data-testid="preset-day-14"]');
     const tier14 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
     await page.click('[data-testid="preset-day-30"]');
     const tier30 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
+    await page.evaluate(() => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; });
+    await page.waitForTimeout(150);
     check('evolution presets advance armor & flame through Blaze -> Volt -> Apex', tier7 === 'blaze' && tier14 === 'volt' && tier30 === 'apex', `${tier7}/${tier14}/${tier30}`);
     if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, 'desktop-dark-apex30.png') });
 

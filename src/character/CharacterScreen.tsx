@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronRight,
   Droplets,
@@ -15,6 +15,8 @@ import { useBackHandler } from '../lib/backButton';
 import {
   STREAK_TIERS,
   buildCharacterSnapshot,
+  buildWeekStreakStrip,
+  getTapReaction,
   tierDisplayName,
   type CharacterInput,
   type CharacterTheme,
@@ -72,7 +74,9 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
 }) => {
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [inspectTier, setInspectTier] = useState<StreakTierId | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [tapCount, setTapCount] = useState(0);
+  const [customSpeech, setCustomSpeech] = useState<string | null>(null);
+  const [energyGain, setEnergyGain] = useState<{ id: number; amount: number } | null>(null);
 
   useBackHandler(evolutionOpen, () => {
     setEvolutionOpen(false);
@@ -81,9 +85,31 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
 
   const snapshot = buildCharacterSnapshot({ ...input, theme });
   const { tierProgress, energy, visual } = snapshot;
+  const weekSlots = buildWeekStreakStrip(snapshot.streakDays, Boolean(input.streakSavedToday));
 
-  const showNote = (msgText: string) => {
-    setFeedback(msgText);
+  // Clear custom tap speech whenever the character's underlying state or mode changes
+  useEffect(() => {
+    setCustomSpeech(null);
+  }, [snapshot.flowState, snapshot.mode, snapshot.streakDays]);
+
+  useEffect(() => {
+    if (!energyGain) return;
+    const id = setTimeout(() => setEnergyGain(null), 1000);
+    return () => clearTimeout(id);
+  }, [energyGain]);
+
+  const triggerBounce = (speechOverride?: string, gainedEnergy?: number) => {
+    setTapCount((n) => n + 1);
+    if (speechOverride) setCustomSpeech(speechOverride);
+    if (gainedEnergy && gainedEnergy > 0) {
+      setEnergyGain({ id: Date.now() + Math.random(), amount: gainedEnergy });
+    }
+  };
+
+  const handleCharacterTap = () => {
+    const nextTap = tapCount + 1;
+    setTapCount(nextTap);
+    setCustomSpeech(getTapReaction(snapshot.flowState, tierProgress.tier.id, nextTap));
   };
 
   if (loading) {
@@ -94,10 +120,10 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
         aria-busy="true"
         aria-label={t('Loading FitFlow companion')}
       >
-        <div className="h-8 rounded-lg bg-surface-2 shimmer" />
-        <div className="h-12 rounded-xl bg-surface-2 shimmer" />
-        <div className="h-56 rounded-xl bg-surface-2 shimmer" />
+        <div className="h-10 rounded-lg bg-surface-2 shimmer" />
         <div className="h-16 rounded-xl bg-surface-2 shimmer" />
+        <div className="h-56 rounded-xl bg-surface-2 shimmer" />
+        <div className="h-10 rounded-xl bg-surface-2 shimmer" />
         <div className="h-12 rounded-full bg-surface-2 shimmer" />
       </div>
     );
@@ -127,6 +153,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
           dimmed={false}
           elevated={false}
           usesTransparentHero={theme === 'light'}
+          borderless={true}
           forceError={forceImageError}
           alt={t('FitFlow companion starter armor')}
           className="w-full h-56"
@@ -163,71 +190,18 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
     ? STREAK_TIERS.find((x) => x.id === inspectTier) ?? tierProgress.tier
     : tierProgress.tier;
 
+  const speechText = customSpeech ?? snapshot.speech;
+
   return (
     <div
       data-testid="character-screen"
-      className="min-h-full bg-bg text-text px-4 pt-3 pb-6 flex flex-col gap-3 relative"
+      className="min-h-full bg-bg text-text px-4 pt-2 pb-6 flex flex-col gap-3 relative"
     >
-      {/* Top weekly flow + Streak Safe telemetry bar */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-text-dim">
-              {t('Weekly flow')}
-            </span>
-            <span className="num text-[11px] font-bold text-white">
-              {snapshot.weeklyDone}/{snapshot.weeklyGoal}
-            </span>
-          </div>
-          <div
-            className="mt-1.5 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden"
-            role="progressbar"
-            aria-valuenow={snapshot.weeklyDone}
-            aria-valuemin={0}
-            aria-valuemax={snapshot.weeklyGoal}
-            aria-label={t('Weekly flow progress')}
-          >
-            <div
-              className="h-full rounded-full bg-accent transition-all duration-300 ease-out"
-              style={{ width: `${snapshot.weeklyPct}%` }}
-            />
-          </div>
-        </div>
-
-        <span
-          data-testid="streak-safe-badge"
-          className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-            snapshot.streakSafe
-              ? 'text-accent bg-accent/10 border-accent/30'
-              : 'text-accent-2 bg-accent-2/10 border-accent-2/30'
-          }`}
-        >
-          <MiniShieldGlyph safe={snapshot.streakSafe} />
-          {snapshot.streakSafe ? t('Streak safe') : t('At risk')}
-        </span>
-      </div>
-
-      {/* Hero Headline + Live Flow State Pill */}
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="font-display text-xl font-bold text-white leading-tight truncate">
-          {snapshot.headline}
-        </h1>
-        <span
-          data-testid="flow-state-pill"
-          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-            snapshot.flowState === 'full'
-              ? 'text-accent bg-accent/12 border-accent/35'
-              : snapshot.flowState === 'broken'
-                ? 'text-accent-2 bg-accent-2/12 border-accent-2/35'
-                : 'text-text-dim bg-surface-2 border-white/[0.08]'
-          }`}
-        >
-          {snapshot.flowStateName}
-        </span>
-      </div>
-
-      {/* Compact Streak Crest + Energy Orb Score Strip (flat hairline row, no box-in-box) */}
-      <div className="grid grid-cols-2 divide-x divide-white/[0.08] border-y border-white/[0.08] py-2">
+      {/* Duolingo-style Top HUD Bar: Evolving Fire Streak | Green Energy Orb | Streak Saver */}
+      <header
+        data-testid="duolingo-top-bar"
+        className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]"
+      >
         <button
           type="button"
           data-testid="open-evolution-btn"
@@ -235,108 +209,186 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
             setInspectTier(null);
             setEvolutionOpen(true);
           }}
-          className="pr-2.5 flex items-center gap-2 text-left min-h-[48px] active:opacity-80"
+          className="inline-flex items-center gap-1.5 min-h-[48px] pr-1 active:opacity-80"
           aria-label={t('Open streak evolution')}
         >
           <StreakFlameCrest
             src={visual.flameAsset}
             tierId={tierProgress.tier.id}
             theme={theme}
-            size={36}
+            size={30}
+            alive={snapshot.streakDays > 0 && snapshot.flowState !== 'broken'}
             forceError={forceImageError}
             alt={t('Streak flame crest')}
           />
-          <div className="min-w-0 flex-1">
-            <p className="num font-display text-lg font-bold text-white leading-none">
+          <div className="text-left leading-none">
+            <span className="num font-display text-base font-bold text-white block">
               {snapshot.streakDays}
-              <span className="text-xs font-medium text-text-dim ml-1">
-                {snapshot.streakDays === 1 ? t('day') : t('days')}
-              </span>
-            </p>
-            <p className="text-[11px] font-semibold mt-0.5 truncate" style={{ color: tierProgress.tier.accentVar }}>
-              {tierProgress.tierName} · {tierProgress.tier.dayRangeCode}
-            </p>
+            </span>
+            <span
+              className="text-[10px] font-bold block mt-0.5"
+              style={{ color: tierProgress.tier.accentVar }}
+            >
+              {tierProgress.tierName}
+            </span>
           </div>
         </button>
 
-        <div className="pl-2.5 flex items-center gap-2 min-h-[48px]" data-testid="energy-score-strip">
+        {/* Energy Orb Score pill with floating +N gain animation */}
+        <div
+          data-testid="energy-score-strip"
+          className="relative inline-flex items-center gap-1.5 min-h-[48px] px-2"
+        >
           <EnergyOrbMark
             src={visual.orbAsset}
             score={energy.score}
             theme={theme}
-            size={34}
+            size={30}
             forceError={forceImageError}
             alt={t('Energy orb')}
           />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="num font-display text-lg font-bold text-white leading-none" data-testid="energy-score-value">
-                {energy.score}
-              </span>
-              <span className="num text-[10px] font-medium text-text-dim">/100</span>
-            </div>
-            <div
-              className="mt-1.5 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden"
-              role="progressbar"
-              aria-valuenow={energy.score}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={t('Daily energy score')}
+          <div className="text-left leading-none">
+            <span
+              className="num font-display text-base font-bold text-white block"
+              data-testid="energy-score-value"
             >
-              <div
-                className="h-full rounded-full bg-accent transition-all duration-300 ease-out"
-                style={{ width: `${energy.score}%` }}
-              />
+              {energy.score}
+            </span>
+            <span className="text-[10px] font-semibold text-text-dim block mt-0.5">
+              {t('Energy')}
+            </span>
+          </div>
+          {energyGain && (
+            <span
+              key={energyGain.id}
+              data-testid="energy-gain-pop"
+              className="ff-energy-pop num absolute -top-1 right-0 text-xs font-extrabold text-accent pointer-events-none"
+            >
+              +{energyGain.amount}
+            </span>
+          )}
+        </div>
+
+        {/* Streak Safe / Saver status pill */}
+        <button
+          type="button"
+          data-testid="streak-safe-badge"
+          onClick={() => setEvolutionOpen(true)}
+          className={`shrink-0 inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-full text-[11px] font-bold border ${
+            snapshot.streakSafe
+              ? 'text-accent bg-accent/10 border-accent/30'
+              : 'text-accent-2 bg-accent-2/10 border-accent-2/30'
+          }`}
+        >
+          <MiniShieldGlyph safe={snapshot.streakSafe} />
+          <span>{snapshot.streakSafe ? t('Streak safe') : t('At risk')}</span>
+        </button>
+      </header>
+
+      {/* Duolingo-style Speech Bubble pointing directly down at the living character */}
+      <div
+        data-testid="companion-speech"
+        className="ff-speech-bubble rounded-xl bg-surface-2 border border-white/[0.10] px-3.5 py-2.5 text-center"
+      >
+        <p className="text-xs font-semibold text-white leading-relaxed">{speechText}</p>
+      </div>
+
+      {/* Living, Tappable, Borderless Center-Stage FitFlow Character */}
+      <div className="flex flex-col items-center gap-1.5">
+        <CharacterPortrait
+          src={visual.asset}
+          tierId={tierProgress.tier.id}
+          flowState={snapshot.flowState}
+          theme={theme}
+          dimmed={visual.dimmed}
+          elevated={visual.elevated}
+          usesTransparentHero={visual.usesTransparentHero}
+          borderless={true}
+          bounceKey={tapCount}
+          onTap={handleCharacterTap}
+          forceError={forceImageError}
+          alt={t('FitFlow armored character in {state} state', { state: snapshot.flowStateName })}
+          className="w-full h-56"
+        />
+
+        {/* Compact Status & Tier Pill right beneath the character's feet */}
+        <div className="flex items-center justify-center gap-2">
+          <span
+            data-testid="flow-state-pill"
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              snapshot.flowState === 'full'
+                ? 'text-accent bg-accent/12 border-accent/35'
+                : snapshot.flowState === 'broken'
+                  ? 'text-accent-2 bg-accent-2/12 border-accent-2/35'
+                  : 'text-text-dim bg-surface-2 border-white/[0.08]'
+            }`}
+          >
+            {snapshot.flowStateName}
+          </span>
+          <span className="num text-[11px] font-semibold text-text-dim">
+            {t('Day {range}', { range: tierProgress.tier.dayRangeCode })} · {t('Tap to interact')}
+          </span>
+        </div>
+      </div>
+
+      {/* 7-Day Duolingo-Style Streak Cycle Strip + Daily Energy Meter */}
+      <div className="space-y-2.5 py-2.5 border-y border-white/[0.08]">
+        <div className="flex items-center justify-between gap-1" data-testid="week-streak-strip">
+          {weekSlots.map((slot) => (
+            <div key={slot.index} className="flex-1 flex flex-col items-center gap-1">
+              <span
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold num border transition-colors ${
+                  slot.status === 'done'
+                    ? 'bg-accent text-bg border-accent'
+                    : slot.status === 'saved'
+                      ? 'bg-accent-3/20 text-accent-3 border-accent-3/50'
+                      : slot.status === 'today'
+                        ? 'bg-surface-2 text-white border-accent/60'
+                        : 'bg-surface-2 text-text-dim border-white/[0.08]'
+                }`}
+              >
+                {slot.status === 'saved' ? <Snowflake size={12} aria-hidden="true" /> : slot.shortCode}
+              </span>
             </div>
+          ))}
+        </div>
+
+        {/* Daily Energy Bar */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-text-dim">{t('Daily Energy')}</span>
+            <span className="num font-bold text-white">{energy.score}/100</span>
+          </div>
+          <div
+            className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden"
+            role="progressbar"
+            aria-valuenow={energy.score}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={t('Daily energy score')}
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-all duration-300 ease-out"
+              style={{ width: `${energy.score}%` }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Center Stage: Live FitFlow Character */}
-      <CharacterPortrait
-        src={visual.asset}
-        tierId={tierProgress.tier.id}
-        flowState={snapshot.flowState}
-        theme={theme}
-        dimmed={visual.dimmed}
-        elevated={visual.elevated}
-        usesTransparentHero={visual.usesTransparentHero}
-        forceError={forceImageError}
-        alt={t('FitFlow armored character in {state} state', { state: snapshot.flowStateName })}
-        className="w-full h-52"
-      />
-
-      {/* Companion Speech Bubble */}
-      <div
-        data-testid="companion-speech"
-        className="rounded-xl bg-surface-2 border border-white/[0.08] px-3 py-2.5 flex items-center gap-3"
-      >
-        <p className="flex-1 text-xs text-white leading-relaxed">{snapshot.speech}</p>
-        <img
-          src={visual.avatarAsset}
-          alt={t('Companion portrait')}
-          loading="lazy"
-          decoding="async"
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-          style={{ width: 40, height: 40, objectFit: 'cover', objectPosition: 'top' }}
-          className="rounded-lg bg-[#070A12] shrink-0 border border-white/[0.08]"
-        />
-      </div>
-
-      {feedback && (
-        <p data-testid="character-feedback" className="text-xs font-semibold text-accent text-center">
-          {feedback}
-        </p>
-      )}
-
       {/* Mode-Specific Primary Action & Controls */}
       {snapshot.mode === 'rest-recharge' ? (
         <div className="space-y-2.5" data-testid="mode-rest-recharge">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-text-dim">{t('Weekly flow')}</span>
+            <span className="num font-bold text-white">
+              {snapshot.weeklyDone}/{snapshot.weeklyGoal}
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => {
               actions.onLogRecovery();
-              showNote(t('Recovery logged (+10 energy)'));
+              triggerBounce(t('Recovery logged! Armor recharged +10 Energy.'), 10);
             }}
             className="w-full min-h-[48px] rounded-full bg-accent text-bg font-bold text-sm px-4 transition-transform active:scale-[0.98]"
           >
@@ -360,7 +412,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
           data-testid="mode-easy-reentry"
           className="rounded-xl bg-surface-2 border border-white/[0.08] p-3.5 space-y-2.5"
         >
-          <div className="text-center space-y-1">
+          <div className="space-y-0.5">
             <h2 className="font-display text-base font-bold text-white">
               {t('Busy couple of days? No stress.')}
             </h2>
@@ -372,7 +424,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
             type="button"
             onClick={() => {
               actions.onLogWorkout(15);
-              showNote(t('Express workout logged — Flow restored'));
+              triggerBounce(t('Express workout logged — Flow restored'), 40);
             }}
             className="w-full min-h-[48px] rounded-full bg-accent text-bg font-bold text-xs px-4 transition-transform active:scale-[0.98]"
           >
@@ -382,7 +434,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
             type="button"
             onClick={() => {
               actions.onShiftWeekPlan();
-              showNote(t('Week plan shifted smoothly'));
+              triggerBounce(t('Week plan shifted smoothly'));
             }}
             className="w-full min-h-[48px] rounded-full border border-accent/40 text-white font-semibold text-xs px-4 transition-colors active:bg-white/[0.05]"
           >
@@ -394,7 +446,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
               data-testid="use-streak-saver-btn"
               onClick={() => {
                 actions.onUseStreakSaver();
-                showNote(t('Streak saved — armor color preserved'));
+                triggerBounce(t('Streak saved — armor color preserved'));
               }}
               className="w-full min-h-[48px] rounded-full border border-white/[0.12] text-accent-3 font-semibold text-xs px-4 inline-flex items-center justify-center gap-1.5"
             >
@@ -405,13 +457,13 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
         </div>
       ) : (
         <div className="space-y-1" data-testid="mode-active">
-          <div className="flex items-center justify-between pt-1 pb-1">
+          <div className="flex items-center justify-between pt-0.5 pb-1">
             <h2 className="text-xs font-semibold text-text-dim">{t('Charge today’s energy')}</h2>
             <button
               type="button"
               onClick={() => {
                 actions.onResetDay();
-                setFeedback(null);
+                setCustomSpeech(null);
               }}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-dim min-h-[32px] px-1"
             >
@@ -434,14 +486,29 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
                         : HeartPulse;
               const onTap =
                 item.id === 'workout'
-                  ? () => { actions.onLogWorkout(30); showNote(t('Workout charged (+50 energy)')); }
+                  ? () => {
+                      actions.onLogWorkout(30);
+                      triggerBounce(t('Workout charged (+50 energy)'), 50);
+                    }
                   : item.id === 'nutrition'
-                    ? () => { actions.onLogMeal(); showNote(t('Meal logged (+10 energy)')); }
+                    ? () => {
+                        actions.onLogMeal();
+                        triggerBounce(t('Meal logged (+10 energy)'), 10);
+                      }
                     : item.id === 'steps'
-                      ? () => { actions.onAddSteps(); showNote(t('Steps added (+10 energy)')); }
+                      ? () => {
+                          actions.onAddSteps();
+                          triggerBounce(t('Steps added (+10 energy)'), 10);
+                        }
                       : item.id === 'hydration'
-                        ? () => { actions.onAddWater(); showNote(t('Water logged (+5 energy)')); }
-                        : () => { actions.onLogRecovery(); showNote(t('Recovery logged (+10 energy)')); };
+                        ? () => {
+                            actions.onAddWater();
+                            triggerBounce(t('Water logged (+5 energy)'), 5);
+                          }
+                        : () => {
+                            actions.onLogRecovery();
+                            triggerBounce(t('Recovery logged (+10 energy)'), 10);
+                          };
 
               return (
                 <button
@@ -513,6 +580,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
                     tierId={activeTier.id}
                     theme={theme}
                     size={32}
+                    alive={true}
                     forceError={forceImageError}
                     alt={t('Tier flame')}
                   />
@@ -572,7 +640,7 @@ const CharacterScreenInner: React.FC<CharacterScreenProps> = ({
               type="button"
               onClick={() => {
                 actions.onUseStreakSaver();
-                showNote(t('Streak saver active'));
+                triggerBounce(t('Streak saver active'));
                 setEvolutionOpen(false);
               }}
               disabled={snapshot.streakSaversRemaining <= 0}

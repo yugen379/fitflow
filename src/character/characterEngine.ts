@@ -409,3 +409,86 @@ export const buildCharacterSnapshot = (inputIn?: CharacterInput | null): Charact
     visual: resolveCharacterVisual(flowState, tierProgress.tier, theme),
   };
 };
+
+export interface WeekDaySlot {
+  index: number;
+  shortCode: string;
+  status: 'done' | 'saved' | 'today' | 'upcoming';
+}
+
+/**
+ * 7-day Duolingo-style streak progress row showing how close the user is to
+ * completing their current 7-day evolution cycle.
+ */
+export const buildWeekStreakStrip = (
+  streakDaysIn: unknown,
+  streakSavedToday = false,
+): WeekDaySlot[] => {
+  const days = Math.floor(cleanNonNeg(streakDaysIn));
+  const codes = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  // Progress inside the current 7-day block (1..7 when streak > 0, 0 when broken)
+  const completedInCycle = days === 0 ? 0 : ((days - 1) % 7) + 1;
+  return codes.map((shortCode, index) => {
+    const slotNum = index + 1;
+    if (slotNum < completedInCycle) {
+      return { index, shortCode, status: 'done' };
+    }
+    if (slotNum === completedInCycle && completedInCycle > 0) {
+      return { index, shortCode, status: streakSavedToday ? 'saved' : 'done' };
+    }
+    if (slotNum === completedInCycle + 1) {
+      return { index, shortCode, status: 'today' };
+    }
+    return { index, shortCode, status: 'upcoming' };
+  });
+};
+
+/**
+ * Duolingo-style interactive tap reactions: tapping the character makes it
+ * respond with a short, expressive line tailored to its Flow State & Tier.
+ */
+export const getTapReaction = (
+  flowState: FlowStateId,
+  tierId: StreakTierId,
+  tapCount: number,
+): string => {
+  const idx = Math.abs(Math.floor(tapCount)) % 3;
+  if (flowState === 'broken') {
+    const lines = [
+      t('Hey—no guilt. One 15-min session brings my armor right back.'),
+      t('Use a Streak Saver or tap Express Workout. Let’s bounce back.'),
+      t('I’m still in your corner. Ready whenever you are.'),
+    ];
+    return lines[idx];
+  }
+  if (flowState === 'low') {
+    const lines = [
+      t('My armor’s getting dim over here. Let’s move for 10 minutes!'),
+      t('Feed the Energy orb—even a quick walk wakes me up.'),
+      t('Don’t let our fire go cold today. Tap a task below!'),
+    ];
+    return lines[idx];
+  }
+  if (flowState === 'full') {
+    if (tierId === 'apex') {
+      const lines = [
+        t('Day 30+ Apex armor! You built an unstoppable habit.'),
+        t('Full Flow at legendary tier. Nothing slows us down.'),
+        t('Peak energy locked in. Rest well tonight, champion.'),
+      ];
+      return lines[idx];
+    }
+    const lines = [
+      t('FULL FLOW! Armor is blazing at maximum power today.'),
+      t('You crushed it—our streak flame is burning brighter already.'),
+      t('Energy orb is charged! Keep this streak rolling tomorrow.'),
+    ];
+    return lines[idx];
+  }
+  const lines = [
+    t('Armor online! Let’s charge that green Energy orb today.'),
+    t('Tap a workout or recovery below and watch me power up.'),
+    t('Every 7 days our armor and flame evolve—keep going!'),
+  ];
+  return lines[idx];
+};
