@@ -1,21 +1,31 @@
-/* Fitty GPU-only (transform + opacity) animations & overlays.
-   Imported lazily by Fitty components — never blocks cold start.
-   All motion stops cleanly under prefers-reduced-motion or when page is hidden. */
+/* True 2-joint articulated puppet animations for Fitty (12 sliced real-artwork layers).
+   STRICT GPU-ONLY: every @keyframes rule animates ONLY transform and opacity (60 fps).
+   Spring / cubic-bezier easing throughout — zero linear motion, zero hard boxes,
+   anticipation + overshoot-and-settle + delayed secondary ribbon motion. */
 
-/* ── 10 Named Moves ─────────────────────────────────────────────────────── */
+/* ── Root Whole-Body Trajectories (10 Named Moves) ──────────────────────── */
 
-@keyframes fitty-fly-in {
+/* Curved Bezier-like aerial arc from upper-left with eased tumble & spring squash-settle */
+@keyframes fitty-root-fly-in {
   0% {
     opacity: 0;
-    transform: translate3d(-44px, -150px, 0) scale(0.58) rotate(-360deg);
+    transform: translate3d(-76px, -158px, 0) scale(0.54) rotate(-356deg);
   }
-  52% {
+  26% {
     opacity: 1;
-    transform: translate3d(18px, -18px, 0) scale(1.04) rotate(-24deg);
+    transform: translate3d(-18px, -74px, 0) scale(0.84) rotate(-175deg);
+  }
+  56% {
+    opacity: 1;
+    transform: translate3d(20px, -18px, 0) scale(1.03) rotate(-14deg);
   }
   76% {
     opacity: 1;
-    transform: translate3d(0, 8px, 0) scale(1.06, 0.92) rotate(4deg);
+    transform: translate3d(2px, 8px, 0) scale(1.045, 0.945) rotate(3.5deg);
+  }
+  90% {
+    opacity: 1;
+    transform: translate3d(-1px, -3px, 0) scale(0.99, 1.015) rotate(-1deg);
   }
   100% {
     opacity: 1;
@@ -23,113 +33,325 @@
   }
 }
 
-@keyframes fitty-hover {
+/* Smooth sine-like hover bob (6..10px over 2.8..4.4s depending on charge) */
+@keyframes fitty-root-hover {
   0%, 100% {
-    transform: translate3d(0, var(--fitty-base-y, 0px), 0) scale(1);
+    transform: translate3d(0, var(--fitty-base-y, 0px), 0);
   }
   50% {
-    transform: translate3d(0, calc(var(--fitty-base-y, 0px) - var(--fitty-amp, 6px)), 0) scale(1.015);
+    transform: translate3d(0, calc(var(--fitty-base-y, 0px) - var(--fitty-amp, 7px)), 0);
   }
 }
 
-@keyframes fitty-tumble-single {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  45% { transform: translate3d(0, -24px, 0) rotate(195deg) scale(1.05); }
-  82% { transform: translate3d(0, 6px, 0) rotate(368deg) scale(1.04, 0.94); }
-  100% { transform: translate3d(0, 0, 0) rotate(360deg) scale(1); }
+/* Curved arc tumble (single flip with anticipation crouch + landing squash-settle) */
+@keyframes fitty-root-tumble-single {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+  14% { transform: translate3d(-4px, 8px, 0) scale(1.05, 0.93) rotate(-12deg); }
+  46% { transform: translate3d(14px, -32px, 0) scale(0.95, 1.04) rotate(185deg); }
+  78% { transform: translate3d(-3px, 7px, 0) scale(1.045, 0.945) rotate(368deg); }
+  90% { transform: translate3d(0, -2px, 0) scale(0.99, 1.015) rotate(358deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(360deg); }
 }
 
-@keyframes fitty-tumble-double {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  50% { transform: translate3d(0, -34px, 0) rotate(370deg) scale(1.06); }
-  86% { transform: translate3d(0, 7px, 0) rotate(726deg) scale(1.05, 0.93); }
-  100% { transform: translate3d(0, 0, 0) rotate(720deg) scale(1); }
+/* Curved arc double tumble (720 deg flip with anticipation + overshoot settle) */
+@keyframes fitty-root-tumble-double {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+  12% { transform: translate3d(-5px, 9px, 0) scale(1.06, 0.92) rotate(-14deg); }
+  50% { transform: translate3d(16px, -42px, 0) scale(0.94, 1.05) rotate(378deg); }
+  82% { transform: translate3d(-2px, 8px, 0) scale(1.05, 0.94) rotate(728deg); }
+  92% { transform: translate3d(0, -3px, 0) scale(0.99, 1.015) rotate(718deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(720deg); }
 }
 
-@keyframes fitty-wave {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  22% { transform: translate3d(4px, -7px, 0) rotate(6deg); }
-  45% { transform: translate3d(-3px, -9px, 0) rotate(-4deg); }
-  68% { transform: translate3d(4px, -7px, 0) rotate(6deg); }
-  88% { transform: translate3d(0, -2px, 0) rotate(-1deg); }
-}
-
-@keyframes fitty-thumbs-up {
-  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-  35% { transform: translate3d(0, -10px, 0) scale(1.06) rotate(-4deg); }
-  70% { transform: translate3d(0, -6px, 0) scale(1.03) rotate(3deg); }
-  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-}
-
-@keyframes fitty-victory {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  30% { transform: translate3d(0, -18px, 0) scale(1.08); }
-  55% { transform: translate3d(0, -14px, 0) scale(1.05) rotate(3deg); }
-  78% { transform: translate3d(0, -14px, 0) scale(1.05) rotate(-3deg); }
-  100% { transform: translate3d(0, 0, 0) scale(1); }
-}
-
-@keyframes fitty-jump {
+@keyframes fitty-root-jump {
   0% { transform: translate3d(0, 0, 0) scale(1, 1); }
-  22% { transform: translate3d(0, 5px, 0) scale(1.06, 0.92); }
-  52% { transform: translate3d(0, -22px, 0) scale(0.96, 1.07); }
-  80% { transform: translate3d(0, 4px, 0) scale(1.04, 0.95); }
+  18% { transform: translate3d(0, 10px, 0) scale(1.06, 0.92); }
+  48% { transform: translate3d(0, -28px, 0) scale(0.96, 1.055); }
+  78% { transform: translate3d(0, 6px, 0) scale(1.04, 0.95); }
+  90% { transform: translate3d(0, -2px, 0) scale(0.99, 1.01); }
   100% { transform: translate3d(0, 0, 0) scale(1, 1); }
 }
 
-@keyframes fitty-fly-off {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  35% {
-    opacity: 1;
-    transform: translate3d(0, 8px, 0) scale(1.05, 0.94);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(24px, -110px, 0) scale(0.72) rotate(14deg);
-  }
+@keyframes fitty-root-victory {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  14% { transform: translate3d(0, 7px, 0) scale(1.045, 0.94); }
+  38% { transform: translate3d(0, -20px, 0) scale(1.03, 1.04); }
+  70% { transform: translate3d(0, -14px, 0) scale(1.02, 1.02); }
+  88% { transform: translate3d(0, 4px, 0) scale(1.03, 0.96); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
 }
 
-@keyframes fitty-idle-breathe {
-  0%, 100% { transform: translate3d(0, var(--fitty-base-y, 0px), 0) scale(1, 1); }
-  50% { transform: translate3d(0, calc(var(--fitty-base-y, 0px) - 3px), 0) scale(1.012, 1.016); }
+@keyframes fitty-root-fly-off {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+  26% { opacity: 1; transform: translate3d(-4px, 9px, 0) scale(1.045, 0.94) rotate(-4deg); }
+  100% { opacity: 0; transform: translate3d(38px, -132px, 0) scale(0.7) rotate(16deg); }
 }
 
-@keyframes fitty-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  96% { transform: scaleY(0.12); }
+@keyframes fitty-root-idle {
+  0%, 100% { transform: translate3d(0, var(--fitty-base-y, 0px), 0); }
+  50% { transform: translate3d(0, calc(var(--fitty-base-y, 0px) - 4px), 0); }
 }
 
-@keyframes fitty-blink-yawn {
-  0%, 74%, 100% { transform: scaleY(0.55); }
-  86% { transform: scaleY(0.1); }
+/* ── Independent Anatomical Layer Motion (12 Layers + Secondary Delay) ──── */
+
+@keyframes fitty-torso-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.018, 1.012); }
+}
+
+@keyframes fitty-head-alive {
+  0%, 100% { transform: rotate(-1.8deg) translate3d(0, 0px, 0); }
+  50% { transform: rotate(2.2deg) translate3d(0, -1.8px, 0); }
+}
+
+/* Left 2-joint arm subtle hover float */
+@keyframes fitty-arm-l-upper-float {
+  0%, 100% { transform: rotate(0.5deg); }
+  50% { transform: rotate(7.5deg); }
+}
+
+@keyframes fitty-arm-l-forearm-float {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(5.5deg); }
+}
+
+/* Right 2-joint arm subtle hover float */
+@keyframes fitty-arm-r-upper-float {
+  0%, 100% { transform: rotate(-0.5deg); }
+  50% { transform: rotate(-7.5deg); }
+}
+
+@keyframes fitty-arm-r-forearm-float {
+  0%, 100% { transform: rotate(1.5deg); }
+  50% { transform: rotate(-5.5deg); }
+}
+
+/* Secondary-motion translucent glass ribbons — delayed drag behind body & arms! */
+@keyframes fitty-ribbon-l-trail {
+  0%, 100% { transform: translate3d(0px, 2px, 0) rotate(-3.5deg) scale(1, 1); }
+  50% { transform: translate3d(-4px, -5px, 0) rotate(6.5deg) scale(1.03, 0.985); }
+}
+
+@keyframes fitty-ribbon-r-trail {
+  0%, 100% { transform: translate3d(0px, 2px, 0) rotate(3.5deg) scale(1, 1); }
+  50% { transform: translate3d(4px, -5px, 0) rotate(-6.5deg) scale(1.03, 0.985); }
+}
+
+@keyframes fitty-leg-l-float {
+  0%, 100% { transform: rotate(0.8deg) translate3d(0, 0px, 0); }
+  50% { transform: rotate(4.2deg) translate3d(0, -2px, 0); }
+}
+
+@keyframes fitty-leg-r-float {
+  0%, 100% { transform: rotate(-1.2deg) translate3d(0, -1px, 0); }
+  50% { transform: rotate(-5.6deg) translate3d(0, -4.5px, 0); }
+}
+
+@keyframes fitty-shards-a-drift {
+  0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(-4px, -8px, 0) rotate(-2.8deg) scale(1.025); }
+}
+
+@keyframes fitty-shards-b-drift {
+  0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(4.5px, -6.5px, 0) rotate(3.2deg) scale(1.02); }
+}
+
+/* ── Signature 2-Joint Wave Choreography (Anticipation -> 4 Decaying Arcs -> Settle) ── */
+
+/* Right shoulder raises smoothly with anticipation dip, holds while elbow swings, then settles */
+@keyframes fitty-wave-r-upper {
+  0%   { transform: rotate(0deg); }
+  9%   { transform: rotate(7deg); }          /* anticipation dip */
+  24%  { transform: rotate(-54deg); }        /* overshoot lift */
+  32%  { transform: rotate(-47deg); }        /* settle into wave height */
+  54%  { transform: rotate(-50deg); }        /* gentle shoulder breath */
+  74%  { transform: rotate(-45deg); }
+  88%  { transform: rotate(4deg); }          /* soft settle overshoot */
+  100% { transform: rotate(0deg); }
+}
+
+/* Nested right forearm bends at ELBOW (70.5% 33.0%) in 4 smooth decaying arcs! */
+@keyframes fitty-wave-r-forearm {
+  0%   { transform: rotate(0deg); }
+  9%   { transform: rotate(6deg); }          /* anticipation drag */
+  24%  { transform: rotate(-44deg); }        /* arc 1 peak */
+  37%  { transform: rotate(-10deg); }        /* arc 1 back */
+  49%  { transform: rotate(-40deg); }        /* arc 2 peak */
+  61%  { transform: rotate(-15deg); }        /* arc 2 back */
+  72%  { transform: rotate(-32deg); }        /* arc 3 peak (decaying) */
+  81%  { transform: rotate(-18deg); }        /* arc 3 back */
+  90%  { transform: rotate(3deg); }          /* gentle settle overshoot */
+  100% { transform: rotate(0deg); }
+}
+
+/* Right translucent ribbon whips & trails organically behind each forearm swing */
+@keyframes fitty-wave-r-ribbon {
+  0%   { transform: rotate(0deg) scale(1); }
+  14%  { transform: rotate(-8deg) scale(1.02); }
+  29%  { transform: rotate(16deg) scale(1.05, 0.96); }
+  42%  { transform: rotate(-11deg) scale(0.98, 1.03); }
+  54%  { transform: rotate(13deg) scale(1.04, 0.97); }
+  66%  { transform: rotate(-8deg) scale(0.99, 1.02); }
+  78%  { transform: rotate(9deg) scale(1.02, 0.98); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+/* Counter-balance left arm & friendly head tilt during wave */
+@keyframes fitty-wave-l-upper {
+  0%, 100% { transform: rotate(0deg); }
+  28%, 74% { transform: rotate(9deg); }
+}
+
+@keyframes fitty-wave-head {
+  0%   { transform: rotate(0deg) translate3d(0, 0, 0); }
+  14%  { transform: rotate(2deg) translate3d(0, 1px, 0); }
+  28%  { transform: rotate(-7.5deg) translate3d(-1px, -2.5px, 0); }
+  74%  { transform: rotate(-6deg) translate3d(-1px, -2px, 0); }
+  90%  { transform: rotate(1.5deg) translate3d(0, 0, 0); }
+  100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+}
+
+/* ── Other 2-Joint Articulated Moves (Thumbs-Up, Victory, Jump) ─────────── */
+
+@keyframes fitty-thumbs-r-upper {
+  0%   { transform: rotate(0deg); }
+  12%  { transform: rotate(6deg); }
+  30%  { transform: rotate(-38deg); }
+  74%  { transform: rotate(-34deg); }
+  90%  { transform: rotate(3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-thumbs-r-forearm {
+  0%   { transform: rotate(0deg); }
+  12%  { transform: rotate(4deg); }
+  32%  { transform: rotate(-30deg); }
+  74%  { transform: rotate(-26deg); }
+  90%  { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-victory-l-upper {
+  0%   { transform: rotate(0deg); }
+  14%  { transform: rotate(-8deg); }
+  34%  { transform: rotate(52deg); }
+  72%  { transform: rotate(46deg); }
+  90%  { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-victory-l-forearm {
+  0%   { transform: rotate(0deg); }
+  14%  { transform: rotate(-5deg); }
+  36%  { transform: rotate(24deg); }
+  72%  { transform: rotate(20deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-victory-r-upper {
+  0%   { transform: rotate(0deg); }
+  14%  { transform: rotate(8deg); }
+  34%  { transform: rotate(-52deg); }
+  72%  { transform: rotate(-46deg); }
+  90%  { transform: rotate(3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-victory-r-forearm {
+  0%   { transform: rotate(0deg); }
+  14%  { transform: rotate(5deg); }
+  36%  { transform: rotate(-24deg); }
+  72%  { transform: rotate(-20deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-jump-l-upper {
+  0%   { transform: rotate(0deg); }
+  18%  { transform: rotate(-12deg); }
+  48%  { transform: rotate(36deg); }
+  82%  { transform: rotate(-4deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-jump-r-upper {
+  0%   { transform: rotate(0deg); }
+  18%  { transform: rotate(12deg); }
+  48%  { transform: rotate(-36deg); }
+  82%  { transform: rotate(4deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-jump-l-forearm {
+  0%   { transform: rotate(0deg); }
+  18%  { transform: rotate(-8deg); }
+  50%  { transform: rotate(22deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-jump-r-forearm {
+  0%   { transform: rotate(0deg); }
+  18%  { transform: rotate(8deg); }
+  50%  { transform: rotate(-22deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fitty-leg-l-jump {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  18% { transform: rotate(7deg) translate3d(0, 2px, 0); }
+  48% { transform: rotate(-11deg) translate3d(0, -5px, 0); }
+}
+
+@keyframes fitty-leg-r-jump {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  18% { transform: rotate(-7deg) translate3d(0, 2px, 0); }
+  48% { transform: rotate(11deg) translate3d(0, -6px, 0); }
+}
+
+/* ── Soft Radial Eye-Glow Pulse, Blink & Luminous Energy Motes ──────────── */
+
+/* Smooth eye-glow pulse / natural blink (pure opacity + transform, ZERO black boxes!) */
+@keyframes fitty-eye-blink-soft {
+  0%, 91%, 100% { opacity: 1; transform: scale(1, 1); }
+  94.5% { opacity: 0.14; transform: scale(1.04, 0.22); }
+  97.5% { opacity: 1; transform: scale(1, 1); }
+}
+
+@keyframes fitty-eye-yawn-soft {
+  0%, 72%, 100% { opacity: 1; transform: scale(1, 1); }
+  84% { opacity: 0.12; transform: scale(0.95, 0.18); }
+  94% { opacity: 1; transform: scale(1, 1); }
+}
+
+@keyframes fitty-eye-excited-flash {
+  0%, 100% { opacity: 0.88; transform: scale(1, 1); }
+  50% { opacity: 1; transform: scale(1.12, 1.08); }
+}
+
+@keyframes fitty-core-pulse {
+  0%, 100% { opacity: 0.86; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.05); }
 }
 
 @keyframes fitty-flicker {
-  0%, 100% { opacity: 0.78; }
-  45% { opacity: 0.68; }
-  52% { opacity: 0.48; }
-  60% { opacity: 0.76; }
-  82% { opacity: 0.56; }
+  0%, 100% { opacity: 0.86; }
+  44% { opacity: 0.72; }
+  52% { opacity: 0.52; }
+  60% { opacity: 0.84; }
+  84% { opacity: 0.62; }
 }
 
-@keyframes fitty-spark-drift {
-  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.5); }
-  30% { opacity: 0.95; transform: translate3d(var(--sx, 12px), var(--sy, -16px), 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(calc(var(--sx, 12px) * 1.9), calc(var(--sy, -16px) * 2.1), 0) scale(0.3); }
+/* Soft radial-gradient luminous motes for FULL charge (zero square boxes!) */
+@keyframes fitty-mote-drift {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.45); }
+  32% { opacity: 0.92; transform: translate3d(var(--sx, 12px), var(--sy, -18px), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(calc(var(--sx, 12px) * 1.85), calc(var(--sy, -18px) * 2.05), 0) scale(0.25); }
 }
 
 @keyframes fitty-shard-burst {
   0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(var(--bx, 48px), var(--by, -48px), 0) scale(1.05) rotate(140deg); }
-}
-
-@keyframes fitty-hand-wave-pulse {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.78; }
-  50% { transform: translate3d(4px, -10px, 0) scale(1.22); opacity: 1; }
+  22% { opacity: 0.92; }
+  100% { opacity: 0; transform: translate3d(var(--bx, 48px), var(--by, -48px), 0) scale(1.08) rotate(110deg); }
 }
 
 @keyframes fitty-bubble-in {
@@ -137,25 +359,140 @@
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-.fitty-move-fly-in { animation: fitty-fly-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.fitty-move-hover { animation: fitty-hover var(--fitty-hover-dur, 3.1s) ease-in-out infinite; }
-.fitty-move-tumble { animation: fitty-tumble-single 580ms ease-out both; }
-.fitty-move-tumble-double { animation: fitty-tumble-double 760ms ease-out both; }
-.fitty-move-wave { animation: fitty-wave 480ms ease-out both; }
-.fitty-move-thumbs-up { animation: fitty-thumbs-up 520ms ease-out both; }
-.fitty-move-victory { animation: fitty-victory 620ms ease-out both; }
-.fitty-move-jump { animation: fitty-jump 420ms ease-out both; }
-.fitty-move-tilt { transition: transform 200ms ease-out; }
-.fitty-move-fly-off { animation: fitty-fly-off 240ms ease-in forwards; }
-.fitty-move-idle { animation: fitty-idle-breathe var(--fitty-hover-dur, 3.8s) ease-in-out infinite; }
+/* ── Root Move Bindings (cubic-bezier springs, zero linear) ─────────────── */
 
-.fitty-eye-blink { animation: fitty-blink 4.4s ease-in-out infinite; transform-origin: center; }
-.fitty-eye-yawn { animation: fitty-blink-yawn 5.2s ease-in-out infinite; transform-origin: center; }
-.fitty-exhausted-flicker { animation: fitty-flicker 3.6s ease-in-out infinite; }
-.fitty-spark { animation: fitty-spark-drift 1.4s ease-out infinite; }
-.fitty-burst-shard { animation: fitty-shard-burst 750ms ease-out forwards; }
-.fitty-hand-wave { animation: fitty-hand-wave-pulse 380ms ease-out 2; }
-.fitty-bubble-enter { animation: fitty-bubble-in 240ms ease-out both; }
+.fitty-move-fly-in { animation: fitty-root-fly-in 640ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-hover { animation: fitty-root-hover var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-move-tumble { animation: fitty-root-tumble-single 680ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-tumble-double { animation: fitty-root-tumble-double 860ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-wave { animation: fitty-root-hover var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-move-thumbs-up { animation: fitty-root-hover var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-move-victory { animation: fitty-root-victory 780ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-jump { animation: fitty-root-jump 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-tilt { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.fitty-move-fly-off { animation: fitty-root-fly-off 280ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.fitty-move-idle { animation: fitty-root-idle var(--fitty-hover-dur, 3.8s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+
+/* ── Per-Layer Pivot Bindings (Exact 420 x 460 Anatomical Coordinates) ──── */
+
+.fitty-layer-torso {
+  transform-origin: 50% 34%;
+  animation: fitty-torso-breathe var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.fitty-layer-head {
+  transform-origin: 50% 17.8%;
+  animation: fitty-head-alive calc(var(--fitty-hover-dur, 3.4s) * 1.18) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.fitty-layer-arm-l-upper {
+  transform-origin: 37.6% 22.2%;
+  animation: fitty-arm-l-upper-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.fitty-layer-arm-l-forearm {
+  transform-origin: 29.5% 33.0%;
+  animation: fitty-arm-l-forearm-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -160ms infinite;
+}
+.fitty-layer-arm-r-upper {
+  transform-origin: 62.4% 22.2%;
+  animation: fitty-arm-r-upper-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.fitty-layer-arm-r-forearm {
+  transform-origin: 70.5% 33.0%;
+  animation: fitty-arm-r-forearm-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -160ms infinite;
+}
+/* Secondary-motion ribbons lag 240ms behind the hover & arm motion */
+.fitty-layer-ribbon-l {
+  transform-origin: 24% 40%;
+  animation: fitty-ribbon-l-trail var(--fitty-ribbon-dur, 3.5s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -260ms infinite;
+}
+.fitty-layer-ribbon-r {
+  transform-origin: 76% 40%;
+  animation: fitty-ribbon-r-trail var(--fitty-ribbon-dur, 3.5s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -260ms infinite;
+}
+.fitty-layer-leg-l {
+  transform-origin: 43.8% 46.1%;
+  animation: fitty-leg-l-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -120ms infinite;
+}
+.fitty-layer-leg-r {
+  transform-origin: 56.2% 46.1%;
+  animation: fitty-leg-r-float var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) -180ms infinite;
+}
+.fitty-layer-shards-a {
+  transform-origin: 50% 50%;
+  animation: fitty-shards-a-drift calc(var(--fitty-ribbon-dur, 3.5s) * 1.15) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.fitty-layer-shards-b {
+  transform-origin: 50% 50%;
+  animation: fitty-shards-b-drift calc(var(--fitty-ribbon-dur, 3.5s) * 1.38) cubic-bezier(0.45, 0.05, 0.55, 0.95) -320ms infinite;
+}
+
+/* ── Move-Specific 2-Joint Articulated Overrides ────────────────────────── */
+
+.fitty-move-wave .fitty-layer-arm-r-upper {
+  animation: fitty-wave-r-upper 1120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-wave .fitty-layer-arm-r-forearm {
+  animation: fitty-wave-r-forearm 1120ms cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+.fitty-move-wave .fitty-layer-ribbon-r {
+  animation: fitty-wave-r-ribbon 1120ms cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+.fitty-move-wave .fitty-layer-arm-l-upper {
+  animation: fitty-wave-l-upper 1120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-wave .fitty-layer-head {
+  animation: fitty-wave-head 1120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fitty-move-thumbs-up .fitty-layer-arm-r-upper {
+  animation: fitty-thumbs-r-upper 880ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-thumbs-up .fitty-layer-arm-r-forearm {
+  animation: fitty-thumbs-r-forearm 880ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fitty-move-victory .fitty-layer-arm-l-upper {
+  animation: fitty-victory-l-upper 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-victory .fitty-layer-arm-l-forearm {
+  animation: fitty-victory-l-forearm 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-victory .fitty-layer-arm-r-upper {
+  animation: fitty-victory-r-upper 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-victory .fitty-layer-arm-r-forearm {
+  animation: fitty-victory-r-forearm 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fitty-move-jump .fitty-layer-arm-l-upper {
+  animation: fitty-jump-l-upper 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-jump .fitty-layer-arm-r-upper {
+  animation: fitty-jump-r-upper 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-jump .fitty-layer-arm-l-forearm {
+  animation: fitty-jump-l-forearm 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-jump .fitty-layer-arm-r-forearm {
+  animation: fitty-jump-r-forearm 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-jump .fitty-layer-leg-l {
+  animation: fitty-leg-l-jump 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fitty-move-jump .fitty-layer-leg-r {
+  animation: fitty-leg-r-jump 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Soft radial eye-glow animations (no black boxes, no hard edges) */
+.fitty-eye-normal { animation: fitty-eye-blink-soft 4.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-eye-slow { animation: fitty-eye-yawn-soft 5.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-eye-excited { animation: fitty-eye-excited-flash 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-eye-still { animation: none; }
+
+.fitty-core-bloom { animation: fitty-core-pulse var(--fitty-hover-dur, 3.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-exhausted-flicker { animation: fitty-flicker 3.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.fitty-mote { animation: fitty-mote-drift 1.65s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.fitty-burst-shard { animation: fitty-shard-burst 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.fitty-bubble-enter { animation: fitty-bubble-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* Pause ALL animations when hidden/backgrounded to save battery */
 .fitty-paused,
@@ -175,12 +512,25 @@
   .fitty-move-jump,
   .fitty-move-fly-off,
   .fitty-move-idle,
-  .fitty-eye-blink,
-  .fitty-eye-yawn,
+  .fitty-layer-torso,
+  .fitty-layer-head,
+  .fitty-layer-arm-l-upper,
+  .fitty-layer-arm-l-forearm,
+  .fitty-layer-arm-r-upper,
+  .fitty-layer-arm-r-forearm,
+  .fitty-layer-ribbon-l,
+  .fitty-layer-ribbon-r,
+  .fitty-layer-leg-l,
+  .fitty-layer-leg-r,
+  .fitty-layer-shards-a,
+  .fitty-layer-shards-b,
+  .fitty-eye-normal,
+  .fitty-eye-slow,
+  .fitty-eye-excited,
+  .fitty-core-bloom,
   .fitty-exhausted-flicker,
-  .fitty-spark,
+  .fitty-mote,
   .fitty-burst-shard,
-  .fitty-hand-wave,
   .fitty-bubble-enter {
     animation: none !important;
     transition: opacity 200ms ease-out !important;

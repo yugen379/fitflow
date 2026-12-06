@@ -10,9 +10,9 @@ export type FittyChargeLevel = 'full' | 'good' | 'low' | 'exhausted';
 
 /**
  * Single source of truth for charge-level boundaries (0..100 score).
- *   80..100 -> full       (bright neon lime)
+ *   80..100 -> full       (bright neon lime/green)
  *   60..79  -> good       (steady original green)
- *   35..59  -> low        (dim warm gold / amber)
+ *   35..59  -> low        (dimmed FitFlow gold token --accent-4)
  *   0..34   -> exhausted  (very dim desaturated flicker — rest, never red/shame)
  */
 export const CHARGE_THRESHOLDS = {
@@ -26,15 +26,26 @@ export interface FittyChargeVisualSpec {
   level: FittyChargeLevel;
   /** Semantic FitFlow CSS variable token from DESIGN.md / src/index.css (no red). */
   glowToken: string;
-  /** CSS filter applied smoothly (400ms) to shift Fitty's glow colour cleanly. */
+  /** Primary energy colour for radial glow gradients & UI accents (dark / light). */
+  energyDark: string;
+  energyLight: string;
+  /** Soft tight radial-gradient core bloom behind Fitty (zero drop-shadow mud!). */
+  bodyBloomDark: string;
+  bodyBloomLight: string;
+  /** Soft radial-gradient eye & hand bloom colour stops (screen-blended, transparent edges). */
+  eyeBloomDark: string;
+  eyeBloomLight: string;
+  /** Smooth 400ms artwork colour/luminance adjustment (NO whole-box drop-shadow halo!). */
   suitFilterDark: string;
   suitFilterLight: string;
-  /** Hover animation speed multiplier & amplitude feel. */
+  /** Hover & limb animation speed & amplitude (smooth sine bob 6..10px for active states). */
   hoverDurationSec: number;
   hoverAmplitudePx: number;
   /** Vertical resting offset in px (exhausted hovers slightly lower). */
   hoverBaseOffsetPx: number;
-  /** Show crackling spark particles (full charge only). */
+  /** Secondary ribbon & shard drift duration. */
+  ribbonDurationSec: number;
+  /** Show soft feathered luminous energy motes (full charge only). */
   sparks: boolean;
   /** Gentle low-battery flicker (exhausted only). */
   flicker: boolean;
@@ -46,11 +57,23 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
   full: {
     level: 'full',
     glowToken: 'var(--accent)',
-    suitFilterDark: 'brightness(1.16) saturate(1.28) drop-shadow(0 0 18px rgba(204,255,0,0.55))',
-    suitFilterLight: 'brightness(1.06) saturate(1.22) drop-shadow(0 2px 10px rgba(62,127,0,0.42))',
-    hoverDurationSec: 2.1,
+    energyDark: '#CCFF00',
+    energyLight: '#3E7F00',
+    // Crisp tight emerald-neon bloom — strictly green/lime, ZERO yellow-olive mud!
+    bodyBloomDark:
+      'radial-gradient(ellipse at 50% 46%, rgba(42, 232, 118, 0.24) 0%, rgba(74, 222, 128, 0.08) 38%, rgba(42, 232, 118, 0) 64%)',
+    bodyBloomLight:
+      'radial-gradient(ellipse at 50% 46%, rgba(46, 125, 50, 0.14) 0%, rgba(74, 222, 128, 0.05) 38%, rgba(46, 125, 50, 0) 64%)',
+    eyeBloomDark:
+      'radial-gradient(ellipse at center, rgba(220, 255, 210, 0.92) 0%, rgba(74, 222, 128, 0.50) 42%, rgba(42, 232, 118, 0) 70%)',
+    eyeBloomLight:
+      'radial-gradient(ellipse at center, rgba(220, 255, 210, 0.66) 0%, rgba(74, 222, 128, 0.28) 42%, rgba(42, 232, 118, 0) 70%)',
+    suitFilterDark: 'brightness(1.10) saturate(1.16)',
+    suitFilterLight: 'brightness(1.03) saturate(1.12)',
+    hoverDurationSec: 2.8,
     hoverAmplitudePx: 9,
     hoverBaseOffsetPx: -4,
+    ribbonDurationSec: 2.5,
     sparks: true,
     flicker: false,
     defaultFace: 'excited',
@@ -58,11 +81,22 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
   good: {
     level: 'good',
     glowToken: 'var(--color-accent-soft)',
-    suitFilterDark: 'brightness(1.0) saturate(1.0) drop-shadow(0 0 10px rgba(198,255,61,0.28))',
-    suitFilterLight: 'brightness(1.0) saturate(1.0) drop-shadow(0 2px 6px rgba(11,18,32,0.22))',
-    hoverDurationSec: 3.1,
-    hoverAmplitudePx: 5,
+    energyDark: '#4ADE80',
+    energyLight: '#2E7D32',
+    bodyBloomDark:
+      'radial-gradient(ellipse at 50% 46%, rgba(42, 232, 118, 0.15) 0%, rgba(74, 222, 128, 0.05) 36%, rgba(42, 232, 118, 0) 62%)',
+    bodyBloomLight:
+      'radial-gradient(ellipse at 50% 46%, rgba(46, 125, 50, 0.09) 0%, rgba(46, 125, 50, 0.03) 36%, rgba(46, 125, 50, 0) 62%)',
+    eyeBloomDark:
+      'radial-gradient(ellipse at center, rgba(210, 255, 220, 0.78) 0%, rgba(74, 222, 128, 0.38) 42%, rgba(42, 232, 118, 0) 70%)',
+    eyeBloomLight:
+      'radial-gradient(ellipse at center, rgba(210, 255, 220, 0.50) 0%, rgba(74, 222, 128, 0.20) 42%, rgba(42, 232, 118, 0) 70%)',
+    suitFilterDark: 'brightness(1.0) saturate(1.0)',
+    suitFilterLight: 'brightness(1.0) saturate(1.0)',
+    hoverDurationSec: 3.4,
+    hoverAmplitudePx: 7,
     hoverBaseOffsetPx: 0,
+    ribbonDurationSec: 3.5,
     sparks: false,
     flicker: false,
     defaultFace: 'happy',
@@ -70,12 +104,23 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
   low: {
     level: 'low',
     glowToken: 'var(--accent-4)',
-    // Hue-rotate neon-green (~100deg) down toward FitFlow warm gold/amber (~42deg)
-    suitFilterDark: 'hue-rotate(-58deg) brightness(0.84) saturate(0.88) drop-shadow(0 0 10px rgba(255,184,0,0.30))',
-    suitFilterLight: 'hue-rotate(-58deg) brightness(0.92) saturate(0.90) drop-shadow(0 2px 6px rgba(163,106,0,0.28))',
+    energyDark: '#FFB800',
+    energyLight: '#A36A00',
+    bodyBloomDark:
+      'radial-gradient(ellipse at 50% 46%, rgba(255, 184, 0, 0.18) 0%, rgba(255, 184, 0, 0.05) 36%, rgba(255, 184, 0, 0) 64%)',
+    bodyBloomLight:
+      'radial-gradient(ellipse at 50% 46%, rgba(163, 106, 0, 0.11) 0%, rgba(255, 184, 0, 0.04) 38%, rgba(163, 106, 0, 0) 64%)',
+    eyeBloomDark:
+      'radial-gradient(ellipse at center, rgba(255, 226, 150, 0.56) 0%, rgba(255, 184, 0, 0.28) 42%, rgba(255, 184, 0, 0) 70%)',
+    eyeBloomLight:
+      'radial-gradient(ellipse at center, rgba(255, 214, 110, 0.42) 0%, rgba(255, 184, 0, 0.18) 42%, rgba(255, 184, 0, 0) 70%)',
+    // True warm FitFlow gold (--accent-4 #FFB800), dimmed — zero yellow-olive!
+    suitFilterDark: 'hue-rotate(-88deg) brightness(0.88) saturate(0.92)',
+    suitFilterLight: 'hue-rotate(-88deg) brightness(0.92) saturate(0.92)',
     hoverDurationSec: 4.4,
-    hoverAmplitudePx: 3,
-    hoverBaseOffsetPx: 4,
+    hoverAmplitudePx: 4,
+    hoverBaseOffsetPx: 5,
+    ribbonDurationSec: 5.0,
     sparks: false,
     flicker: false,
     defaultFace: 'tired',
@@ -83,12 +128,22 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
   exhausted: {
     level: 'exhausted',
     glowToken: 'var(--text-dim)',
-    // Very dim, desaturated cool-warm tone — never red or scary
-    suitFilterDark: 'hue-rotate(-54deg) brightness(0.64) saturate(0.28) drop-shadow(0 0 5px rgba(139,149,168,0.22))',
-    suitFilterLight: 'hue-rotate(-54deg) brightness(0.76) saturate(0.32) drop-shadow(0 2px 5px rgba(63,76,96,0.22))',
+    energyDark: '#8B95A8',
+    energyLight: '#626E80',
+    bodyBloomDark:
+      'radial-gradient(ellipse at 50% 46%, rgba(139, 149, 168, 0.12) 0%, rgba(139, 149, 168, 0.03) 36%, rgba(139, 149, 168, 0) 65%)',
+    bodyBloomLight:
+      'radial-gradient(ellipse at 50% 46%, rgba(98, 110, 128, 0.08) 0%, rgba(98, 110, 128, 0) 65%)',
+    eyeBloomDark:
+      'radial-gradient(ellipse at center, rgba(185, 198, 218, 0.34) 0%, rgba(139, 149, 168, 0.14) 38%, rgba(139, 149, 168, 0) 70%)',
+    eyeBloomLight:
+      'radial-gradient(ellipse at center, rgba(160, 174, 196, 0.24) 0%, rgba(139, 149, 168, 0.08) 38%, rgba(139, 149, 168, 0) 70%)',
+    suitFilterDark: 'hue-rotate(-48deg) brightness(0.68) saturate(0.28)',
+    suitFilterLight: 'hue-rotate(-48deg) brightness(0.78) saturate(0.32)',
     hoverDurationSec: 5.8,
-    hoverAmplitudePx: 2,
-    hoverBaseOffsetPx: 10,
+    hoverAmplitudePx: 2.5,
+    hoverBaseOffsetPx: 11,
+    ribbonDurationSec: 7.0,
     sparks: false,
     flicker: true,
     defaultFace: 'sleepy',
@@ -162,7 +217,6 @@ export const deriveChargeScoreFromToday = (input: HomeRecoveryInput): number => 
   let score = 62; // Neutral baseline when minimal signals exist
 
   if (sleep !== null && sleep > 0) {
-    // 7-9h boosts charge (+18), <5h drains charge (-24)
     if (sleep >= 7.5) score += 18;
     else if (sleep >= 6) score += 8;
     else if (sleep >= 5) score -= 10;
@@ -184,7 +238,6 @@ export const deriveChargeScoreFromToday = (input: HomeRecoveryInput): number => 
 
   score += Math.min(10, streak);
 
-  // Heavy same-day training load reduces remaining battery naturally
   if (workouts > 0 || mins > 0) {
     const load = Math.min(44, mins * 0.5 + workouts * 6);
     score -= Math.round(load);

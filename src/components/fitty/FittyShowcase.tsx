@@ -220,7 +220,7 @@ export const FittyShowcase: React.FC = () => {
                   </p>
 
                   <div
-                    style={{ height: isDesktop ? '288px' : '45dvh', maxHeight: 330, aspectRatio: '420 / 459' }}
+                    style={{ height: isDesktop ? '288px' : '45dvh', maxHeight: 330, aspectRatio: '420 / 460', overflow: 'visible' }}
                     className="flex items-center justify-center"
                   >
                     <FittyCharacter

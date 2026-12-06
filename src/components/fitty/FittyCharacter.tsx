@@ -1,6 +1,16 @@
-import React, { Component, useEffect, useState } from 'react';
-import fitty1x from '../../assets/fitty/fitty-cutout-1x.webp';
-import fitty2x from '../../assets/fitty/fitty-cutout-2x.webp';
+import React, { Component, useEffect, useRef, useState } from 'react';
+import layerHead from '../../assets/fitty/layer-head.webp';
+import layerTorso from '../../assets/fitty/layer-torso.webp';
+import layerArmLeftUpper from '../../assets/fitty/layer-arm-left-upper.webp';
+import layerArmLeftForearm from '../../assets/fitty/layer-arm-left-forearm.webp';
+import layerArmRightUpper from '../../assets/fitty/layer-arm-right-upper.webp';
+import layerArmRightForearm from '../../assets/fitty/layer-arm-right-forearm.webp';
+import layerRibbonsLeft from '../../assets/fitty/layer-ribbons-left.webp';
+import layerRibbonsRight from '../../assets/fitty/layer-ribbons-right.webp';
+import layerLegLeft from '../../assets/fitty/layer-leg-left.webp';
+import layerLegRight from '../../assets/fitty/layer-leg-right.webp';
+import layerShardsA from '../../assets/fitty/layer-shards-a.webp';
+import layerShardsB from '../../assets/fitty/layer-shards-b.webp';
 import { t } from '../../i18n/i18n';
 import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 import type { FittyFace, FittyMove } from './fittyStateMachine';
@@ -23,216 +33,23 @@ export interface FittyCharacterProps {
   className?: string;
 }
 
-const EYE_COLOUR: Record<FittyChargeLevel, { dark: string; light: string }> = {
-  full: { dark: '#CCFF00', light: '#3E7F00' },
-  good: { dark: '#9CFF1F', light: '#4A8F00' },
-  low: { dark: '#FFB800', light: '#A36A00' },
-  exhausted: { dark: '#9AA5B8', light: '#626E80' },
+const LAYER_IMG_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  objectFit: 'contain',
+  userSelect: 'none',
+  pointerEvents: 'none',
 };
 
-/**
- * Visor eye-glow overlay positioned over Fitty's exact measured visor coordinates
- * (left eye 46.7%/10.1%, right eye 53.2%/10.6% in the 420x459 cutout).
- * Implements all 8 named face reactions without altering Fitty's artwork.
- */
-const VisorEyesOverlay: React.FC<{
-  face: FittyFace;
-  charge: FittyChargeLevel;
-  theme: 'dark' | 'light';
-  lookX: number;
-  lookY: number;
-}> = ({ face, charge, theme, lookX, lookY }) => {
-  const color = theme === 'light' ? EYE_COLOUR[charge].light : EYE_COLOUR[charge].dark;
-  const opacity =
-    charge === 'full' ? 1 : charge === 'good' ? 0.92 : charge === 'low' ? 0.72 : 0.45;
-  const dx = Math.max(-3, Math.min(3, lookX * 3));
-  const dy = Math.max(-2.5, Math.min(2.5, lookY * 2.5));
-  const blinkClass =
-    face === 'tired' ? 'fitty-eye-yawn' : face === 'sleepy' ? '' : 'fitty-eye-blink';
-
-  const renderEye = (side: 'left' | 'right') => {
-    const cx = side === 'left' ? 46.7 : 53.2;
-    const cy = side === 'left' ? 10.2 : 10.5;
-    switch (face) {
-      case 'happy':
-        // Bright upward curved smile-eyes
-        return (
-          <path
-            d={`M ${cx - 2.2} ${cy + 0.6} Q ${cx} ${cy - 1.5} ${cx + 2.2} ${cy + 0.6}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.25"
-            strokeLinecap="round"
-          />
-        );
-      case 'excited':
-        // Wide glowing eyes
-        return (
-          <ellipse cx={cx} cy={cy} rx="2.3" ry="1.5" fill={color} />
-        );
-      case 'tired':
-        // Half-closed dim eyes
-        return (
-          <g>
-            <line
-              x1={cx - 2.1}
-              y1={cy + 0.2}
-              x2={cx + 2.1}
-              y2={cy + 0.2}
-              stroke={color}
-              strokeWidth="0.95"
-              strokeLinecap="round"
-            />
-            <ellipse cx={cx} cy={cy + 0.55} rx="1.6" ry="0.45" fill={color} opacity="0.7" />
-          </g>
-        );
-      case 'sleepy':
-        // Almost closed soft slits
-        return (
-          <path
-            d={`M ${cx - 2.0} ${cy + 0.4} Q ${cx} ${cy + 1.1} ${cx + 2.0} ${cy + 0.4}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="0.85"
-            strokeLinecap="round"
-          />
-        );
-      case 'wink':
-        if (side === 'right') {
-          return (
-            <path
-              d={`M ${cx - 2.1} ${cy + 0.5} Q ${cx} ${cy - 1.2} ${cx + 2.1} ${cy + 0.5}`}
-              fill="none"
-              stroke={color}
-              strokeWidth="1.2"
-              strokeLinecap="round"
-            />
-          );
-        }
-        return <ellipse cx={cx} cy={cy} rx="2.0" ry="1.2" fill={color} />;
-      case 'surprised':
-        // Popped wide circular eyes
-        return (
-          <circle cx={cx} cy={cy} r="2.0" fill="none" stroke={color} strokeWidth="1.25" />
-        );
-      case 'proud':
-        // Confident soft squint
-        return (
-          <path
-            d={`M ${cx - 2.1} ${cy + 0.2} L ${cx} ${cy - 0.6} L ${cx + 2.1} ${cy + 0.2}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        );
-      case 'worried-but-kind':
-        // Gentle empathetic slight upward inner tilt (never sad/angry)
-        return side === 'left' ? (
-          <path
-            d={`M ${cx - 2.0} ${cy + 0.7} Q ${cx + 0.2} ${cy - 0.5} ${cx + 1.9} ${cy - 0.4}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.15"
-            strokeLinecap="round"
-          />
-        ) : (
-          <path
-            d={`M ${cx - 1.9} ${cy - 0.4} Q ${cx - 0.2} ${cy - 0.5} ${cx + 2.0} ${cy + 0.7}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.15"
-            strokeLinecap="round"
-          />
-        );
-    }
-  };
-
-  const headTiltDeg =
-    face === 'worried-but-kind'
-      ? -5
-      : face === 'tired' || face === 'sleepy'
-        ? 3
-        : face === 'proud'
-          ? -2
-          : 0;
-
-  return (
-    <svg
-      viewBox="0 0 100 109.3"
-      aria-hidden="true"
-      data-testid="fitty-visor-eyes"
-      data-face={face}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        opacity,
-        transform: `translate3d(${dx}px, ${dy}px, 0) rotate(${headTiltDeg}deg)`,
-        transition: 'transform 220ms ease-out, opacity 400ms ease-out',
-      }}
-    >
-      <g className={blinkClass}>
-        {renderEye('left')}
-        {renderEye('right')}
-      </g>
-    </svg>
-  );
-};
-
-/** Hand-glow overlay positioned over Fitty's left/right hands (21.7%/42.9% & 77.8%/42.9%). */
-const HandGlowOverlay: React.FC<{
-  charge: FittyChargeLevel;
-  move: FittyMove;
-  theme: 'dark' | 'light';
-}> = ({ charge, move, theme }) => {
-  const color = theme === 'light' ? EYE_COLOUR[charge].light : EYE_COLOUR[charge].dark;
-  const activeHand = move === 'wave' || move === 'thumbs-up' || move === 'victory';
-  const baseOpacity =
-    charge === 'full' ? 0.55 : charge === 'good' ? 0.32 : charge === 'low' ? 0.24 : 0.1;
-
-  return (
-    <svg
-      viewBox="0 0 100 109.3"
-      aria-hidden="true"
-      data-testid="fitty-hand-glow"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        transition: 'opacity 400ms ease-out',
-      }}
-    >
-      <circle
-        cx="21.7"
-        cy="46.8"
-        r={activeHand ? 5.6 : 4.2}
-        fill={color}
-        opacity={move === 'victory' ? baseOpacity + 0.2 : baseOpacity}
-      />
-      <circle
-        cx="77.8"
-        cy="46.8"
-        r={activeHand ? 6.2 : 4.2}
-        fill={color}
-        opacity={activeHand ? Math.min(0.85, baseOpacity + 0.3) : baseOpacity}
-        className={activeHand ? 'fitty-hand-wave' : ''}
-      />
-    </svg>
-  );
-};
-
-const SPARK_COORDS = [
-  { left: '22%', top: '34%', sx: '-14px', sy: '-18px', delay: '0ms' },
-  { left: '78%', top: '30%', sx: '16px', sy: '-20px', delay: '260ms' },
-  { left: '30%', top: '62%', sx: '-18px', sy: '-12px', delay: '520ms' },
-  { left: '72%', top: '58%', sx: '16px', sy: '-14px', delay: '780ms' },
-  { left: '50%', top: '18%', sx: '6px', sy: '-22px', delay: '400ms' },
+/** Soft feathered luminous motes (radial-gradient only, ZERO flat boxes). */
+const MOTE_COORDS = [
+  { left: '16%', top: '36%', sx: '-14px', sy: '-20px', delay: '0ms', size: 18 },
+  { left: '80%', top: '30%', sx: '16px', sy: '-22px', delay: '320ms', size: 16 },
+  { left: '24%', top: '62%', sx: '-16px', sy: '-14px', delay: '640ms', size: 14 },
+  { left: '74%', top: '58%', sx: '15px', sy: '-16px', delay: '920ms', size: 16 },
+  { left: '48%', top: '12%', sx: '6px', sy: '-20px', delay: '480ms', size: 14 },
 ];
 
 const BURST_SHARDS = [
@@ -243,6 +60,197 @@ const BURST_SHARDS = [
   { bx: '-24px', by: '-62px' },
   { bx: '28px', by: '-60px' },
 ];
+
+interface EyeGlowProfile {
+  leftOpacity: number;
+  rightOpacity: number;
+  leftScaleX: number;
+  leftScaleY: number;
+  rightScaleX: number;
+  rightScaleY: number;
+  animClass: string;
+  headDim: number;
+}
+
+function getEyeGlowProfile(face: FittyFace, waving: boolean): EyeGlowProfile {
+  const boost = waving ? 0.14 : 0;
+  switch (face) {
+    case 'excited':
+      return {
+        leftOpacity: Math.min(0.82, 0.72 + boost),
+        rightOpacity: Math.min(0.82, 0.72 + boost),
+        leftScaleX: 1.08,
+        leftScaleY: 1.08,
+        rightScaleX: 1.08,
+        rightScaleY: 1.08,
+        animClass: 'fitty-eye-excited',
+        headDim: 1.05,
+      };
+    case 'surprised':
+      return {
+        leftOpacity: 0.88,
+        rightOpacity: 0.88,
+        leftScaleX: 1.16,
+        leftScaleY: 1.24,
+        rightScaleX: 1.16,
+        rightScaleY: 1.24,
+        animClass: 'fitty-eye-still',
+        headDim: 1.07,
+      };
+    case 'proud':
+      return {
+        leftOpacity: Math.min(0.75, 0.62 + boost),
+        rightOpacity: Math.min(0.75, 0.62 + boost),
+        leftScaleX: 1.05,
+        leftScaleY: 0.68,
+        rightScaleX: 1.05,
+        rightScaleY: 0.68,
+        animClass: 'fitty-eye-normal',
+        headDim: 1.02,
+      };
+    case 'wink':
+      return {
+        leftOpacity: Math.min(0.78, 0.68 + boost),
+        rightOpacity: 0.0,
+        leftScaleX: 1.05,
+        leftScaleY: 1.0,
+        rightScaleX: 0.5,
+        rightScaleY: 0.2,
+        animClass: 'fitty-eye-still',
+        headDim: 1.02,
+      };
+    case 'tired':
+      return {
+        leftOpacity: 0.26,
+        rightOpacity: 0.26,
+        leftScaleX: 0.88,
+        leftScaleY: 0.44,
+        rightScaleX: 0.88,
+        rightScaleY: 0.44,
+        animClass: 'fitty-eye-slow',
+        headDim: 0.88,
+      };
+    case 'sleepy':
+      return {
+        leftOpacity: 0.08,
+        rightOpacity: 0.08,
+        leftScaleX: 0.68,
+        leftScaleY: 0.24,
+        rightScaleX: 0.68,
+        rightScaleY: 0.24,
+        animClass: 'fitty-eye-still',
+        headDim: 0.78,
+      };
+    case 'worried-but-kind':
+      return {
+        leftOpacity: 0.58,
+        rightOpacity: 0.58,
+        leftScaleX: 0.96,
+        leftScaleY: 0.86,
+        rightScaleX: 0.96,
+        rightScaleY: 0.86,
+        animClass: 'fitty-eye-normal',
+        headDim: 0.96,
+      };
+    case 'happy':
+    default:
+      return {
+        leftOpacity: Math.min(1, 0.74 + boost),
+        rightOpacity: Math.min(1, 0.74 + boost),
+        leftScaleX: 1.12,
+        leftScaleY: 0.94,
+        rightScaleX: 1.12,
+        rightScaleY: 0.94,
+        animClass: 'fitty-eye-normal',
+        headDim: waving ? 1.05 : 1.0,
+      };
+  }
+}
+
+/**
+ * Pure soft radial-gradient eye-glow overlays positioned directly over Fitty's real
+ * visor eye coordinates (46.9% / 53.1%, 10.2%). Blended via `mix-blend-mode: screen`
+ * with fully transparent edges — ZERO rectangles, ZERO black boxes on any theme!
+ */
+const SoftEyeGlowOverlay: React.FC<{
+  face: FittyFace;
+  eyeBloom: string;
+  lookX: number;
+  lookY: number;
+  waving: boolean;
+}> = ({ face, eyeBloom, lookX, lookY, waving }) => {
+  const p = getEyeGlowProfile(face, waving);
+  const gx = Math.max(-2.4, Math.min(2.4, lookX * 2.4));
+  const gy = Math.max(-1.6, Math.min(1.6, lookY * 1.6));
+
+  const sharedSpot: React.CSSProperties = {
+    position: 'absolute',
+    width: '9.5%',
+    height: '4.6%',
+    borderRadius: '50%',
+    background: eyeBloom,
+    mixBlendMode: 'screen',
+    pointerEvents: 'none',
+    transition: 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 210ms ease-out',
+  };
+
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="fitty-visor-eyes"
+      data-face={face}
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+    >
+      {/* Left visor eye tight soft radial glow (exact real coordinate: 46.9%, 10.2%) */}
+      <div
+        className={p.animClass}
+        style={{
+          position: 'absolute',
+          left: '44.2%',
+          top: '8.9%',
+          width: '5.4%',
+          height: '2.7%',
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          style={{
+            ...sharedSpot,
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            opacity: p.leftOpacity,
+            transform: `translate3d(${gx}px, ${gy}px, 0) scale(${p.leftScaleX}, ${p.leftScaleY})`,
+          }}
+        />
+      </div>
+
+      {/* Right visor eye tight soft radial glow (exact real coordinate: 53.1%, 10.2%) */}
+      <div
+        className={face === 'wink' ? 'fitty-eye-still' : p.animClass}
+        style={{
+          position: 'absolute',
+          left: '50.4%',
+          top: '8.9%',
+          width: '5.4%',
+          height: '2.7%',
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          style={{
+            ...sharedSpot,
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            opacity: p.rightOpacity,
+            transform: `translate3d(${gx}px, ${gy}px, 0) scale(${p.rightScaleX}, ${p.rightScaleY})`,
+          }}
+        />
+      </div>
+    </div>
+  );
+};
 
 export const FittyCharacter: React.FC<FittyCharacterProps> = ({
   charge,
@@ -264,12 +272,27 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   );
   const [imgFailed, setImgFailed] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onVis = () => setHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
+
+  // Replay one-shot animations (wave, jump, tumble, fly-in, victory, thumbs-up) cleanly
+  // on repeated triggers WITHOUT unmounting/popping the DOM!
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || moveKey === 0 || typeof el.getAnimations !== 'function') return;
+    for (const anim of el.getAnimations({ subtree: true })) {
+      const timing = anim.effect?.getComputedTiming();
+      if (timing && timing.iterations !== Infinity) {
+        anim.cancel();
+        anim.play();
+      }
+    }
+  }, [moveKey, move]);
 
   useEffect(() => {
     if (forceImageError) {
@@ -282,84 +305,252 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
 
   const spec = CHARGE_VISUALS[charge];
   const suitFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;
+  const energyColor = theme === 'light' ? spec.energyLight : spec.energyDark;
+  const bodyBloom = theme === 'light' ? spec.bodyBloomLight : spec.bodyBloomDark;
+  const eyeBloom = theme === 'light' ? spec.eyeBloomLight : spec.eyeBloomDark;
+  const eyeProfile = getEyeGlowProfile(face, move === 'wave');
   const moveClass =
     move === 'tumble' && doubleTumble ? 'fitty-move-tumble-double' : `fitty-move-${move}`;
 
-  const tiltDeg = Math.max(-7, Math.min(7, lookX * 7));
-  const tiltY = Math.max(-5, Math.min(5, lookY * 5));
+  // Subtle finger-follow tracking & smooth face reaction posture (210ms blend, zero pop)
+  const headTilt = Math.max(-7, Math.min(7, lookX * 7));
+  const headFaceTilt =
+    face === 'worried-but-kind'
+      ? -6
+      : face === 'wink'
+        ? -5.5
+        : face === 'tired'
+          ? 4
+          : face === 'sleepy'
+            ? 7
+            : face === 'proud'
+              ? -2.5
+              : 0;
+  const headFaceY =
+    face === 'proud'
+      ? -2.5
+      : face === 'surprised'
+        ? -2
+        : face === 'tired'
+          ? 2.5
+          : face === 'sleepy'
+            ? 4.5
+            : 0;
+
+  // Low/exhausted natural arm & ribbon droop
+  const armDroopLeft = charge === 'exhausted' ? -10 : charge === 'low' ? -5.5 : 0;
+  const armDroopRight = -armDroopLeft;
+  const handGlowOpacity =
+    charge === 'full' ? 0.34 : charge === 'good' ? 0.18 : charge === 'low' ? 0.14 : 0.04;
 
   const wrapperVars = {
     '--fitty-hover-dur': `${spec.hoverDurationSec}s`,
     '--fitty-amp': `${spec.hoverAmplitudePx}px`,
     '--fitty-base-y': `${spec.hoverBaseOffsetPx}px`,
+    '--fitty-ribbon-dur': `${spec.ribbonDurationSec}s`,
   } as React.CSSProperties;
 
-  if (imgFailed) {
-    return null;
-  }
+  const handleImgErr = () => {
+    setImgFailed(true);
+    onImageError?.();
+  };
+
+  if (imgFailed) return null;
+
+  // Soft radial-gradient luminous mote fill (green/lime from FitFlow tokens, zero flat squares)
+  const moteGradient =
+    theme === 'dark'
+      ? 'radial-gradient(circle, rgba(232, 255, 160, 0.96) 0%, rgba(74, 222, 128, 0.52) 34%, rgba(74, 222, 128, 0) 70%)'
+      : 'radial-gradient(circle, rgba(62, 127, 0, 0.72) 0%, rgba(74, 222, 128, 0.32) 38%, rgba(74, 222, 128, 0) 70%)';
 
   const content = (
     <div
-      key={`${move}-${moveKey}`}
+      ref={stageRef}
+      data-move-key={moveKey}
       style={{
         ...wrapperVars,
         position: 'relative',
         width: '100%',
         height: '100%',
-        transform: move === 'tilt' ? `translate3d(${lookX * 6}px, ${tiltY}px, 0) rotate(${tiltDeg}deg)` : undefined,
+        overflow: 'visible',
+        transform:
+          move === 'tilt'
+            ? `translate3d(${lookX * 6}px, ${lookY * 4}px, 0) rotate(${headTilt}deg)`
+            : undefined,
       }}
       className={`${moveClass} ${spec.flicker ? 'fitty-exhausted-flicker' : ''}`}
     >
-      {/* Fitty transparent cutout — NO box, NO background rectangle, smooth 400ms charge colour shift */}
+      {/* Tight soft core bloom strictly behind Fitty (zero yellow-olive drop-shadow halo!) */}
       <div
+        aria-hidden="true"
+        data-testid="fitty-body-glow"
+        className="fitty-core-bloom"
+        style={{
+          position: 'absolute',
+          left: '14%',
+          top: '10%',
+          width: '72%',
+          height: '66%',
+          borderRadius: '50%',
+          background: bodyBloom,
+          mixBlendMode: theme === 'dark' ? 'screen' : 'normal',
+          pointerEvents: 'none',
+          transition: 'opacity 400ms ease-out',
+        }}
+      />
+
+      {/* Unified 400ms smooth charge-colour transition across all 12 real-artwork layers */}
+      <div
+        data-testid="fitty-puppet"
         style={{
           position: 'relative',
           width: '100%',
           height: '100%',
-          transform: `rotate(${tiltDeg * 0.45}deg)`,
-          transition: 'transform 220ms ease-out',
+          overflow: 'visible',
+          filter: suitFilter,
+          transition: 'filter 400ms ease-out, opacity 400ms ease-out',
         }}
       >
-        <img
-          src={fitty2x}
-          srcSet={`${fitty1x} 1x, ${fitty2x} 2x`}
-          alt={t('Fitty, your FitFlow companion')}
-          decoding="async"
-          onError={() => {
-            setImgFailed(true);
-            onImageError?.();
-          }}
+        {/* 1 & 2. Independent Floating Translucent Glass Shard Layers */}
+        <div data-part="shards-a" className="fitty-layer-shards-a" style={{ position: 'absolute', inset: 0 }}>
+          <img src={layerShardsA} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+        </div>
+        <div data-part="shards-b" className="fitty-layer-shards-b" style={{ position: 'absolute', inset: 0 }}>
+          <img src={layerShardsB} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+        </div>
+
+        {/* 3 & 4. Articulated Left & Right Legs (Hip Pivots) */}
+        <div data-part="leg-left" className="fitty-layer-leg-l" style={{ position: 'absolute', inset: 0 }}>
+          <img src={layerLegLeft} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+        </div>
+        <div data-part="leg-right" className="fitty-layer-leg-r" style={{ position: 'absolute', inset: 0 }}>
+          <img src={layerLegRight} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+        </div>
+
+        {/* 5. TRUE 2-Joint Left Arm (Shoulder -> Elbow + Trailing Translucent Ribbons + Soft Hand Glow) */}
+        <div
           style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            filter: suitFilter,
-            transition: 'filter 400ms ease-out, opacity 400ms ease-out',
-            userSelect: 'none',
-            pointerEvents: 'none',
+            position: 'absolute',
+            inset: 0,
+            transformOrigin: '37.6% 22.2%',
+            transform: `rotate(${armDroopLeft}deg)`,
+            transition: 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
-        />
-        <VisorEyesOverlay face={face} charge={charge} theme={theme} lookX={lookX} lookY={lookY} />
-        <HandGlowOverlay charge={charge} move={move} theme={theme} />
+        >
+          <div data-part="arm-left-upper" className="fitty-layer-arm-l-upper" style={{ position: 'absolute', inset: 0 }}>
+            <img src={layerArmLeftUpper} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+            <div data-part="arm-left-forearm" className="fitty-layer-arm-l-forearm" style={{ position: 'absolute', inset: 0 }}>
+              <div data-part="ribbons-left" className="fitty-layer-ribbon-l" style={{ position: 'absolute', inset: 0 }}>
+                <img src={layerRibbonsLeft} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+              </div>
+              <img src={layerArmLeftForearm} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+              {/* Subtle tight radial left-wrist energy bloom (never obscures fingers!) */}
+              <div
+                aria-hidden="true"
+                data-part="hand-glow-left"
+                style={{
+                  position: 'absolute',
+                  left: '17.6%',
+                  top: '39.4%',
+                  width: '8.8%',
+                  height: '7.6%',
+                  borderRadius: '50%',
+                  background: eyeBloom,
+                  mixBlendMode: 'screen',
+                  opacity: handGlowOpacity,
+                  pointerEvents: 'none',
+                  transition: 'opacity 360ms ease-out',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 6. Breathing Faceted Torso with Inpainted Obsidian Shoulder Sockets */}
+        <div data-part="torso" className="fitty-layer-torso" style={{ position: 'absolute', inset: 0 }}>
+          <img src={layerTorso} alt={t('Fitty, your FitFlow companion')} decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+        </div>
+
+        {/* 7. TRUE 2-Joint Right Arm (Shoulder -> Elbow + Trailing Translucent Ribbons + Soft Hand Glow) */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            transformOrigin: '62.4% 22.2%',
+            transform: `rotate(${armDroopRight}deg)`,
+            transition: 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <div data-part="arm-right-upper" className="fitty-layer-arm-r-upper" style={{ position: 'absolute', inset: 0 }}>
+            <img src={layerArmRightUpper} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+            <div data-part="arm-right-forearm" className="fitty-layer-arm-r-forearm" style={{ position: 'absolute', inset: 0 }}>
+              <div data-part="ribbons-right" className="fitty-layer-ribbon-r" style={{ position: 'absolute', inset: 0 }}>
+                <img src={layerRibbonsRight} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+              </div>
+              <img src={layerArmRightForearm} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+              {/* Subtle tight radial right-wrist energy bloom (moves with waving hand!) */}
+              <div
+                aria-hidden="true"
+                data-part="hand-glow-right"
+                style={{
+                  position: 'absolute',
+                  left: '73.6%',
+                  top: '39.4%',
+                  width: '8.8%',
+                  height: '7.6%',
+                  borderRadius: '50%',
+                  background: eyeBloom,
+                  mixBlendMode: 'screen',
+                  opacity: move === 'wave' ? Math.min(0.65, handGlowOpacity + 0.20) : handGlowOpacity,
+                  pointerEvents: 'none',
+                  transition: 'opacity 220ms ease-out',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 8. Articulated Helmet Head (Neck Pivot) + Pure Soft Radial Eye-Glow Overlay (ZERO black boxes!) */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            transformOrigin: '50% 17.8%',
+            transform: `translate3d(${lookX * 3}px, ${lookY * 2 + headFaceY}px, 0) rotate(${headTilt * 0.65 + headFaceTilt}deg)`,
+            filter: `brightness(${eyeProfile.headDim})`,
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease-out',
+          }}
+        >
+          <div data-part="head" className="fitty-layer-head" style={{ position: 'absolute', inset: 0 }}>
+            <img src={layerHead} alt="" aria-hidden="true" decoding="async" onError={handleImgErr} style={LAYER_IMG_STYLE} />
+            <SoftEyeGlowOverlay
+              face={face}
+              eyeBloom={eyeBloom}
+              lookX={lookX}
+              lookY={lookY}
+              waving={move === 'wave'}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Crackling spark particles when FULLY CHARGED */}
+      {/* Soft feathered luminous energy motes when FULLY CHARGED (radial-gradient only, zero squares!) */}
       {spec.sparks && (
         <div aria-hidden="true" data-testid="fitty-sparks" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          {SPARK_COORDS.map((p, i) => (
+          {MOTE_COORDS.map((p, i) => (
             <span
               key={i}
-              className="fitty-spark"
+              className="fitty-mote"
               style={
                 {
                   position: 'absolute',
                   left: p.left,
                   top: p.top,
-                  width: 6,
-                  height: 6,
-                  borderRadius: '1px',
-                  transform: 'rotate(45deg)',
-                  backgroundColor: theme === 'light' ? '#3E7F00' : '#CCFF00',
+                  width: p.size,
+                  height: p.size,
+                  borderRadius: '50%',
+                  background: moteGradient,
+                  mixBlendMode: theme === 'dark' ? 'screen' : 'normal',
                   animationDelay: p.delay,
                   '--sx': p.sx,
                   '--sy': p.sy,
@@ -370,7 +561,7 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
         </div>
       )}
 
-      {/* Green shard burst on milestone (7/30/100), goal done, or exit */}
+      {/* Translucent luminous flare burst on milestone (7/30/100), goal done, or exit */}
       {shardBurst && (
         <div aria-hidden="true" data-testid="fitty-shard-burst" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
           {BURST_SHARDS.map((s, i) => (
@@ -380,12 +571,13 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
               style={
                 {
                   position: 'absolute',
-                  left: '50%',
-                  top: '42%',
-                  width: 7,
-                  height: 11,
-                  clipPath: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)',
-                  backgroundColor: theme === 'light' ? '#3E7F00' : '#CCFF00',
+                  left: '48%',
+                  top: '40%',
+                  width: 16,
+                  height: 16,
+                  borderRadius: '50%',
+                  background: moteGradient,
+                  mixBlendMode: theme === 'dark' ? 'screen' : 'normal',
                   '--bx': s.bx,
                   '--by': s.by,
                 } as React.CSSProperties
@@ -403,6 +595,7 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
     'data-move': move,
     'data-face': face,
     'data-glow-token': spec.glowToken,
+    'data-energy-color': energyColor,
     className: `relative inline-flex items-center justify-center select-none ${hidden ? 'fitty-paused' : ''} ${className}`,
   };
 
@@ -412,7 +605,7 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
         type="button"
         onClick={onTap}
         aria-label={t('Tap Fitty')}
-        style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+        style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', overflow: 'visible' }}
         {...commonProps}
       >
         {content}
@@ -420,7 +613,11 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
     );
   }
 
-  return <div {...commonProps}>{content}</div>;
+  return (
+    <div style={{ overflow: 'visible' }} {...commonProps}>
+      {content}
+    </div>
+  );
 };
 
 interface FittyBoundaryState {

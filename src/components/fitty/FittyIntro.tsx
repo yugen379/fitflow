@@ -238,7 +238,7 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
 
       {/* Centred Fitty — ~45% of phone screen height, NO box around Fitty */}
       <div
-        style={{ height: '45dvh', maxHeight: 360, minHeight: 220, aspectRatio: '420 / 459' }}
+        style={{ height: '45dvh', maxHeight: 360, minHeight: 220, aspectRatio: '420 / 460', overflow: 'visible' }}
         className="flex items-center justify-center"
       >
         <FittyCharacter

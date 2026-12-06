@@ -6,11 +6,14 @@
 // image-error fail-safe, morning/afternoon/evening lines, live streak match,
 // comeback, first-launch, non-repeating lines, once-per-session guard, tap
 // reaction, exact charge-level boundaries, 4 glow colours, all 8 face reactions,
-// dark & light themes at 360x800 and desktop, scroll-bottom overflow, and
-// failing controls proving checks go RED when broken).
+// 12 articulated 2-joint layers, zero black face boxes, zero stray flat squares,
+// zero yellow-olive halo pixels, zero white cutout fringe, GPU-only keyframes,
+// real 2-joint wave smoothness, dark & light themes at 360x800 and desktop,
+// scroll-bottom overflow, and failing controls proving checks go RED when broken).
 
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
 
@@ -63,6 +66,159 @@ const check = (name, cond, detail = '') => {
   }
 };
 
+/** Pure-Node PNG RGBA/RGB decoder (no native deps) for pixel-level anti-defect assertions. */
+function decodePng(buf) {
+  let off = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 6;
+  const idatChunks = [];
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString('ascii', off + 4, off + 8);
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      colorType = data[9];
+    } else if (type === 'IDAT') {
+      idatChunks.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    off += 12 + len;
+  }
+  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : 4;
+  const raw = inflateSync(Buffer.concat(idatChunks));
+  const stride = width * bpp;
+  const pixels = new Uint8Array(width * height * bpp);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  let pos = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = raw[pos++];
+    const rowStart = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const byte = raw[pos++];
+      const a = x >= bpp ? pixels[rowStart + x - bpp] : 0;
+      const b = y > 0 ? pixels[rowStart - stride + x] : 0;
+      const c = x >= bpp && y > 0 ? pixels[rowStart - stride + x - bpp] : 0;
+      let val = byte;
+      if (filter === 1) val = (byte + a) & 0xff;
+      else if (filter === 2) val = (byte + b) & 0xff;
+      else if (filter === 3) val = (byte + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) val = (byte + paeth(a, b, c)) & 0xff;
+      pixels[rowStart + x] = val;
+    }
+  }
+  return { width, height, bpp, pixels };
+}
+
+/** RGB (0..255) -> HSV (h: 0..360, s: 0..1, v: 0..1). */
+function rgbToHsv(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+    else h = 60 * ((rn - gn) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+/** Validate CSS @keyframes only animate GPU-friendly transform & opacity, with zero linear timing. */
+function validateGpuOnlyCss(cssText) {
+  const kfRegex = /@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g;
+  const badProps = [];
+  let match;
+  while ((match = kfRegex.exec(cssText)) !== null) {
+    const [, name, body] = match;
+    const propRegex = /([a-z-]+)\s*:/gi;
+    let pm;
+    while ((pm = propRegex.exec(body)) !== null) {
+      const prop = pm[1].toLowerCase();
+      if (prop !== 'transform' && prop !== 'opacity') {
+        badProps.push(`${name}:${prop}`);
+      }
+    }
+  }
+  const hasLinear = /animation\s*:[^;]*\blinear\b/i.test(cssText);
+  return { ok: badProps.length === 0 && !hasLinear, badProps, hasLinear };
+}
+
+/** Measure white-halo contamination rate on semi-transparent cutout edge pixels. */
+function measureCutoutWhiteFringe(pngBuf) {
+  const { width, height, bpp, pixels } = decodePng(pngBuf);
+  if (bpp !== 4) return { edgeCount: 0, whiteFringeCount: 999, ratio: 1 };
+  let edgeCount = 0;
+  let whiteFringeCount = 0;
+  for (let i = 0; i < width * height * 4; i += 4) {
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+    const a = pixels[i + 3];
+    if (a >= 15 && a <= 165) {
+      edgeCount++;
+      // Pure white/bright neutral grey residue on an anti-aliased edge
+      const neutralWhite = r > 205 && g > 205 && b > 205 && Math.abs(g - r) < 28 && Math.abs(g - b) < 28;
+      if (neutralWhite) whiteFringeCount++;
+    }
+  }
+  return { edgeCount, whiteFringeCount, ratio: edgeCount ? whiteFringeCount / edgeCount : 0 };
+}
+
+/** Measure muddy yellow-olive halo pixel ratio in dark full-charge screenshot. */
+function measureYellowOliveHalo(pngBuf) {
+  const { width, height, bpp, pixels } = decodePng(pngBuf);
+  let glowPixels = 0;
+  let muddyOlivePixels = 0;
+  for (let i = 0; i < width * height * bpp; i += bpp) {
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+    const { h, s, v } = rgbToHsv(r, g, b);
+    // Count visible coloured aura/glow pixels (not background black, not neutral metal)
+    if (s > 0.25 && v > 0.08) {
+      glowPixels++;
+      // Muddy yellow-olive zone: hue 48..84 deg with mid-dark value (0.08..0.68)
+      if (h >= 48 && h <= 84 && v < 0.68) {
+        muddyOlivePixels++;
+      }
+    }
+  }
+  return { glowPixels, muddyOlivePixels, ratio: glowPixels ? muddyOlivePixels / glowPixels : 0 };
+}
+
+/** Extract rotation angle (deg) from CSS computed transform matrix(a, b, ...). */
+function matrixAngleDeg(tf) {
+  if (!tf || tf === 'none') return 0;
+  const m = tf.match(/matrix\(([^)]+)\)/);
+  if (!m) return 0;
+  const parts = m[1].split(',').map((v) => parseFloat(v.trim()));
+  return (Math.atan2(parts[1], parts[0]) * 180) / Math.PI;
+}
+
+/** Mean absolute pixel difference (0..255) between two equal-sized PNG buffers. */
+function meanPixelDiff(pngA, pngB) {
+  const a = decodePng(pngA);
+  const b = decodePng(pngB);
+  const len = Math.min(a.pixels.length, b.pixels.length);
+  let sum = 0;
+  for (let i = 0; i < len; i++) sum += Math.abs(a.pixels[i] - b.pixels[i]);
+  return len ? sum / len : 0;
+}
+
 // ─── Part A: Charge boundaries, Home agreement, speech pools, state machine ──
 console.log(`\n${C.b}${C.c}Part A — charge boundaries, speech pools & state machine${C.x}\n`);
 
@@ -81,9 +237,8 @@ check(
   checkChargeBoundaries(chargeLevelFromScore),
 );
 
-// Home.tsx recoveryScore mirror check
-const homeRestedStreak5 = computeHomeRecoveryScore(5, 0, 0); // min(96, 74 + 10) = 84 -> full
-const homeHeavyDay = computeHomeRecoveryScore(5, 2, 60); // 88 - min(46, 45+16) = 42 -> low
+const homeRestedStreak5 = computeHomeRecoveryScore(5, 0, 0);
+const homeHeavyDay = computeHomeRecoveryScore(5, 2, 60);
 check(
   'Home.tsx recoveryScore formula agrees with resolveFittyCharge',
   homeRestedStreak5 === 84 &&
@@ -101,23 +256,22 @@ check(
   `tired=${derivedSleepDeprived} optimal=${derivedOptimal}`,
 );
 
-// Glow colours distinct across all 4 charge states and NEVER red
 const tokens = Object.values(CHARGE_VISUALS).map((v) => v.glowToken);
-const filters = Object.values(CHARGE_VISUALS).map((v) => v.suitFilterDark);
+const colorsDark = Object.values(CHARGE_VISUALS).map((v) => v.energyDark);
+const colorsLight = Object.values(CHARGE_VISUALS).map((v) => v.energyLight);
 check(
-  'all 4 charge states use distinct FitFlow tokens/filters and never red',
+  'all 4 charge states use distinct FitFlow tokens/colours and never red',
   new Set(tokens).size === 4 &&
-    new Set(filters).size === 4 &&
+    new Set(colorsDark).size === 4 &&
+    new Set(colorsLight).size === 4 &&
     !tokens.some((tok) => tok.includes('accent-2')) &&
-    !filters.some((f) => /255,\s*51,\s*102|#ff3366|red/i.test(f)),
+    ![...colorsDark, ...colorsLight].some((c) => /#ff3366|#db1b4d|red/i.test(c)),
 );
 
-// Time of day lines
 check('morning line selected for hour 8', getTimeOfDay(8) === 'morning' && getTimeOfDayLines('morning')[0] === "Morning! Let's get moving.");
 check('afternoon line selected for hour 14', getTimeOfDay(14) === 'afternoon' && getTimeOfDayLines('afternoon')[0] === 'Hey! Ready to move?');
 check('evening line selected for hour 20', getTimeOfDay(20) === 'evening' && getTimeOfDayLines('evening')[0] === 'Evening! One more win today?');
 
-// Streak, comeback, first launch, goal done, charge lines
 check('streak 1..6 line matches live streak number', getStreakLine(4) === '4 day streak. Keep it going!');
 check('streak 7+ line matches live streak number', getStreakLine(12) === '12 days strong. Unstoppable.');
 check('milestones 7, 30, 100 detected cleanly', isMilestoneStreak(7) && isMilestoneStreak(30) && isMilestoneStreak(100) && !isMilestoneStreak(6));
@@ -126,7 +280,6 @@ check('first-ever launch line exact', selectGreetingLine({ isFirstEverLaunch: tr
 check('goal already done today triggers victory line & state', selectGreetingLine({ goalDoneToday: true }).line === getGoalDoneLine() && nextGreetingState({ goalDoneToday: true }) === 'celebrate');
 check('charge lines match all 4 states', getChargeLine('full').includes('Fully charged') && getChargeLine('good').includes('Feeling good') && getChargeLine('low').includes('Low battery') && getChargeLine('exhausted').includes('Rest is a win'));
 
-// Never repeats same line twice in a row
 let noRepeatOk = true;
 const tapPool = getTapReactionPool();
 let prev = null;
@@ -137,7 +290,6 @@ for (let i = 0; i < 40; i++) {
 }
 check('pickNonRepeating never repeats the same line twice in a row (40 draws)', noRepeatOk);
 
-// Session once-per-session + same-day short intro (<0.8s) + reduced-motion + hard cap <= 2.5s
 const makeStore = () => {
   const m = new Map();
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) };
@@ -161,7 +313,6 @@ const makeStore = () => {
   check('full intro hard ceiling strictly <= 2500 ms', tFull.hardLimitMs <= 2500 && INTRO_HARD_LIMIT_MS <= 2500);
 }
 
-// State machine completeness
 check(
   'all 8 states, 10 moves, and 8 faces defined & mappable',
   ALL_FITTY_STATES.length === 8 &&
@@ -170,8 +321,8 @@ check(
     ALL_FITTY_STATES.every((s) => Boolean(presentationForState(s, 'good').move)),
 );
 
-// ─── Part B: Failing controls (prove checks can go RED) ──────────────────────
-console.log(`\n${C.b}${C.c}Part B — failing controls (prove checks can go RED)${C.x}\n`);
+// ─── Part B: Failing controls (prove checks go RED on regressions) ───────────
+console.log(`\n${C.b}${C.c}Part B — failing controls (prove checks go RED)${C.x}\n`);
 
 check('CONTROL: broken fullMin boundary (81 instead of 80) fails boundary validator', !checkChargeBoundaries((s) => (s >= 81 ? 'full' : s >= 60 ? 'good' : chargeLevelFromScore(s))));
 check('CONTROL: naive repeater fails no-repeat check', (() => {
@@ -180,27 +331,59 @@ check('CONTROL: naive repeater fails no-repeat check', (() => {
 })());
 const introSrc = readFileSync('src/components/fitty/FittyIntro.tsx', 'utf8');
 const charSrc = readFileSync('src/components/fitty/FittyCharacter.tsx', 'utf8');
+const cssSrc = readFileSync('src/components/fitty/fitty.css', 'utf8');
 check('CONTROL: stripping useBackHandler from FittyIntro is caught', /useBackHandler\(/.test(introSrc) && !/useBackHandler\(/.test(introSrc.replace(/useBackHandler\(/g, 'noop(')));
-check('CONTROL: stripping FittyErrorBoundary or onError fail-safe is caught', /FittyErrorBoundary/.test(charSrc) && /onError=/.test(charSrc) && !/onError=/.test(charSrc.replace(/onError=/g, 'onNoop=')));
+check('CONTROL: stripping FittyErrorBoundary fail-safe is caught', /FittyErrorBoundary/.test(charSrc) && /getDerivedStateFromError/.test(charSrc) && !/getDerivedStateFromError/.test(charSrc.replace(/getDerivedStateFromError/g, 'noop')));
+check('CONTROL: non-GPU CSS keyframe (top/filter) or linear easing is caught', !validateGpuOnlyCss('@keyframes bad {\n  0% { top: 0px; }\n  100% { top: 10px; }\n}').ok && !validateGpuOnlyCss('.x { animation: a 1s linear infinite; }').ok);
 
-// ─── Part C: Asset & cutout integrity ────────────────────────────────────────
-console.log(`\n${C.b}${C.c}Part C — transparent cutout assets & script${C.x}\n`);
+// ─── Part C: Asset, cutout white-fringe & GPU-only CSS audit ─────────────────
+console.log(`\n${C.b}${C.c}Part C — 12 articulated layers, zero white fringe & GPU-only CSS${C.x}\n`);
 
 const ASSET_FILES = [
   'src/assets/fitty/fitty-original.jpg',
   'src/assets/fitty/remove-bg.py',
+  'src/assets/fitty/slice-layers.py',
   'src/assets/fitty/fitty-cutout-1x.webp',
   'src/assets/fitty/fitty-cutout-2x.webp',
   'src/assets/fitty/fitty-cutout-1x.png',
+  'src/assets/fitty/fitty-cutout-2x.png',
   'src/assets/fitty/fitty-3bg-preview.png',
+  'src/assets/fitty/fitty-layers-preview.png',
+  'src/assets/fitty/fitty-wave-rig-check.png',
+  'src/assets/fitty/layer-head.webp',
+  'src/assets/fitty/layer-torso.webp',
+  'src/assets/fitty/layer-arm-left-upper.webp',
+  'src/assets/fitty/layer-arm-left-forearm.webp',
+  'src/assets/fitty/layer-arm-right-upper.webp',
+  'src/assets/fitty/layer-arm-right-forearm.webp',
+  'src/assets/fitty/layer-ribbons-left.webp',
+  'src/assets/fitty/layer-ribbons-right.webp',
+  'src/assets/fitty/layer-leg-left.webp',
+  'src/assets/fitty/layer-leg-right.webp',
+  'src/assets/fitty/layer-shards-a.webp',
+  'src/assets/fitty/layer-shards-b.webp',
 ];
-check('all Fitty source, cutout, script, and 3-bg preview files exist', ASSET_FILES.every((f) => existsSync(f)));
+check('all Fitty source, cutout, script, preview, and 12 2-joint layer files exist', ASSET_FILES.every((f) => existsSync(f)));
 const w1Kb = statSync('src/assets/fitty/fitty-cutout-1x.webp').size / 1024;
 const w2Kb = statSync('src/assets/fitty/fitty-cutout-2x.webp').size / 1024;
 check('1x and 2x WebP cutouts stay well under 150 KB each', w1Kb < 150 && w2Kb < 150, `1x=${w1Kb.toFixed(1)}KB 2x=${w2Kb.toFixed(1)}KB`);
 
-// ─── Part D: Live Playwright verification (cold start, skip, reduced motion, image fail, 8 faces, 4 charge shots in dark & light at 360x800 + desktop)
-console.log(`\n${C.b}${C.c}Part D — Playwright live intro, faces, 4 charge states (dark/light, 360x800 & desktop)${C.x}\n`);
+const fringe = measureCutoutWhiteFringe(readFileSync('src/assets/fitty/fitty-cutout-2x.png'));
+check(
+  'ANTI-DEFECT #4: cutout edge pixels have zero white-halo fringe (< 0.5%)',
+  fringe.edgeCount > 1000 && fringe.ratio < 0.005,
+  `whiteEdge=${fringe.whiteFringeCount}/${fringe.edgeCount} (${(fringe.ratio * 100).toFixed(3)}%)`,
+);
+
+const gpuAudit = validateGpuOnlyCss(cssSrc);
+check(
+  'ANTI-DEFECT #5a: fitty.css keyframes animate ONLY transform & opacity with zero linear easing',
+  gpuAudit.ok,
+  `badProps=${gpuAudit.badProps.join(',')} linear=${gpuAudit.hasLinear}`,
+);
+
+// ─── Part D: Live Playwright verification (intro, anti-defects, 2-joint wave, 4 charges)
+console.log(`\n${C.b}${C.c}Part D — Playwright live intro, anti-defect audits, 2-joint wave & 4 charge states${C.x}\n`);
 
 const SHOTS_DIR = process.env.FITTY_SHOTS_DIR || '';
 if (SHOTS_DIR) mkdirSync(SHOTS_DIR, { recursive: true });
@@ -218,7 +401,7 @@ const studioUrl = `http://127.0.0.1:${port}/character-preview.html`;
 const browser = await chromium.launch({ headless: true });
 
 try {
-  // 1. Cold app start on real FitFlow '/': intro shows, app is reachable <= 2.5s, greeting plays once per session
+  // 1. Cold app start on real FitFlow '/'
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     const errors = [];
@@ -233,7 +416,6 @@ try {
     check('cold app start: Fitty intro shows and exits cleanly', introShown && introGone, `total=${elapsedAfterAppear}ms`);
     check('cold app start: app is reachable (never blocked past 2.5s cap)', appInteractive && introGone);
 
-    // Reload in SAME session -> greeting must NOT play again
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(450);
     const shownAgain = await page.locator('[data-testid="fitty-intro"]').isVisible().catch(() => false);
@@ -242,7 +424,7 @@ try {
     await page.close();
   }
 
-  // 2. Tap anywhere to skip works immediately
+  // 2. Tap anywhere to skip
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
@@ -254,7 +436,7 @@ try {
     await page.close();
   }
 
-  // 3. prefers-reduced-motion path works
+  // 3. prefers-reduced-motion path
   {
     const context = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
@@ -265,12 +447,12 @@ try {
     await context.close();
   }
 
-  // 4. Image-load failure still opens the app silently without crash
+  // 4. Image-load failure fail-safe
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route(/fitty-cutout.*\.(webp|png)/, (route) => route.abort());
+    await page.route(/layer-.*\.webp/, (route) => route.abort());
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(900);
     const introStillBlocking = await page.locator('[data-testid="fitty-intro"]').isVisible().catch(() => false);
@@ -279,51 +461,163 @@ try {
     await page.close();
   }
 
-  // 5. All 8 face reactions, tap reaction, and glow colour changes across all 4 charge states
+  // 5. Anti-Defect Visual & DOM Audits + Real 2-Joint Wave Motion Proof (360x800 dark)
+  {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${studioUrl}?theme=dark&charge=full&face=wink&move=hover`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(350);
+
+    // ANTI-DEFECT #1 & #3: Zero solid/opaque face rectangles and zero stray flat small square boxes
+    const boxAudit = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="fitty-character"]');
+      if (!root) return { rects: 99, opaqueBoxes: 99, flatSquares: 99, hasDropShadow: true };
+      const rects = root.querySelectorAll('rect').length;
+      let opaqueBoxes = 0;
+      let flatSquares = 0;
+      for (const el of root.querySelectorAll('*')) {
+        const cs = getComputedStyle(el);
+        const bg = cs.backgroundColor;
+        const bgImg = cs.backgroundImage;
+        const m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        const alpha = m ? (m[4] !== undefined ? parseFloat(m[4]) : 1) : 0;
+        if (alpha > 0.05 && (!bgImg || bgImg === 'none')) {
+          opaqueBoxes++;
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.width <= 16 && r.height > 0 && r.height <= 16) flatSquares++;
+        }
+      }
+      const puppet = root.querySelector('[data-testid="fitty-puppet"]');
+      const hasDropShadow = puppet ? /drop-shadow/i.test(getComputedStyle(puppet).filter || '') : true;
+      return { rects, opaqueBoxes, flatSquares, hasDropShadow };
+    });
+    check(
+      'ANTI-DEFECT #1: zero solid SVG <rect> or opaque rectangular box overlays inside Fitty (wink/dark)',
+      boxAudit.rects === 0 && boxAudit.opaqueBoxes === 0,
+      `rects=${boxAudit.rects} opaqueBoxes=${boxAudit.opaqueBoxes}`,
+    );
+    check(
+      'ANTI-DEFECT #3: zero stray flat small square boxes in FULL charge (sparks are soft radial gradients)',
+      boxAudit.flatSquares === 0,
+      `flatSquares=${boxAudit.flatSquares}`,
+    );
+
+    // ANTI-DEFECT #2: Zero drop-shadow mud AND live screenshot HSV hue verification (< 2% muddy olive)
+    const box = await page.locator('[data-testid="fitty-character"]').boundingBox();
+    const fittyPng = await page.screenshot({
+      clip: box
+        ? { x: Math.max(0, box.x - 20), y: Math.max(0, box.y - 20), width: Math.min(360, box.width + 40), height: Math.min(800, box.height + 40) }
+        : undefined,
+    });
+    const oliveAudit = measureYellowOliveHalo(fittyPng);
+    check(
+      'ANTI-DEFECT #2: zero drop-shadow mud and < 2% yellow-olive pixels in dark FULL charge halo',
+      !boxAudit.hasDropShadow && oliveAudit.glowPixels > 200 && oliveAudit.ratio < 0.02,
+      `dropShadow=${boxAudit.hasDropShadow} olive=${oliveAudit.muddyOlivePixels}/${oliveAudit.glowPixels} (${(oliveAudit.ratio * 100).toFixed(2)}%)`,
+    );
+
+    // ANTI-DEFECT #5b: Real 2-joint wave animation — upper arm, nested elbow forearm, trailing ribbon & pixel frames all move smoothly!
+    await page.goto(`${studioUrl}?theme=dark&charge=good&face=happy&move=hover`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="move-btn-wave"]');
+      if (btn) btn.click();
+      window.scrollTo(0, 0);
+    });
+    const waveSamples = [];
+    const waveFrames = [];
+    for (const delay of [210, 150, 150, 160]) {
+      await page.waitForTimeout(delay);
+      const sample = await page.evaluate(() => {
+        const tf = (part) => {
+          const el = document.querySelector(`[data-part="${part}"]`);
+          return el ? getComputedStyle(el).transform : 'none';
+        };
+        return {
+          upper: tf('arm-right-upper'),
+          forearm: tf('arm-right-forearm'),
+          ribbon: tf('ribbons-right'),
+          head: tf('head'),
+        };
+      });
+      waveSamples.push({
+        upperDeg: matrixAngleDeg(sample.upper),
+        forearmDeg: matrixAngleDeg(sample.forearm),
+        ribbonDeg: matrixAngleDeg(sample.ribbon),
+        headDeg: matrixAngleDeg(sample.head),
+      });
+      waveFrames.push(await page.screenshot({ clip: { x: 0, y: 120, width: 360, height: 380 } }));
+    }
+    const maxShoulder = Math.max(...waveSamples.map((s) => Math.abs(s.upperDeg)));
+    const forearmAngles = waveSamples.map((s) => s.forearmDeg);
+    const forearmRange = Math.max(...forearmAngles) - Math.min(...forearmAngles);
+    const maxRibbon = Math.max(...waveSamples.map((s) => Math.abs(s.ribbonDeg)));
+    const frameDiffs = [];
+    for (let i = 1; i < waveFrames.length; i++) {
+      frameDiffs.push(meanPixelDiff(waveFrames[i - 1], waveFrames[i]));
+    }
+    const waveMoving = frameDiffs.some((d) => d > 0.35) && frameDiffs.every((d) => d < 35);
+    check(
+      'ANTI-DEFECT #5b: wave bends BOTH shoulder (>=20 deg) & elbow independently (>=8 deg swing) with trailing ribbon & smooth frames',
+      maxShoulder >= 20 && forearmRange >= 8 && maxRibbon >= 2 && waveMoving,
+      `shoulderMax=${maxShoulder.toFixed(1)}deg elbowRange=${forearmRange.toFixed(1)}deg ribbonMax=${maxRibbon.toFixed(1)}deg diffs=[${frameDiffs.map((d) => d.toFixed(2)).join(',')}]`,
+    );
+    await page.close();
+  }
+
+  // 6. All 8 face reactions, tap reaction, 12 layers, and 4 charge states (desktop)
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${studioUrl}?theme=dark`, { waitUntil: 'networkidle' });
 
-    // Trigger all 8 face reactions
     let allFacesOk = true;
     for (const face of ALL_FITTY_FACES) {
       await page.click(`[data-testid="face-btn-${face}"]`);
       const attr = await page.locator('[data-testid="fitty-visor-eyes"]').getAttribute('data-face');
       if (attr !== face) allFacesOk = false;
     }
-    check('all 8 face reactions render cleanly on visor overlay', allFacesOk);
+    check('all 8 face reactions render cleanly on soft radial eye-glow overlay', allFacesOk);
 
-    // Tap Fitty reaction
     const lineBefore = await page.locator('[data-testid="fitty-speech-pill"]').textContent();
     await page.click('[data-testid="fitty-character"]');
     const moveAfterTap = await page.locator('[data-testid="fitty-character"]').getAttribute('data-move');
     const lineAfter = await page.locator('[data-testid="fitty-speech-pill"]').textContent();
     check('tapping Fitty triggers jump move and cheerful non-repeating line', moveAfterTap === 'jump' && Boolean(lineAfter && lineAfter !== lineBefore));
 
-    // Verify glow filter changes across all 4 charge states + capture desktop Dark & Light screenshots of all 4 states
-    const seenFilters = new Set();
+    const partsCount = await page.evaluate(() => {
+      const required = [
+        'head', 'torso',
+        'arm-left-upper', 'arm-left-forearm',
+        'arm-right-upper', 'arm-right-forearm',
+        'ribbons-left', 'ribbons-right',
+        'leg-left', 'leg-right',
+        'shards-a', 'shards-b',
+      ];
+      return required.filter((p) => Boolean(document.querySelector(`[data-part="${p}"] img`))).length;
+    });
+    check('articulated 2-joint Fitty puppet renders all 12 independent real-artwork layers', partsCount === 12, `${partsCount}/12 layers`);
+
+    const seenColors = new Set();
     for (const theme of ['dark', 'light']) {
       for (const charge of ['full', 'good', 'low', 'exhausted']) {
         await page.goto(`${studioUrl}?theme=${theme}&charge=${charge}`, { waitUntil: 'networkidle' });
         await page.waitForTimeout(450);
-        const imgFilter = await page.evaluate(() => {
-          const img = document.querySelector('[data-testid="fitty-character"] img');
-          return img ? getComputedStyle(img).filter : '';
-        });
-        if (theme === 'dark') seenFilters.add(imgFilter);
+        const col = await page.locator('[data-testid="fitty-character"]').getAttribute('data-energy-color');
+        if (theme === 'dark' && col) seenColors.add(col);
         if (SHOTS_DIR) {
           await page.screenshot({ path: join(SHOTS_DIR, `desktop-${theme}-${charge}.png`) });
         }
       }
     }
-    check('glow colour filter changes distinctly across all 4 charge states', seenFilters.size === 4, `${seenFilters.size} unique filters`);
+    check('energy glow colour changes distinctly across all 4 charge states', seenColors.size === 4, `${seenColors.size} unique colours`);
     check('desktop studio: zero page errors', errors.length === 0, errors.join('; '));
     await page.close();
   }
 
-  // 6. Small phone 360x800: Dark & Light screenshots of all 4 charge states + scroll-bottom overflow check
+  // 7. Small phone 360x800: Dark & Light all 4 charge states + scroll-bottom overflow check
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     const errors = [];
