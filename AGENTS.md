@@ -8,6 +8,14 @@ Build and test **the character** (the new character feature the owner is buildin
 
 **Everything else in this repo is finished, tested and shipped-quality. Do not touch it.**
 
+## 0b. Build first, save locally, NO push until the owner approves
+
+1. **Build the character first.** Do the whole job (build, then test) inside this app folder before anything else.
+2. **Save it in this same app folder** (`fitflow_scale`), as normal files and local commits on the `feat/character` branch. Nothing leaves this computer.
+3. **NEVER run `git push`**, never push a tag, never open a pull request, never deploy, never upload to Play. This holds even if the work looks finished and every test is green.
+4. **Pushing happens only after the owner has looked at the character and says so in the chat** (for example "it is correct, push it"). Until that exact approval, the character stays only in the app folder. If the owner never approves, it simply stays local.
+5. When you finish building, stop and tell the owner it is ready to review. Do not push "to be safe" or "so it is backed up".
+
 ### Allowed
 - Create NEW files for the character (components, assets, hooks, a proof script).
 - Make the **smallest possible hook-in edit** in an existing file only if the character cannot be shown without it (for example one import and one JSX line to mount it). Say exactly which line you changed in your final message.
@@ -19,7 +27,7 @@ Build and test **the character** (the new character feature the owner is buildin
 - Touching billing/subscriptions (`Pro.tsx`, `lib/billing.ts`, `functions/` Stripe code, prices). Prices are $4.99/mo and **$60.10/yr**. Never change them.
 - Touching the step counter, food logging, barcode scanner, coach/AI proxy, retention/push, auth, Firestore rules or indexes.
 - Touching Android native code, `build.gradle`, version numbers, keystore, `google-services.json`.
-- Deploying anything: no `firebase deploy`, no `git push`, no tags, no Play uploads. The owner does those.
+- Deploying or publishing anything: no `firebase deploy`, no `git push` (until the owner approves, see 0b), no tags, no Play uploads. The owner does those.
 - "Cleaning up", upgrading dependencies, or fixing unrelated bugs you notice. Write them in your final message instead.
 
 If a task seems to need a forbidden change, STOP and ask the owner.
@@ -89,7 +97,7 @@ Every new `t('…')` string needs: `node scripts/i18n-proof.mjs --extract`, then
 
 ## 7. Git
 
-- Work on a NEW branch from the current one, for example `feat/character`. Commit small, with a clear message. Do not push, tag, or merge.
+- Work on a NEW branch from the current one, for example `feat/character`. Commit small, with a clear message, locally only. Do not push, tag, or merge until the owner explicitly approves in the chat (section 0b).
 - Before editing any existing file, list in the commit message which existing file you touched and why (should be 0 to 2 files).
 
 ## 8. Final message checklist
