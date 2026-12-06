@@ -1,0 +1,188 @@
+/* Fitty GPU-only (transform + opacity) animations & overlays.
+   Imported lazily by Fitty components — never blocks cold start.
+   All motion stops cleanly under prefers-reduced-motion or when page is hidden. */
+
+/* ── 10 Named Moves ─────────────────────────────────────────────────────── */
+
+@keyframes fitty-fly-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, -150px, 0) scale(0.58) rotate(-360deg);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(18px, -18px, 0) scale(1.04) rotate(-24deg);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(0, 8px, 0) scale(1.06, 0.92) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg);
+  }
+}
+
+@keyframes fitty-hover {
+  0%, 100% {
+    transform: translate3d(0, var(--fitty-base-y, 0px), 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, calc(var(--fitty-base-y, 0px) - var(--fitty-amp, 6px)), 0) scale(1.015);
+  }
+}
+
+@keyframes fitty-tumble-single {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  45% { transform: translate3d(0, -24px, 0) rotate(195deg) scale(1.05); }
+  82% { transform: translate3d(0, 6px, 0) rotate(368deg) scale(1.04, 0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(360deg) scale(1); }
+}
+
+@keyframes fitty-tumble-double {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(0, -34px, 0) rotate(370deg) scale(1.06); }
+  86% { transform: translate3d(0, 7px, 0) rotate(726deg) scale(1.05, 0.93); }
+  100% { transform: translate3d(0, 0, 0) rotate(720deg) scale(1); }
+}
+
+@keyframes fitty-wave {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(4px, -7px, 0) rotate(6deg); }
+  45% { transform: translate3d(-3px, -9px, 0) rotate(-4deg); }
+  68% { transform: translate3d(4px, -7px, 0) rotate(6deg); }
+  88% { transform: translate3d(0, -2px, 0) rotate(-1deg); }
+}
+
+@keyframes fitty-thumbs-up {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  35% { transform: translate3d(0, -10px, 0) scale(1.06) rotate(-4deg); }
+  70% { transform: translate3d(0, -6px, 0) scale(1.03) rotate(3deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+
+@keyframes fitty-victory {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  30% { transform: translate3d(0, -18px, 0) scale(1.08); }
+  55% { transform: translate3d(0, -14px, 0) scale(1.05) rotate(3deg); }
+  78% { transform: translate3d(0, -14px, 0) scale(1.05) rotate(-3deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes fitty-jump {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  22% { transform: translate3d(0, 5px, 0) scale(1.06, 0.92); }
+  52% { transform: translate3d(0, -22px, 0) scale(0.96, 1.07); }
+  80% { transform: translate3d(0, 4px, 0) scale(1.04, 0.95); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+
+@keyframes fitty-fly-off {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: translate3d(0, 8px, 0) scale(1.05, 0.94);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(24px, -110px, 0) scale(0.72) rotate(14deg);
+  }
+}
+
+@keyframes fitty-idle-breathe {
+  0%, 100% { transform: translate3d(0, var(--fitty-base-y, 0px), 0) scale(1, 1); }
+  50% { transform: translate3d(0, calc(var(--fitty-base-y, 0px) - 3px), 0) scale(1.012, 1.016); }
+}
+
+@keyframes fitty-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+@keyframes fitty-blink-yawn {
+  0%, 74%, 100% { transform: scaleY(0.55); }
+  86% { transform: scaleY(0.1); }
+}
+
+@keyframes fitty-flicker {
+  0%, 100% { opacity: 0.78; }
+  45% { opacity: 0.68; }
+  52% { opacity: 0.48; }
+  60% { opacity: 0.76; }
+  82% { opacity: 0.56; }
+}
+
+@keyframes fitty-spark-drift {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.5); }
+  30% { opacity: 0.95; transform: translate3d(var(--sx, 12px), var(--sy, -16px), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(calc(var(--sx, 12px) * 1.9), calc(var(--sy, -16px) * 2.1), 0) scale(0.3); }
+}
+
+@keyframes fitty-shard-burst {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--bx, 48px), var(--by, -48px), 0) scale(1.05) rotate(140deg); }
+}
+
+@keyframes fitty-hand-wave-pulse {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.78; }
+  50% { transform: translate3d(4px, -10px, 0) scale(1.22); opacity: 1; }
+}
+
+@keyframes fitty-bubble-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.fitty-move-fly-in { animation: fitty-fly-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-move-hover { animation: fitty-hover var(--fitty-hover-dur, 3.1s) ease-in-out infinite; }
+.fitty-move-tumble { animation: fitty-tumble-single 580ms ease-out both; }
+.fitty-move-tumble-double { animation: fitty-tumble-double 760ms ease-out both; }
+.fitty-move-wave { animation: fitty-wave 480ms ease-out both; }
+.fitty-move-thumbs-up { animation: fitty-thumbs-up 520ms ease-out both; }
+.fitty-move-victory { animation: fitty-victory 620ms ease-out both; }
+.fitty-move-jump { animation: fitty-jump 420ms ease-out both; }
+.fitty-move-tilt { transition: transform 200ms ease-out; }
+.fitty-move-fly-off { animation: fitty-fly-off 240ms ease-in forwards; }
+.fitty-move-idle { animation: fitty-idle-breathe var(--fitty-hover-dur, 3.8s) ease-in-out infinite; }
+
+.fitty-eye-blink { animation: fitty-blink 4.4s ease-in-out infinite; transform-origin: center; }
+.fitty-eye-yawn { animation: fitty-blink-yawn 5.2s ease-in-out infinite; transform-origin: center; }
+.fitty-exhausted-flicker { animation: fitty-flicker 3.6s ease-in-out infinite; }
+.fitty-spark { animation: fitty-spark-drift 1.4s ease-out infinite; }
+.fitty-burst-shard { animation: fitty-shard-burst 750ms ease-out forwards; }
+.fitty-hand-wave { animation: fitty-hand-wave-pulse 380ms ease-out 2; }
+.fitty-bubble-enter { animation: fitty-bubble-in 240ms ease-out both; }
+
+/* Pause ALL animations when hidden/backgrounded to save battery */
+.fitty-paused,
+.fitty-paused * {
+  animation-play-state: paused !important;
+}
+
+/* Accessibility: prefers-reduced-motion disables all flying, rolling, waving & bobbing */
+@media (prefers-reduced-motion: reduce) {
+  .fitty-move-fly-in,
+  .fitty-move-hover,
+  .fitty-move-tumble,
+  .fitty-move-tumble-double,
+  .fitty-move-wave,
+  .fitty-move-thumbs-up,
+  .fitty-move-victory,
+  .fitty-move-jump,
+  .fitty-move-fly-off,
+  .fitty-move-idle,
+  .fitty-eye-blink,
+  .fitty-eye-yawn,
+  .fitty-exhausted-flicker,
+  .fitty-spark,
+  .fitty-burst-shard,
+  .fitty-hand-wave,
+  .fitty-bubble-enter {
+    animation: none !important;
+    transition: opacity 200ms ease-out !important;
+  }
+}

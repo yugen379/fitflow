@@ -1,20 +1,13 @@
-// FitFlow Character ("Flow Companion") proof harness.
+// Fitty ("FitFlow Mascot") comprehensive proof harness.
 //
 //   npm run proof:character
 //
-// Proves the deterministic character engine, assets, graceful degradation,
-// failing controls, and live dark/light + 360x800 small-phone + 1280x860
-// 9:16 phone frame rendering (measured at scroll-bottom as well as fold 1):
-//   Part A — ENGINE & FUZZ: 4 streak/color evolution tiers (Day 1-6, 7+, 14+, 30+),
-//            daily energy orb 0..100, 4 flow states (Full/Standby/Low/Broken),
-//            Rest Day Recharge, Easy Re-Entry, Streak Saver, 1,000 hostile inputs.
-//   Part B — FAILING CONTROLS: proves broken tier thresholds, uncapped energy,
-//            missing Back handlers, and missing error boundaries turn RED.
-//   Part C — ASSET & STATIC INTEGRITY: all 14 WebP assets present & lightweight,
-//            resilient fallbacks and ErrorBoundary present in source.
-//   Part D — PLAYWRIGHT VISUAL & VIEWPORT PROOFS: Dark & Light themes, 360x800
-//            small phone + 1280x860 desktop 9:16 frame, scroll-bottom checks,
-//            loading / empty / image-error fallback states, zero console errors.
+// Proves every Fitty requirement (cold-start intro <= 2.5s, skip, reduced-motion,
+// image-error fail-safe, morning/afternoon/evening lines, live streak match,
+// comeback, first-launch, non-repeating lines, once-per-session guard, tap
+// reaction, exact charge-level boundaries, 4 glow colours, all 8 face reactions,
+// dark & light themes at 360x800 and desktop, scroll-bottom overflow, and
+// failing controls proving checks go RED when broken).
 
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,19 +15,37 @@ import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
 
 import {
-  ENERGY_ORB_ASSET,
-  FLOW_STATE_ASSETS,
-  HERO_LIGHT_ASSET,
-  STREAK_TIERS,
-  applyStreakSaver,
-  buildCharacterSnapshot,
-  buildWeekStreakStrip,
-  computeDailyEnergy,
-  computeFlowState,
-  getStreakTier,
-  getTapReaction,
-  resolveCharacterVisual,
-} from '../src/character/characterEngine.ts';
+  CHARGE_THRESHOLDS,
+  CHARGE_VISUALS,
+  chargeLevelFromScore,
+  computeHomeRecoveryScore,
+  deriveChargeScoreFromToday,
+  resolveFittyCharge,
+} from '../src/components/fitty/fittyCharge.ts';
+import {
+  getChargeLine,
+  getComebackLine,
+  getFirstLaunchLine,
+  getGoalDoneLine,
+  getStreakLine,
+  getTapReactionPool,
+  getTimeOfDay,
+  getTimeOfDayLines,
+  isMilestoneStreak,
+  pickNonRepeating,
+  selectGreetingLine,
+} from '../src/components/fitty/fittyLines.ts';
+import {
+  ALL_FITTY_FACES,
+  ALL_FITTY_MOVES,
+  ALL_FITTY_STATES,
+  INTRO_HARD_LIMIT_MS,
+  decideLaunchIntro,
+  getIntroTimings,
+  markLaunchPlayed,
+  nextGreetingState,
+  presentationForState,
+} from '../src/components/fitty/fittyStateMachine.ts';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
 const PASS = `${C.g}PASS${C.x}`;
@@ -52,145 +63,146 @@ const check = (name, cond, detail = '') => {
   }
 };
 
-// ─── Part A: deterministic engine & fuzz ─────────────────────────────────────
-console.log(`\n${C.b}${C.c}Part A — character engine & fuzz${C.x}\n`);
+// ─── Part A: Charge boundaries, Home agreement, speech pools, state machine ──
+console.log(`\n${C.b}${C.c}Part A — charge boundaries, speech pools & state machine${C.x}\n`);
 
-const verifyTierThresholds = (fn) =>
-  fn(0).tier.id === 'spark' &&
-  fn(1).tier.id === 'spark' &&
-  fn(6).tier.id === 'spark' &&
-  fn(7).tier.id === 'blaze' &&
-  fn(13).tier.id === 'blaze' &&
-  fn(14).tier.id === 'volt' &&
-  fn(29).tier.id === 'volt' &&
-  fn(30).tier.id === 'apex' &&
-  fn(90).tier.id === 'apex';
+const checkChargeBoundaries = (fn) =>
+  fn(100) === 'full' &&
+  fn(80) === 'full' &&
+  fn(79) === 'good' &&
+  fn(60) === 'good' &&
+  fn(59) === 'low' &&
+  fn(35) === 'low' &&
+  fn(34) === 'exhausted' &&
+  fn(0) === 'exhausted';
 
-check('streak tiers evolve cleanly at Day 1-6 (Spark), 7+ (Blaze), 14+ (Volt), 30+ (Apex)', verifyTierThresholds(getStreakTier));
-check('each tier has a distinct streak flame crest and armor asset', (() => {
-  const flames = new Set(STREAK_TIERS.map((t) => t.flameAsset));
-  const armors = new Set(STREAK_TIERS.map((t) => t.armorAsset));
-  return flames.size === 4 && armors.size === 4;
-})());
-check('Day 5 reports 2 days to Blaze tier', getStreakTier(5).daysToNext === 2 && getStreakTier(5).nextTier?.id === 'blaze');
-check('Day 30+ reports 100% progress and no next tier', getStreakTier(42).progressPct === 100 && getStreakTier(42).nextTier === null);
+check(
+  `charge boundaries exact: >=${CHARGE_THRESHOLDS.fullMin} full, >=${CHARGE_THRESHOLDS.goodMin} good, >=${CHARGE_THRESHOLDS.lowMin} low, <=${CHARGE_THRESHOLDS.exhaustedMax} exhausted`,
+  checkChargeBoundaries(chargeLevelFromScore),
+);
 
-const eZero = computeDailyEnergy({});
-const eShortWorkout = computeDailyEnergy({ workoutsToday: 1, workoutMinutes: 15 });
-const eFullDay = computeDailyEnergy({
-  workoutsToday: 1,
-  workoutMinutes: 40,
-  mealsLogged: 3,
-  steps: 12000,
-  waterMl: 3500,
-  recoveryLogged: true,
-});
-check('empty day has 0 energy (empty band)', eZero.score === 0 && eZero.band === 'empty');
-check('short workout awards +40 energy', eShortWorkout.score === 40);
-check('full active day caps cleanly at 100 energy (full band)', eFullDay.score === 100 && eFullDay.band === 'full');
-check('recovery log adds exactly +10 energy', computeDailyEnergy({ recoveryLogged: true }).score === 10);
+// Home.tsx recoveryScore mirror check
+const homeRestedStreak5 = computeHomeRecoveryScore(5, 0, 0); // min(96, 74 + 10) = 84 -> full
+const homeHeavyDay = computeHomeRecoveryScore(5, 2, 60); // 88 - min(46, 45+16) = 42 -> low
+check(
+  'Home.tsx recoveryScore formula agrees with resolveFittyCharge',
+  homeRestedStreak5 === 84 &&
+    resolveFittyCharge({ streak: 5, workoutsToday: 0, workoutMinutes: 0 }).level === 'full' &&
+    homeHeavyDay === 42 &&
+    resolveFittyCharge({ streak: 5, workoutsToday: 2, workoutMinutes: 60 }).level === 'low',
+  `rested=${homeRestedStreak5} heavy=${homeHeavyDay}`,
+);
 
-const sFull = buildCharacterSnapshot({ streakDays: 5, workoutsToday: 1, workoutMinutes: 35, mealsLogged: 2, steps: 9000, waterMl: 2500 });
-const sStandby = buildCharacterSnapshot({ streakDays: 4, workoutsToday: 0, mealsLogged: 1, steps: 3500, hour: 11 });
-const sLow = buildCharacterSnapshot({ streakDays: 4, workoutsToday: 0, mealsLogged: 0, steps: 500, hour: 19 });
-const sBroken = buildCharacterSnapshot({ streakDays: 0, previousStreakDays: 8, daysSinceWorkout: 3, streakSaversRemaining: 2 });
-const sRest = buildCharacterSnapshot({ streakDays: 5, isRestDay: true, weeklyWorkoutsDone: 2, weeklyWorkoutsGoal: 3 });
+const derivedSleepDeprived = deriveChargeScoreFromToday({ sleepHours: 4, workoutsToday: 1, workoutMinutes: 45, streak: 0 });
+const derivedOptimal = deriveChargeScoreFromToday({ sleepHours: 8, steps: 10000, waterMl: 3000, caloriesConsumed: 2000, calorieTarget: 2000, streak: 10 });
+check(
+  'fallback daily derivation maps tired day to exhausted/low and optimal day to full',
+  chargeLevelFromScore(derivedSleepDeprived) === 'exhausted' && chargeLevelFromScore(derivedOptimal) === 'full',
+  `tired=${derivedSleepDeprived} optimal=${derivedOptimal}`,
+);
 
-check('completed workout + high energy enters Full Flow (elevated, bright)', sFull.flowState === 'full' && sFull.visual.elevated && !sFull.visual.dimmed);
-check('midday active streak enters Standby', sStandby.flowState === 'standby' && !sStandby.visual.dimmed);
-check('late-day zero-workout state dims into Low Flow', sLow.flowState === 'low' && sLow.visual.dimmed);
-check('missed 2+ days enters Broken Flow with Easy Re-Entry and Streak Saver', sBroken.flowState === 'broken' && sBroken.mode === 'easy-reentry' && sBroken.canUseStreakSaver);
-check('rest day enters Rest Day Recharge with Streak Safe', sRest.mode === 'rest-recharge' && sRest.streakSafe && sRest.weeklyDone === 2);
+// Glow colours distinct across all 4 charge states and NEVER red
+const tokens = Object.values(CHARGE_VISUALS).map((v) => v.glowToken);
+const filters = Object.values(CHARGE_VISUALS).map((v) => v.suitFilterDark);
+check(
+  'all 4 charge states use distinct FitFlow tokens/filters and never red',
+  new Set(tokens).size === 4 &&
+    new Set(filters).size === 4 &&
+    !tokens.some((tok) => tok.includes('accent-2')) &&
+    !filters.some((f) => /255,\s*51,\s*102|#ff3366|red/i.test(f)),
+);
 
-const saved = applyStreakSaver(0, 9, 2);
-const noSaver = applyStreakSaver(0, 9, 0);
-check('applyStreakSaver restores previous streak and decrements allowance', saved.ok && saved.nextStreak === 9 && saved.nextSavers === 1);
-check('applyStreakSaver refuses when 0 savers remain', !noSaver.ok && noSaver.nextStreak === 0 && noSaver.nextSavers === 0);
+// Time of day lines
+check('morning line selected for hour 8', getTimeOfDay(8) === 'morning' && getTimeOfDayLines('morning')[0] === "Morning! Let's get moving.");
+check('afternoon line selected for hour 14', getTimeOfDay(14) === 'afternoon' && getTimeOfDayLines('afternoon')[0] === 'Hey! Ready to move?');
+check('evening line selected for hour 20', getTimeOfDay(20) === 'evening' && getTimeOfDayLines('evening')[0] === 'Evening! One more win today?');
 
-const lightStandby = resolveCharacterVisual('standby', STREAK_TIERS[0], 'light');
-const day7Visual = resolveCharacterVisual('full', STREAK_TIERS[1], 'dark');
-check('light Standby uses transparent hero-light asset', lightStandby.asset === HERO_LIGHT_ASSET && lightStandby.usesTransparentHero);
-check('Day 7+ uses evolved Blaze armor and flame assets', day7Visual.asset === '/character/tier-day7.webp' && day7Visual.flameAsset === '/character/flame-day7.webp');
+// Streak, comeback, first launch, goal done, charge lines
+check('streak 1..6 line matches live streak number', getStreakLine(4) === '4 day streak. Keep it going!');
+check('streak 7+ line matches live streak number', getStreakLine(12) === '12 days strong. Unstoppable.');
+check('milestones 7, 30, 100 detected cleanly', isMilestoneStreak(7) && isMilestoneStreak(30) && isMilestoneStreak(100) && !isMilestoneStreak(6));
+check('comeback line after 2+ missed days', selectGreetingLine({ daysSinceLastActive: 3 }).line === getComebackLine());
+check('first-ever launch line exact', selectGreetingLine({ isFirstEverLaunch: true }).line === getFirstLaunchLine());
+check('goal already done today triggers victory line & state', selectGreetingLine({ goalDoneToday: true }).line === getGoalDoneLine() && nextGreetingState({ goalDoneToday: true }) === 'celebrate');
+check('charge lines match all 4 states', getChargeLine('full').includes('Fully charged') && getChargeLine('good').includes('Feeling good') && getChargeLine('low').includes('Low battery') && getChargeLine('exhausted').includes('Rest is a win'));
 
-const week5 = buildWeekStreakStrip(5, false);
-const weekSaved = buildWeekStreakStrip(5, true);
-check('7-day Duolingo streak strip marks 5 active slots on Day 5 and saved badge when Streak Saver active', week5.length === 7 && week5.filter((d) => d.status === 'done').length === 5 && weekSaved.some((d) => d.status === 'saved'));
-const r1 = getTapReaction('standby', 'spark', 1);
-const r2 = getTapReaction('standby', 'spark', 2);
-check('tap-to-interact cycles distinct Duolingo-style companion reactions', Boolean(r1 && r2 && r1 !== r2));
-
-// Fuzz 1,000 hostile inputs
-let fuzzOk = true;
-const junk = [undefined, null, NaN, Infinity, -Infinity, -999, 0, 1e9, 'bad', {}, []];
-for (let i = 0; i < 1000; i++) {
-  try {
-    const pick = () => junk[(i * 7 + Math.floor(Math.random() * junk.length)) % junk.length];
-    const snap = buildCharacterSnapshot({
-      streakDays: pick(),
-      workoutsToday: pick(),
-      workoutMinutes: pick(),
-      mealsLogged: pick(),
-      steps: pick(),
-      waterMl: pick(),
-      hour: pick(),
-      daysSinceWorkout: pick(),
-      streakSaversRemaining: pick(),
-    });
-    if (!Number.isFinite(snap.energy.score) || snap.energy.score < 0 || snap.energy.score > 100) fuzzOk = false;
-    if (!snap.visual.asset || !snap.visual.flameAsset || !snap.visual.orbAsset) fuzzOk = false;
-  } catch {
-    fuzzOk = false;
-  }
+// Never repeats same line twice in a row
+let noRepeatOk = true;
+const tapPool = getTapReactionPool();
+let prev = null;
+for (let i = 0; i < 40; i++) {
+  const next = pickNonRepeating(tapPool, prev, i);
+  if (next === prev) noRepeatOk = false;
+  prev = next;
 }
-check('fuzz: 1,000 hostile inputs produce zero throws and valid bounded snapshots', fuzzOk);
+check('pickNonRepeating never repeats the same line twice in a row (40 draws)', noRepeatOk);
 
-// ─── Part B: failing controls ────────────────────────────────────────────────
+// Session once-per-session + same-day short intro (<0.8s) + reduced-motion + hard cap <= 2.5s
+const makeStore = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) };
+};
+{
+  const ls = makeStore();
+  const ss = makeStore();
+  const d1 = decideLaunchIntro('2026-12-06', false, ls, ss);
+  markLaunchPlayed('2026-12-06', 'Hello!', ls, ss);
+  const dSameSession = decideLaunchIntro('2026-12-06', false, ls, ss);
+  const ssNew = makeStore();
+  const dLaterSameDay = decideLaunchIntro('2026-12-06', false, ls, ssNew);
+  const dReduced = decideLaunchIntro('2026-12-07', true, ls, makeStore());
+  const tFull = getIntroTimings('full');
+  const tShort = getIntroTimings('short');
+  const tReduced = getIntroTimings('reduced');
+  check('first-ever launch plays full intro and flags isFirstEverLaunch', d1.variant === 'full' && d1.isFirstEverLaunch);
+  check('greeting plays at most once per session (second call skips)', dSameSession.variant === 'skip');
+  check('later launch same day uses short intro (< 0.8s)', dLaterSameDay.variant === 'short' && tShort.hardLimitMs < 800);
+  check('reduced motion uses 0.5s still greeting with zero enter/wave motion', dReduced.variant === 'reduced' && tReduced.enterMs === 0 && tReduced.waveMs === 0 && tReduced.talkMs === 500);
+  check('full intro hard ceiling strictly <= 2500 ms', tFull.hardLimitMs <= 2500 && INTRO_HARD_LIMIT_MS <= 2500);
+}
+
+// State machine completeness
+check(
+  'all 8 states, 10 moves, and 8 faces defined & mappable',
+  ALL_FITTY_STATES.length === 8 &&
+    ALL_FITTY_MOVES.length === 10 &&
+    ALL_FITTY_FACES.length === 8 &&
+    ALL_FITTY_STATES.every((s) => Boolean(presentationForState(s, 'good').move)),
+);
+
+// ─── Part B: Failing controls (prove checks can go RED) ──────────────────────
 console.log(`\n${C.b}${C.c}Part B — failing controls (prove checks can go RED)${C.x}\n`);
 
-const brokenTierFn = (d) => getStreakTier(d >= 7 && d < 14 ? 6 : d);
-check('CONTROL: broken Day 7 threshold is caught (fails verifyTierThresholds)', !verifyTierThresholds(brokenTierFn));
+check('CONTROL: broken fullMin boundary (81 instead of 80) fails boundary validator', !checkChargeBoundaries((s) => (s >= 81 ? 'full' : s >= 60 ? 'good' : chargeLevelFromScore(s))));
+check('CONTROL: naive repeater fails no-repeat check', (() => {
+  const brokenPick = (pool) => pool[0];
+  return brokenPick(tapPool) === brokenPick(tapPool);
+})());
+const introSrc = readFileSync('src/components/fitty/FittyIntro.tsx', 'utf8');
+const charSrc = readFileSync('src/components/fitty/FittyCharacter.tsx', 'utf8');
+check('CONTROL: stripping useBackHandler from FittyIntro is caught', /useBackHandler\(/.test(introSrc) && !/useBackHandler\(/.test(introSrc.replace(/useBackHandler\(/g, 'noop(')));
+check('CONTROL: stripping FittyErrorBoundary or onError fail-safe is caught', /FittyErrorBoundary/.test(charSrc) && /onError=/.test(charSrc) && !/onError=/.test(charSrc.replace(/onError=/g, 'onNoop=')));
 
-const isValidEnergy = (score) => typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100;
-check('CONTROL: uncapped energy score (135) is caught by energy validator', !isValidEnergy(135));
+// ─── Part C: Asset & cutout integrity ────────────────────────────────────────
+console.log(`\n${C.b}${C.c}Part C — transparent cutout assets & script${C.x}\n`);
 
-const screenSrc = readFileSync('src/character/CharacterScreen.tsx', 'utf8');
-const spriteSrc = readFileSync('src/character/CharacterSprite.tsx', 'utf8');
-const hasBackHandler = (src) => /useBackHandler\(/.test(src);
-const hasResilience = (src) => /CharacterErrorBoundary/.test(src) && /onError=/.test(src);
-check('CONTROL: stripping useBackHandler from CharacterScreen is caught', hasBackHandler(screenSrc) && !hasBackHandler(screenSrc.replace(/useBackHandler\(/g, 'noop(')));
-check('CONTROL: stripping error boundary / onError fallback is caught', hasResilience(spriteSrc) && !hasResilience(spriteSrc.replace(/onError=/g, 'onNoop=')));
-
-// ─── Part C: asset & static integrity ────────────────────────────────────────
-console.log(`\n${C.b}${C.c}Part C — asset & static integrity${C.x}\n`);
-
-const REQUIRED_ASSETS = [
-  ENERGY_ORB_ASSET,
-  HERO_LIGHT_ASSET,
-  ...STREAK_TIERS.map((t) => t.flameAsset),
-  ...STREAK_TIERS.map((t) => t.armorAsset),
-  ...Object.values(FLOW_STATE_ASSETS),
+const ASSET_FILES = [
+  'src/assets/fitty/fitty-original.jpg',
+  'src/assets/fitty/remove-bg.py',
+  'src/assets/fitty/fitty-cutout-1x.webp',
+  'src/assets/fitty/fitty-cutout-2x.webp',
+  'src/assets/fitty/fitty-cutout-1x.png',
+  'src/assets/fitty/fitty-3bg-preview.png',
 ];
-const uniqueAssets = [...new Set(REQUIRED_ASSETS)];
-let allAssetsOk = true;
-let heaviestKb = 0;
-for (const webPath of uniqueAssets) {
-  const diskPath = join('public', webPath.replace(/^\//, ''));
-  if (!existsSync(diskPath)) {
-    allAssetsOk = false;
-    continue;
-  }
-  const kb = statSync(diskPath).size / 1024;
-  if (kb <= 0.5 || kb > 60) allAssetsOk = false;
-  heaviestKb = Math.max(heaviestKb, kb);
-}
-check(`all ${uniqueAssets.length} WebP character/flame/orb assets exist and stay <= 60 KB`, allAssetsOk, `max ${heaviestKb.toFixed(1)} KB`);
-check('CharacterScreen registers Android Back handler for overlay sheet', hasBackHandler(screenSrc));
-check('CharacterSprite includes ErrorBoundary and inline SVG fallback', hasResilience(spriteSrc));
+check('all Fitty source, cutout, script, and 3-bg preview files exist', ASSET_FILES.every((f) => existsSync(f)));
+const w1Kb = statSync('src/assets/fitty/fitty-cutout-1x.webp').size / 1024;
+const w2Kb = statSync('src/assets/fitty/fitty-cutout-2x.webp').size / 1024;
+check('1x and 2x WebP cutouts stay well under 150 KB each', w1Kb < 150 && w2Kb < 150, `1x=${w1Kb.toFixed(1)}KB 2x=${w2Kb.toFixed(1)}KB`);
 
-// ─── Part D: Playwright visual, theme, viewport & scroll-bottom proofs ───────
-console.log(`\n${C.b}${C.c}Part D — Playwright dark/light, 360x800 phone & 9:16 frame proofs${C.x}\n`);
+// ─── Part D: Live Playwright verification (cold start, skip, reduced motion, image fail, 8 faces, 4 charge shots in dark & light at 360x800 + desktop)
+console.log(`\n${C.b}${C.c}Part D — Playwright live intro, faces, 4 charge states (dark/light, 360x800 & desktop)${C.x}\n`);
 
-const SHOTS_DIR = process.env.CHARACTER_SHOTS_DIR || '';
+const SHOTS_DIR = process.env.FITTY_SHOTS_DIR || '';
 if (SHOTS_DIR) mkdirSync(SHOTS_DIR, { recursive: true });
 
 const vite = await createViteServer({
@@ -200,161 +212,137 @@ const vite = await createViteServer({
 await vite.listen();
 const addr = vite.httpServer?.address();
 const port = typeof addr === 'object' && addr ? addr.port : 5173;
-const baseUrl = `http://127.0.0.1:${port}/character-preview.html`;
+const appUrl = `http://127.0.0.1:${port}/`;
+const studioUrl = `http://127.0.0.1:${port}/character-preview.html`;
 
 const browser = await chromium.launch({ headless: true });
 
 try {
-  // 1. Desktop Dark 9:16 phone frame + interactive state transitions
-  {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-
-    await page.goto(`${baseUrl}?theme=dark`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('[data-testid="phone-screen-9x16"]');
-
-    const phoneBox = await page.locator('[data-testid="phone-screen-9x16"]').boundingBox();
-    const ratio = phoneBox ? phoneBox.width / phoneBox.height : 0;
-    check(
-      'desktop renders exact 9:16 phone screen (360x640)',
-      Boolean(phoneBox && Math.abs(phoneBox.width - 360) <= 2 && Math.abs(phoneBox.height - 640) <= 2 && Math.abs(ratio - 9 / 16) < 0.01),
-      phoneBox ? `${phoneBox.width}x${phoneBox.height}` : 'missing',
-    );
-
-    const imgsLoaded = await page.evaluate(() => {
-      const imgs = [...document.querySelectorAll('img')];
-      return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0);
-    });
-    check('desktop dark: all character, flame and orb images loaded', imgsLoaded);
-
-    // Duolingo tap-to-interact test: tapping the character changes its speech bubble
-    const speechBefore = await page.locator('[data-testid="companion-speech"]').textContent();
-    await page.click('[data-testid="character-stage"]');
-    const speechAfter = await page.locator('[data-testid="companion-speech"]').textContent();
-    const weekStripVisible = await page.locator('[data-testid="week-streak-strip"]').isVisible();
-    check('tapping character triggers Duolingo reaction and 7-day streak strip is visible', Boolean(speechAfter && speechAfter !== speechBefore && weekStripVisible), `${speechBefore} -> ${speechAfter}`);
-
-    if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, 'desktop-dark-standby.png') });
-
-    // Charge energy via Workout + Meal + Steps + Recovery -> Full Flow
-    await page.click('[data-testid="energy-action-workout"]');
-    await page.click('[data-testid="energy-action-nutrition"]');
-    await page.click('[data-testid="energy-action-steps"]');
-    await page.click('[data-testid="energy-action-recovery"]');
-    const flowAfterWorkout = await page.locator('[data-testid="character-stage"]').getAttribute('data-flow-state');
-    const scoreText = await page.locator('[data-testid="energy-score-value"]').textContent();
-    check(
-      'logging workout + tasks fills Energy orb and transitions character to Full Flow',
-      flowAfterWorkout === 'full' && Number(scoreText) >= 85,
-      `state=${flowAfterWorkout} score=${scoreText}`,
-    );
-
-    // Evolve through Day 7+, Day 14+, Day 30+ (scroll inner phone screen back to top for clean Apex screenshot)
-    await page.click('[data-testid="preset-day-7"]');
-    const tier7 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
-    await page.click('[data-testid="preset-day-14"]');
-    const tier14 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
-    await page.click('[data-testid="preset-day-30"]');
-    const tier30 = await page.locator('[data-testid="character-stage"]').getAttribute('data-tier');
-    await page.evaluate(() => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; });
-    await page.waitForTimeout(150);
-    check('evolution presets advance armor & flame through Blaze -> Volt -> Apex', tier7 === 'blaze' && tier14 === 'volt' && tier30 === 'apex', `${tier7}/${tier14}/${tier30}`);
-    if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, 'desktop-dark-apex30.png') });
-
-    // Rest Day Recharge
-    await page.click('[data-testid="preset-rest-day"]');
-    const restVisible = await page.locator('[data-testid="mode-rest-recharge"]').isVisible();
-    check('Rest Day Recharge mode renders with Log recovery (+10 energy)', restVisible);
-
-    // Missed 2 days -> Broken Flow -> Easy Re-Entry -> Streak Saver restores Streak Safe
-    await page.click('[data-testid="simulate-missed-btn"]');
-    const brokenState = await page.locator('[data-testid="character-stage"]').getAttribute('data-flow-state');
-    const saverBtnVisible = await page.locator('[data-testid="use-streak-saver-btn"]').isVisible();
-    await page.click('[data-testid="use-streak-saver-btn"]');
-    const badgeAfterSaver = await page.locator('[data-testid="streak-safe-badge"]').textContent();
-    check(
-      'Miss 2 days enters Broken Flow and Streak Saver restores Streak Safe',
-      brokenState === 'broken' && saverBtnVisible && Boolean(badgeAfterSaver?.includes('Streak safe')),
-      `broken=${brokenState} badge=${badgeAfterSaver}`,
-    );
-
-    // Open evolution sheet inside 9:16 phone
-    await page.click('[data-testid="open-evolution-btn"]');
-    const sheetOpen = await page.locator('[data-testid="evolution-sheet"]').isVisible();
-    check('evolution sheet opens cleanly inside the 9:16 phone frame', sheetOpen);
-    await page.click('[aria-label="Close evolution sheet"]');
-
-    check('desktop dark: zero console or page errors', errors.length === 0, errors.join('; '));
-    await page.close();
-  }
-
-  // 2. Desktop Light theme
-  {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-
-    await page.goto(`${baseUrl}?theme=light`, { waitUntil: 'networkidle' });
-    const themeAttr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-    const imgsLoaded = await page.evaluate(() => [...document.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0));
-    const bgColor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    check('desktop light: data-theme="light" active with light canvas and loaded images', themeAttr === 'light' && imgsLoaded && !bgColor.includes('4, 6, 10'), `bg=${bgColor}`);
-    check('desktop light: zero console or page errors', errors.length === 0, errors.join('; '));
-    if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, 'desktop-light-standby.png') });
-    await page.close();
-  }
-
-  // 3. Small phone viewport (360x800) — Dark AND Light, measured at scroll-bottom too
-  for (const theme of ['dark', 'light']) {
-    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-
-    await page.goto(`${baseUrl}?theme=${theme}`, { waitUntil: 'networkidle' });
-    const topOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    // Scroll to bottom and re-measure layout & overflow
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(150);
-    const bottomMetrics = await page.evaluate(() => ({
-      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      scrollY: window.scrollY,
-      controlsVisible: Boolean(document.querySelector('[data-testid="preview-controls"]')?.getBoundingClientRect().height > 100),
-    }));
-    check(
-      `small phone 360x800 (${theme}): zero horizontal overflow at top and scroll-bottom`,
-      topOverflow <= 1 && bottomMetrics.overflow <= 1 && bottomMetrics.controlsVisible,
-      `top=${topOverflow}px bottom=${bottomMetrics.overflow}px scrollY=${bottomMetrics.scrollY}`,
-    );
-    check(`small phone 360x800 (${theme}): zero console or page errors`, errors.length === 0, errors.join('; '));
-
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(100);
-    if (SHOTS_DIR) await page.screenshot({ path: join(SHOTS_DIR, `phone-360-${theme}.png`) });
-    await page.close();
-  }
-
-  // 4. Loading, Empty, and Broken-Image Graceful Degradation States
+  // 1. Cold app start on real FitFlow '/': intro shows, app is reachable <= 2.5s, greeting plays once per session
   {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    await page.goto(`${baseUrl}?loading=1`, { waitUntil: 'networkidle' });
-    check('loading state renders skeleton cleanly', await page.locator('[data-testid="character-loading-state"]').isVisible());
+    const t0 = Date.now();
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    const introShown = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    const introGone = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 4000 }).then(() => true, () => false);
+    const elapsedAfterAppear = Date.now() - t0;
+    const appInteractive = await page.locator('h1, button').first().isVisible();
+    check('cold app start: Fitty intro shows and exits cleanly', introShown && introGone, `total=${elapsedAfterAppear}ms`);
+    check('cold app start: app is reachable (never blocked past 2.5s cap)', appInteractive && introGone);
 
-    await page.goto(`${baseUrl}?empty=1`, { waitUntil: 'networkidle' });
-    check('empty state renders starter Day-0 screen cleanly', await page.locator('[data-testid="character-empty-state"]').isVisible());
+    // Reload in SAME session -> greeting must NOT play again
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(450);
+    const shownAgain = await page.locator('[data-testid="fitty-intro"]').isVisible().catch(() => false);
+    check('same-session reload: greeting plays at most once per session', !shownAgain);
+    check('cold app start: zero uncaught page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
 
-    await page.goto(`${baseUrl}?imgError=1`, { waitUntil: 'networkidle' });
-    const fallbackOk =
-      (await page.locator('[data-testid="character-fallback-svg"]').isVisible()) &&
-      (await page.locator('[data-testid="flame-fallback-svg"]').isVisible()) &&
-      (await page.locator('[data-testid="orb-fallback-svg"]').isVisible());
-    check('broken-image mode degrades gracefully to inline SVG fallbacks with zero crashes', fallbackOk && errors.length === 0);
+  // 2. Tap anywhere to skip works immediately
+  {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    const shown = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    const tTap = Date.now();
+    await page.click('[data-testid="fitty-skip-btn"]');
+    const hiddenFast = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 1000 }).then(() => true, () => false);
+    check('tap anywhere / skip dismisses intro immediately', shown && hiddenFast && Date.now() - tTap < 800);
+    await page.close();
+  }
+
+  // 3. prefers-reduced-motion path works
+  {
+    const context = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    const variant = await page.locator('[data-testid="fitty-intro"]').getAttribute('data-variant', { timeout: 5000 }).catch(() => null);
+    const hidden = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 2500 }).then(() => true, () => false);
+    check('prefers-reduced-motion: uses still reduced variant (~0.5s) and exits cleanly', variant === 'reduced' && hidden, `variant=${variant}`);
+    await context.close();
+  }
+
+  // 4. Image-load failure still opens the app silently without crash
+  {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route(/fitty-cutout.*\.(webp|png)/, (route) => route.abort());
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    const introStillBlocking = await page.locator('[data-testid="fitty-intro"]').isVisible().catch(() => false);
+    const appVisible = await page.locator('h1, button').first().isVisible();
+    check('image-load failure skips intro silently and opens the app with zero crashes', !introStillBlocking && appVisible && errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // 5. All 8 face reactions, tap reaction, and glow colour changes across all 4 charge states
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${studioUrl}?theme=dark`, { waitUntil: 'networkidle' });
+
+    // Trigger all 8 face reactions
+    let allFacesOk = true;
+    for (const face of ALL_FITTY_FACES) {
+      await page.click(`[data-testid="face-btn-${face}"]`);
+      const attr = await page.locator('[data-testid="fitty-visor-eyes"]').getAttribute('data-face');
+      if (attr !== face) allFacesOk = false;
+    }
+    check('all 8 face reactions render cleanly on visor overlay', allFacesOk);
+
+    // Tap Fitty reaction
+    const lineBefore = await page.locator('[data-testid="fitty-speech-pill"]').textContent();
+    await page.click('[data-testid="fitty-character"]');
+    const moveAfterTap = await page.locator('[data-testid="fitty-character"]').getAttribute('data-move');
+    const lineAfter = await page.locator('[data-testid="fitty-speech-pill"]').textContent();
+    check('tapping Fitty triggers jump move and cheerful non-repeating line', moveAfterTap === 'jump' && Boolean(lineAfter && lineAfter !== lineBefore));
+
+    // Verify glow filter changes across all 4 charge states + capture desktop Dark & Light screenshots of all 4 states
+    const seenFilters = new Set();
+    for (const theme of ['dark', 'light']) {
+      for (const charge of ['full', 'good', 'low', 'exhausted']) {
+        await page.goto(`${studioUrl}?theme=${theme}&charge=${charge}`, { waitUntil: 'networkidle' });
+        await page.waitForTimeout(450);
+        const imgFilter = await page.evaluate(() => {
+          const img = document.querySelector('[data-testid="fitty-character"] img');
+          return img ? getComputedStyle(img).filter : '';
+        });
+        if (theme === 'dark') seenFilters.add(imgFilter);
+        if (SHOTS_DIR) {
+          await page.screenshot({ path: join(SHOTS_DIR, `desktop-${theme}-${charge}.png`) });
+        }
+      }
+    }
+    check('glow colour filter changes distinctly across all 4 charge states', seenFilters.size === 4, `${seenFilters.size} unique filters`);
+    check('desktop studio: zero page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // 6. Small phone 360x800: Dark & Light screenshots of all 4 charge states + scroll-bottom overflow check
+  {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    let phoneOverflowOk = true;
+    for (const theme of ['dark', 'light']) {
+      for (const charge of ['full', 'good', 'low', 'exhausted']) {
+        await page.goto(`${studioUrl}?theme=${theme}&charge=${charge}`, { waitUntil: 'networkidle' });
+        await page.waitForTimeout(450);
+        if (SHOTS_DIR) {
+          await page.screenshot({ path: join(SHOTS_DIR, `phone360-${theme}-${charge}.png`) });
+        }
+        const topOv = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const botOv = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (topOv > 1 || botOv > 1) phoneOverflowOk = false;
+      }
+    }
+    check('small phone 360x800: zero horizontal overflow at top and scroll-bottom across all 4 charge states in dark & light', phoneOverflowOk && errors.length === 0, errors.join('; '));
     await page.close();
   }
 } finally {

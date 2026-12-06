@@ -27,6 +27,7 @@ import { t } from './i18n/i18n';
 const LevelUpWatcher = lazy(() => import('./components/LevelUpWatcher').then(m => ({ default: m.LevelUpWatcher })));
 const SquadSyncWatcher = lazy(() => import('./components/SquadSyncWatcher').then(m => ({ default: m.SquadSyncWatcher })));
 const FloatingDock = lazy(() => import('./components/layout/FloatingDock').then(m => ({ default: m.FloatingDock })));
+const FittyIntro = lazy(() => import('./components/fitty/FittyIntro').then(m => ({ default: m.FittyIntro })));
 
 initTelemetry();
 
@@ -361,6 +362,7 @@ export default function App() {
     <ThemeProvider>
     <ToastProvider>
       <AuthProvider>
+        <Suspense fallback={null}><FittyIntro /></Suspense>
         <Router>
           <Routes>
             {/* ONE layout route for every signed-in page. React Router keeps a
