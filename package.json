@@ -76,7 +76,8 @@
     "proof:savefile": "node scripts/savefile-proof.mjs",
     "proof:csv": "tsx scripts/workout-csv-proof.mjs",
     "proof:superset": "tsx scripts/superset-proof.mjs",
-    "proof:touch": "node scripts/touch-proof.mjs"
+    "proof:touch": "node scripts/touch-proof.mjs",
+    "proof:character": "tsx scripts/character-proof.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",
