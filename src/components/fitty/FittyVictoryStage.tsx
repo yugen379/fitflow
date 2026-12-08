@@ -17,7 +17,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
-import hooVoice from '../../assets/fitty/voice/hoo.mp3';
+import goodJobVoice from '../../assets/fitty/voice/goodjob.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -29,7 +29,7 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is 10s
-const MEAL_CLOSE_MS = 5600; // long enough for his line
+const MEAL_CLOSE_MS = 3200; // long enough for his line
 
 /** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
@@ -59,7 +59,7 @@ export const warmVictoryMedia = (): void => {
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
-  void fetch(hooVoice).catch(() => {});
+  void fetch(goodJobVoice).catch(() => {});
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -78,7 +78,7 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
   }
 };
 
-/** The jump itself; "hoo hooo" and "good job, buddy" are in the clip's soundtrack. Reduced motion, or a video that cannot play, shows the final pose. */
+/** The jump itself, with the owner's video and its own sound. Reduced motion, or a video that cannot play, shows the final pose. */
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean }> = ({ streak, onEnded, still, onFail, sound }) => {
   const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
@@ -324,7 +324,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
 export const FittyMealCard: React.FC<{ streak: number; onClose: () => void }> = ({ streak, onClose }) => {
   const { theme } = useTheme();
   const { title, line } = copyFor('meal', streak);
-  useEffect(() => say(hooVoice, 200), []);
+  useEffect(() => say(goodJobVoice, 200), []);
   useEffect(() => {
     const timer = window.setTimeout(onClose, MEAL_CLOSE_MS);
     return () => window.clearTimeout(timer);
