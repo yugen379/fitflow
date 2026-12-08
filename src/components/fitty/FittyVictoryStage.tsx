@@ -12,9 +12,10 @@ import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
-import { ChestScreen, QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
+import { CHEST_TAPS, ChestScreen, QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
+import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
 import jumpVoice from '../../assets/fitty/voice/jump.mp3';
 import thanksVoice from '../../assets/fitty/voice/thanks.mp3';
@@ -152,7 +153,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const [data, setData] = useState<WinData | null>(null);
   const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
   const [index, setIndex] = useState(0);
-  const [chestOpen, setChestOpen] = useState(false);
+  const [taps, setTaps] = useState(0);
+  const chestOpen = taps >= CHEST_TAPS;
   // This win is the one that brought a paused streak back.
   const [revived] = useState(() => read(`ff_streak_revived_${uid}`) === today);
   // Decided once, when the screen opens, so marking them seen cannot remove them.
@@ -258,14 +260,19 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const chestClosed = step === 'chest' && !chestOpen;
   const press = () => {
     if (!chestClosed) { advance(); return; }
+    const next = taps + 1;
+    setTaps(next);
+    if (next < CHEST_TAPS) {
+      sfx.tap(next - 1);
+      void haptic('light');
+      return;
+    }
+    write(`ff_chest_${uid}`, today);
+    sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
-    window.setTimeout(() => {
-      setChestOpen(true);
-      write(`ff_chest_${uid}`, today);
-      sfx.open();
-      void haptic('success');
-    }, 380);
+    // the lid goes 150ms in, after the shake
+    window.setTimeout(() => { sfx.open(); void haptic('success'); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   const canShare = (step === 'stats' || step === 'streak') && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
@@ -306,9 +313,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
-      {step === 'chest' && <ChestScreen xpToday={xpToday} open={chestOpen} />}
+      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} />}
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
-      <div className="flex w-full max-w-xs shrink-0 gap-3">
+      <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
+        initial={chestOpen ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 1.3 : 0 }}>
         {canShare && (
           <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
             className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px]"
@@ -319,7 +328,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1">
           {chestClosed ? t('Tap to open!') : t('Continue')}
         </button>
-      </div>
+      </motion.div>
     </div>
   );
 };

@@ -45,6 +45,8 @@ const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
 export const sfx = {
   /** One note per item landing, each higher than the last. */
   pop: (step: number) => tone(SCALE[Math.min(step, SCALE.length - 1)], 0, 0.16, 'triangle', 0.16),
+  /** Chest taps: each one 10% higher than the last, to build up to the opening. */
+  tap: (n: number) => { tone(220 * 1.1 ** n, 0, 0.12, 'square', 0.09, 140 * 1.1 ** n); },
   fill: () => tone(300, 0, 0.45, 'sine', 0.12, 900),
   chime: () => { [0, 1, 2, 3].forEach((i) => tone(SCALE[i], i * 0.07, 0.4, 'triangle', 0.13)); },
   shake: () => { [0, 0.09, 0.18, 0.27].forEach((at) => tone(140, at, 0.07, 'square', 0.07)); },
