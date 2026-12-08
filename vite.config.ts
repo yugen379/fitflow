@@ -91,7 +91,7 @@ export default defineConfig(({mode}) => {
           // time Form Check opens. Precaching them would make every first load
           // of the app pay for a feature most sessions never touch, so they are
           // excluded here and cached on first use by the runtime rule below.
-          globIgnores: ['**/pose/**', '**/rive*'], // Rive runtime: cached when first used
+          globIgnores: ['**/pose/**'],
           // Take over immediately on update and purge stale precaches so a new
           // deploy can never leave a returning user on a broken half-cached app.
           skipWaiting: true,
@@ -105,7 +105,7 @@ export default defineConfig(({mode}) => {
             {
               // Fitty's win clip and its still: too big to precache for everyone,
               // so cached on first fetch and playable offline after that.
-              urlPattern: /\/assets\/(fitty-(victory|spark|blaze|frost|legend)|streak-|jump-|thanks-|reward-|rive)[^/]*\.(mp4|webp|mp3|riv|wasm)$/i,
+              urlPattern: /\/assets\/(fitty-(victory|spark|blaze|frost|legend)|streak-|jump-|thanks-)[^/]*\.(mp4|webp|mp3)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'fitty-media',

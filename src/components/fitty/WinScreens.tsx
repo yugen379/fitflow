@@ -14,7 +14,7 @@ import thanksVoice from '../../assets/fitty/voice/thanks.mp3';
 import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers, LivingEmblem } from './TierFx';
 import { ChestArt } from './ChestArt';
-import { RiveScene, type RiveHandle } from './RiveScene';
+import { ChestBurst, ChestRays, XpBurst } from './ChestFx';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -103,8 +103,8 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
       {hero && (
         <div className="mt-4 flex items-end justify-between gap-5">
           <motion.div initial={{ opacity: 0, scale: 1.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...POP, delay: 0.45 }} className="relative origin-left">
-            {hero.value !== null && stats.xp && (
-              <RiveScene artboard="Xp" className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
+            {hero.value !== null && stats.xp && !reducedMotion() && (
+              <XpBurst className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
             )}
             <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero)}</p>
             <p className="mt-1 text-sm font-semibold" style={{ color: DIM }}>{hero.label}</p>
@@ -252,8 +252,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
 // ── Chest ──────────────────────────────────────────────────────────────────
 /** Taps it takes to open. The first two squash it, the last one bursts it. */
 export const CHEST_TAPS = 3;
-const CHEST_SPARK = ['#CCFF00', '#FFB800', '#FFF1B8'] as const;
-// Timings inside the Rive "open" animation (make_chest.py).
+// Timings that match the opening in ChestFx.
 const REWARD_AT = 0.35;
 const COUNTER_AT = 1.7;
 const CRYSTALS_LAND_MS = 2230;
@@ -269,33 +268,42 @@ const XpCounter: React.FC<{ total: number; gained: number }> = ({ total, gained 
     <motion.p initial={{ x: -90, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ ...POP, delay: COUNTER_AT }}
       className="absolute left-0 top-[3%] font-display text-xl font-bold tabular-nums" style={{ color: GOLD }}>
       <motion.span key={hits} className="inline-block origin-left" initial={{ scale: hits ? 1.15 : 1 }} animate={{ scale: 1 }}>
-        <AnimatedNumber value={value} duration={600} /> XP
+        <AnimatedNumber value={value} duration={600} fromZero={false} /> XP
       </motion.span>
     </motion.p>
   );
 };
 
 export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void }> = ({ xpToday, total = xpToday, taps, open, onTap }) => {
-  const rive = useRef<RiveHandle | null>(null);
   useBeats([[150, () => { sfx.pop(2); void haptic('medium'); }]]);
-  useEffect(() => { if (open) rive.current?.fire('open'); else if (taps) rive.current?.fire('tap'); }, [taps, open]);
 
-  // Shown without the .riv (or with reduced motion): the same chest, simpler.
-  const plain = (
-    <motion.div className="absolute inset-0 flex items-end justify-center pb-[8%]"
-      key={open ? 'open' : taps}
-      initial={reducedMotion() ? false : open ? { scale: 1.3 } : taps ? { scaleX: 1.25, scaleY: 0.75 } : { y: -240, scale: 0.6 }}
-      animate={{ y: 0, scale: 1, scaleX: 1, scaleY: 1 }} transition={POP} style={{ originY: 1 }}>
-      <ChestArt size={250} open={open} />
-      {open && <Embers colors={CHEST_SPARK} count={40} speed={3} />}
-    </motion.div>
+  // The lid goes after a short shake.
+  const [popped, setPopped] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setTimeout(() => setPopped(true), reducedMotion() ? 0 : 150);
+    return () => window.clearTimeout(id);
+  }, [open]);
+
+  const scene = (
+    <>
+      {open && !reducedMotion() && <ChestRays />}
+      <motion.div className="absolute inset-0 flex items-end justify-center pb-[8%]"
+        key={popped ? 'popped' : open ? 'shaking' : taps}
+        initial={reducedMotion() ? false : popped ? { scale: 1.3 } : taps && !open ? { scaleX: 1.25, scaleY: 0.75 } : open ? false : { y: -240, scale: 0.6 }}
+        animate={open && !popped && !reducedMotion() ? { x: [0, -6, 6, -6, 6, 0], scaleY: 0.7, scaleX: 1.2 } : { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1 }}
+        transition={open && !popped ? { duration: 0.15 } : POP} style={{ originY: 1 }}>
+        <ChestArt size={250} open={popped} />
+      </motion.div>
+      {open && !reducedMotion() && <ChestBurst />}
+    </>
   );
 
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-chest" data-open={open}>
       <Title color={GOLD}>{t('Chest unlocked')}</Title>
       <div className="relative mt-2" style={{ width: 'min(92vw, 360px, 50dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : onTap}>
-        <RiveScene ref={rive} artboard="Chest" className="absolute inset-0" fallback={plain} />
+        {scene}
         {open && <XpCounter total={total} gained={xpToday} />}
         {open && (
           <motion.div initial={{ opacity: 0, y: 140, scale: 0.2, rotateY: 180 }} animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
