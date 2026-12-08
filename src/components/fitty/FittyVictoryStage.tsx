@@ -17,6 +17,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
 import wooVoice from '../../assets/fitty/voice/woo.mp3';
+import wellDoneVoice from '../../assets/fitty/voice/welldone.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -60,6 +61,8 @@ export const warmVictoryMedia = (): void => {
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
+  void fetch(wooVoice).catch(() => {});
+  void fetch(wellDoneVoice).catch(() => {});
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -313,7 +316,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             <Share2 size={20} aria-hidden="true" />
           </button>
         )}
-        <button ref={button} type="button" onClick={press} className="btn-3d h-12 flex-1">
+        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1">
           {chestClosed ? t('Tap to open!') : t('Continue')}
         </button>
       </div>

@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
-import { celebratePR } from '../../lib/celebrate';
 import { getLanguage, t } from '../../i18n/i18n';
 import type { Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
@@ -14,6 +13,7 @@ import { say, sfx } from './winSfx';
 import wellDoneVoice from '../../assets/fitty/voice/welldone.mp3';
 import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers, LivingEmblem } from './TierFx';
+import { ChestArt } from './ChestArt';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -25,6 +25,10 @@ const GOLD = '#FFB800';
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
+// the slanted cut of the emblems' blades, shared by the week and the quest bars
+const BLADE = 'polygon(18% 0, 100% 0, 82% 100%, 0 100%)';
+const BAR = 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)';
+const CHEST_SPARK = ['#CCFF00', '#FFB800', '#FFF1B8'] as const;
 const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
 
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -79,35 +83,41 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
   if (stats.kcal !== undefined) rows.push({ label: 'kcal', value: stats.kcal, color: WHITE });
   const shown = rows.slice(0, 4);
   useBeats(shown.map((_, i) => [450 + i * 220, () => { sfx.pop(i); void haptic('light'); }] as const));
+  const [hero, ...rest] = shown;
+  const value = (row: Stat) => (row.value === null ? '…' : (
+    <>{row.prefix}<AnimatedNumber value={row.value} decimals={row.decimals} duration={1100} /></>
+  ));
 
   return (
-    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-stats">
-      <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
-        style={{ width: 'min(62vw, 240px, 32dvh)', aspectRatio: '1 / 1' }}>
-        <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />
+    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-stats">
+      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}>
+        <div style={{ width: 'min(86vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
+          <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />
+        </div>
       </motion.div>
-      <div className="mt-6"><Title color={LIME}>{title}</Title></div>
-      <p className="mt-2 text-sm text-center" style={{ color: DIM }}>{line}</p>
-      <div className="mt-8 flex w-full max-w-sm justify-center">
-        {shown.map((s, i) => (
-          <motion.div
-            key={s.label}
-            initial={{ opacity: 0, y: 28, scale: 0.6 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ ...POP, delay: 0.45 + i * 0.22 }}
-            className="flex-1 min-w-0 px-2 text-center"
-            style={i ? { borderLeft: `1px solid ${LINE}` } : undefined}
-          >
-            <p className="font-display text-3xl font-bold tabular-nums" style={{ color: s.color }}>
-              {s.value === null ? '…' : (
-                <>{s.prefix}<AnimatedNumber value={s.value} decimals={s.decimals} duration={1100} /></>
-              )}
-            </p>
-            <p className="mt-1 text-xs" style={{ color: DIM }}>{s.label}</p>
+      <motion.h2 initial={{ x: -36, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={POP}
+        className="font-display text-4xl font-bold leading-none" style={{ color: WHITE }}>{title}</motion.h2>
+      <p className="mt-2 text-sm" style={{ color: DIM }}>{line}</p>
+      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: 'easeOut' }}
+        className="mt-4 h-1 origin-left" style={{ background: LIME, clipPath: 'polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }} />
+      {hero && (
+        <div className="mt-4 flex items-end justify-between gap-5">
+          <motion.div initial={{ opacity: 0, scale: 1.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...POP, delay: 0.45 }} className="origin-left">
+            <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero)}</p>
+            <p className="mt-1 text-sm font-semibold" style={{ color: DIM }}>{hero.label}</p>
           </motion.div>
-        ))}
-      </div>
-      {xpNote && <p className="mt-4 text-xs text-center" style={{ color: DIM }}>{xpNote}</p>}
+          <dl className="min-w-0 flex-1 max-w-[160px]">
+            {rest.map((row, i) => (
+              <motion.div key={row.label} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.67 + i * 0.22 }}
+                className="flex items-baseline justify-between gap-3 py-1.5" style={i ? { borderTop: `1px solid ${LINE}` } : undefined}>
+                <dt className="text-xs" style={{ color: DIM }}>{row.label}</dt>
+                <dd className="font-display text-2xl font-bold tabular-nums" style={{ color: row.color }}>{value(row)}</dd>
+              </motion.div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {xpNote && <p className="mt-3 text-xs" style={{ color: DIM }}>{xpNote}</p>}
     </div>
   );
 };
@@ -124,12 +134,12 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   useBeats([
     [850, () => { setCount(streak); sfx.chime(); void haptic('heavy'); if (tier !== tierForStreak(streak)) sfx.open(); }],
     ...week.map((d, i) => [1300 + i * 130, () => { if (d.state !== 'missed') { sfx.pop(i); void haptic('light'); } }] as const),
-    [2350, () => { if (perfect) { celebratePR(); sfx.open(); } }],
+    [2350, () => { if (perfect) { sfx.open(); void haptic('success'); } }],
   ]);
 
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier}>
-      <Embers colors={TIER_SPARK[tier]} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]"><Embers colors={TIER_SPARK[tier]} count={30} /></div>
       {revived && <Title color={ink}>{t('Streak back!')}</Title>}
       <div className="relative" style={{ width: 250, height: 250 }}>
         {evolved && (
@@ -146,27 +156,27 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
         {count}
       </motion.p>
       <p className="relative mt-1 font-display text-2xl font-bold" style={{ color: ink }}>{t('day streak')}</p>
-      <div className="relative mt-7 flex w-full max-w-sm justify-between">
+      <div className="relative mt-7 flex w-full max-w-sm gap-1 px-1">
         {week.map((d, i) => (
-          <div key={d.key} className="flex flex-col items-center gap-2">
-            <span className="text-xs font-semibold" style={{ color: i === 6 ? ink : DIM }}>{weekday.format(d.date)}</span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: LINE }}>
+          <div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+            <span className="relative flex h-11 w-full items-center justify-center" style={{ background: LINE, clipPath: BLADE }}>
               {d.state !== 'missed' && (
                 <motion.span
-                  initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...POP, delay: 1.3 + i * 0.13 }}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
+                  initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...POP, delay: 1.3 + i * 0.13 }}
+                  className="absolute inset-0 flex origin-bottom items-center justify-center"
                   style={{ background: d.state === 'done' ? ink : '#2B6CB0' }}
                 >
-                  {d.state === 'done' ? <Check size={20} strokeWidth={3.5} color="#000" /> : <Snowflake size={18} color={WHITE} />}
+                  {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color="#000" /> : <Snowflake size={16} color={WHITE} />}
                 </motion.span>
               )}
             </span>
+            <span className="text-xs font-semibold" style={{ color: i === 6 ? ink : DIM }}>{weekday.format(d.date)}</span>
           </div>
         ))}
       </div>
       {perfect && (
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.35 }}
-          className="relative mt-5 text-sm font-semibold" style={{ color: LIME }}>{t('Perfect week!')}</motion.p>
+          className="relative mt-5 font-display text-xl font-bold" style={{ color: ink }}>{t('Perfect week!')}</motion.p>
       )}
     </div>
   );
@@ -182,10 +192,22 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
   ]);
 
   return (
-    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-quests">
-      <Title color={LIME}>{t('Today’s quests')}</Title>
-      <p className="mt-2 text-sm tabular-nums" style={{ color: DIM }}>{mission.done} / {mission.total}</p>
-      <ul className="mt-6 w-full max-w-sm">
+    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-center" data-testid="win-quests">
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <motion.h2 initial={{ x: -36, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={POP}
+            className="font-display text-3xl font-bold leading-tight" style={{ color: WHITE }}>{t('Today’s quests')}</motion.h2>
+          <p className="mt-1 font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
+            {mission.done}<span className="text-2xl" style={{ color: DIM }}> / {mission.total}</span>
+          </p>
+        </div>
+        <motion.div className="shrink-0"
+          animate={filled && mission.complete && !reducedMotion() ? { rotate: [0, -7, 7, -4, 0], scale: [1, 1.12, 1] } : { scale: 1 }}
+          transition={{ delay: 0.9, duration: 0.6 }}>
+          <ChestArt size={104} open={false} muted={!mission.complete} />
+        </motion.div>
+      </div>
+      <ul className="mt-7 w-full">
         {mission.tasks.map((task, i) => {
           const done = task.state === 'done';
           const pct = filled ? task.pct : Math.min(task.pct, before[task.id] ?? 0);
@@ -193,29 +215,29 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
             <motion.li
               key={task.id}
               initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.1 + i * 0.12 }}
-              className="flex items-center gap-3 py-4"
-              style={i ? { borderTop: `1px solid ${LINE}` } : undefined}
+              className="py-3.5"
             >
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold" style={{ color: WHITE }}>{task.label}</p>
-                <div className="mt-2 h-4 overflow-hidden rounded-full" style={{ background: LINE }}>
-                  <div className="h-full rounded-full" style={{
-                    width: `${pct}%`,
-                    background: task.state === 'over' ? '#FF3366' : LIME,
-                    transition: 'width 800ms cubic-bezier(0.34, 1.4, 0.64, 1)',
-                  }} />
-                </div>
-                <p className="mt-1 text-xs tabular-nums" style={{ color: DIM }}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: done ? LIME : WHITE }}>
+                  {task.label}
+                  {done && (
+                    <motion.span initial={{ scale: 0 }} animate={filled ? { scale: 1 } : { scale: 0 }} transition={{ ...POP, delay: 0.8 }} className="inline-flex">
+                      <Check size={18} strokeWidth={3.5} aria-hidden="true" />
+                    </motion.span>
+                  )}
+                </p>
+                <p className="shrink-0 text-xs tabular-nums" style={{ color: DIM }}>
                   {Math.round(task.current).toLocaleString()} / {task.target.toLocaleString()}
                 </p>
               </div>
-              <motion.span
-                animate={filled && done ? { scale: [1, 1.45, 1], rotate: [0, -12, 10, 0] } : { scale: 1 }}
-                transition={{ delay: 0.8, duration: 0.55 }}
-                className="shrink-0"
-              >
-                <ChestArt size={44} open={false} muted={!done} />
-              </motion.span>
+              <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
+                <div className="h-full" style={{
+                  width: `${pct}%`,
+                  background: task.state === 'over' ? '#FF3366' : done ? LIME : WHITE,
+                  clipPath: BAR,
+                  transition: 'width 800ms cubic-bezier(0.34, 1.4, 0.64, 1)',
+                }} />
+              </div>
             </motion.li>
           );
         })}
@@ -225,35 +247,11 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
 };
 
 // ── Chest ──────────────────────────────────────────────────────────────────
-const ChestArt: React.FC<{ size: number; open: boolean; muted?: boolean }> = ({ size, open, muted }) => {
-  const body = muted ? '#2A2F3A' : '#6B8F00';
-  const trim = muted ? '#454B58' : GOLD;
-  const lid = muted ? '#353B48' : LIME;
-  return (
-    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
-      <rect x="18" y="58" width="84" height="46" rx="8" fill={body} />
-      <rect x="18" y="58" width="84" height="10" fill={trim} />
-      <rect x="30" y="58" width="10" height="46" fill={trim} />
-      <rect x="80" y="58" width="10" height="46" fill={trim} />
-      {open && <ellipse cx="60" cy="58" rx="38" ry="8" fill="#FFF6C2" />}
-      <motion.g animate={open ? { y: -26, rotate: -14 } : { y: 0, rotate: 0 }} transition={POP} style={{ originX: '18px', originY: '58px' }}>
-        <path d="M14 58 V44 C14 26 34 18 60 18 C86 18 106 26 106 44 V58 Z" fill={lid} />
-        <rect x="14" y="48" width="92" height="10" fill={trim} />
-        <rect x="52" y="44" width="16" height="22" rx="5" fill={muted ? '#5A6070' : '#FFF6C2'} />
-      </motion.g>
-    </svg>
-  );
-};
-
 export const ChestScreen: React.FC<{ xpToday: number; open: boolean }> = ({ xpToday, open }) => {
   useBeats([[150, () => { sfx.pop(2); void haptic('medium'); }]]);
-  useEffect(() => {
-    if (!open) return;
-    celebratePR();
-  }, [open]);
-
   return (
-    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-chest" data-open={open}>
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-chest" data-open={open}>
+      {open && <div className="pointer-events-none absolute inset-x-0 top-0 h-[62%]"><Embers colors={CHEST_SPARK} count={44} speed={3} /></div>}
       <Title color={GOLD}>{t('Chest unlocked')}</Title>
       <motion.div
         className="mt-10"
@@ -261,7 +259,7 @@ export const ChestScreen: React.FC<{ xpToday: number; open: boolean }> = ({ xpTo
         animate={open ? { y: 0, scale: [1, 1.18, 1] } : reducedMotion() ? { y: 0, scale: 1 } : { y: 0, scale: 1, rotate: [0, 0, -5, 5, -3, 0] }}
         transition={open ? { duration: 0.45 } : { y: POP, scale: POP, rotate: { duration: 1.5, repeat: Infinity } }}
       >
-        <ChestArt size={210} open={open} />
+        <ChestArt size={250} open={open} />
       </motion.div>
       <div className="mt-8 h-20 text-center">
         {open && (

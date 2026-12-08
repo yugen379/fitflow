@@ -229,6 +229,21 @@
     border: 1px solid var(--color-glass-border);
   }
   .btn-ghost:hover { background: rgba(255,255,255,0.08); }
+  /* reward screens: a flat slab with a solid ledge, pressed down by the finger */
+  .btn-slab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #CCFF00;
+    color: #06070A;
+    border-radius: 10px;
+    font-weight: 800;
+    font-size: 1rem;
+    box-shadow: 0 5px 0 #6B8F00;
+    transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+  }
+  .btn-slab:active { transform: translateY(5px); box-shadow: 0 0 0 #6B8F00; }
+
   .btn-3d {
     position: relative;
     /* Icon + label sit on one centred row. Without this, Tailwind preflight

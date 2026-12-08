@@ -54,11 +54,12 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       className="fixed inset-0 z-[115] flex flex-col overflow-hidden" style={{ background: '#05080A' }}
       role="dialog" aria-modal="true" aria-label={t('Easy re-entry')} data-testid="streak-reentry" data-tier={tier}
     >
-      <Embers colors={TIER_SPARK[tier]} count={waking ? 70 : 18} speed={waking ? 5 : 0.45} />
+      {/* shards stay up with Fitty, never across the words */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[60%]"><Embers colors={TIER_SPARK[tier]} count={waking ? 70 : 18} speed={waking ? 5 : 0.45} /></div>
       <motion.h2
         initial={{ opacity: 0, y: -18, letterSpacing: '0.18em' }} animate={{ opacity: 1, y: 0, letterSpacing: '0em' }}
         transition={{ duration: 0.9, delay: 0.25, ease: 'easeOut' }}
-        className="relative pt-12 text-center font-display text-4xl font-bold" style={{ color: '#F1F7E8' }}
+        className="relative mx-auto w-full max-w-sm px-6 pt-16 font-display text-5xl font-bold leading-none" style={{ color: '#F1F7E8' }}
       >
         {waking ? t('Powering up') : t('Easy re-entry')}
       </motion.h2>
@@ -84,15 +85,15 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       <motion.div
         initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 220, damping: 24, delay: 0.7 }}
-        className="relative mx-auto w-full max-w-sm px-6 pb-6 pt-2 text-center"
+        className="relative mx-auto w-full max-w-sm px-6 pb-6 pt-2"
       >
-        <p className="text-xl font-bold" style={{ color: '#fff' }}>{t('Busy couple of days? No stress.')}</p>
+        <p className="text-xl font-bold text-balance" style={{ color: '#fff' }}>{t('Busy couple of days? No stress.')}</p>
         <p className="mt-2 text-sm" style={{ color: 'rgba(255,255,255,0.65)' }}>
           {t('Your streak is paused at')} <strong style={{ color: TIER_INK[tier] }}>{streak}</strong>.{' '}
           {daysLeft <= 1 ? t('Today is the last day to bring it back.') : t('Do one thing in the next {n} days to bring it back.', { n: daysLeft })}
         </p>
-        <button ref={first} type="button" onClick={() => wake(onWorkout)} className="btn-3d mt-5 h-12 w-full">{t('15-minute express workout')}</button>
-        <button type="button" onClick={() => wake(onMeal)} className="mt-3 h-12 w-full rounded-[10px] text-sm font-bold" style={{ color: LIME, border: `1.5px solid ${LIME}` }}>
+        <button ref={first} type="button" onClick={() => wake(onWorkout)} className="btn-slab mt-6 h-[52px] w-full">{t('15-minute express workout')}</button>
+        <button type="button" onClick={() => wake(onMeal)} className="mt-4 h-12 w-full rounded-[10px] text-sm font-bold" style={{ color: LIME, border: `1.5px solid ${LIME}` }}>
           {t('Log a meal')}
         </button>
         <button type="button" onClick={onClose} className="mt-2 h-11 w-full text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>
