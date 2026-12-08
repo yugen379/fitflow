@@ -16,8 +16,8 @@ import { ChestScreen, QuestScreen, StatsScreen, StreakScreen } from './WinScreen
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
-import wooVoice from '../../assets/fitty/voice/woo.mp3';
-import wellDoneVoice from '../../assets/fitty/voice/welldone.mp3';
+import jumpVoice from '../../assets/fitty/voice/jump.mp3';
+import thanksVoice from '../../assets/fitty/voice/thanks.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -37,7 +37,7 @@ const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
   [2.9, 'medium'], [4.7, 'heavy'], [4.85, 'heavy'], [5.15, 'medium'],
 ];
 
-const WOO_AT_MS = 500;
+const VOICE_AT_MS = 500;
 
 type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
 const readNumber = (key: string): number | null => {
@@ -61,8 +61,8 @@ export const warmVictoryMedia = (): void => {
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
-  void fetch(wooVoice).catch(() => {});
-  void fetch(wellDoneVoice).catch(() => {});
+  void fetch(jumpVoice).catch(() => {});
+  void fetch(thanksVoice).catch(() => {});
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -98,13 +98,13 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.play().catch(onFail);
     });
   }, [onFail]);
-  // "Woo, woo, woo!" over the jump, with the footage's own sound turned down.
+  // "I have waited for this for a long time" over the jump, with the footage's own sound turned down.
   useEffect(() => {
     if (!sound) return;
     const v = () => video.current;
     const clip = v();
     if (clip) clip.volume = 0.35;
-    const stop = say(wooVoice, WOO_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
+    const stop = say(jumpVoice, VOICE_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
     return stop;
   }, [sound]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
