@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Flame, Snowflake } from 'lucide-react';
+import { Check, Snowflake } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { celebratePR } from '../../lib/celebrate';
@@ -11,6 +11,8 @@ import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
 import { sfx } from './winSfx';
+import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
+import { Embers, LivingEmblem } from './TierFx';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -108,42 +110,49 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 };
 
 // ── Streak ─────────────────────────────────────────────────────────────────
-export const StreakScreen: React.FC<{ streak: number; week: WeekDay[] }> = ({ streak, week }) => {
+export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean }> = ({ streak, week, revived = false }) => {
   const [count, setCount] = useState(Math.max(0, streak - 1));
+  // Crossing 7, 14 or 30: the old emblem shows first, then evolves on the beat.
+  const tier = tierForStreak(count);
+  const evolved = tier !== tierForStreak(Math.max(0, streak - 1)) && count === streak;
+  const ink = TIER_INK[tier];
   const perfect = week.length === 7 && week.every((d) => d.state === 'done');
   const weekday = new Intl.DateTimeFormat(getLanguage(), { weekday: 'narrow' });
   useBeats([
-    [650, () => { setCount(streak); sfx.chime(); void haptic('heavy'); }],
-    ...week.map((d, i) => [1100 + i * 130, () => { if (d.state !== 'missed') { sfx.pop(i); void haptic('light'); } }] as const),
-    [2150, () => { if (perfect) { celebratePR(); sfx.open(); } }],
+    [850, () => { setCount(streak); sfx.chime(); void haptic('heavy'); if (tier !== tierForStreak(streak)) sfx.open(); }],
+    ...week.map((d, i) => [1300 + i * 130, () => { if (d.state !== 'missed') { sfx.pop(i); void haptic('light'); } }] as const),
+    [2350, () => { if (perfect) { celebratePR(); sfx.open(); } }],
   ]);
 
   return (
-    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak">
-      <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={POP}>
-        <motion.div
-          animate={reducedMotion() ? undefined : { scaleY: [1, 1.08, 0.96, 1.05, 1], scaleX: [1, 0.96, 1.03, 0.98, 1] }}
-          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-          style={{ transformOrigin: '50% 100%' }}
-        >
-          <Flame size={150} strokeWidth={1.6} color={GOLD} fill="#FF7A00" aria-hidden="true" />
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier}>
+      <Embers colors={TIER_SPARK[tier]} />
+      {revived && <Title color={ink}>{t('Streak back!')}</Title>}
+      <div className="relative" style={{ width: 250, height: 250 }}>
+        {evolved && (
+          <motion.span key="flash" initial={{ scale: 0.2, opacity: 0.9 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }}
+            className="absolute inset-0 rounded-full" style={{ border: `6px solid ${ink}` }} />
+        )}
+        <motion.div key={tier} className="absolute inset-0 flex items-center justify-center"
+          initial={{ scale: 0, opacity: 0, y: 40 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 13 }}>
+          <LivingEmblem src={TIER_EMBLEM[tier]} size={250} />
         </motion.div>
-      </motion.div>
-      <motion.p key={count} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={POP}
-        className="mt-4 font-display font-bold tabular-nums leading-none" style={{ color: GOLD, fontSize: 96 }}>
+      </div>
+      <motion.p key={count} initial={{ scale: 1.6 }} animate={{ scale: 1 }} transition={POP}
+        className="relative font-display font-bold tabular-nums leading-none" style={{ color: ink, fontSize: 92 }}>
         {count}
       </motion.p>
-      <p className="mt-1 font-display text-2xl font-bold" style={{ color: GOLD }}>{t('day streak')}</p>
-      <div className="mt-8 flex w-full max-w-sm justify-between">
+      <p className="relative mt-1 font-display text-2xl font-bold" style={{ color: ink }}>{t('day streak')}</p>
+      <div className="relative mt-7 flex w-full max-w-sm justify-between">
         {week.map((d, i) => (
           <div key={d.key} className="flex flex-col items-center gap-2">
-            <span className="text-xs font-semibold" style={{ color: i === 6 ? GOLD : DIM }}>{weekday.format(d.date)}</span>
+            <span className="text-xs font-semibold" style={{ color: i === 6 ? ink : DIM }}>{weekday.format(d.date)}</span>
             <span className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: LINE }}>
               {d.state !== 'missed' && (
                 <motion.span
-                  initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...POP, delay: 1.1 + i * 0.13 }}
+                  initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...POP, delay: 1.3 + i * 0.13 }}
                   className="flex h-9 w-9 items-center justify-center rounded-full"
-                  style={{ background: d.state === 'done' ? GOLD : '#2B6CB0' }}
+                  style={{ background: d.state === 'done' ? ink : '#2B6CB0' }}
                 >
                   {d.state === 'done' ? <Check size={20} strokeWidth={3.5} color="#000" /> : <Snowflake size={18} color={WHITE} />}
                 </motion.span>
@@ -153,8 +162,8 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[] }> = ({ st
         ))}
       </div>
       {perfect && (
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.15 }}
-          className="mt-5 text-sm font-semibold" style={{ color: LIME }}>{t('Perfect week!')}</motion.p>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.35 }}
+          className="relative mt-5 text-sm font-semibold" style={{ color: LIME }}>{t('Perfect week!')}</motion.p>
       )}
     </div>
   );

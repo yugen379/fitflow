@@ -7,6 +7,7 @@ import { getFreezeDays } from '../../services/streakFreezeService';
 import { buildMission, type Mission } from '../../services/missionUtils';
 import { dayKey } from '../../services/retentionUtils';
 import { fetchStepDay } from '../../services/stepSyncService';
+import { streakDaysOf } from '../../services/analyticsService';
 import { computeDailyTargets } from '../../lib/nutritionTargets';
 import type { UserProfile } from '../../types';
 import { stepsKnownFor } from './winStats';
@@ -29,7 +30,7 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
   ]);
   // Home's live count if it has been open, else today's synced total.
   const steps = Math.max(stepsKnownFor(uid, dayKey(today)) ?? 0, synced) || null;
-  const done = new Set(daysSnap.docs.map((d) => d.data().day as string));
+  const done = new Set(streakDaysOf(daysSnap.docs.map((d) => d.data())));
   const frozen = new Set(freezes);
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));

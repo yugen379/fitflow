@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { dayKey } from '../services/retentionUtils';
 import { awardXp } from '../services/xpService';
+import { checkAndUpdateStreak } from '../services/dataService';
 import { checkWellnessBadges } from '../services/badgeService';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { collection, addDoc, query, where, orderBy, limit, onSnapshot, serverTimestamp, updateDoc, doc } from 'firebase/firestore';
@@ -98,6 +99,7 @@ export const Wellness: React.FC = () => {
       // Reward points — atomic, and it keeps `level` on the curve. The previous
       // `points: profile.points + 30` overwrote whatever XP had landed since the
       // profile snapshot was taken, so recovery logging could LOWER your total.
+      void checkAndUpdateStreak(profile.uid).catch(() => {}); // a mission done keeps the streak
       await awardXp(profile.uid, 'wellness', wellnessRef.id);
       // "Sleep Master" (8h+ x3) and "Wellness Zen" (mood + stress 3 days
       // running) — both read the two collections written just above, so this

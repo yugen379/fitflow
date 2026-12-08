@@ -7,7 +7,7 @@
 
 import { collection, doc, setDoc, getDocs, updateDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firestore';
-import { dayKey, computeRetention, streakWithFreezes, daysBetweenKeys, RetentionStats } from './retentionUtils';
+import { dayKey, computeRetention, streakWithFreezes, streakState, daysBetweenKeys, RetentionStats, StreakState } from './retentionUtils';
 import { getFreezeDays } from './streakFreezeService';
 import { reportSwallowed } from '../lib/telemetry';
 import { checkAndAwardBadge, checkStreakBadge } from './badgeService';
@@ -29,7 +29,21 @@ import { getLanguage } from '../i18n/i18n';
  * and workout write, which is where this is now called from. Once today is
  * banked there is nothing left to recompute until the date changes.
  */
-let recordedFor: { uid: string; day: string } | null = null;
+let recordedFor: { uid: string; day: string; visit: boolean } | null = null;
+
+/** Days the user DID something. Older markers carry neither flag and count. */
+export const streakDaysOf = (markers: Array<Record<string, unknown>>): string[] =>
+  markers.filter((m) => m.acted === true || m.visit !== true)
+    .map((m) => m.day).filter((d): d is string => typeof d === 'string');
+
+/** Where the streak stands right now, from the markers themselves. */
+export const getStreakState = async (uid: string): Promise<StreakState> => {
+  const [snap, freezeDays] = await Promise.all([
+    getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
+    getFreezeDays(uid),
+  ]);
+  return streakState(streakDaysOf(snap.docs.map((d) => d.data())), freezeDays, dayKey(new Date()));
+};
 
 /**
  * Mark today active for this user. Idempotent (one doc per uid+day). Never throws.
@@ -48,14 +62,16 @@ let recordedFor: { uid: string; day: string } | null = null;
  * more than 24h apart (logging at 08:00 then 08:01 the next day broke it). There
  * is now exactly one streak in the app, and it is this proof-tested one.
  */
-export const recordActiveDay = async (uid: string): Promise<void> => {
+export const recordActiveDay = async (uid: string, visit = false): Promise<void> => {
   if (!uid) return;
   const day = dayKey(new Date());
-  if (recordedFor && recordedFor.uid === uid && recordedFor.day === day) return;
+  // A visit never needs repeating; an action still counts after a visit.
+  if (recordedFor && recordedFor.uid === uid && recordedFor.day === day && (visit || !recordedFor.visit)) return;
   try {
+    // Two separate flags, so a visit and an action can land in either order.
     await setDoc(
       doc(db, 'activity_days', `${uid}_${day}`),
-      { userId: uid, day, timestamp: serverTimestamp() },
+      { userId: uid, day, timestamp: serverTimestamp(), ...(visit ? { visit: true } : { acted: true }) },
       { merge: true },
     );
   } catch (err) {
@@ -76,9 +92,16 @@ export const recordActiveDay = async (uid: string): Promise<void> => {
       .sort()
       .pop();
 
-    if (!days.includes(day)) days.push(day);
     const freezeDays = await getFreezeDays(uid);
-    const currentStreak = streakWithFreezes(days, freezeDays, day);
+    const earned = streakDaysOf(snap.docs.map((d) => d.data()));
+    const before = streakState(earned.filter((d) => d !== day), freezeDays, day);
+    if (!visit) {
+      if (!earned.includes(day)) earned.push(day);
+      if (before.paused) {
+        try { localStorage.setItem(`ff_streak_revived_${uid}`, day); } catch { /* private mode */ }
+      }
+    }
+    const currentStreak = streakWithFreezes(earned, freezeDays, day);
     await updateDoc(doc(db, 'users', uid), {
       lastActiveDay: day,
       currentStreak,
@@ -90,7 +113,7 @@ export const recordActiveDay = async (uid: string): Promise<void> => {
       language: getLanguage(),
       updatedAt: serverTimestamp(),
     });
-    recordedFor = { uid, day };
+    recordedFor = { uid, day, visit };
 
     // Badges that depend on the streak had no caller at all until now, so
     // "On A Roll", "Consistency King" and "Unstoppable" were displayed in the
@@ -98,7 +121,7 @@ export const recordActiveDay = async (uid: string): Promise<void> => {
     await checkStreakBadge(uid, currentStreak);
     // A 7-day (or longer) streak is a win worth a review ask; the policy
     // allows at most one ask per 120 days, so a long streak cannot nag.
-    if (currentStreak >= 7) {
+    if (!visit && currentStreak >= 7) {
       void import('./reviewService').then((m) => m.maybeAskForReview('streak_7')).catch(() => {});
     }
     const gap = previousDay ? daysBetweenKeys(previousDay, day) : null;
@@ -129,11 +152,14 @@ export const getRetentionStats = async (
     // Always count today as active (the user is here right now).
     if (!days.includes(today)) days.push(today);
     const stats = computeRetention(signupDay, days, today);
-    // Honour streak freezes so a protected streak shows unbroken (Feature 5).
+    // Retention counts visits; the streak only counts days something was done.
+    const earned = streakDaysOf(snap.docs.map((d) => d.data()));
     const freezeDays = await getFreezeDays(uid);
-    return freezeDays.length
-      ? { ...stats, currentStreak: streakWithFreezes(days, freezeDays, today) }
-      : stats;
+    return {
+      ...stats,
+      currentStreak: streakWithFreezes(earned, freezeDays, today),
+      longestStreak: computeRetention(signupDay, earned, today).longestStreak,
+    };
   } catch (err) {
     // The fallback FABRICATES a plausible answer (a brand-new one-day
     // streak) so the UI has something to render. That is a lie the user

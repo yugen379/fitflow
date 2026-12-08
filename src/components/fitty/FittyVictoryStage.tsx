@@ -138,6 +138,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
   const [index, setIndex] = useState(0);
   const [chestOpen, setChestOpen] = useState(false);
+  // This win is the one that brought a paused streak back.
+  const [revived] = useState(() => read(`ff_streak_revived_${uid}`) === today);
   // Decided once, when the screen opens, so marking them seen cannot remove them.
   const [seen] = useState(() => ({
     streak: read(`ff_streak_screen_${uid}`) === today,
@@ -185,7 +187,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [last, onClose]);
 
   useEffect(() => {
-    if (step === 'streak' && data) write(`ff_streak_screen_${uid}`, today);
+    if (step === 'streak' && data) {
+      write(`ff_streak_screen_${uid}`, today);
+      write(`ff_streak_revived_${uid}`, '');
+    }
     if (step === 'quests' && data?.mission) {
       const pct = Object.fromEntries(data.mission.tasks.map((task) => [task.id, task.pct]));
       write(`ff_quest_seen_${uid}`, JSON.stringify({ day: today, pct }));
@@ -284,7 +289,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         </>
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
-      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} /> : <div className="flex-1" />)}
+      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} open={chestOpen} />}
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}

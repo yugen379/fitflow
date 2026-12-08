@@ -11,6 +11,7 @@ import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
 import { celebrateTask } from './fitty/fittyVictory';
 import { rememberSteps } from './fitty/winStats';
+import { checkAndUpdateStreak } from '../services/dataService';
 import { caloriesFor, distanceKmFor } from '../lib/stepFormulas';
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
@@ -71,6 +72,7 @@ export const TodayMission: React.FC<Props> = ({
       if (localStorage.getItem(key)) return;
       localStorage.setItem(key, '1');
       const count = stepCountRef.current;
+      void checkAndUpdateStreak(uid).catch(() => {}); // the step goal keeps the streak
       celebrateTask('steps', { steps: count, km: Math.round(distanceKmFor(count) * 10) / 10, kcal: Math.round(caloriesFor(count)) });
     }, 1500);
     return () => window.clearTimeout(timer);

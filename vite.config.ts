@@ -105,11 +105,11 @@ export default defineConfig(({mode}) => {
             {
               // Fitty's win clip and its still: too big to precache for everyone,
               // so cached on first fetch and playable offline after that.
-              urlPattern: /\/assets\/fitty-victory[^/]*\.(mp4|webp)$/i,
+              urlPattern: /\/assets\/(fitty-(victory|spark|blaze|frost|legend)|streak-)[^/]*\.(mp4|webp)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'fitty-media',
-                expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 180 },
                 cacheableResponse: { statuses: [200] },
                 rangeRequests: true
               }

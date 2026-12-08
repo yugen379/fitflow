@@ -117,6 +117,20 @@ check('two freezes bridge two separate gaps',
 check('freeze math never throws on garbage',
   (() => { try { streakWithFreezes('x', null, 'y'); return true; } catch { return false; } })());
 
+console.log(`${C.b}Five-day pause${C.x}`);
+const { streakState, PAUSE_RULE_FROM } = await import('../src/services/retentionUtils.ts');
+const ON = '2000-01-01';
+const run = [back(8), back(7), back(6)];
+const st = (days, freezes = [], from = ON) => streakState(days, freezes, TODAY, from);
+check('5 missed days: paused at the same number, last day to act', st(run).streak === 3 && st(run).paused && st(run).daysLeft === 1);
+check('6 missed days: reset', st([back(9), back(8), back(7)]).streak === 0);
+check('1 missed day: paused with 5 days left', st([back(2)]).paused && st([back(2)]).daysLeft === 5);
+check('active yesterday is not paused', !st([back(1)]).paused && st([back(1)]).streak === 1);
+check('coming back adds one to the paused number', st([...run, back(0)]).streak === 4 && !st([...run, back(0)]).paused);
+check('a freeze still stretches the window', st([back(9), back(8), back(7)], [back(6)]).streak === 3);
+check('nothing in the future counts', st([shift(TODAY, 1)]).streak === 0);
+check('before the rule shipped the strict reading holds', st(run, [], PAUSE_RULE_FROM).streak === 0);
+
 console.log(`\n${C.b}── Summary ──${C.x}`);
 console.log(`  Assertions: ${fail === 0 ? C.g : C.r}${pass}/${pass + fail}${C.x}`);
 const green = fail === 0;

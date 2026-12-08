@@ -7,6 +7,7 @@ import { useUnits } from '../hooks/useUnits';
 import { haptic } from '../lib/haptics';
 import { celebrateSession } from '../lib/celebrate';
 import { dayKey } from '../services/retentionUtils';
+import { checkAndUpdateStreak } from '../services/dataService';
 import { t } from '../i18n/i18n';
 
 const STORAGE_KEY = (uid: string, date: string) => `ff_challenge_${uid}_${date}`;
@@ -81,6 +82,7 @@ export const DailyChallenge: React.FC = () => {
     const next = !completed;
     setCompleted(next);
     if (next) celebrateSession();
+    if (next) void checkAndUpdateStreak(profile.uid).catch(() => {}); // a mission done keeps the streak
     try { localStorage.setItem(STORAGE_KEY(profile.uid, today()), JSON.stringify({ challenge: data, completed: next })); } catch {}
   };
 

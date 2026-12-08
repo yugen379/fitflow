@@ -2100,5 +2100,19 @@
   "Chest unlocked": "संदूक खुल गया",
   "XP earned today": "आज अर्जित XP",
   "Tap to open!": "खोलने के लिए टैप करें!",
-  "{n} sets in a row!": "लगातार {n} सेट!"
+  "{n} sets in a row!": "लगातार {n} सेट!",
+  "Streak back!": "स्ट्रीक वापस!",
+  "Easy re-entry": "आसान वापसी",
+  "Powering up": "पावर बढ़ रही है",
+  "Busy couple of days? No stress.": "कुछ दिन व्यस्त रहे? कोई बात नहीं।",
+  "Your streak is paused at": "आपकी स्ट्रीक यहाँ रुकी है",
+  "Today is the last day to bring it back.": "इसे वापस लाने का आज आखिरी दिन है।",
+  "Do one thing in the next {n} days to bring it back.": "इसे वापस लाने के लिए अगले {n} दिनों में एक काम करें।",
+  "15-minute express workout": "15 मिनट का एक्सप्रेस वर्कआउट",
+  "15-minute express": "15 मिनट एक्सप्रेस",
+  "Later": "बाद में",
+  "Bodyweight squats": "बॉडीवेट स्क्वाट",
+  "Push-ups": "पुश-अप",
+  "Lunges": "लंज",
+  "Plank": "प्लैंक"
 }

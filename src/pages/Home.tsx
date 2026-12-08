@@ -78,7 +78,7 @@ export const Home: React.FC = () => {
   useEffect(() => {
     if (!profile?.uid) return;
     scheduleReminders(profile.uid, profile.preferredWorkoutTime);
-    recordActiveDay(profile.uid);   // retention instrumentation (#4)
+    recordActiveDay(profile.uid, true);   // a visit: retention only, not a streak day
   }, [profile?.uid, profile?.preferredWorkoutTime]);
 
   // First-launch permissions prompt — single-tap "Allow everything" flow so the

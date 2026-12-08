@@ -42,6 +42,20 @@ const dayOrdinal = (key: unknown): number | null => {
   return Math.floor(ms / 86400000);
 };
 
+// The pause rule (owner, 2026-12-08): up to PAUSE_DAYS missed days PAUSE a
+// streak at its number; one workout, meal or mission within that window brings
+// it back. Longer than that and it resets. Gaps that closed before the rule
+// shipped keep the old strict reading, so no history is inflated.
+export const PAUSE_DAYS = 5;
+export const PAUSE_RULE_FROM = '2026-12-08';
+
+/** Does the run survive `missed` uncovered days that end at `laterOrd`? */
+const bridges = (missed: number, laterOrd: number, ruleFrom: string): boolean => {
+  if (missed <= 0) return true;
+  const from = dayOrdinal(ruleFrom);
+  return missed <= PAUSE_DAYS && (from === null || laterOrd >= from);
+};
+
 /**
  * Compute retention/consistency stats. Pure: deterministic for the same inputs.
  * Tolerates malformed/duplicate day strings, an unknown signup, and active days
@@ -68,19 +82,13 @@ export const computeRetention = (
   // Longest consecutive run anywhere.
   let longestStreak = 0, run = 0, prev: number | null = null;
   for (const o of ords) {
-    run = prev !== null && o === prev + 1 ? run + 1 : 1;
+    run = prev !== null && bridges(o - prev - 1, o, PAUSE_RULE_FROM) ? run + 1 : 1;
     if (run > longestStreak) longestStreak = run;
     prev = o;
   }
 
-  // Current streak: consecutive days ending at today, or at yesterday (grace so a
-  // streak isn't "lost" until a full day is missed). Counts backward from anchor.
-  let currentStreak = 0;
-  const anchor = ordSet.has(todayOrd) ? todayOrd : ordSet.has(todayOrd - 1) ? todayOrd - 1 : null;
-  if (anchor !== null) {
-    let cur = anchor;
-    while (ordSet.has(cur)) { currentStreak++; cur--; }
-  }
+  // Current streak, under the same pause rule as everywhere else.
+  const currentStreak = streakWithFreezes(activeDays, [], todayDay);
 
   const activeLast7 = ords.filter((o) => o > todayOrd - 7 && o <= todayOrd).length;
   const activeLast30 = ords.filter((o) => o > todayOrd - 30 && o <= todayOrd).length;
@@ -119,31 +127,48 @@ export const streakWithFreezes = (
   activeDays: string[],
   freezeDays: string[],
   todayDay: string,
-): number => {
+  ruleFrom: string = PAUSE_RULE_FROM,
+): number => streakState(activeDays, freezeDays, todayDay, ruleFrom).streak;
+
+export interface StreakState {
+  streak: number;
+  /** A live streak with at least one missed day: waiting for the user. */
+  paused: boolean;
+  /** Days, counting today, left to bring a paused streak back. */
+  daysLeft: number;
+}
+
+export const streakState = (
+  activeDays: string[],
+  freezeDays: string[],
+  todayDay: string,
+  ruleFrom: string = PAUSE_RULE_FROM,
+): StreakState => {
   const todayOrd = toOrd(todayDay) ?? Math.floor(Date.now() / 86400000);
   const active = new Set<number>();
   for (const k of Array.isArray(activeDays) ? activeDays : []) {
     const o = toOrd(k);
-    if (o !== null) active.add(o);
+    if (o !== null && o <= todayOrd) active.add(o);
   }
-  const freeze = new Set<number>();
+  const covered = new Set<number>(active);
   for (const k of Array.isArray(freezeDays) ? freezeDays : []) {
     const o = toOrd(k);
-    if (o !== null && !active.has(o)) freeze.add(o);
+    if (o !== null && o <= todayOrd) covered.add(o);
   }
-  const covered = (o: number) => active.has(o) || freeze.has(o);
+  const none = { streak: 0, paused: false, daysLeft: 0 };
+  const ords = Array.from(covered).sort((a, b) => b - a);
+  if (!ords.length) return none;
+  // Today is still open, so it never counts as missed.
+  const missed = Math.max(0, todayOrd - ords[0] - 1);
+  if (!bridges(missed, todayOrd, ruleFrom)) return none;
 
-  // Anchor at today if covered, else yesterday (grace), else the streak is gone.
-  const anchor = covered(todayOrd) ? todayOrd : covered(todayOrd - 1) ? todayOrd - 1 : null;
-  if (anchor === null) return 0;
-
-  let count = 0;
-  let cur = anchor;
-  while (covered(cur)) {
-    if (active.has(cur)) count++; // freeze days bridge but don't increment
-    cur--;
+  let streak = 0;
+  for (let i = 0; i < ords.length; i++) {
+    if (i > 0 && !bridges(ords[i - 1] - ords[i] - 1, ords[i - 1], ruleFrom)) break;
+    if (active.has(ords[i])) streak++; // freeze days bridge but don't increment
   }
-  return count;
+  const paused = streak > 0 && missed > 0;
+  return { streak, paused, daysLeft: paused ? PAUSE_DAYS - missed + 1 : 0 };
 };
 
 /**
