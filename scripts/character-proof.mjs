@@ -449,6 +449,7 @@ try {
   // 3. prefers-reduced-motion path
   {
     const context = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
+    await context.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
     const page = await context.newPage();
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
     const variant = await page.locator('[data-testid="fitty-intro"]').getAttribute('data-variant', { timeout: 5000 }).catch(() => null);

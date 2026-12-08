@@ -164,6 +164,7 @@ const ROUTES = [
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 } });
+await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -580,6 +581,7 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
 {
   console.log(`\n${C.b}Fuel rolls over at midnight${C.x}`);
   const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'UTC' });
+  await ctx2.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
   const p2 = await ctx2.newPage();
   const fake = new Date(); fake.setUTCHours(23, 59, 20, 0);
   await p2.clock.install({ time: fake });

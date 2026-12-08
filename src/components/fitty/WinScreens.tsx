@@ -10,8 +10,9 @@ import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
 import { sfx } from './winSfx';
-import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
-import { Embers, LivingEmblem } from './TierFx';
+import { TIER_INK, TIER_SPARK } from './tierArt';
+import { Embers } from './TierFx';
+import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
 
@@ -43,7 +44,7 @@ const useBeats = (beats: ReadonlyArray<readonly [number, () => void]>): void => 
 
 const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ children, color = WHITE }) => (
   <motion.h2
-    initial={{ opacity: 0, y: 16, scale: 0.9 }}
+    initial={reducedMotion() ? false : { opacity: 0, y: 16, scale: 0.9 }}
     animate={{ opacity: 1, y: 0, scale: 1 }}
     transition={POP}
     className="font-display text-3xl font-bold text-center"
@@ -53,12 +54,22 @@ const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ childr
   </motion.h2>
 );
 
+/** Arrives flat and wide, springs tall, settles. The pop lands 100ms after `delay`. */
+const squash = (calm: boolean, delay: number) => (calm
+  ? { initial: false as const, animate: { opacity: 1, scaleX: 1, scaleY: 1 } }
+  : {
+    initial: { opacity: 0, scaleX: 1.35, scaleY: 0.3 },
+    animate: { opacity: [0, 1, 1, 1, 1], scaleX: [1.35, 1.3, 0.86, 1.05, 1], scaleY: [0.3, 0.5, 1.18, 0.95, 1] },
+    transition: { duration: 0.46, times: [0, 0.2, 0.5, 0.75, 1], ease: 'easeOut' as const, delay },
+  });
+
 // ── Result ─────────────────────────────────────────────────────────────────
 interface Stat { label: string; value: number | null; color: string; decimals?: number; prefix?: string }
 
 export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number }> = ({ title, line, stats, streak }) => {
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
+  const [calm] = useState(reducedMotion);
   useEffect(() => {
     let live = true;
     stats.xp?.then((r) => {
@@ -87,20 +98,20 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-stats">
-      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}>
+      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
         <div style={{ width: 'min(86vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
           <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />
         </div>
       </motion.div>
-      <motion.h2 initial={{ x: -36, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={POP}
-        className="font-display text-4xl font-bold leading-none" style={{ color: WHITE }}>{title}</motion.h2>
+      <motion.h2 {...squash(calm, 0.14)}
+        className="font-display text-4xl font-bold leading-none" style={{ color: WHITE, originX: 0, originY: 1 }}>{title}</motion.h2>
       <p className="mt-2 text-sm" style={{ color: DIM }}>{line}</p>
-      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: 'easeOut' }}
+      <motion.div initial={calm ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: 'easeOut' }}
         className="mt-4 h-1 origin-left" style={{ background: LIME, clipPath: 'polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }} />
       {hero && (
         <div className="mt-4 flex items-end justify-between gap-5">
-          <motion.div initial={{ opacity: 0, scale: 1.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...POP, delay: 0.45 }} className="relative origin-left">
-            {hero.value !== null && stats.xp && !reducedMotion() && (
+          <motion.div {...squash(calm, 0.35)} className="relative" style={{ originX: 0, originY: 1 }}>
+            {hero.value !== null && stats.xp && !calm && (
               <XpBurst className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
             )}
             <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero)}</p>
@@ -108,8 +119,8 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
           </motion.div>
           <dl className="min-w-0 flex-1 max-w-[160px]">
             {rest.map((row, i) => (
-              <motion.div key={row.label} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.67 + i * 0.22 }}
-                className="flex items-baseline justify-between gap-3 py-1.5" style={i ? { borderTop: `1px solid ${LINE}` } : undefined}>
+              <motion.div key={row.label} {...squash(calm, 0.57 + i * 0.22)}
+                className="flex items-baseline justify-between gap-3 py-1.5" style={{ originY: 1, borderTop: i ? `1px solid ${LINE}` : undefined }}>
                 <dt className="text-xs" style={{ color: DIM }}>{row.label}</dt>
                 <dd className="font-display text-2xl font-bold tabular-nums" style={{ color: row.color }}>{value(row)}</dd>
               </motion.div>
@@ -123,120 +134,207 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 };
 
 // ── Streak ─────────────────────────────────────────────────────────────────
+// Beats after ignition (ms): the label, the week, today's stamp, the full week.
+const LABEL_AT = 1550;
+const WEEK_AT = 1850;
+const FILL_AT = 2000;
+const FILL_GAP = 90;
+const STAMP_AT = 2700;
+const PERFECT_AT = 3150;
+
 export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean }> = ({ streak, week, revived = false }) => {
-  const [count, setCount] = useState(Math.max(0, streak - 1));
+  const [calm] = useState(reducedMotion);
+  const [lit, setLit] = useState(calm);
+  const yesterday = Math.max(0, streak - 1);
   // Crossing 7, 14 or 30: the old emblem shows first, then evolves on the beat.
-  const tier = tierForStreak(count);
-  const evolved = tier !== tierForStreak(Math.max(0, streak - 1)) && count === streak;
+  const from = tierForStreak(yesterday);
+  const to = tierForStreak(streak);
+  const tier = lit ? to : from;
   const ink = TIER_INK[tier];
   const perfect = week.length === 7 && week.every((d) => d.state === 'done');
+  const today = week.length - 1;
   const weekday = new Intl.DateTimeFormat(getLanguage(), { weekday: 'narrow' });
-  useBeats([
-    [850, () => { setCount(streak); sfx.chime(); void haptic('heavy'); if (tier !== tierForStreak(streak)) sfx.open(); }],
-    ...week.map((d, i) => [1300 + i * 130, () => { if (d.state !== 'missed') { sfx.pop(i); void haptic('light'); } }] as const),
-    [2350, () => { if (perfect) { sfx.open(); void haptic('success'); } }],
-  ]);
+  const ignite = () => { setLit(true); sfx.ignite(); void haptic('heavy'); };
+  const celebrate = () => { sfx.open(); void haptic('success'); };
+  useBeats(calm
+    ? [[0, () => { ignite(); if (perfect) celebrate(); }]]
+    : [
+      [IGNITE_AT, ignite],
+      [IGNITE_AT + 380, () => { if (from !== to) sfx.open(); }],
+      ...week.map((d, i) => [i === today ? STAMP_AT : FILL_AT + i * FILL_GAP, () => {
+        if (d.state !== 'missed') { sfx.pop(i); void haptic(i === today ? 'medium' : 'light'); }
+      }] as const),
+      [PERFECT_AT, () => { if (perfect) celebrate(); }],
+    ]);
 
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier}>
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]"><Embers colors={TIER_SPARK[tier]} count={30} /></div>
-      {revived && <Title color={ink}>{t('Streak back!')}</Title>}
-      <div className="relative" style={{ width: 250, height: 250 }}>
-        {evolved && (
-          <motion.span key="flash" initial={{ scale: 0.2, opacity: 0.9 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }}
-            className="absolute inset-0 rounded-full" style={{ border: `6px solid ${ink}` }} />
-        )}
-        <motion.div key={tier} className="absolute inset-0 flex items-center justify-center"
-          initial={{ scale: 0, opacity: 0, y: 40 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 13 }}>
-          <LivingEmblem src={TIER_EMBLEM[tier]} size={250} />
-        </motion.div>
-      </div>
-      <motion.p key={count} initial={{ scale: 1.6 }} animate={{ scale: 1 }} transition={POP}
-        className="relative font-display font-bold tabular-nums leading-none" style={{ color: ink, fontSize: 92 }}>
-        {count}
+      <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={{ duration: 0.4 }}>
+        <Embers colors={TIER_SPARK[to]} count={30} />
+      </motion.div>
+      {revived && <Title color={TIER_INK[to]}>{t('Streak back!')}</Title>}
+      <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} />
+      <motion.p
+        initial={calm ? false : { opacity: 0, scale: 0.8 }}
+        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.28, 0.95, 1] : 1 }}
+        transition={{ duration: 0.45, delay: lit ? 0 : 0.2 }}
+        className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
+        <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
       </motion.p>
-      <p className="relative mt-1 font-display text-2xl font-bold" style={{ color: ink }}>{t('day streak')}</p>
+      <motion.p {...squash(calm, LABEL_AT / 1000)} className="relative mt-1 font-display text-2xl font-bold" style={{ color: TIER_INK[to] }}>
+        {t('day streak')}
+      </motion.p>
       <div className="relative mt-7 flex w-full max-w-sm gap-1 px-1">
         {week.map((d, i) => (
-          <div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-            <span className="relative flex h-11 w-full items-center justify-center" style={{ background: LINE, clipPath: BLADE }}>
+          <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
+            initial={calm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ ...POP, delay: WEEK_AT / 1000 + i * 0.035 }}>
+            <motion.span className="relative flex h-11 w-full"
+              animate={perfect && !calm ? { y: [0, -12, 0] } : { y: 0 }}
+              transition={{ duration: 0.34, delay: PERFECT_AT / 1000 + i * 0.05 }}>
+              <span className="absolute inset-0" style={{ background: LINE, clipPath: BLADE }} />
               {d.state !== 'missed' && (
                 <motion.span
-                  initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...POP, delay: 1.3 + i * 0.13 }}
+                  {...(calm ? { initial: false as const }
+                    : i === today
+                      ? {
+                        initial: { scale: 2.4, opacity: 0 },
+                        animate: { scale: [2.4, 0.82, 1.14, 1], opacity: [0, 1, 1, 1] },
+                        transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], delay: STAMP_AT / 1000 - 0.12 },
+                      }
+                      : {
+                        initial: { scaleY: 0 },
+                        animate: { scaleY: 1 },
+                        transition: { ...POP, delay: (FILL_AT + i * FILL_GAP) / 1000 },
+                      })}
                   className="absolute inset-0 flex origin-bottom items-center justify-center"
-                  style={{ background: d.state === 'done' ? ink : '#2B6CB0' }}
+                  style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0', clipPath: BLADE, originY: i === today ? 0.5 : 1 }}
                 >
                   {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color="#000" /> : <Snowflake size={16} color={WHITE} />}
                 </motion.span>
               )}
-            </span>
-            <span className="text-xs font-semibold" style={{ color: i === 6 ? ink : DIM }}>{weekday.format(d.date)}</span>
-          </div>
+              {i === today && d.state !== 'missed' && !calm && (
+                <motion.span className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full"
+                  style={{ border: `3px solid ${TIER_INK[to]}`, x: '-50%', y: '-50%' }}
+                  initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: [0.5, 1.9], opacity: [1, 0] }}
+                  transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
+              )}
+            </motion.span>
+            <span className="text-xs font-semibold" style={{ color: i === today ? ink : DIM }}>{weekday.format(d.date)}</span>
+          </motion.div>
         ))}
       </div>
       {perfect && (
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.35 }}
-          className="relative mt-5 font-display text-xl font-bold" style={{ color: ink }}>{t('Perfect week!')}</motion.p>
+        <motion.p {...squash(calm, PERFECT_AT / 1000)}
+          className="relative mt-5 font-display text-xl font-bold" style={{ color: TIER_INK[to] }}>{t('Perfect week!')}</motion.p>
       )}
     </div>
   );
 };
 
 // ── Quests ─────────────────────────────────────────────────────────────────
+const FILL_MS = 480;
+/** A calorie quest is done from 85% of the target; the other two at 100%. */
+const wasDone = (id: string, pct: number): boolean => pct >= (id === 'calories' ? 85 : 100);
+
 export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, number> }> = ({ mission, before }) => {
-  const [filled, setFilled] = useState(false);
+  const [calm] = useState(reducedMotion);
   const moved = mission.tasks.filter((task) => task.pct > (before[task.id] ?? 0));
-  useBeats([
-    [500, () => { setFilled(true); if (moved.length) sfx.fill(); }],
-    [1350, () => { if (moved.some((task) => task.state === 'done')) { sfx.chime(); void haptic('success'); } }],
-  ]);
+  // Finished since this screen was last shown today: only these get the flash.
+  const fresh = moved.filter((task) => task.state === 'done' && !wasDone(task.id, before[task.id] ?? 0)).map((task) => task.id);
+  const [filled, setFilled] = useState<string[]>(() => (calm ? moved.map((task) => task.id) : []));
+  const [flashed, setFlashed] = useState<string[]>(() => (calm ? fresh : []));
+  const [finished, setFinished] = useState(false);
+
+  // One bar at a time: fill, flash if it completed, then the next.
+  const beats: Array<readonly [number, () => void]> = [];
+  let at = 600;
+  moved.forEach((task) => {
+    beats.push([at, () => { setFilled((ids) => [...ids, task.id]); sfx.fill(); }]);
+    at += FILL_MS;
+    const nth = fresh.indexOf(task.id);
+    if (nth >= 0) {
+      beats.push([at, () => { setFlashed((ids) => [...ids, task.id]); sfx.pop(nth + 2); void haptic('success'); }]);
+      at += 340;
+    } else at += 100;
+  });
+  beats.push([at + 120, () => { setFinished(true); if (fresh.length) sfx.chime(); }]);
+  useBeats(calm ? [[0, () => { if (fresh.length) { sfx.chime(); void haptic('success'); } }]] : beats);
+
+  const doneShown = mission.done - fresh.length + flashed.length;
 
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-center" data-testid="win-quests">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <motion.h2 initial={{ x: -36, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={POP}
-            className="font-display text-3xl font-bold leading-tight" style={{ color: WHITE }}>{t('Today’s quests')}</motion.h2>
-          <p className="mt-1 font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
-            {mission.done}<span className="text-2xl" style={{ color: DIM }}> / {mission.total}</span>
+          <motion.h2 {...squash(calm, 0)}
+            className="font-display text-3xl font-bold leading-tight" style={{ color: WHITE, originX: 0, originY: 1 }}>{t('Today’s quests')}</motion.h2>
+          <p className="mt-1 flex items-baseline gap-3 font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
+            <motion.span key={doneShown} className="inline-block" initial={calm || !flashed.length ? false : { scale: 1.5 }} animate={{ scale: 1 }} transition={POP}>
+              {doneShown}<span className="text-2xl" style={{ color: DIM }}> / {mission.total}</span>
+            </motion.span>
+            {flashed.length > 0 && (
+              <motion.span key={`plus${flashed.length}`} className="inline-block text-2xl" style={{ color: GOLD }}
+                initial={calm ? false : { scaleY: 0.3, y: 12, opacity: 0 }} animate={{ scaleY: 1, y: 0, opacity: 1 }} transition={POP}>
+                +{flashed.length}
+              </motion.span>
+            )}
           </p>
         </div>
-        <motion.div className="shrink-0"
-          animate={filled && mission.complete && !reducedMotion() ? { rotate: [0, -7, 7, -4, 0], scale: [1, 1.12, 1] } : { scale: 1 }}
-          transition={{ delay: 0.9, duration: 0.6 }}>
-          <ChestArt size={104} open={false} muted={!mission.complete} />
+        {/* the one real chest: it hops as each quest lands, and shakes when all are done */}
+        <motion.div key={flashed.length} className="shrink-0"
+          animate={calm ? { scale: 1 }
+            : finished && mission.complete ? { rotate: [0, -7, 7, -4, 0], scale: [1, 1.12, 1] }
+              : flashed.length ? { scale: [1, 1.14, 0.96, 1] } : { scale: 1 }}
+          transition={{ duration: 0.5 }}>
+          <ChestArt size={104} open={false} muted={!(mission.complete && doneShown === mission.total)} />
         </motion.div>
       </div>
       <ul className="mt-7 w-full">
         {mission.tasks.map((task, i) => {
-          const done = task.state === 'done';
-          const pct = filled ? task.pct : Math.min(task.pct, before[task.id] ?? 0);
+          const isFresh = fresh.includes(task.id);
+          const flash = flashed.includes(task.id);
+          const done = task.state === 'done' && (!isFresh || flash);
+          const moving = moved.some((m) => m.id === task.id);
+          const pct = !moving || filled.includes(task.id) ? task.pct : Math.min(task.pct, before[task.id] ?? 0);
           return (
             <motion.li
               key={task.id}
-              initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.1 + i * 0.12 }}
-              className="py-3.5"
+              initial={calm ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.1 + i * 0.1 }}
+              className="relative py-3.5"
+              style={i ? { borderTop: `1px solid ${LINE}` } : undefined}
             >
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: done ? LIME : WHITE }}>
-                  {task.label}
-                  {done && (
-                    <motion.span initial={{ scale: 0 }} animate={filled ? { scale: 1 } : { scale: 0 }} transition={{ ...POP, delay: 0.8 }} className="inline-flex">
-                      <Check size={18} strokeWidth={3.5} aria-hidden="true" />
-                    </motion.span>
-                  )}
-                </p>
-                <p className="shrink-0 text-xs tabular-nums" style={{ color: DIM }}>
-                  {Math.round(task.current).toLocaleString()} / {task.target.toLocaleString()}
-                </p>
-              </div>
-              <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
-                <div className="h-full" style={{
-                  width: `${pct}%`,
-                  background: task.state === 'over' ? '#FF3366' : done ? LIME : WHITE,
-                  clipPath: BAR,
-                  transition: 'width 800ms cubic-bezier(0.34, 1.4, 0.64, 1)',
-                }} />
+              {flash && !calm && (
+                <span className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                  <motion.span className="absolute inset-0" style={{ background: GOLD }}
+                    initial={{ opacity: 0 }} animate={{ opacity: [0, 0.16, 0.16, 0] }} transition={{ duration: 0.9, times: [0, 0.2, 0.6, 1] }} />
+                  <motion.span className="absolute inset-y-0 left-0 w-2/5" style={{ background: GOLD, opacity: 0.34, skewX: -20 }}
+                    initial={{ x: '-140%' }} animate={{ x: '330%' }} transition={{ duration: 0.55, ease: 'easeOut' }} />
+                </span>
+              )}
+              <div className="relative flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: done ? LIME : WHITE }}>
+                      {task.label}
+                      {done && (
+                        <motion.span initial={calm || !isFresh ? false : { scale: 0 }} animate={{ scale: 1 }} transition={POP} className="inline-flex">
+                          <Check size={18} strokeWidth={3.5} aria-hidden="true" />
+                        </motion.span>
+                      )}
+                    </p>
+                    <p className="shrink-0 text-xs tabular-nums" style={{ color: DIM }}>
+                      {Math.round(task.current).toLocaleString()} / {task.target.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
+                    <motion.div className="h-full w-full"
+                      style={{ background: task.state === 'over' ? '#FF3366' : done ? LIME : WHITE, clipPath: BAR }}
+                      initial={{ x: `${(calm ? task.pct : Math.min(task.pct, before[task.id] ?? 0)) - 100}%` }}
+                      animate={{ x: `${pct - 100}%` }}
+                      transition={calm ? { duration: 0 } : { duration: FILL_MS / 1000, ease: [0.22, 1, 0.36, 1] }} />
+                  </div>
+                </div>
               </div>
             </motion.li>
           );

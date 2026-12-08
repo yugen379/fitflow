@@ -111,6 +111,7 @@ const browser = await chromium.launch();
 // back to the device locale (src/lib/units.ts), and these checks assert grams,
 // kcal and kg. Playwright's default en-US would show oz / lb.
 const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
+await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
 const page = await ctx.newPage();
 // The level-up card (v1.6.10) can appear whenever XP crosses a level; tap it
 // away like a user would, wherever it interrupts.
@@ -806,6 +807,7 @@ for (let i = 1; i <= 3; i++) {
     streak: 1, badges: ['pioneer'], points: 100, level: 2, createdAt: now, notificationsEnabled: false, activeChallenges: [],
   });
   const c2 = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
+  await c2.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
   const p2 = await c2.newPage();
   await p2.goto(BASE, { waitUntil: 'load', timeout: 45000 });
   await p2.waitForFunction(() => typeof window.__e2eSignIn === 'function', { timeout: 30000 });
@@ -827,6 +829,7 @@ section('Settings: deleting the account needs a long hold');
   // Own browser context, signed in as the main test user; the delete call is answered by the test
   // and counted, so nothing is really deleted and the main page's session is untouched.
   const cd = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
+  await cd.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
   const pd = await cd.newPage();
   let deleteCalls = 0;
   await pd.route('**/deleteAccount*', (route) => {

@@ -1,115 +1,213 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
+import { ArrowUp } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
-import { ChestBurst, ChestRays } from './ChestFx';
+import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
+import { XP_ANCHOR } from './xpAnchor';
 
 // avoid-ai-design-ignore: M1 M4 (the spring bounce and staggered entrances are the
 // owner's brief: Duolingo-grade reward motion)
 
 const LIME = '#CCFF00';
-const GOLD = '#FFB800';
-const LINE = 'rgba(255,255,255,0.10)';
-const BLADE = 'polygon(18% 0, 100% 0, 82% 100%, 0 100%)';
-const BAR = 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)';
+const WHITE = '#FFFFFF';
 const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
 
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Runs each beat at its time, once, and cancels them if the screen closes. */
-const useBeats = (beats: ReadonlyArray<readonly [number, () => void]>): void => {
-  const saved = useRef(beats);
-  useEffect(() => {
-    const ids = saved.current.map(([at, run]) => window.setTimeout(run, at));
-    return () => ids.forEach((id) => window.clearTimeout(id));
-  }, []);
-};
-
-const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ children, color = '#FFFFFF' }) => (
-  <motion.h2 initial={{ opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={POP}
-    className="font-display text-3xl font-bold text-center" style={{ color }}>
-    {children}
-  </motion.h2>
-);
+// ── Rarity ─────────────────────────────────────────────────────────────────
+// Not luck: it is today's XP, and it changes nothing about what was earned. The
+// chest only appears once the mission is done, which is already a workout (40)
+// and the day's meals (15 each), so about 55 to 100 XP:
+//   Common  under 100     the mission itself
+//   Rare    100 to 179    plus something extra, such as water or a check-in
+//   Epic    180 and over  a big day: several extras, a run or a second session
+const RARE_AT = 100;
+const EPIC_AT = 180;
+type Level = 0 | 1 | 2;
+const levelFor = (xp: number): Level => (xp >= EPIC_AT ? 2 : xp >= RARE_AT ? 1 : 0);
+const RARITY = ['common', 'rare', 'epic'] as const;
+/** Flat backdrops for each rarity, and the colour of its name. */
+const BACKDROP = ['#141920', '#05281F', '#142E06'];
+const INK = ['#C9D1DD', '#5CF2C0', '#FFB800'];
 
 // ── Chest ──────────────────────────────────────────────────────────────────
-/** Taps it takes to open. The first two squash it, the last one bursts it. */
+/** Taps it takes to open. The first two power it up, the last one bursts it. */
 export const CHEST_TAPS = 3;
-// Timings that match the opening in ChestFx.
-const REWARD_AT = 0.35;
-const COUNTER_AT = 1.7;
-const CRYSTALS_LAND_MS = 2230;
+// Milliseconds after the opening tap.
+const LID_MS = 150;       // after the shake; the parent plays the opening sound here
+const REWARD_MS = 560;    // the screen is all white: swap the scene behind it
+const AMOUNT_MS = 1450;   // "+N" pops over the pile
+const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
 
-/** XP total in the corner; it counts up as the crystals fly into it. */
-const XpCounter: React.FC<{ total: number; gained: number }> = ({ total, gained }) => {
-  const [value, setValue] = useState(Math.max(0, total - gained));
-  const [hits, setHits] = useState(0);
-  useBeats([0, 1, 2, 3, 4].map((n) => [CRYSTALS_LAND_MS + n * 90, () => {
-    setValue(total); setHits(n + 1); sfx.pop(n + 2); void haptic('light');
-  }] as const));
-  return (
-    <motion.p initial={{ x: -90, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ ...POP, delay: COUNTER_AT }}
-      className="absolute left-0 top-[3%] font-display text-xl font-bold tabular-nums" style={{ color: GOLD }}>
-      <motion.span key={hits} className="inline-block origin-left" initial={{ scale: hits ? 1.15 : 1 }} animate={{ scale: 1 }}>
-        <AnimatedNumber value={value} duration={600} fromZero={false} /> XP
-      </motion.span>
-    </motion.p>
-  );
-};
+/** The XP crystal as a small icon, beside the counter. */
+const Gem: React.FC = () => (
+  <svg width="16" height="18" viewBox="-10 -11 20 22" aria-hidden="true">
+    <path d="M0 -11 L10 -5 V5 L0 11 L-10 5 V-5 Z" fill="#8CCB00" />
+    <path d="M-10 -5 L0 -11 L10 -5 L0 0 Z" fill={LIME} />
+    <path d="M10 5 L0 11 L-10 5 L0 0 Z" fill="#5C8A00" />
+  </svg>
+);
 
 export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void }> = ({ xpToday, total = xpToday, taps, open, onTap }) => {
-  useBeats([[150, () => { sfx.pop(2); void haptic('medium'); }]]);
+  const [still] = useState(reducedMotion);
+  const final = levelFor(xpToday);
+  // Each tap before the last may lift it one rarity, never past what today earned.
+  const level = (open ? final : Math.min(final, taps)) as Level;
 
-  // The lid goes after a short shake.
-  const [popped, setPopped] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => { sfx.pop(2); void haptic('medium'); }, 150);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const heard = useRef<number>(0);
+  useEffect(() => {
+    if (level > heard.current && !open) {
+      sfx.upgrade(level);
+      void haptic(level === 2 ? 'heavy' : 'medium');
+    }
+    heard.current = level;
+  }, [level, open]);
+
+  const [popped, setPopped] = useState(false);   // the lid is off
+  const [reward, setReward] = useState(false);   // the clean scene with the crystals
+  const [amount, setAmount] = useState(false);   // "+N" is up
+  const [arrived, setArrived] = useState(0);     // crystals that reached the counter
   useEffect(() => {
     if (!open) return;
-    const id = window.setTimeout(() => setPopped(true), reducedMotion() ? 0 : 150);
-    return () => window.clearTimeout(id);
-  }, [open]);
+    const ids = [
+      window.setTimeout(() => setPopped(true), still ? 0 : LID_MS),
+      window.setTimeout(() => setReward(true), still ? 0 : REWARD_MS),
+      window.setTimeout(() => { setAmount(true); sfx.chime(); void haptic('medium'); }, still ? 0 : AMOUNT_MS),
+      window.setTimeout(() => setArrived(XP_FLIGHTS), still ? 0 : SETTLED_MS),
+    ];
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [open, still]);
 
-  const scene = (
-    <>
-      {open && !reducedMotion() && <ChestRays />}
-      <motion.div className="absolute inset-0 flex items-end justify-center pb-[8%]"
-        key={popped ? 'popped' : open ? 'shaking' : taps}
-        initial={reducedMotion() ? false : popped ? { scale: 1.3 } : taps && !open ? { scaleX: 1.25, scaleY: 0.75 } : open ? false : { y: -240, scale: 0.6 }}
-        animate={open && !popped && !reducedMotion() ? { x: [0, -6, 6, -6, 6, 0], scaleY: 0.7, scaleX: 1.2 } : { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1 }}
-        transition={open && !popped ? { duration: 0.15 } : POP} style={{ originY: 1 }}>
-        <ChestArt size={250} open={popped} />
-      </motion.div>
-      {open && !reducedMotion() && <ChestBurst />}
-    </>
-  );
+  const onArrive = (n: number) => {
+    setArrived((a) => Math.max(a, n + 1));
+    sfx.orb(n);
+    void haptic('light');
+  };
+
+  const floor = useRef<HTMLDivElement | null>(null);
+  const counter = useRef<HTMLDivElement | null>(null);
+  const before = Math.max(0, total - xpToday);
+  const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
+
+  const names = [t('Common'), t('Rare'), t('Epic')];
+  const hint = taps <= 0 ? t('Tap to power it up!') : taps === 1 ? t('Tap! Tap!') : t('One more!');
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-chest" data-open={open}>
-      <Title color={GOLD}>{t('Chest unlocked')}</Title>
-      <div className="relative mt-2" style={{ width: 'min(92vw, 360px, 50dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : onTap}>
-        {scene}
-        {open && <XpCounter total={total} gained={xpToday} />}
-        {open && (
-          <motion.div initial={{ opacity: 0, y: 140, scale: 0.2, rotateY: 180 }} animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
-            transition={{ ...POP, delay: REWARD_AT }} className="pointer-events-none absolute inset-x-0 top-[11%] flex justify-center">
-            <div className="relative overflow-hidden px-8 py-2 text-center" style={{ background: LIME, clipPath: BAR, color: '#06070A' }}>
-              <p className="font-display text-5xl font-bold leading-none tabular-nums">+<AnimatedNumber value={xpToday} duration={1200} /></p>
-              <p className="mt-1 text-xs font-bold">{t('XP earned today')}</p>
-              {!reducedMotion() && (
-                <motion.span className="absolute -inset-y-2 w-6 -skew-x-12" style={{ background: 'rgba(255,255,255,0.75)', left: 0 }}
-                  initial={{ x: -60 }} animate={{ x: 320 }} transition={{ duration: 0.7, delay: 1, repeat: Infinity, repeatDelay: 1.8 }} />
-              )}
-            </div>
-          </motion.div>
-        )}
-      </div>
-      <div className="mt-3 flex h-2 gap-1.5" aria-hidden="true">
-        {!open && Array.from({ length: CHEST_TAPS }, (_, n) => (
-          <span key={n} className="block h-2 w-7" style={{ background: n < taps ? GOLD : LINE, clipPath: BLADE }} />
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center"
+      data-testid="win-chest" data-open={open} data-rarity={RARITY[level]}>
+      {/* the whole screen takes the rarity's colour, spreading out from the chest */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true"
+        style={{ zIndex: -1, background: reward ? '#000' : BACKDROP[0] }}>
+        {!reward && [1, 2].map((n) => level >= n && (
+          <motion.span key={n} className="absolute block rounded-full"
+            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: BACKDROP[n] }}
+            initial={still ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: 'easeOut' }} />
         ))}
       </div>
+
+      {/* top right, left of the sound button */}
+      {reward && (
+        <div ref={counter} {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center"
+          style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>
+          <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
+            initial={still || !arrived ? false : { scale: 1.35 }} animate={{ scale: 1 }} transition={POP}>
+            <Gem />
+            {still ? total : <AnimatedNumber value={shown} duration={250} fromZero={false} />} XP
+          </motion.p>
+        </div>
+      )}
+
+      <motion.h2 initial={still ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={POP}
+        className="font-display text-base font-bold text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>
+        {t('Chest unlocked')}
+      </motion.h2>
+      <motion.p key={level} initial={still || !level ? false : { scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
+        className="mt-1 font-display text-3xl font-bold leading-none text-center" style={{ color: INK[level] }}>
+        {names[level]}
+      </motion.p>
+
+      <div className="relative mt-2" style={{ width: 'min(92vw, 360px, 46dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : onTap}>
+        {!reward && (
+          // idle: a little hop now and then
+          <motion.div key={open ? 'opening' : `idle${taps}`} className="absolute inset-0" style={{ originY: 0.8 }}
+            animate={open || still ? { y: 0, scaleX: 1, scaleY: 1 } : { y: [0, 0, -20, 0, 0], scaleX: [1, 1.07, 0.96, 1.05, 1], scaleY: [1, 0.92, 1.05, 0.95, 1] }}
+            transition={open || still ? { duration: 0 } : { duration: 0.7, times: [0, 0.2, 0.5, 0.8, 1], delay: 0.9, repeat: Infinity, repeatDelay: 1.1 }}>
+            {/* a tap: squash hard, then jump */}
+            <motion.div key={popped ? 'popped' : open ? 'shaking' : taps} className="absolute inset-0 flex items-center justify-center" style={{ originY: 0.8 }}
+              initial={still ? false : popped ? { scaleX: 1.2, scaleY: 0.7 } : open ? { x: 0, scaleX: 1, scaleY: 1 } : taps ? { scaleX: 1.35, scaleY: 0.6 } : { y: -260, scaleX: 0.7, scaleY: 0.7 }}
+              animate={
+                still ? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0 }
+                  : popped ? { y: [0, -26, 0], scaleX: [1.2, 0.9, 1], scaleY: [0.7, 1.15, 1] }
+                    : open ? { x: [0, -8, 8, -8, 8, 0], scaleX: 1.22, scaleY: 0.7 }
+                      : taps ? { y: [0, -52, 0, 0], scaleX: [1.35, 0.86, 1.1, 1], scaleY: [0.6, 1.16, 0.9, 1], rotate: [0, taps % 2 ? 7 : -7, 0, 0] }
+                        : { y: 0, scaleX: 1, scaleY: 1 }
+              }
+              transition={popped ? { duration: 0.35 } : open ? { duration: LID_MS / 1000 } : taps ? { duration: 0.55, ease: 'easeOut' } : POP}>
+              <ChestArt size={250} open={popped} tier={level} fling={!still} still={still} />
+            </motion.div>
+          </motion.div>
+        )}
+        {!open && !still && <ChestTwinkles level={level} />}
+
+        {reward && (
+          <>
+            <div className="pointer-events-none absolute inset-x-0 top-[8%] text-center">
+              {amount && (
+                <motion.p initial={still ? false : { scale: 0.2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
+                  className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
+                  +{xpToday} XP
+                </motion.p>
+              )}
+            </div>
+            {still && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <ChestArt size={220} open tier={final} still />
+              </div>
+            )}
+            <div ref={floor} className="absolute left-1/2 top-[78%] h-0 w-0" aria-hidden="true" />
+            <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: (AMOUNT_MS - REWARD_MS) / 1000 }}
+              className="pointer-events-none absolute inset-x-0 top-[86%] text-center text-sm font-bold" style={{ color: WHITE }}>
+              {t('XP earned today')}
+            </motion.p>
+          </>
+        )}
+      </div>
+
+      {/* three arrow pips and the hint; their space stays after opening */}
+      <div className="mt-2 flex h-7 items-center gap-4" aria-hidden="true">
+        {!open && Array.from({ length: CHEST_TAPS }, (_, n) => (
+          <motion.span key={`${n}-${n === taps}`} className="flex items-center justify-center rounded-full"
+            style={{
+              width: n === taps ? 28 : 22, height: n === taps ? 28 : 22,
+              background: n === taps ? WHITE : n < taps ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.14)',
+            }}
+            animate={n === taps && !still ? { y: [0, -4, 0] } : { y: 0 }}
+            transition={n === taps && !still ? { duration: 0.8, repeat: Infinity } : { duration: 0 }}>
+            {n >= taps && <ArrowUp size={n === taps ? 18 : 13} strokeWidth={3.5} color={n === taps ? BACKDROP[level] : 'rgba(255,255,255,0.55)'} />}
+          </motion.span>
+        ))}
+      </div>
+      <p className="mt-2 h-5 text-sm font-bold text-center" style={{ color: WHITE }}>{open ? '' : hint}</p>
+
+      {/* the lid goes and white light floods the screen, then clears */}
+      {open && !still && (
+        <motion.div className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: 30 }} aria-hidden="true"
+          initial={{ opacity: 1 }} animate={{ opacity: [1, 1, 0] }} transition={{ duration: 0.95, times: [0, 0.62, 1] }}>
+          <motion.span className="absolute block rounded-full"
+            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: WHITE }}
+            initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2, duration: (REWARD_MS - 200) / 1000, ease: 'easeIn' }} />
+        </motion.div>
+      )}
+      {reward && !still && <XpFountain floor={floor} counter={counter} onArrive={onArrive} />}
     </div>
   );
 };

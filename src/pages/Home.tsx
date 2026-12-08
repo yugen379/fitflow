@@ -38,6 +38,7 @@ import { t } from '../i18n/i18n';
 import { useDayKey } from '../hooks/useDayKey';
 
 import { useBackHandler } from '../lib/backButton';
+import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
 const STEP_GOAL = STEPS_GOAL;
 
@@ -248,6 +249,8 @@ export const Home: React.FC = () => {
         amount,
         timestamp: serverTimestamp(),
       });
+      cancelSticker('bottle');
+      showSticker('thumbs'); // waits until the water sheet is closed
       // The server reads the amount from the log itself (1 XP per 25 ml).
       await awardXp(profile.uid, 'water', waterRef.id);
       await checkAndAwardBadge(profile.uid, 'hydration_hero');
@@ -332,6 +335,26 @@ export const Home: React.FC = () => {
     steps: liveSteps.source !== 'none' && !liveSteps.needsPermission ? liveSteps.steps : null,
     streak: profile?.streak || 0,
   });
+
+  // Fitty's pop-ups: a waiting mission, or a dry afternoon, after the user has
+  // been on Home for a while. StickerHost decides whether he really appears.
+  const missionsLeft = mission.total - mission.done;
+  const missionNext = mission.next;
+  const workoutPending = mission.tasks.some((task) => task.id === 'workout' && task.state !== 'done');
+  useEffect(() => {
+    cancelSticker('point');
+    if (loading || !missionNext || new Date().getHours() < 11) return;
+    const timer = window.setTimeout(() => showSticker('point', { missionsLeft, workoutPending }), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [loading, missionNext, missionsLeft, workoutPending]);
+  useEffect(() => {
+    cancelSticker('bottle');
+    const hour = new Date().getHours();
+    const dry = water < WATER_GOAL_ML * (hour >= 16 ? 0.5 : 0.25);
+    if (loading || hour < 11 || hour >= 21 || !dry) return;
+    const timer = window.setTimeout(() => showSticker('bottle'), 40_000);
+    return () => window.clearTimeout(timer);
+  }, [loading, water]);
 
   // Widget → DIRECT action: rows deep-link straight into the doing, never a menu.
   const onMissionAction = (task: MissionTask) => {

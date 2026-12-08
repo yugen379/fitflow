@@ -14,6 +14,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { CHEST_TAPS, ChestScreen } from './ChestScreen';
+import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
@@ -38,7 +39,7 @@ const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
   [2.25, 'medium'], [3.7, 'heavy'], [3.85, 'heavy'], [4.15, 'medium'], [5.55, 'light'],
 ];
 
-type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
+type Step = 'clip' | 'stats' | 'charge' | 'streak' | 'quests' | 'chest';
 const readNumber = (key: string): number | null => {
   try { const v = localStorage.getItem(key); return v === null ? null : Number(v); } catch { return null; }
 };
@@ -141,6 +142,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const [data, setData] = useState<WinData | null>(null);
   const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
   const [index, setIndex] = useState(0);
+  // XP this win actually awarded; the battery screen only appears for a real gain.
+  const [gained, setGained] = useState(0);
+  useEffect(() => {
+    let live = true;
+    stats?.xp?.then((r) => { if (live && r?.awarded) setGained(r.awarded); }).catch(() => {});
+    return () => { live = false; };
+  }, [stats]);
   const [taps, setTaps] = useState(0);
   const chestOpen = taps >= CHEST_TAPS;
   // This win is the one that brought a paused streak back.
@@ -177,13 +185,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (kind === 'streak') return ['streak'];
     const list: Step[] = ['clip'];
     if (stats) list.push('stats');
+    if (gained > 0) list.push('charge');
     if (streak > 0 && (kind === 'evolve' || !seen.streak)) list.push('streak');
     if (kind !== 'evolve' && data?.mission) {
       list.push('quests');
       if (data.mission.complete && !seen.chest && xpToday > 0) list.push('chest');
     }
     return list;
-  }, [kind, stats, streak, seen, data, xpToday]);
+  }, [kind, stats, streak, seen, data, xpToday, gained]);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
   const advance = useCallback(() => {
@@ -299,13 +308,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         </>
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
+      {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={advance} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} />}
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
         initial={chestOpen ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 1.3 : 0 }}>
+        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 3.4 : 0 }}>
         {canShare && (
           <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
             className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px]"
@@ -314,7 +324,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           </button>
         )}
         <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1">
-          {chestClosed ? t('Tap to open!') : t('Continue')}
+          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : t('Continue')}
         </button>
       </motion.div>
     </div>

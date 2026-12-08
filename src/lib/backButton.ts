@@ -27,6 +27,9 @@ export const registerBackHandler = (fn: Handler) => {
   };
 };
 
+/** True while any overlay, sheet or session has claimed Back. */
+export const hasBackHandlers = (): boolean => handlers.length > 0;
+
 /** Pure resolver, exported for tests. */
 export const resolveBack = (): 'handler' | 'fallback' | 'minimize' => {
   for (let i = handlers.length - 1; i >= 0; i--) {
