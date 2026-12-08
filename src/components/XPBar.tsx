@@ -82,7 +82,7 @@ export const XPBar: React.FC<{ points?: number; streak?: number }> = ({ points, 
         <span className="num text-[10px] text-text-dim font-medium">
           {info.intoLevel}/{info.toNext}
         </span>
-        <span className="num text-[10px] text-accent font-semibold">{streak || 0}🔥</span>
+        {streak !== undefined && <span className="num text-[10px] text-accent font-semibold">{streak || 0}🔥</span>}
       </div>
     </div>
   );

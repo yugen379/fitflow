@@ -79,10 +79,10 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
       data-charge={charge}
       className={`relative block overflow-hidden rounded-2xl p-0 border-0 ${className}`}
       style={{
-        background: '#05080A',
+        background: theme === 'dark' ? 'transparent' : '#05080A',
         cursor: interactive ? 'pointer' : 'default',
-        WebkitMaskImage: theme === 'dark' ? 'radial-gradient(closest-side, #000 78%, transparent 100%)' : undefined,
-        maskImage: theme === 'dark' ? 'radial-gradient(closest-side, #000 78%, transparent 100%)' : undefined,
+        WebkitMaskImage: theme === 'dark' ? 'radial-gradient(closest-side, #000 52%, rgba(0,0,0,0.55) 74%, transparent 100%)' : undefined,
+        maskImage: theme === 'dark' ? 'radial-gradient(closest-side, #000 52%, rgba(0,0,0,0.55) 74%, transparent 100%)' : undefined,
       }}
     >
       <video

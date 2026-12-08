@@ -53,7 +53,7 @@ await db.doc(`users/${UID}`).set({
   uid: UID, displayName: 'Aiman', photoURL: '', subscriptionType: 'free', trialStartedAt: ago(24),
   age: 27, weight: 72, height: 174, goal: 'fat_loss', goalWeight: 68,
   healthConditions: ['None'], dietaryPreferences: ['Halal'],
-  streak: 7, currentStreak: 7, badges: ['pioneer', 'nutrition_master'], points: 2450, level: 8,
+  streak: 14, currentStreak: 14, badges: ['pioneer', 'nutrition_master'], points: 2450, level: 8,
   createdAt: ago(24 * 30), notificationsEnabled: false, activeChallenges: [],
 });
 await db.doc(`public_profiles/${UID}`).set({ displayName: 'Aiman', photoURL: '', points: 2450, streak: 12, level: 8, goal: 'fat_loss' });
@@ -113,7 +113,7 @@ await page.locator('button', { hasText: 'Maybe later' }).click({ timeout: 4000 }
 for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape').catch(() => {}); await page.locator('button[aria-label*="lose" i]').first().click({ timeout: 1500 }).catch(() => {}); }
 console.log('LIVE: phone window open. Write a number to fitty-live-streak.txt to change the streak.');
 const FILE = new URL('../fitty-live-streak.txt', import.meta.url);
-let last = 7;
+let last = 14;
 while (!page.isClosed()) {
   await new Promise((r) => setTimeout(r, 1000));
   if (!existsSync(FILE)) continue;

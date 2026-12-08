@@ -413,14 +413,13 @@ export const Home: React.FC = () => {
         </div>
       </header>
 
-      <XPBar points={profile?.points} streak={profile?.streak} />
+      {/* Streak lives in Fitty's card below; this corner is reserved for the Flow Energy Orbs counter. */}
+      <XPBar points={profile?.points} />
 
       <FittyHomeCard
         streak={profile?.streak || 0}
         input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0 }}
       />
-
-      <TrialBanner />
 
       <TodayMission
         mission={mission}
@@ -430,6 +429,9 @@ export const Home: React.FC = () => {
         activeMinutes={summary?.workoutMinutes || 0}
         onAction={onMissionAction}
       />
+
+      {/* Trial notice sits below the mission so Fitty + all 3 missions fit on the first screen. */}
+      <TrialBanner />
 
       {/* Home order (customer review 2026-11-24): the ONE mission, the coach's
           next steps, then the four quick actions — everything else is below.
