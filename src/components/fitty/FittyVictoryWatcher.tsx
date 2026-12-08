@@ -56,11 +56,14 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number }> = 
   }, [uid, streak, push]);
 
   useEffect(() => {
-    setVictoryOpen(current !== null);
     if (current === null) return;
     const timer = window.setTimeout(next, AUTO_CLOSE_MS);
     return () => window.clearTimeout(timer);
   }, [current, next]);
+
+  // Other pop-ups (level-up) wait while either Fitty moment is up.
+  const busy = current !== null || meal !== 0;
+  useEffect(() => { setVictoryOpen(busy); }, [busy]);
 
   useEffect(() => {
     if (meal === 0) return;
