@@ -24,6 +24,12 @@ const webVibrate = (ms: number | number[]) => {
   }
 };
 
+/** Several buzzes in time with an animation. Returns a cancel function. */
+export const buzz = (beats: ReadonlyArray<readonly [number, Strength]>): (() => void) => {
+  const ids = beats.map(([at, strength]) => window.setTimeout(() => { void haptic(strength); }, at));
+  return () => ids.forEach((id) => window.clearTimeout(id));
+};
+
 export const haptic = async (strength: Strength = 'light') => {
   const p = await getPlugin();
   if (p) {

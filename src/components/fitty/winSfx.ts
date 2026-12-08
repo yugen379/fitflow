@@ -50,6 +50,18 @@ export const sfx = {
   fill: () => tone(300, 0, 0.45, 'sine', 0.12, 900),
   chime: () => { [0, 1, 2, 3].forEach((i) => tone(SCALE[i], i * 0.07, 0.4, 'triangle', 0.13)); },
   shake: () => { [0, 0.09, 0.18, 0.27].forEach((at) => tone(140, at, 0.07, 'square', 0.07)); },
+  /** A lightning strike: a hard downward snap. */
+  zap: () => { tone(1800, 0, 0.09, 'sawtooth', 0.09, 180); tone(900, 0.05, 0.12, 'square', 0.06, 120); },
+  /** One pulse of the battery charging; call with a rising n. */
+  charge: (n: number) => { tone(180 * 1.12 ** n, 0, 0.11, 'sawtooth', 0.07, 360 * 1.12 ** n); },
+  /** An XP orb arriving at the counter. */
+  orb: (n: number) => tone(880 * 1.06 ** n, 0, 0.09, 'sine', 0.13, 1320 * 1.06 ** n),
+  /** The chest jumps up a rarity; level 1 or 2. */
+  upgrade: (level: number) => { [0, 2, 4].forEach((i, k) => tone(SCALE[i] * (1 + 0.25 * level), k * 0.05, 0.28, 'triangle', 0.14)); },
+  /** The streak catching fire. */
+  ignite: () => { tone(90, 0, 0.5, 'sawtooth', 0.1, 520); tone(520, 0.18, 0.45, 'triangle', 0.12, 1040); },
+  stickerIn: () => { tone(360, 0, 0.14, 'sine', 0.12, 760); },
+  stickerOut: () => { tone(620, 0, 0.12, 'sine', 0.07, 300); },
   open: () => {
     tone(220, 0, 0.35, 'sawtooth', 0.08, 880);
     [3, 4, 5, 6].forEach((n, i) => tone(SCALE[n], 0.16 + i * 0.06, 0.5, 'triangle', 0.14));
