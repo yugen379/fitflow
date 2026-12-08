@@ -78,7 +78,8 @@
     "proof:superset": "tsx scripts/superset-proof.mjs",
     "proof:touch": "node scripts/touch-proof.mjs",
     "proof:character": "tsx scripts/character-proof.mjs",
-    "proof:tier": "tsx scripts/tier-proof.mjs"
+    "proof:tier": "tsx scripts/tier-proof.mjs",
+    "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\""
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",

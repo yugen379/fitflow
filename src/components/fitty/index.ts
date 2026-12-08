@@ -52,3 +52,4 @@ export type {
   IntroVariant,
   LaunchDecision,
 } from './fittyStateMachine';
+export { FittyHomeCard } from './FittyHomeCard';

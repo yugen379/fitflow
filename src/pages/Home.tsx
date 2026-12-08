@@ -24,6 +24,7 @@ import { DailyChallenge } from '../components/DailyChallenge';
 import { TrialBanner } from '../components/TrialBanner';
 import { TodayMission } from '../components/TodayMission';
 import { XPBar } from '../components/XPBar';
+import { FittyHomeCard } from '../components/fitty/FittyHomeCard';
 import { StepHubWidget } from '../components/StepHubWidget';
 import { prefetchPath } from '../lib/prefetch';
 import { HydrationDrop } from '../components/HydrationDrop';
@@ -413,6 +414,11 @@ export const Home: React.FC = () => {
       </header>
 
       <XPBar points={profile?.points} streak={profile?.streak} />
+
+      <FittyHomeCard
+        streak={profile?.streak || 0}
+        input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0 }}
+      />
 
       <TrialBanner />
 
