@@ -22,6 +22,7 @@ import { MUSCLE_GROUPS, EQUIPMENT, CATEGORIES as TAXONOMY_CATEGORIES, DIFFICULTI
 
 import { useBackHandler } from '../lib/backButton';
 import { celebrateTask } from '../components/fitty/fittyVictory';
+import { awardFor } from '../services/xpService';
 // Filter vocabulary comes from src/data/taxonomy.ts, the same source the data
 // is normalised against. Held separately here, the two drifted: the equipment
 // list omitted six values the dataset actually used (Yoga Mat, Bench, Pull-up
@@ -98,14 +99,18 @@ export const Library: React.FC = () => {
     if (!profile?.uid) return;
     // logWorkout never throws — it queues offline on any Firestore failure, so we can
     // always show a positive confirmation to the customer.
-    await logWorkout(profile.uid, {
+    const savedId = await logWorkout(profile.uid, {
       type: ex.name,
       duration: ex.duration,
       caloriesBurned: ex.duration * (ex.calories_per_minute || 5),
       notes: `Library Activity: ${ex.category}`,
     });
     showToast(t('Activity logged to your history'));
-    celebrateTask('workout');
+    celebrateTask('workout', {
+      minutes: ex.duration,
+      kcal: ex.duration * (ex.calories_per_minute || 5),
+      xp: awardFor(String(savedId)),
+    });
     setSelectedExercise(null);
   };
 

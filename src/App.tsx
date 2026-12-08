@@ -238,7 +238,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
           other page mounts fresh through the transition as before. */}
       <DockTabs tabs={DOCK_TABS} pathname={pathname} />
       {!isProfileIncomplete && <Suspense fallback={null}><LevelUpWatcher /></Suspense>}
-      {!isProfileIncomplete && <Suspense fallback={null}><FittyVictoryWatcher uid={profile?.uid} streak={profile?.streak} /></Suspense>}
+      {!isProfileIncomplete && <Suspense fallback={null}><FittyVictoryWatcher uid={profile?.uid} streak={profile?.streak} points={profile?.points} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><SquadSyncWatcher /></Suspense>}
       {!DOCK_PATHS.has(pathname) && <SpatialPageTransition>{children}</SpatialPageTransition>}
       {!isProfileIncomplete && pathname !== '/onboarding' && (

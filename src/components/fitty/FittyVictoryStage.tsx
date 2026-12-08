@@ -1,5 +1,6 @@
-import { Volume2, VolumeX } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Share2, Volume2, VolumeX } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
@@ -9,6 +10,12 @@ import { tierForStreak, tierSuitFilter } from './fittyTier';
 import victorySrc from '../../assets/fitty/video/fitty-victory-v2.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
+import { useAuth } from '../../hooks/useAuth';
+import { dayKey } from '../../services/retentionUtils';
+import { ChestScreen, QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
+import { loadWinData, type WinData } from './winData';
+import { winStatsFor } from './winStats';
+import { SOUND_KEY, sfx, soundWanted } from './winSfx';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -20,17 +27,29 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 12000;
+const MEAL_CLOSE_MS = 3000;
 
 /** Vibration cues, in seconds of the clip: charge, launch, burst at the top, landing slam. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
   [0.55, 'light'], [0.85, 'light'], [1.3, 'heavy'], [1.55, 'medium'], [2.35, 'heavy'], [2.55, 'heavy'],
   [2.9, 'medium'], [4.7, 'heavy'], [4.85, 'heavy'], [5.15, 'medium'],
 ];
-const SOUND_KEY = 'ff_victory_sound';
-const soundWanted = (): boolean => {
-  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; }
+
+type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
+const readNumber = (key: string): number | null => {
+  try { const v = localStorage.getItem(key); return v === null ? null : Number(v); } catch { return null; }
 };
-const MEAL_CLOSE_MS = 3000;
+const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
+
+const shareWin = async (text: string): Promise<void> => {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const { Share } = await import('@capacitor/share');
+      await Share.share({ text });
+    } else await navigator.share?.({ text });
+  } catch { /* the user closed the share sheet */ }
+};
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
   switch (kind) {
@@ -95,50 +114,128 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   );
 };
 
-/** Full-screen win moment: Fitty jumps, one line, one button. */
+/**
+ * The win sequence: Fitty's jump, the result, the streak, today's quests and,
+ * when the whole mission is done, a chest. Each screen only appears when there
+ * is something true to show on it.
+ */
 export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose }) => {
-  useBackHandler(true, onClose);
+  const { profile } = useAuth();
+  const uid = profile?.uid ?? '';
+  const today = dayKey(new Date());
   const [still, setStill] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [ended, setEnded] = useState(false);
   const showStill = useCallback(() => setStill(true), []);
+  const [data, setData] = useState<WinData | null>(null);
+  const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
+  const [index, setIndex] = useState(0);
+  const [chestOpen, setChestOpen] = useState(false);
+  // Decided once, when the screen opens, so marking them seen cannot remove them.
+  const [seen] = useState(() => ({
+    streak: read(`ff_streak_screen_${uid}`) === today,
+    chest: read(`ff_chest_${uid}`) === today,
+    quests: (() => {
+      try {
+        const v = JSON.parse(read(`ff_quest_seen_${uid}`) ?? '{}') as { day?: string; pct?: Record<string, number> };
+        return v.day === today && v.pct ? v.pct : {};
+      } catch { return {}; }
+    })(),
+  }));
+
+  useEffect(() => {
+    if (!profile?.uid) return;
+    let live = true;
+    loadWinData(profile).then((d) => { if (live) setData(d); }).catch(() => { /* the jump still plays */ });
+    return () => { live = false; };
+    // one read per win: profile changes while the screen is up must not reload it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid]);
+
+  const baseline = readNumber(`ff_points_day_${uid}_${today}`);
+  const xpToday = baseline === null ? 0 : Math.max(0, (profile?.points ?? 0) - baseline);
+  const steps = useMemo<Step[]>(() => {
+    if (kind === 'streak') return ['streak'];
+    const list: Step[] = ['clip'];
+    if (stats) list.push('stats');
+    if (streak > 0 && (kind === 'evolve' || !seen.streak)) list.push('streak');
+    if (kind !== 'evolve' && data?.mission) {
+      list.push('quests');
+      if (data.mission.complete && !seen.chest && xpToday > 0) list.push('chest');
+    }
+    return list;
+  }, [kind, stats, streak, seen, data, xpToday]);
+  const step = steps[Math.min(index, steps.length - 1)];
+  const last = index >= steps.length - 1;
+  const advance = useCallback(() => {
+    if (last) onClose();
+    else setIndex((n) => n + 1);
+  }, [last, onClose]);
+
+  useEffect(() => {
+    if (step === 'streak' && data) write(`ff_streak_screen_${uid}`, today);
+    if (step === 'quests' && data?.mission) {
+      const pct = Object.fromEntries(data.mission.tasks.map((task) => [task.id, task.pct]));
+      write(`ff_quest_seen_${uid}`, JSON.stringify({ day: today, pct }));
+    }
+  }, [step, data, uid, today]);
+
+  useBackHandler(true, onClose);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
+  const shareButton = useRef<HTMLButtonElement | null>(null);
   const [sound, setSound] = useState(soundWanted);
   const toggleSound = () => {
     setSound((on) => {
-      try { localStorage.setItem(SOUND_KEY, on ? 'off' : 'on'); } catch { /* private mode */ }
+      write(SOUND_KEY, on ? 'off' : 'on');
       return !on;
     });
   };
   // With no footage to follow, one buzz says the same thing.
-  useEffect(() => { if (still) void haptic('success'); }, [still]);
+  useEffect(() => { if (still && step === 'clip') void haptic('success'); }, [still, step]);
+  // The jump moves on by itself; the reward screens wait for the user.
   useEffect(() => {
+    if (step !== 'clip') return;
     const wait = ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
-    const timer = window.setTimeout(onClose, wait);
+    const timer = window.setTimeout(advance, wait);
     return () => window.clearTimeout(timer);
-  }, [onClose, still, ended]);
-  // A real modal: focus its one control, keep Tab on it, Escape closes, and the
-  // page behind does not scroll.
+  }, [step, advance, still, ended]);
+  // A real modal: focus its main control, keep Tab inside, Escape closes, and
+  // the page behind does not scroll.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    button.current?.focus();
+    return () => { document.body.style.overflow = overflow; before?.focus?.(); };
+  }, []);
+  useEffect(() => { button.current?.focus(); }, [step]);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       if (e.key === 'Tab') {
         e.preventDefault();
-        (document.activeElement === button.current ? soundButton : button).current?.focus();
+        const order = [button.current, soundButton.current, shareButton.current].filter(Boolean) as HTMLElement[];
+        order[(order.indexOf(document.activeElement as HTMLElement) + 1) % order.length]?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      before?.focus?.();
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
   const { title, line } = copyFor(kind, streak);
+  const chestClosed = step === 'chest' && !chestOpen;
+  const press = () => {
+    if (!chestClosed) { advance(); return; }
+    sfx.shake();
+    void haptic('heavy');
+    window.setTimeout(() => {
+      setChestOpen(true);
+      write(`ff_chest_${uid}`, today);
+      sfx.open();
+      void haptic('success');
+    }, 380);
+  };
+  const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
+  const canShare = (step === 'stats' || step === 'streak') && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
 
   return (
     <div
@@ -147,6 +244,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       aria-label={title}
       data-testid="fitty-victory"
       data-kind={kind}
+      data-step={step}
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
       style={{ background: '#000' }}
     >
@@ -162,16 +260,33 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       >
         {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
       </button>
-      <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
-        <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
-      </div>
-      {/* inline colours: light mode recolours text-white, and this screen is always black */}
-      <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
-      <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
+      {step === 'clip' && (
+        <>
+          <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
+            <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
+          </div>
+          {/* inline colours: light mode recolours text-white, and this screen is always black */}
+          <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
+          <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
+        </>
+      )}
+      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
+      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} /> : <div className="flex-1" />)}
+      {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
+      {step === 'chest' && <ChestScreen xpToday={xpToday} open={chestOpen} />}
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
-      <button ref={button} type="button" onClick={onClose} className="btn-3d h-12 w-full max-w-xs shrink-0">
-        {t('Continue')}
-      </button>
+      <div className="flex w-full max-w-xs shrink-0 gap-3">
+        {canShare && (
+          <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
+            className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px]"
+            style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.24)' }}>
+            <Share2 size={20} aria-hidden="true" />
+          </button>
+        )}
+        <button ref={button} type="button" onClick={press} className="btn-3d h-12 flex-1">
+          {chestClosed ? t('Tap to open!') : t('Continue')}
+        </button>
+      </div>
     </div>
   );
 };

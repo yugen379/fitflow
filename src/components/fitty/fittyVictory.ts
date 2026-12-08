@@ -7,6 +7,7 @@
 // reconnect for something done hours ago.
 
 import { useSyncExternalStore } from 'react';
+import { setWinStats, type WinStats } from './winStats';
 
 export type FittyTaskKind = 'meal' | 'workout' | 'steps' | 'streak' | 'evolve';
 
@@ -19,7 +20,8 @@ export const FITTY_VICTORY_EVENT = 'fitty:victory';
 let watching = false;
 let early: FittyTaskKind[] = [];
 
-export const celebrateTask = (kind: FittyTaskKind): void => {
+export const celebrateTask = (kind: FittyTaskKind, stats?: WinStats): void => {
+  if (stats) setWinStats(kind, stats);
   if (!watching) { early.push(kind); return; }
   window.dispatchEvent(new CustomEvent<FittyTaskKind>(FITTY_VICTORY_EVENT, { detail: kind }));
 };

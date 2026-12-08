@@ -1,0 +1,49 @@
+// Reads the real records behind the streak and quest screens.
+
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '../../lib/firestore';
+import { getDailySummary } from '../../services/dataService';
+import { getFreezeDays } from '../../services/streakFreezeService';
+import { buildMission, type Mission } from '../../services/missionUtils';
+import { dayKey } from '../../services/retentionUtils';
+import { computeDailyTargets } from '../../lib/nutritionTargets';
+import type { UserProfile } from '../../types';
+import { stepsKnownFor } from './winStats';
+
+export interface WeekDay { key: string; date: Date; state: 'done' | 'freeze' | 'missed' }
+
+export interface WinData {
+  week: WeekDay[];
+  mission: Mission | null;
+}
+
+export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
+  const uid = profile.uid;
+  const today = new Date();
+  const [daysSnap, freezes, summary] = await Promise.all([
+    getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
+    getFreezeDays(uid).catch(() => [] as string[]),
+    getDailySummary(uid),
+  ]);
+  const done = new Set(daysSnap.docs.map((d) => d.data().day as string));
+  const frozen = new Set(freezes);
+  const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+    const key = dayKey(date);
+    return { key, date, state: done.has(key) ? 'done' : frozen.has(key) ? 'freeze' : 'missed' };
+  });
+  const mission = summary
+    ? buildMission({
+      hour: today.getHours(),
+      goal: profile.goal,
+      weightKg: profile.weight,
+      calorieTarget: computeDailyTargets(profile).calories,
+      caloriesConsumed: summary.caloriesConsumed,
+      mealsLogged: summary.mealCount,
+      workoutsToday: summary.workoutCount,
+      steps: stepsKnownFor(uid, dayKey(today)),
+      streak: profile.streak,
+    })
+    : null;
+  return { week, mission };
+};

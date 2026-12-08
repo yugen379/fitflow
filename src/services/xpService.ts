@@ -41,10 +41,16 @@ export const callAwardXp = async (reason: XpReason, refId = ''): Promise<XpResul
  * a failure here never breaks the logging flow, but it is counted, because XP
  * that silently fails to land is a progress bar that stops moving.
  */
+const awards = new Map<string, Promise<XpResult | null>>();
+/** What the server awarded for a record saved this session (null = not yet). */
+export const awardFor = (refId: string): Promise<XpResult | null> => awards.get(refId) ?? Promise.resolve(null);
+
 export const awardXp = async (userId: string, reason: XpReason, refId: string): Promise<void> => {
   if (!userId || !refId) return;
+  const call = callAwardXp(reason, refId);
+  awards.set(refId, call.catch(() => null));
   try {
-    const { points, level } = await callAwardXp(reason, refId);
+    const { points, level } = await call;
     try {
       await checkProgressionBadges(userId, points, level);
     } catch (err) {

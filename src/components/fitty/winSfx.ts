@@ -1,0 +1,43 @@
+// Short synthesised sounds for the reward screens: no files, no licensing.
+// They follow the same mute switch as the victory clip.
+
+export const SOUND_KEY = 'ff_victory_sound';
+export const soundWanted = (): boolean => {
+  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; }
+};
+
+let ctx: AudioContext | null = null;
+
+const tone = (freq: number, at: number, length: number, type: OscillatorType, level: number, to?: number): void => {
+  if (!soundWanted()) return;
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+    const start = ctx.currentTime + at;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + length);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + length + 0.02);
+  } catch { /* no audio on this device */ }
+};
+
+const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
+
+export const sfx = {
+  /** One note per item landing, each higher than the last. */
+  pop: (step: number) => tone(SCALE[Math.min(step, SCALE.length - 1)], 0, 0.16, 'triangle', 0.16),
+  fill: () => tone(300, 0, 0.45, 'sine', 0.12, 900),
+  chime: () => { [0, 1, 2, 3].forEach((i) => tone(SCALE[i], i * 0.07, 0.4, 'triangle', 0.13)); },
+  shake: () => { [0, 0.09, 0.18, 0.27].forEach((at) => tone(140, at, 0.07, 'square', 0.07)); },
+  open: () => {
+    tone(220, 0, 0.35, 'sawtooth', 0.08, 880);
+    [3, 4, 5, 6].forEach((n, i) => tone(SCALE[n], 0.16 + i * 0.06, 0.5, 'triangle', 0.14));
+  },
+};

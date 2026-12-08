@@ -30,6 +30,7 @@ import { SetTable } from '../components/SetTable';
 import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
 import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
 import { celebrateTask } from '../components/fitty/fittyVictory';
+import { awardFor } from '../services/xpService';
 
 const WORKOUT_TYPES = [
   { id: 'strength', name: msg('Strength'), icon: Dumbbell, hint: msg('Lift heavy') },
@@ -340,7 +341,7 @@ export const Workout: React.FC = () => {
     setIsSaving(true);
     try {
       const cals = Math.floor((MET[activeWorkout] || 5) * (profile.weight || 70) * (timer / 3600));
-      await logWorkout(profile.uid, {
+      const savedId = await logWorkout(profile.uid, {
         type: activeWorkout,
         ...(sessionTitle ? { title: sessionTitle } : {}),
         // Rounded, not floored: a 90-second session is closer to 2 minutes than
@@ -351,7 +352,12 @@ export const Workout: React.FC = () => {
         notes: '',
         ...(formChecks.length ? { formChecks } : {}),
       });
-      celebrateTask('workout');
+      celebrateTask('workout', {
+        minutes: Math.max(1, Math.round(timer / 60)),
+        kcal: Math.max(1, cals),
+        sets: finalLogs.reduce((n, log) => n + (Number(log.sets) || 0), 0),
+        xp: awardFor(String(savedId)),
+      });
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
         // Warm-ups only: nothing to progress from or to set a record with.

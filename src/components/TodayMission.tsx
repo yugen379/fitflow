@@ -10,6 +10,8 @@ import { useUnits } from '../hooks/useUnits';
 import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
 import { celebrateTask } from './fitty/fittyVictory';
+import { rememberSteps } from './fitty/winStats';
+import { caloriesFor, distanceKmFor } from '../lib/stepFormulas';
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
 const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } as const;
@@ -54,6 +56,12 @@ export const TodayMission: React.FC<Props> = ({
   // reached (usually on opening the app: the walking happens with it closed).
   const steps = mission.tasks.find((task) => task.id === 'steps');
   const stepsReached = !!steps && steps.target > 0 && steps.current >= steps.target;
+  const stepCount = steps?.current ?? 0;
+  useEffect(() => {
+    if (!loading && uid && stepCount > 0) rememberSteps(uid, dayKey(new Date()), stepCount);
+  }, [loading, uid, stepCount]);
+  const stepCountRef = React.useRef(stepCount);
+  stepCountRef.current = stepCount;
   useEffect(() => {
     if (loading || !uid || !stepsReached) return;
     // The delay lets the step source refresh after a tab is revealed; a stale
@@ -62,7 +70,8 @@ export const TodayMission: React.FC<Props> = ({
       const key = `ff_steps_victory_${uid}_${dayKey(new Date())}`;
       if (localStorage.getItem(key)) return;
       localStorage.setItem(key, '1');
-      celebrateTask('steps');
+      const count = stepCountRef.current;
+      celebrateTask('steps', { steps: count, km: Math.round(distanceKmFor(count) * 10) / 10, kcal: Math.round(caloriesFor(count)) });
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [stepsReached, loading, uid]);
