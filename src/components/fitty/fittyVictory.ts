@@ -39,11 +39,14 @@ export const stopWatching = (): void => { watching = false; };
 // A log can also level the user up. Other pop-ups ask whether Fitty has the
 // screen and wait their turn instead of stacking on top.
 let fullScreenOpen = false;
+const holders = new Set<string>();
 const listeners = new Set<() => void>();
 
-export const setVictoryOpen = (open: boolean): void => {
-  if (open === fullScreenOpen) return;
-  fullScreenOpen = open;
+/** `who` keeps two Fitty moments from releasing each other's claim. */
+export const setVictoryOpen = (open: boolean, who = 'win'): void => {
+  if (open) holders.add(who); else holders.delete(who);
+  if ((holders.size > 0) === fullScreenOpen) return;
+  fullScreenOpen = holders.size > 0;
   listeners.forEach((l) => l());
 };
 

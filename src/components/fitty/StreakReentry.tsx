@@ -38,8 +38,8 @@ export const StreakReentry: React.FC<{ uid?: string }> = ({ uid }) => {
   const open = state !== null;
   useEffect(() => {
     if (!open) return;
-    setVictoryOpen(true);
-    return () => setVictoryOpen(false);
+    setVictoryOpen(true, 'reentry');
+    return () => setVictoryOpen(false, 'reentry');
   }, [open]);
 
   const close = useCallback(() => setState(null), []);

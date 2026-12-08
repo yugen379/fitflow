@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useVictoryOpen } from './fitty/fittyVictory';
 import { X, Sparkles, ArrowRight, TrendingUp, Trophy } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
@@ -42,6 +43,7 @@ export const WeeklyRecap: React.FC<WeeklyRecapProps> = ({ manualOpen, onManualCl
   const { profile } = useAuth();
   const units = useUnits();
   const [open, setOpen] = useState(false);
+  const waiting = useVictoryOpen(); // Fitty's full-screen moments go first
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<WeeklyRecapData | null>(null);
   const [stats, setStats] = useState<{ workouts: number; minutes: number; calories: number; topExercise?: string } | null>(null);
@@ -154,7 +156,7 @@ export const WeeklyRecap: React.FC<WeeklyRecapProps> = ({ manualOpen, onManualCl
 
   return (
     <AnimatePresence>
-      {open && (
+      {open && !waiting && (
         <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center sm:p-4">
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}

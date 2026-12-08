@@ -7,6 +7,7 @@ import { openAppSettings } from '../lib/appSettings';
 import { t } from '../i18n/i18n';
 
 import { useBackHandler } from '../lib/backButton';
+import { useVictoryOpen } from './fitty/fittyVictory';
 type PermState = 'idle' | 'granted' | 'denied' | 'requesting';
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
  * each as a real browser prompt. Users never need to dig into Chrome settings.
  */
 export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onComplete }) => {
+  const waiting = useVictoryOpen(); // Fitty's full-screen moments go first
   const [cam, setCam] = useState<PermState>('idle');
   const [mic, setMic] = useState<PermState>('idle');
   const [notif, setNotif] = useState<PermState>(
@@ -168,7 +170,7 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
 
   return (
     <AnimatePresence>
-      {open && (
+      {open && !waiting && (
         <div className="fixed inset-0 z-[140] flex items-end sm:items-center justify-center sm:p-4">
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
