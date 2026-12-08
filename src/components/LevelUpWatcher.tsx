@@ -18,16 +18,20 @@ import { useVictoryOpen } from './fitty/fittyVictory';
 // ---------------------------------------------------------------------------
 
 const seenKey = (uid: string) => `ff_level_seen_${uid}`;
+const HOLD_MS = 4000;
 
 export const LevelUpWatcher: React.FC = () => {
   const { profile } = useAuth();
   const [shown, setShown] = useState<number | null>(null);
-  // Fitty's win moment goes first; the level card waits for it to close.
+  // Fitty's win moment goes first; the level card waits for it to close. The
+  // XP can land seconds before Fitty does (a badge granted while the log is
+  // still saving), so the card also holds back briefly before it opens.
   const waiting = useVictoryOpen();
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (shown === null) setOpen(false);
-    else if (!waiting) setOpen(true);
+    if (shown === null || waiting) { setOpen(false); return; }
+    const timer = window.setTimeout(() => setOpen(true), HOLD_MS);
+    return () => window.clearTimeout(timer);
   }, [shown, waiting]);
   const visible = open && shown !== null;
   useBackHandler(visible, () => setShown(null));

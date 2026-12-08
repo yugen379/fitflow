@@ -6,6 +6,7 @@ import { getDailySummary } from '../../services/dataService';
 import { getFreezeDays } from '../../services/streakFreezeService';
 import { buildMission, type Mission } from '../../services/missionUtils';
 import { dayKey } from '../../services/retentionUtils';
+import { fetchStepDay } from '../../services/stepSyncService';
 import { computeDailyTargets } from '../../lib/nutritionTargets';
 import type { UserProfile } from '../../types';
 import { stepsKnownFor } from './winStats';
@@ -20,11 +21,14 @@ export interface WinData {
 export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
   const uid = profile.uid;
   const today = new Date();
-  const [daysSnap, freezes, summary] = await Promise.all([
+  const [daysSnap, freezes, summary, synced] = await Promise.all([
     getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
     getFreezeDays(uid).catch(() => [] as string[]),
     getDailySummary(uid),
+    fetchStepDay(uid, dayKey(today)),
   ]);
+  // Home's live count if it has been open, else today's synced total.
+  const steps = Math.max(stepsKnownFor(uid, dayKey(today)) ?? 0, synced) || null;
   const done = new Set(daysSnap.docs.map((d) => d.data().day as string));
   const frozen = new Set(freezes);
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
@@ -41,7 +45,7 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
       caloriesConsumed: summary.caloriesConsumed,
       mealsLogged: summary.mealCount,
       workoutsToday: summary.workoutCount,
-      steps: stepsKnownFor(uid, dayKey(today)),
+      steps,
       streak: profile.streak,
     })
     : null;
