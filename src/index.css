@@ -979,6 +979,7 @@ input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], ti
   45% { transform: translateY(-3px) scale(1.1); }
   100% { transform: translateY(0) scale(1); }
 }
+body:has([data-testid="fitty-victory"]) .ff-toasts { top: 0.75rem; bottom: auto; }
 .ff-tab-pop { animation: ff-tab-pop 260ms cubic-bezier(0.22, 1, 0.36, 1); }
 @media (prefers-reduced-motion: reduce) {
   .ff-tab-pop { animation: none; }

@@ -1,15 +1,11 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { FITTY_VICTORY_EVENT, isFittyTaskKind, setVictoryOpen, type FittyTaskKind } from './fittyVictory';
+import { FITTY_VICTORY_EVENT, isFittyTaskKind, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
 import { tierForStreak } from './fittyTier';
 
 const loadStage = () => import('./FittyVictoryStage');
 const FittyVictoryStage = lazy(() => loadStage().then((m) => ({ default: m.FittyVictoryStage })));
 const FittyMealCard = lazy(() => loadStage().then((m) => ({ default: m.FittyMealCard })));
-
-/** Long enough to see both jumps and read the line, then get out of the way. */
-const AUTO_CLOSE_MS = 4500;
-const MEAL_CLOSE_MS = 3000;
 
 const seenKey = (uid: string) => `ff_streak_seen_${uid}`;
 
@@ -32,10 +28,12 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number }> = 
       if (isFittyTaskKind(kind)) push(kind);
     };
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
+    takeEarlyWins().forEach(push);
     // Warm the art up so the first jump does not start with missing limbs.
     const warm = window.setTimeout(() => { void loadStage().catch(() => {}); }, 3000);
     return () => {
       window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
+      stopWatching();
       window.clearTimeout(warm);
       setVictoryOpen(false);
     };
@@ -55,21 +53,9 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number }> = 
     push(tierForStreak(streak) !== tierForStreak(seen) ? 'evolve' : 'streak');
   }, [uid, streak, push]);
 
-  useEffect(() => {
-    if (current === null) return;
-    const timer = window.setTimeout(next, AUTO_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [current, next]);
-
   // Other pop-ups (level-up) wait while either Fitty moment is up.
   const busy = current !== null || meal !== 0;
   useEffect(() => { setVictoryOpen(busy); }, [busy]);
-
-  useEffect(() => {
-    if (meal === 0) return;
-    const timer = window.setTimeout(closeMeal, MEAL_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [meal, closeMeal]);
 
   if (current === null && meal === 0) return null;
   return (
@@ -77,7 +63,7 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number }> = 
       <Suspense fallback={null}>
         {current !== null
           ? <FittyVictoryStage key={current} kind={current} streak={streak ?? 0} onClose={next} />
-          : <FittyMealCard streak={streak ?? 0} onClose={closeMeal} />}
+          : <FittyMealCard key={meal} streak={streak ?? 0} onClose={closeMeal} />}
       </Suspense>
     </FittyErrorBoundary>
   );

@@ -7,7 +7,7 @@ const VOLT_AND_FRIENDS = ['#C6FF3D', '#9CFF1F', '#E7FF8C', '#FF6B6B', '#7DD3FC']
 /** Mild celebration — set logged, water topped up. */
 export const celebrateSmall = () => {
   haptic('light');
-  confetti({
+  confetti({ zIndex: 170,
     particleCount: 24,
     spread: 60,
     startVelocity: 18,
@@ -23,7 +23,7 @@ export const celebrateSmall = () => {
 /** Workout complete celebration. */
 export const celebrateSession = () => {
   haptic('success');
-  confetti({
+  confetti({ zIndex: 170,
     particleCount: 90,
     spread: 75,
     startVelocity: 38,
@@ -40,7 +40,7 @@ export const celebrateSession = () => {
 export const celebratePR = () => {
   haptic('heavy');
   const burst = (x: number, angle: number) => {
-    confetti({
+    confetti({ zIndex: 170,
       particleCount: 70,
       angle,
       spread: 60,
@@ -62,7 +62,7 @@ export const celebratePR = () => {
 /** Level up — single wide burst from center. */
 export const celebrateLevelUp = () => {
   haptic('success');
-  confetti({
+  confetti({ zIndex: 170,
     particleCount: 130,
     spread: 100,
     startVelocity: 45,

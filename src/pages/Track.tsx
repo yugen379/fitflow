@@ -855,8 +855,11 @@ export const Track: React.FC = () => {
     return () => { cancelled = true; };
   }, [profile?.uid, meals.length]);
 
+  const reLogBusy = useRef(false);
   const reLog = async (m: any) => {
-    if (!profile?.uid) return;
+    if (!profile?.uid || reLogBusy.current) return;
+    reLogBusy.current = true;
+    window.setTimeout(() => { reLogBusy.current = false; }, 1200);
     await logMeal(profile.uid, {
       name: m.name,
       calories: Math.round(m.calories),

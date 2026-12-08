@@ -5,6 +5,7 @@ import punchSrc from '../../assets/fitty/video/fitty-punch.mp4';
 import posterSrc from '../../assets/fitty/video/fitty-idle-poster.webp';
 import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 import { tierSuitFilter, type FittyTier } from './fittyTier';
+import { t } from '../../i18n/i18n';
 
 // Fitty as the real 3D character from the hero footage: matte black armour, green X-straps,
 // real hands. Idle loops (boomerang), tap = point / punch, then back to idle.
@@ -76,6 +77,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
       type="button"
       onClick={onTap}
       data-testid="fitty-video"
+      aria-label={t('Tap Fitty')}
       data-clip={clip}
       data-tier={tier}
       data-charge={charge}

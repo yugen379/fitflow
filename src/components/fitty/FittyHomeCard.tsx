@@ -71,7 +71,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
           <div style={{ width: `${pct}%`, backgroundColor: accent, transition: 'width 400ms ease-out' }} className="h-full rounded-full" />
         </div>
         <p className="mt-1 text-[11px] text-text-dim">
-          {next ? t('{n} days to evolve', { n: next.daysLeft }) : t('Fitty is fully evolved')}
+          {!next ? t('Fitty is fully evolved') : next.daysLeft === 1 ? t('1 day to evolve') : t('{n} days to evolve', { n: next.daysLeft })}
         </p>
       </div>
     </section>

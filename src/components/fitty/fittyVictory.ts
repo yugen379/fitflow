@@ -15,9 +15,23 @@ export const isFittyTaskKind = (v: unknown): v is FittyTaskKind => typeof v === 
 
 export const FITTY_VICTORY_EVENT = 'fitty:victory';
 
+// The watcher is lazy-loaded: a win that arrives before it is kept for it.
+let watching = false;
+let early: FittyTaskKind[] = [];
+
 export const celebrateTask = (kind: FittyTaskKind): void => {
+  if (!watching) { early.push(kind); return; }
   window.dispatchEvent(new CustomEvent<FittyTaskKind>(FITTY_VICTORY_EVENT, { detail: kind }));
 };
+
+export const takeEarlyWins = (): FittyTaskKind[] => {
+  watching = true;
+  const waiting = early;
+  early = [];
+  return waiting;
+};
+
+export const stopWatching = (): void => { watching = false; };
 
 // ── One celebration at a time ──────────────────────────────────────────────
 // A log can also level the user up. Other pop-ups ask whether Fitty has the

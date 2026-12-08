@@ -351,6 +351,7 @@ export const Workout: React.FC = () => {
         notes: '',
         ...(formChecks.length ? { formChecks } : {}),
       });
+      celebrateTask('workout');
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
         // Warm-ups only: nothing to progress from or to set a record with.
@@ -378,7 +379,6 @@ export const Workout: React.FC = () => {
       try { await checkWorkoutTimeBadge(profile.uid); } catch {}
       try { await checkCalorieBadge(profile.uid, cals); } catch {}
       setStep('summary');
-      celebrateTask('workout');
     } catch (err) {
       // logWorkout already queues offline on failure, so the data is safe — just move
       // on to the summary screen instead of nagging the customer.

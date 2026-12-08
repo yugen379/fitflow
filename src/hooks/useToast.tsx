@@ -33,7 +33,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     <ToastContext.Provider value={{ showToast }}>
       {children}
       <div
-        className="fixed bottom-40 left-4 right-4 z-[9999] flex flex-col items-center gap-2 pointer-events-none"
+        className="ff-toasts fixed bottom-40 left-4 right-4 z-[9999] flex flex-col items-center gap-2 pointer-events-none"
         aria-live="polite"
         aria-atomic="true"
       >

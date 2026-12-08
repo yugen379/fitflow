@@ -56,10 +56,15 @@ export const TodayMission: React.FC<Props> = ({
   const stepsReached = !!steps && steps.target > 0 && steps.current >= steps.target;
   useEffect(() => {
     if (loading || !uid || !stepsReached) return;
-    const key = `ff_steps_victory_${uid}_${dayKey(new Date())}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, '1');
-    celebrateTask('steps');
+    // The delay lets the step source refresh after a tab is revealed; a stale
+    // total drops back to zero and this timer is cancelled.
+    const timer = window.setTimeout(() => {
+      const key = `ff_steps_victory_${uid}_${dayKey(new Date())}`;
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+      celebrateTask('steps');
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [stepsReached, loading, uid]);
 
   return (

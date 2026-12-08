@@ -24,7 +24,12 @@ export const LevelUpWatcher: React.FC = () => {
   const [shown, setShown] = useState<number | null>(null);
   // Fitty's win moment goes first; the level card waits for it to close.
   const waiting = useVictoryOpen();
-  const visible = shown !== null && !waiting;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (shown === null) setOpen(false);
+    else if (!waiting) setOpen(true);
+  }, [shown, waiting]);
+  const visible = open && shown !== null;
   useBackHandler(visible, () => setShown(null));
   useEffect(() => { if (visible) celebrateLevelUp(); }, [visible]);
 
