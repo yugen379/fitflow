@@ -90,7 +90,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       {/* slow push-in: resting and dim, with his light trying to come back */}
       <motion.div
         className="relative -mt-2 min-h-0 flex-1"
-        initial={{ scale: 0.94 }} animate={{ scale: waking ? 1.1 : 1.03 }}
+        initial={{ scale: 1.08 }} animate={{ scale: waking ? 1.24 : 1.18 }}
         transition={{ duration: waking ? 3.9 : 7, ease: 'easeOut' }}
         style={{ maskImage: EDGES, WebkitMaskImage: EDGES }}
       >
