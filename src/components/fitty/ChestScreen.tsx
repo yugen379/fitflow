@@ -7,6 +7,7 @@ import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
+import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
 
 // avoid-ai-design-ignore: M1 M4 (the spring bounce and staggered entrances are the
@@ -40,17 +41,8 @@ export const CHEST_TAPS = 3;
 // Milliseconds after the opening tap.
 const LID_MS = 150;       // after the shake; the parent plays the opening sound here
 const REWARD_MS = 560;    // the screen is all white: swap the scene behind it
-const AMOUNT_MS = 1450;   // "+N" pops over the pile
+const AMOUNT_MS = 1450;   // "+N" pops over the energy orb
 const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
-
-/** The XP crystal as a small icon, beside the counter. */
-const Gem: React.FC = () => (
-  <svg width="16" height="18" viewBox="-10 -11 20 22" aria-hidden="true">
-    <path d="M0 -11 L10 -5 V5 L0 11 L-10 5 V-5 Z" fill="#8CCB00" />
-    <path d="M-10 -5 L0 -11 L10 -5 L0 0 Z" fill={LIME} />
-    <path d="M10 5 L0 11 L-10 5 L0 0 Z" fill="#5C8A00" />
-  </svg>
-);
 
 export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void }> = ({ xpToday, total = xpToday, taps, open, onTap }) => {
   const [still] = useState(reducedMotion);
@@ -73,9 +65,9 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
   }, [level, open]);
 
   const [popped, setPopped] = useState(false);   // the lid is off
-  const [reward, setReward] = useState(false);   // the clean scene with the crystals
+  const [reward, setReward] = useState(false);   // the clean scene with the energy
   const [amount, setAmount] = useState(false);   // "+N" is up
-  const [arrived, setArrived] = useState(0);     // crystals that reached the counter
+  const [arrived, setArrived] = useState(0);     // energy balls that reached the counter
   useEffect(() => {
     if (!open) return;
     const ids = [
@@ -120,7 +112,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
           style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>
           <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
             initial={still || !arrived ? false : { scale: 1.35 }} animate={{ scale: 1 }} transition={POP}>
-            <Gem />
+            <EnergyIcon size={20} />
             {still ? total : <AnimatedNumber value={shown} duration={250} fromZero={false} />} XP
           </motion.p>
         </div>
@@ -169,11 +161,18 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
               )}
             </div>
             {still && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <ChestArt size={220} open tier={final} still />
+              <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[20%] flex flex-col items-center justify-center">
+                <EnergyOrb size={180} />
+                <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
               </div>
             )}
-            <div ref={floor} className="absolute left-1/2 top-[78%] h-0 w-0" aria-hidden="true" />
+            {/* the open chest the energy bursts out of; its mouth sits on `floor` */}
+            {!still && (
+              <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">
+                <ChestArt size={112} open tier={final} still />
+              </div>
+            )}
+            <div ref={floor} className="absolute left-1/2 top-[74%] h-0 w-0" aria-hidden="true" />
             <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: (AMOUNT_MS - REWARD_MS) / 1000 }}
               className="pointer-events-none absolute inset-x-0 top-[86%] text-center text-sm font-bold" style={{ color: WHITE }}>
               {t('XP earned today')}

@@ -6,16 +6,17 @@ import { STICKERS } from './stickerMeta';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { XP_ANCHOR, xpAnchorRect } from './xpAnchor';
 import { sfx } from './winSfx';
+import { EnergyIcon } from './EnergyOrb';
 import {
-  backOut, Battery, BEAT, drawScene, hit, inCubic, LIME, MAX_STEPS, ORB_FLIGHT, ORB_GAP, outCubic, span,
+  backOut, BEAT, drawScene, hit, inCubic, LIME, MAX_STEPS, ORB_FLIGHT, ORB_GAP, outCubic, span,
   type Point,
 } from './XpChargeFx';
 
 // avoid-ai-design-ignore: M1 M4 (the bounce and glow are the owner's brief:
 // Duolingo-grade reward motion)
-// The XP recharge: Fitty slides in, zaps a battery full of the XP just earned,
-// and the battery and its crystals fly into the counter. One clock drives the
-// picture, the sound and the buzz, so they cannot drift apart.
+// The XP recharge: Fitty slides in, zaps the energy orb full of the XP just
+// earned, and the orb and its small energy fly into the counter. One clock drives
+// the picture, the sound and the buzz, so they cannot drift apart.
 
 const STICKER = STICKERS.point;
 /** His pointing fingertip, as a share of the sticker's width and height. */
@@ -30,9 +31,10 @@ interface Layout {
   fw: number;
   fh: number;
   ledge: number;
-  bw: number;
-  bh: number;
-  battery: Point;
+  /** The orb's full radius, where it rests, and the +N's type size. */
+  r: number;
+  orb: Point;
+  type: number;
 }
 
 export const XpCharge: React.FC<{ gained: number; total: number; streak: number; onDone?: () => void }> = ({ gained, total, streak, onDone }) => {
@@ -52,9 +54,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
   const ghostB = useRef<HTMLDivElement | null>(null);
   const ledge = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const glow = useRef<HTMLDivElement | null>(null);
-  const battery = useRef<HTMLDivElement | null>(null);
-  const fill = useRef<HTMLSpanElement | null>(null);
+  const badge = useRef<HTMLDivElement | null>(null);
   const number = useRef<HTMLSpanElement | null>(null);
   const caption = useRef<HTMLParagraphElement | null>(null);
   const counter = useRef<HTMLDivElement | null>(null);
@@ -69,7 +69,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
 
     let box: Layout | null = null;
     let target: Point | null = null;
-    const g = still ? null : canvas.current?.getContext('2d') ?? null;
+    const g = canvas.current?.getContext('2d') ?? null;
 
     const place = (el: HTMLElement | null, left: number, top: number, width: number, height: number) => {
       if (!el) return;
@@ -88,17 +88,18 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
       const fw = Math.min(width * 0.7, height * 0.44, 360);
       const fh = (fw * STICKER.height) / STICKER.width;
       const ledgeY = Math.max(fh + 56, height * 0.47);
-      const bh = Math.min(width * 0.28, 112);
-      const bw = bh * 1.6;
-      const y = Math.min(height - bh * 0.5 - 44, Math.max(ledgeY + bh * 0.95, height * 0.68));
-      box = { width, height: full.height, fw, fh, ledge: ledgeY, bw, bh, battery: { x: width * 0.6, y } };
+      // small enough that the ribbons stay on screen when the orb swells at the pop
+      const r = Math.min(width * 0.135, 56);
+      const type = Math.round(r * (gain > 999 ? 0.62 : 0.84));
+      // under the orb: the +N, then its caption
+      const y = Math.min(height - r * 1.35 - type / 2 - 40, Math.max(ledgeY + r * 1.75, height * 0.68));
+      box = { width, height: full.height, fw, fh, ledge: ledgeY, r, type, orb: { x: width * 0.6, y } };
       place(clip.current, 0, 0, width, ledgeY);
       [fitty.current, ghostA.current, ghostB.current].forEach((el) => place(el, 0, ledgeY - fh + SINK, fw, fh));
       place(ledge.current, 0, ledgeY, width, 2);
-      place(glow.current, box.battery.x - bw, y - bw, bw * 2, bw * 2);
-      place(battery.current, box.battery.x - bw / 2, y - bh / 2, bw, bh);
-      place(caption.current, box.battery.x - 120, y + bh / 2 + 14, 240, 24);
-      if (number.current) number.current.style.fontSize = `${Math.round(bh * (gain > 999 ? 0.34 : 0.46))}px`;
+      place(badge.current, box.orb.x - 120, y + r * 1.35 - type / 2, 240, type);
+      place(caption.current, box.orb.x - 120, y + r * 1.35 + type / 2 + 8, 240, 24);
+      if (number.current) number.current.style.fontSize = `${type}px`;
       if (g && canvas.current) {
         const ratio = Math.min(2, window.devicePixelRatio || 1);
         canvas.current.width = Math.round(width * ratio);
@@ -118,7 +119,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
     /** Poses everything for the moment `ms`. */
     const frame = (ms: number) => {
       if (!box) return;
-      const { fw, fh, bw, bh } = box;
+      const { fw, fh, r } = box;
 
       let pulse = -1;
       while (pulse + 1 < pulses && ms >= pulseTime(pulse + 1)) pulse += 1;
@@ -151,7 +152,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         ledge.current.style.opacity = String(1 - leave);
       }
 
-      // the battery
+      // the energy orb: it grows and brightens with every pulse
       const born = span(ms, BEAT.battery, BEAT.batteryLand);
       const landed = Math.sin(span(ms, BEAT.batteryLand, BEAT.charge) * Math.PI);
       const burst = span(ms, BEAT.pop, BEAT.pop + 320);
@@ -159,33 +160,28 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
       const fly = span(ms, BEAT.fly, BEAT.flyEnd);
       const shake = charging ? 2 + 5 * kick : 0;
       let dx = Math.sin(ms * 0.11) * shake;
-      let dy = (1 - outCubic(born)) * bh * 0.9 + Math.cos(ms * 0.14) * shake * 0.6;
+      let dy = (1 - outCubic(born)) * r * 1.6 + Math.cos(ms * 0.14) * shake * 0.6;
       let size = born <= 0 ? 0 : Math.max(0, backOut(born, 2.1));
-      let turn = -220 * (1 - outCubic(born)) + (charging ? Math.sin(ms * 0.07) * 4 * kick : 0);
+      let turn = -90 * (1 - outCubic(born)) + (charging ? Math.sin(ms * 0.07) * 4 * kick : 0);
       const wide = 1 + 0.14 * landed + 0.09 * kick + 0.24 * squash;
       const tall = 1 - 0.13 * landed + 0.09 * kick - 0.18 * squash;
       if (fly > 0 && target) {
         // across slowly, up quickly: the two eases bend the path into an arc
-        dx = (target.x - box.battery.x) * inCubic(fly);
-        dy = (target.y - box.battery.y) * outCubic(fly);
+        dx = (target.x - box.orb.x) * inCubic(fly);
+        dy = (target.y - box.orb.y) * outCubic(fly);
         size = 1 - 0.82 * outCubic(fly);
         turn = -28 * Math.sin(fly * Math.PI);
       }
-      if (battery.current) {
-        battery.current.style.opacity = String(born <= 0 ? 0 : 1 - span(fly, 0.86, 1));
-        battery.current.style.transform = `translate3d(${dx}px,${dy}px,0) rotate(${turn}deg) scale(${size * wide},${size * tall})`;
-      }
       const level = pulse < 0 ? 0 : (pulse + outCubic(span(ms, pulseAt, pulseAt + 120))) / pulses;
-      if (fill.current) fill.current.style.transform = `scaleX(${level})`;
+      const grown = 0.68 + 0.32 * level + 0.12 * hit(ms, BEAT.pop, 260);
+      if (badge.current) {
+        badge.current.style.opacity = String(born <= 0 ? 0 : 1 - span(fly, 0, 0.5));
+        badge.current.style.transform = `translate3d(${dx}px,${dy}px,0) scale(${fly > 0 ? size : 1})`;
+      }
       if (number.current) {
         const text = pulse < 0 ? '' : `+${part(pulse, pulses)}`;
         if (number.current.textContent !== text) number.current.textContent = text;
         number.current.style.transform = `scale(${1 + 0.34 * kick + 0.2 * hit(ms, BEAT.pop, 260)})`;
-      }
-      if (glow.current) {
-        const shine = charging ? 0.5 + 0.5 * kick : ms >= BEAT.pop ? hit(ms, BEAT.pop, 420) : 0;
-        glow.current.style.opacity = String(still ? 0 : shine);
-        glow.current.style.transform = `scale(${0.8 + 0.25 * shine})`;
       }
       if (caption.current) {
         const seen = outCubic(span(ms, BEAT.charge, BEAT.charge + 220));
@@ -193,7 +189,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         caption.current.style.transform = `translate3d(0,${(1 - seen) * 12}px,0)`;
       }
 
-      // the counter bumps as each crystal and then the battery arrive
+      // the counter bumps as each small energy and then the orb arrive
       let bump = hit(ms, BEAT.flyEnd, 260) * 1.4;
       for (let i = 0; i < orbs; i += 1) bump = Math.max(bump, hit(ms, orbArrives(i), 180));
       if (counter.current) counter.current.style.transform = `scale(${1 + 0.24 * bump})`;
@@ -202,12 +198,22 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         drawScene(g, box.width, box.height, {
           ms,
           tip: { x: x + TIP.x * fw * sx, y: box.ledge + SINK - (1 - TIP.y) * fh * sy },
-          battery: box.battery,
-          batteryW: bw,
-          batteryH: bh,
+          orb: {
+            x: box.orb.x + dx,
+            y: box.orb.y + dy,
+            r: r * grown * size,
+            turn,
+            wide,
+            tall,
+            alpha: born <= 0 || !gain ? 0 : 1 - span(fly, 0.86, 1),
+            charge: 0.15 + 0.85 * level + 0.2 * kick,
+          },
+          home: box.orb,
+          base: r,
           target,
           orbs,
           pulseAt,
+          still,
         });
       }
     };
@@ -220,15 +226,14 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
 
     measure();
 
-    // Reduced motion, or nothing gained: the full battery, held, with no loop.
+    // Reduced motion, or nothing gained: the full orb, held, with no loop.
     if (still) {
       const pose = () => {
         frame(BEAT.fly);
-        if (fill.current) fill.current.style.transform = 'scaleX(1)';
         if (number.current) number.current.style.transform = 'none';
-        if (battery.current) {
-          battery.current.style.opacity = gain ? '1' : '0';
-          battery.current.style.transform = 'none';
+        if (badge.current) {
+          badge.current.style.opacity = gain ? '1' : '0';
+          badge.current.style.transform = 'none';
         }
         if (caption.current) {
           caption.current.style.opacity = gain ? '1' : '0';
@@ -300,10 +305,9 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         </div>
         <div ref={ledge} className="absolute origin-left" style={{ background: 'transparent', transform: 'scaleX(0)' }} />
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-        <div ref={glow} className="absolute" aria-hidden="true"
-          style={{ opacity: 0, background: 'radial-gradient(circle, rgba(204,255,0,0.42) 0%, rgba(204,255,0,0.14) 38%, rgba(204,255,0,0) 68%)' }} />
-        <div ref={battery} className="absolute" style={{ opacity: 0, willChange: 'transform' }}>
-          <Battery width="100%" fillRef={fill} numberRef={number} />
+        <div ref={badge} className="absolute flex items-center justify-center" style={{ opacity: 0, willChange: 'transform' }}>
+          <span ref={number} className="block font-display font-bold leading-none tabular-nums"
+            style={{ color: '#FFFFFF', textShadow: '-2px -2px 0 #0B1200, 2px -2px 0 #0B1200, -2px 2px 0 #0B1200, 2px 2px 0 #0B1200, 0 4px 0 #0B1200' }} />
         </div>
         <p ref={caption} className="absolute text-center text-sm font-semibold" style={{ opacity: 0, color: 'rgba(255,255,255,0.72)' }}>
           {t('XP earned')}
@@ -311,10 +315,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         {/* top left: the sound switch owns the top right */}
         <div className="absolute flex h-11 items-center" style={{ left: 20, top: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <div ref={counter} {...XP_ANCHOR} className="flex origin-left items-center gap-2">
-            <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden="true">
-              <path d="M9 0 18 11 9 26 0 11Z" fill={LIME} />
-              <path d="M9 0 9 26 0 11Z" fill="#FFFFFF" opacity="0.32" />
-            </svg>
+            <EnergyIcon size={26} />
             <span className="font-display text-3xl font-bold leading-none tabular-nums" style={{ color: '#FFFFFF' }}>
               <AnimatedNumber value={shown} fromZero={false} duration={220} />
             </span>

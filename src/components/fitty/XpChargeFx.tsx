@@ -1,10 +1,9 @@
-import React from 'react';
-
-// avoid-ai-design-ignore: M1 M4 (the battery glow and spring-like pops are the
-// owner's brief: Duolingo-grade reward motion)
-// Pieces of the XP recharge: the beat times, easing, the battery, and the one
-// canvas that draws lightning, sparks and XP crystals. Everything on the canvas
+// avoid-ai-design-ignore: M1 M4 (the energy glow and spring-like pops are the
+// owner's own art and brief: Duolingo-grade reward motion)
+// Pieces of the XP recharge: the beat times, easing, and the one canvas that draws
+// lightning, the energy orb and its small energy balls. Everything on the canvas
 // is worked out from the clock, so there is no particle state to clean up.
+import { drawEnergySprite, paintEnergyOrb } from './EnergyOrb';
 
 export const LIME = '#CCFF00';
 
@@ -80,92 +79,113 @@ const jagged = (from: Point, bend: Point, to: Point, seed: number, rough: number
   return pts;
 };
 
-const crystal = (g: CanvasRenderingContext2D, x: number, y: number, r: number, turn: number, colour: string): void => {
-  const cos = Math.cos(turn);
-  const sin = Math.sin(turn);
-  const at = (dx: number, dy: number) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos] as const;
-  g.fillStyle = colour;
-  g.beginPath();
-  g.moveTo(...at(0, -r * 1.5));
-  g.lineTo(...at(r * 0.85, 0));
-  g.lineTo(...at(0, r * 1.5));
-  g.lineTo(...at(-r * 0.85, 0));
-  g.closePath();
-  g.fill();
-};
+/** The hero orb as it is this frame. */
+export interface OrbPose {
+  x: number;
+  y: number;
+  r: number;
+  /** Degrees. */
+  turn: number;
+  wide: number;
+  tall: number;
+  alpha: number;
+  charge: number;
+}
 
 export interface Scene {
   ms: number;
   /** Fitty's fingertip now. */
   tip: Point;
-  battery: Point;
-  batteryW: number;
-  batteryH: number;
+  orb: OrbPose;
+  /** Where the orb rests, and its full radius there. */
+  home: Point;
+  base: number;
   /** The XP counter, once measured. */
   target: Point | null;
   orbs: number;
   /** When the latest charge pulse hit. */
   pulseAt: number;
+  /** Reduced motion: only the orb, held. */
+  still: boolean;
 }
 
+const drawOrb = (g: CanvasRenderingContext2D, orb: OrbPose, seconds: number): void => {
+  if (orb.alpha <= 0 || orb.r <= 0) return;
+  g.save();
+  g.globalAlpha = orb.alpha;
+  g.translate(orb.x, orb.y);
+  g.rotate((orb.turn * Math.PI) / 180);
+  g.scale(orb.wide, orb.tall);
+  paintEnergyOrb(g, 0, 0, orb.r, seconds, { charge: orb.charge });
+  g.restore();
+};
+
 export const drawScene = (g: CanvasRenderingContext2D, width: number, height: number, s: Scene): void => {
-  const { ms, tip, battery, batteryW: w, batteryH: h, target } = s;
+  const { ms, tip, orb, home, target } = s;
   g.clearRect(0, 0, width, height);
-  g.lineCap = 'round';
-  g.lineJoin = 'miter';
-  g.miterLimit = 2; // sharp jags, without long spikes on the wide halo
+  if (s.still) {
+    drawOrb(g, orb, 1.3);
+    return;
+  }
+  const w = s.base * 2.8;
+  const charging = ms >= BEAT.charge && ms < BEAT.pop;
+  const seed = Math.floor(ms / 48) * 17; // a new bolt shape every 48ms
+  const kick = charging ? hit(ms, s.pulseAt, 140) : 0;
 
-  if (ms >= BEAT.charge && ms < BEAT.pop) {
-    const seed = Math.floor(ms / 48) * 17; // a new bolt shape every 48ms
-    const kick = hit(ms, s.pulseAt, 140);
-
-    // jagged splash behind the battery
-    g.fillStyle = `rgba(230,255,61,${0.16 + 0.3 * kick})`;
+  if (charging) {
+    // jagged splash behind the orb
+    g.fillStyle = `rgba(230,255,61,${0.1 + 0.24 * kick})`;
     g.beginPath();
     for (let i = 0; i < 18; i += 1) {
       const angle = (i / 18) * Math.PI * 2;
       const reach = (i % 2 ? 0.6 : 0.78 + 0.2 * noise(seed + i)) * (1 + 0.16 * kick);
-      const x = battery.x + Math.cos(angle) * w * reach;
-      const y = battery.y + Math.sin(angle) * w * reach * 0.78;
+      const x = home.x + Math.cos(angle) * w * reach;
+      const y = home.y + Math.sin(angle) * w * reach * 0.78;
       if (i) g.lineTo(x, y); else g.moveTo(x, y);
     }
     g.closePath();
     g.fill();
+  }
 
-    const end = { x: battery.x, y: battery.y - h * 0.44 };
+  drawOrb(g, orb, ms / 1000);
+
+  g.lineCap = 'round';
+  g.lineJoin = 'miter';
+  g.miterLimit = 2; // sharp jags, without long spikes on the wide halo
+
+  if (charging) {
+    const end = { x: orb.x, y: orb.y - orb.r * 0.9 };
     const bend = { x: Math.max(tip.x, end.x) + 48, y: tip.y - 6 };
     const main = jagged(tip, bend, end, seed, 13);
     glowStroke(g, main, 4.5 + 3 * kick);
-    glowStroke(g, jagged(tip, { x: bend.x - 70, y: bend.y + 50 }, { x: end.x - w * 0.3, y: end.y + 6 }, seed + 91, 9), 2);
+    glowStroke(g, jagged(tip, { x: bend.x - 70, y: bend.y + 50 }, { x: end.x - orb.r * 0.7, y: end.y + orb.r * 0.4 }, seed + 91, 9), 2);
     // forks off the main bolt
     [2, 5].forEach((i) => {
       const from = main[i];
       const to = { x: from.x + (noise(seed + i * 7) - 0.3) * 70, y: from.y + 18 + noise(seed + i * 11) * 30 };
       glowStroke(g, jagged(from, { x: (from.x + to.x) / 2 + 8, y: (from.y + to.y) / 2 }, to, seed + i * 13, 6), 1.4);
     });
-    crystal(g, tip.x, tip.y, 7 + 6 * kick, ms / 90, '#FDFFE0');
+    drawEnergySprite(g, tip.x, tip.y, 7 + 6 * kick);
   }
 
-  // the final pop: a ring and a shower of shards
+  // the final pop: a ring and a shower of small energy
   const after = ms - BEAT.pop;
   if (after >= 0 && after < 600) {
     const p = after / 600;
     g.strokeStyle = `rgba(204,255,0,${(1 - p) * 0.8})`;
     g.lineWidth = 1 + 7 * (1 - p);
     g.beginPath();
-    g.arc(battery.x, battery.y, w * (0.5 + 0.75 * outCubic(p)), 0, Math.PI * 2);
+    g.arc(home.x, home.y, w * (0.5 + 0.75 * outCubic(p)), 0, Math.PI * 2);
     g.stroke();
     g.globalAlpha = 1 - inCubic(p);
-    for (let i = 0; i < 26; i += 1) {
-      const angle = (i / 26) * Math.PI * 2 + noise(i) * 0.5;
-      const far = w * (0.55 + (0.5 + noise(i + 5) * 0.7) * outCubic(p));
-      crystal(
+    for (let i = 0; i < 22; i += 1) {
+      const angle = (i / 22) * Math.PI * 2 + noise(i) * 0.5;
+      const far = w * (0.5 + (0.5 + noise(i + 5) * 0.7) * outCubic(p));
+      drawEnergySprite(
         g,
-        battery.x + Math.cos(angle) * far,
-        battery.y + Math.sin(angle) * far * 0.85 + 60 * p * p,
-        (3 + noise(i + 9) * 4) * (1 - 0.6 * p),
-        angle + p * 5,
-        i % 3 ? LIME : '#FDFFE0',
+        home.x + Math.cos(angle) * far,
+        home.y + Math.sin(angle) * far * 0.85 + 60 * p * p,
+        (3.5 + noise(i + 9) * 5) * (1 - 0.6 * p),
       );
     }
     g.globalAlpha = 1;
@@ -176,13 +196,13 @@ export const drawScene = (g: CanvasRenderingContext2D, width: number, height: nu
     const start = BEAT.orbs + i * ORB_GAP;
     const p = span(ms, start, start + ORB_FLIGHT);
     if (p > 0 && p < 1) {
-      const from = { x: battery.x + (noise(i + 2) - 0.5) * w * 0.6, y: battery.y - h * 0.2 };
+      const from = { x: home.x + (noise(i + 2) - 0.5) * w * 0.6, y: home.y - s.base * 0.4 };
       const bend = { x: from.x + (i % 2 ? 1 : -0.4) * (50 + noise(i + 20) * 70), y: (from.y + target.y) / 2 + (noise(i + 33) - 0.5) * 80 };
       // three fading echoes make the trail
       for (let k = 3; k >= 0; k -= 1) {
         const at = curve(from, bend, target, inOut(clamp01(p - k * 0.05)));
-        g.globalAlpha = k ? 0.35 - k * 0.08 : 1;
-        crystal(g, at.x, at.y, 8 - k * 1.3, p * 6 + i, LIME);
+        g.globalAlpha = k ? 0.4 - k * 0.09 : 1;
+        drawEnergySprite(g, at.x, at.y, 10 - k * 1.7);
       }
       g.globalAlpha = 1;
     }
@@ -197,29 +217,3 @@ export const drawScene = (g: CanvasRenderingContext2D, width: number, height: nu
     }
   }
 };
-
-interface BatteryProps {
-  width: React.CSSProperties['width'];
-  fillRef: React.Ref<HTMLSpanElement>;
-  numberRef: React.Ref<HTMLSpanElement>;
-}
-
-/** Our battery: a lime shell, slanted charge filling from the left, the gain on its face. */
-export const Battery: React.FC<BatteryProps> = ({ width, fillRef, numberRef }) => (
-  <span className="relative block h-full" style={{ width }}>
-    <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ right: 12, border: `5px solid ${LIME}`, borderRadius: 16, background: '#0B1200' }}>
-      <span className="absolute overflow-hidden" style={{ inset: 5, borderRadius: 7 }}>
-        <span ref={fillRef} className="absolute inset-0 block" style={{ background: LIME, transformOrigin: '0% 50%', transform: 'scaleX(0)' }} />
-        <span className="absolute inset-x-0 top-0 block h-[28%]" style={{ background: 'rgba(255,255,255,0.28)' }} />
-      </span>
-    </span>
-    <span className="absolute block" style={{ right: 0, top: '31%', height: '38%', width: 9, background: LIME, borderRadius: '0 6px 6px 0' }} />
-    <span className="absolute inset-y-0 left-0 flex items-center justify-center" style={{ right: 12 }}>
-      <span
-        ref={numberRef}
-        className="block font-display font-bold leading-none tabular-nums"
-        style={{ color: '#FFFFFF', textShadow: '-2px -2px 0 #0B1200, 2px -2px 0 #0B1200, -2px 2px 0 #0B1200, 2px 2px 0 #0B1200, 0 4px 0 #0B1200' }}
-      />
-    </span>
-  </span>
-);

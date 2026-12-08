@@ -1,7 +1,9 @@
+// avoid-ai-design-ignore: M1 M4 (the energy glow is the owner's own XP art)
 // The chest's particles: idle twinkles and the swoosh of a rarity upgrade, and the
-// green XP crystals that fountain into a pile and then fly into the counter. Plus
-// the XP burst on the result screen. Canvas only: no library, no files.
+// XP energy that bursts out, swirls round the hero orb and streams into the
+// counter. Plus the XP burst on the result screen. Canvas only: no library, no files.
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { drawEnergySprite, paintEnergyOrb } from './EnergyOrb';
 import { xpAnchorRect } from './xpAnchor';
 
 /** Draws in CSS pixels. Return false once nothing moves any more, to stop the loop. */
@@ -44,25 +46,10 @@ const shape = (ctx: CanvasRenderingContext2D, color: string, points: ReadonlyArr
   ctx.fill();
 };
 
-const crystal = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) =>
-  shape(ctx, color, [[x, y - s * 1.5], [x + s * 0.75, y - s * 0.2], [x, y + s * 1.2], [x - s * 0.75, y - s * 0.2]]);
-
 /** A four-point twinkle. */
 const star = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
   const n = s * 0.24;
   shape(ctx, color, [[x, y - s], [x + n, y - n], [x + s, y], [x + n, y + n], [x, y + s], [x - n, y + n], [x - s, y], [x - n, y - n]]);
-};
-
-/** One XP: a faceted green orb. */
-const orb = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, turn: number) => {
-  const p = Array.from({ length: 6 }, (_, i) => {
-    const a = turn + (i / 6) * Math.PI * 2 - Math.PI / 2;
-    return [x + Math.cos(a) * r, y + Math.sin(a) * r] as const;
-  });
-  shape(ctx, '#8CCB00', p);
-  shape(ctx, '#CCFF00', [p[5], p[0], p[1], [x, y]]);
-  shape(ctx, '#5C8A00', [p[2], p[3], p[4], [x, y]]);
-  shape(ctx, '#F4FFC2', [[x - r * 0.46, y - r * 0.28], [x - r * 0.08, y - r * 0.56], [x - r * 0.04, y - r * 0.22]]);
 };
 
 const TWINKLES = [
@@ -126,25 +113,20 @@ export const ChestTwinkles: React.FC<{ level: number }> = ({ level }) => {
   return <canvas ref={ref} className="pointer-events-none absolute" style={{ left: '-12%', top: '-12%', width: '124%', height: '124%' }} aria-hidden="true" />;
 };
 
-// The pile, bottom row first: x in orb radii, row number. The last ones are on top.
-const PILE = [
-  [-3.4, 0], [-1.7, 0], [0, 0], [1.7, 0], [3.4, 0],
-  [-2.5, 1], [-0.8, 1], [0.9, 1], [2.55, 1],
-  [-1.65, 2], [0.05, 2], [1.7, 2],
-  [-0.8, 3], [0.85, 3],
-] as const;
-/** How many of the pile fly on into the counter; the rest stay. */
+/** Small energy balls that burst out; the first XP_FLIGHTS fly on into the counter. */
+const SWARM = 14;
 export const XP_FLIGHTS = 8;
-const FIRST_LAUNCH = 0.08;
-const LAUNCH_GAP = 0.055;
+const FIRST_LAUNCH = 0.05;
+const LAUNCH_GAP = 0.025;
 const RISE = 0.7;
 const FLY_AT = 1.65;
 const FLY_GAP = 0.1;
-const FLIGHT = 0.45;
+const FLIGHT = 0.45; // the last one lands at 2.8s, before the Continue button
 
 /**
- * Full screen. The crystals shoot up one by one, settle into a pile on `floor`,
- * then the top ones arc into the XP counter, reporting each arrival.
+ * Full screen. The energy bursts out of `floor`, the hero orb rises and hovers
+ * there with the small ones swirling round it, then they stream one by one into
+ * the XP counter, reporting each arrival. The hero keeps hovering after that.
  */
 export const XpFountain: React.FC<{
   floor: React.RefObject<HTMLElement | null>;
@@ -158,76 +140,106 @@ export const XpFountain: React.FC<{
     const ground = floor.current?.getBoundingClientRect();
     const fx = ground ? ground.left - box.left : w / 2;
     const fy = ground ? ground.top - box.top : h * 0.62;
-    const r = Math.max(13, Math.min(22, w * 0.052));
-    const jump = Math.min(240, h * 0.28);
+    const big = Math.max(40, Math.min(64, w * 0.15));
+    const r = Math.max(9, Math.min(15, w * 0.034));
+    const jump = Math.min(200, h * 0.22);
+    const rest = fy - big * 1.45; // where the hero hovers
 
-    // the shadow grows with the pile and gives a little under each landing
-    let landed = 0;
-    let thump = 0;
-    PILE.forEach((_, i) => {
-      const since = time - (FIRST_LAUNCH + i * LAUNCH_GAP + RISE);
-      if (since < 0) return;
-      landed += 1;
-      thump = Math.max(thump, Math.exp(-14 * since));
-    });
-    const wide = r * (1.6 + (landed / PILE.length) * 3.4) * (1 + thump * 0.08);
+    const rise = Math.max(0, Math.min(1, (time - 0.06) / 0.7));
+    const eased = 1 - (1 - rise) ** 3;
+    const back = 1 + 3 * (rise - 1) ** 3 + 2 * (rise - 1) ** 2;
+    const heroY = fy + (rest - fy) * eased + Math.sin(time * 2.2) * big * 0.07 * rise;
+
+    // the light it throws on the ground
     ctx.fillStyle = 'rgba(204,255,0,0.14)';
     ctx.beginPath();
-    ctx.ellipse(fx, fy + r * 0.2, wide, wide * 0.16, 0, 0, Math.PI * 2);
+    ctx.ellipse(fx, fy + r * 0.2, big * 1.3 * eased, big * 0.2 * eased, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const flying: Array<readonly [number, number, number, number]> = [];
-    PILE.forEach(([col, row], i) => {
+    const swirl = (i: number, at: number) => {
+      const a = (i / SWARM) * Math.PI * 2 + at * 2.3;
+      const orbit = big * (1.85 + (i % 3) * 0.22);
+      return {
+        x: fx + Math.cos(a) * orbit,
+        y: rest + Math.sin(a) * orbit * 0.36 + ((i % 3) - 1) * big * 0.18,
+        depth: Math.sin(a),
+      };
+    };
+
+    const behind: Array<readonly [number, number, number]> = [];
+    const front: Array<readonly [number, number, number]> = [];
+    const flying: Array<{ x: number; y: number; size: number; alpha: number }> = [];
+    let kick = 0;
+    for (let i = 0; i < SWARM; i += 1) {
       const t = time - (FIRST_LAUNCH + i * LAUNCH_GAP);
-      if (t < 0) return;
-      const slotX = fx + col * r;
-      const slotY = fy - r * (0.85 + row * 1.4);
-      const lean = ((i * 7) % 5 - 2) * 0.13;
-      const n = PILE.length - 1 - i; // flight number: the top of the pile leaves first
-      const gone = time - (FLY_AT + n * FLY_GAP);
-      if (n < XP_FLIGHTS && gone >= 0) {
-        if (gone >= FLIGHT) return;
-        if (!targets.current[n]) {
+      if (t < 0) continue;
+      const leaves = FLY_AT + i * FLY_GAP;
+      const gone = time - leaves;
+      if (i < XP_FLIGHTS && gone >= 0) {
+        kick = Math.max(kick, Math.exp(-18 * gone));
+        if (gone >= FLIGHT) continue;
+        if (!targets.current[i]) {
           // measured as it takes off; a hidden copy of the anchor has no size
           const anchor = xpAnchorRect();
           const to = anchor && anchor.width ? anchor : counter.current?.getBoundingClientRect();
-          targets.current[n] = to
+          targets.current[i] = to
             ? { x: to.left + to.width / 2 - box.left, y: to.top + to.height / 2 - box.top }
             : { x: w - 40, y: 40 };
         }
-        const to = targets.current[n];
-        const u = gone / FLIGHT;
-        const e = u * u * (1.8 - 0.8 * u);
-        const bendX = slotX + (n % 2 ? 1 : -1) * w * 0.26;
-        const bendY = slotY - h * 0.1;
-        flying.push([
-          (1 - e) ** 2 * slotX + 2 * (1 - e) * e * bendX + e * e * to.x,
-          (1 - e) ** 2 * slotY + 2 * (1 - e) * e * bendY + e * e * to.y,
-          r * (1 - 0.45 * e), lean + u * 5,
-        ]);
-        return;
+        const to = targets.current[i];
+        const from = swirl(i, leaves);
+        const bendX = from.x + (i % 2 ? 1 : -1) * w * 0.24;
+        const bendY = from.y - h * 0.1;
+        // three fading echoes make the trail
+        for (let k = 3; k >= 0; k -= 1) {
+          const u = Math.max(0, gone / FLIGHT - k * 0.06);
+          const e = u * u * (1.8 - 0.8 * u);
+          flying.push({
+            x: (1 - e) ** 2 * from.x + 2 * (1 - e) * e * bendX + e * e * to.x,
+            y: (1 - e) ** 2 * from.y + 2 * (1 - e) * e * bendY + e * e * to.y,
+            size: r * (1.1 - 0.45 * e) * (1 - k * 0.17),
+            alpha: k ? 0.4 - k * 0.09 : 1,
+          });
+        }
+        continue;
       }
-      if (t < RISE) {
-        const u = t / RISE;
-        orb(ctx, fx + (slotX - fx) * u, fy + (slotY - fy) * u - jump * 4 * u * (1 - u), r, lean + (1 - u) * 4);
-        return;
-      }
-      const rest = t - RISE;
-      const bounce = rest < 0.4 ? Math.abs(Math.sin(rest * Math.PI * 5)) * r * 0.7 * Math.exp(-9 * rest) : 0;
-      orb(ctx, slotX, slotY - bounce, r, lean);
+      const at = swirl(i, time);
+      const u = Math.min(1, t / RISE);
+      const out = 1 - (1 - u) ** 3;
+      const x = fx + (at.x - fx) * out;
+      const y = fy + (at.y - fy) * out - jump * Math.sin(u * Math.PI) * (0.4 + ((i * 7) % 5) / 6);
+      (at.depth < 0 && u >= 0.5 ? behind : front).push([x, y, r * (0.85 + 0.25 * at.depth)]);
+    }
+
+    behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
+    if (rise > 0) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1 });
+    front.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
+    flying.forEach(({ x, y, size, alpha }) => {
+      ctx.globalAlpha = alpha;
+      drawEnergySprite(ctx, x, y, size);
     });
-    flying.forEach(([x, y, size, turn]) => orb(ctx, x, y, size, turn));
+    ctx.globalAlpha = 1;
+
+    ctx.lineWidth = 2;
+    for (let i = 0; i < XP_FLIGHTS; i += 1) {
+      const q = (time - (FLY_AT + i * FLY_GAP + FLIGHT)) / 0.24;
+      const to = targets.current[i];
+      if (!to || q < 0 || q >= 1) continue;
+      ctx.strokeStyle = `rgba(204,255,0,${1 - q})`;
+      ctx.beginPath();
+      ctx.arc(to.x, to.y, 10 + 24 * (1 - (1 - q) ** 3), 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     while (arrived.current < XP_FLIGHTS && time >= FLY_AT + arrived.current * FLY_GAP + FLIGHT) {
       onArrive(arrived.current);
       arrived.current += 1;
     }
-    return arrived.current < XP_FLIGHTS;
   });
   return <canvas ref={ref} className="pointer-events-none fixed inset-0 h-full w-full" style={{ zIndex: 20 }} aria-hidden="true" />;
 };
 
-/** XP landing on the result: crystals rush in, pop into a ring and scatter. */
+/** XP landing on the result: energy rushes in, pops into a ring and scatters. */
 export const XpBurst: React.FC<{ className?: string }> = ({ className }) => {
   const HIT = 0.57;
   const inbound = useRef(Array.from({ length: 14 }, (_, i) => ({
@@ -243,8 +255,8 @@ export const XpBurst: React.FC<{ className?: string }> = ({ className }) => {
         const left = p.far * (1 - u ** 3);
         const bend = Math.sin(u * Math.PI) * 70;
         ctx.globalAlpha = Math.min(1, u * 4);
-        crystal(ctx, c + Math.cos(p.angle) * left - Math.sin(p.angle) * bend,
-          c + Math.sin(p.angle) * left + Math.cos(p.angle) * bend, 11 + (i % 4) * 2, i % 3 ? '#FFB800' : '#CCFF00');
+        drawEnergySprite(ctx, c + Math.cos(p.angle) * left - Math.sin(p.angle) * bend,
+          c + Math.sin(p.angle) * left + Math.cos(p.angle) * bend, 17 + (i % 4) * 3);
       });
       return;
     }
@@ -253,14 +265,14 @@ export const XpBurst: React.FC<{ className?: string }> = ({ className }) => {
     const out = 1 - t / 0.5;
     ctx.globalAlpha = out;
     ctx.lineWidth = 10;
-    ctx.strokeStyle = '#FFB800';
+    ctx.strokeStyle = '#CCFF00';
     ctx.beginPath();
     ctx.arc(c, c, 15 + 225 * (1 - out ** 3), 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + 0.2;
       const d = ((1 - Math.exp(-5 * t)) / 5) * (700 + (i % 3) * 160);
-      crystal(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d + 300 * t * t, 6 + (i % 3) * 2, '#FFF1B8');
+      drawEnergySprite(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d + 300 * t * t, 10 + (i % 3) * 3);
     }
   });
   return (
