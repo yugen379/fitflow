@@ -7,7 +7,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter } from './FittyCharacter';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
-import victorySrc from '../../assets/fitty/video/fitty-victory-v2.mp4';
+import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
@@ -28,16 +28,14 @@ export interface FittyVictoryStageProps {
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
-const MAX_OPEN_MS = 12000;
-const MEAL_CLOSE_MS = 4200; // long enough for his line
+const MAX_OPEN_MS = 14000; // the clip is 10s
+const MEAL_CLOSE_MS = 5600; // long enough for his line
 
-/** Vibration cues, in seconds of the clip: charge, launch, burst at the top, landing slam. */
+/** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [0.55, 'light'], [0.85, 'light'], [1.3, 'heavy'], [1.55, 'medium'], [2.35, 'heavy'], [2.55, 'heavy'],
-  [2.9, 'medium'], [4.7, 'heavy'], [4.85, 'heavy'], [5.15, 'medium'],
+  [0.6, 'light'], [0.85, 'light'], [1.2, 'heavy'], [1.45, 'medium'], [2.2, 'heavy'], [2.4, 'heavy'],
+  [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
 ];
-
-const VOICE_AT_MS = 500;
 
 type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
 const readNumber = (key: string): number | null => {
@@ -80,7 +78,7 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
   }
 };
 
-/** The jump itself. Reduced motion, or a video that cannot play, shows the final pose. */
+/** The jump itself; "hoo hooo" and "good job, buddy" are in the clip's soundtrack. Reduced motion, or a video that cannot play, shows the final pose. */
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean }> = ({ streak, onEnded, still, onFail, sound }) => {
   const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
@@ -97,15 +95,6 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.play().catch(onFail);
     });
   }, [onFail]);
-  // "Hoo hooo, good job!" over the jump, with the footage's own sound turned down.
-  useEffect(() => {
-    if (!sound) return;
-    const v = () => video.current;
-    const clip = v();
-    if (clip) clip.volume = 0.35;
-    const stop = say(hooVoice, VOICE_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
-    return stop;
-  }, [sound]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
   useEffect(() => {
     if (still) return;
