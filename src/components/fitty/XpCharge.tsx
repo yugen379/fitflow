@@ -307,7 +307,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         </div>
         <div ref={ledge} className="absolute origin-left" style={{ background: 'transparent', transform: 'scaleX(0)' }} />
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-        {boom && <BurstClip left={boom.x} top={boom.y} size="min(120vw, 460px)" />}
+        {!still && <BurstClip play={!!boom} left={boom?.x ?? 0} top={boom?.y ?? 0} size="min(120vw, 460px)" />}
         <div ref={badge} className="absolute flex items-center justify-center" style={{ opacity: 0, willChange: 'transform' }}>
           <span ref={number} className="block font-display font-bold leading-none tabular-nums"
             style={{ color: '#FFFFFF', textShadow: '-2px -2px 0 #0B1200, 2px -2px 0 #0B1200, -2px 2px 0 #0B1200, 2px 2px 0 #0B1200, 0 4px 0 #0B1200' }} />
