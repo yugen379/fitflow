@@ -5,7 +5,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter } from './FittyCharacter';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
-import victorySrc from '../../assets/fitty/video/fitty-victory.mp4';
+import victorySrc from '../../assets/fitty/video/fitty-victory-film.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 
@@ -18,7 +18,7 @@ export interface FittyVictoryStageProps {
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
-const MAX_OPEN_MS = 9000;
+const MAX_OPEN_MS = 13000;
 const MEAL_CLOSE_MS = 3000;
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
