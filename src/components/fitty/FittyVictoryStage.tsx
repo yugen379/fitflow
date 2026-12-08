@@ -51,6 +51,14 @@ const shareWin = async (text: string): Promise<void> => {
   } catch { /* the user closed the share sheet */ }
 };
 
+/** Fetches the clip ahead of the first win (web only; the app has it on disk). */
+export const warmVictoryMedia = (): void => {
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
+  void fetch(victorySrc).catch(() => {});
+  void fetch(victoryStill).catch(() => {});
+};
+
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
   switch (kind) {
     case 'workout':

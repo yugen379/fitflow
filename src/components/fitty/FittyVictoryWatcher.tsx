@@ -44,7 +44,7 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     takeEarlyWins().forEach(push);
     // Warm the art up so the first jump does not start with missing limbs.
-    const warm = window.setTimeout(() => { void loadStage().catch(() => {}); }, 3000);
+    const warm = window.setTimeout(() => { void loadStage().then((m) => m.warmVictoryMedia()).catch(() => {}); }, 3000);
     return () => {
       window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
       stopWatching();

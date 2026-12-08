@@ -103,6 +103,18 @@ export default defineConfig(({mode}) => {
           navigateFallbackDenylist: [/^\/__\//, /^\/delete-account$/],
           runtimeCaching: [
             {
+              // Fitty's win clip and its still: too big to precache for everyone,
+              // so cached on first fetch and playable offline after that.
+              urlPattern: /\/assets\/fitty-victory[^/]*\.(mp4|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fitty-media',
+                expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                cacheableResponse: { statuses: [200] },
+                rangeRequests: true
+              }
+            },
+            {
               // Pose model + wasm: immutable, versioned by filename, and huge.
               // CacheFirst means Form Check pays the download once per device
               // and works offline every time after that.
