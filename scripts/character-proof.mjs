@@ -679,7 +679,7 @@ try {
     const seenColors = new Set();
     for (const theme of ['dark', 'light']) {
       for (const charge of ['full', 'good', 'low', 'exhausted']) {
-        await page.goto(`${studioUrl}?theme=${theme}&charge=${charge}`, { waitUntil: 'networkidle' });
+        await page.goto(`${studioUrl}?theme=${theme}&charge=${charge}&streak=1`, { waitUntil: 'networkidle' });
         await page.waitForTimeout(450);
         const col = await page.locator('[data-testid="fitty-character"]').getAttribute('data-energy-color');
         if (theme === 'dark' && col) seenColors.add(col);

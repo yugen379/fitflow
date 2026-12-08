@@ -16,8 +16,12 @@ import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 import type { FittyFace, FittyMove } from './fittyStateMachine';
 import './fitty.css';
 
+import { TIER_VISUALS, tierApplies, tierSuitFilter, type FittyTier } from './fittyTier';
+
 export interface FittyCharacterProps {
   charge: FittyChargeLevel;
+  /** Streak evolution tier (colour). Ignored while drained (low/exhausted). */
+  tier?: FittyTier;
   move: FittyMove;
   face: FittyFace;
   theme: 'dark' | 'light';
@@ -254,6 +258,7 @@ const SoftEyeGlowOverlay: React.FC<{
 
 export const FittyCharacter: React.FC<FittyCharacterProps> = ({
   charge,
+  tier = 'spark',
   move,
   face,
   theme,
@@ -304,8 +309,13 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
   }, [forceImageError, onImageError]);
 
   const spec = CHARGE_VISUALS[charge];
-  const suitFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;
-  const energyColor = theme === 'light' ? spec.energyLight : spec.energyDark;
+  const chargeFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;
+  const evolve = tierSuitFilter(tier, charge, theme);
+  const suitFilter = evolve === 'none' ? chargeFilter : `${evolve} ${chargeFilter}`.trim();
+  const tierVis = TIER_VISUALS[tier];
+  const energyColor = tierApplies(charge) && tier !== 'spark'
+    ? (theme === 'light' ? tierVis.energyLight : tierVis.energyDark)
+    : (theme === 'light' ? spec.energyLight : spec.energyDark);
   const bodyBloom = theme === 'light' ? spec.bodyBloomLight : spec.bodyBloomDark;
   const eyeBloom = theme === 'light' ? spec.eyeBloomLight : spec.eyeBloomDark;
   const eyeProfile = getEyeGlowProfile(face, move === 'wave');
@@ -592,6 +602,7 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
   const commonProps = {
     'data-testid': 'fitty-character',
     'data-charge': charge,
+    'data-tier': tier,
     'data-move': move,
     'data-face': face,
     'data-glow-token': spec.glowToken,

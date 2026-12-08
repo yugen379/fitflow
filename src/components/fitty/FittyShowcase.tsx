@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { tierForStreak } from './fittyTier';
 import { Moon, Play, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
 import cinematicFullUrl from '../../assets/fitty/fitty-cinematic-9x16.mp4';
 import { t } from '../../i18n/i18n';
@@ -339,6 +340,7 @@ export const FittyShowcase: React.FC = () => {
                         >
                           <FittyCharacter
                             charge={charge}
+                            tier={tierForStreak(streak)}
                             move={move}
                             face={face}
                             theme={theme}
@@ -504,6 +506,22 @@ export const FittyShowcase: React.FC = () => {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 border-t border-white/[0.08] pt-3" data-testid="tier-picker">
+              {[1, 7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => { setStreak(d); selectCharge('full'); }}
+                  aria-pressed={tierForStreak(streak) === tierForStreak(d)}
+                  className={`min-h-[44px] rounded-lg border text-xs font-bold ${
+                    tierForStreak(streak) === tierForStreak(d) ? 'bg-accent text-bg border-accent' : 'bg-surface-2 text-white border-white/[0.08]'
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-2 gap-1.5 border-t border-white/[0.08] pt-3">
