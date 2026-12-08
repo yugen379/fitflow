@@ -5,6 +5,7 @@ import { computeLevel } from '../services/missionUtils';
 import { celebrateLevelUp } from '../lib/celebrate';
 import { useBackHandler } from '../lib/backButton';
 import { t } from '../i18n/i18n';
+import { useVictoryOpen } from './fitty/fittyVictory';
 
 // ---------------------------------------------------------------------------
 // App-wide level-up moment.
@@ -21,7 +22,11 @@ const seenKey = (uid: string) => `ff_level_seen_${uid}`;
 export const LevelUpWatcher: React.FC = () => {
   const { profile } = useAuth();
   const [shown, setShown] = useState<number | null>(null);
-  useBackHandler(shown !== null, () => setShown(null));
+  // Fitty's win moment goes first; the level card waits for it to close.
+  const waiting = useVictoryOpen();
+  const visible = shown !== null && !waiting;
+  useBackHandler(visible, () => setShown(null));
+  useEffect(() => { if (visible) celebrateLevelUp(); }, [visible]);
 
   useEffect(() => {
     const uid = profile?.uid;
@@ -37,13 +42,12 @@ export const LevelUpWatcher: React.FC = () => {
     if (level > seen) {
       try { localStorage.setItem(seenKey(uid), String(level)); } catch {}
       setShown(level);
-      celebrateLevelUp();
     }
   }, [profile?.uid, profile?.points]);
 
   return (
     <AnimatePresence>
-      {shown !== null && (
+      {visible && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-6" role="dialog" aria-label={t('Level {n} reached', { n: shown })}>
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}

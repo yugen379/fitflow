@@ -29,6 +29,7 @@ import { useUnits } from '../hooks/useUnits';
 import { SetTable } from '../components/SetTable';
 import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
 import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
+import { celebrateTask } from '../components/fitty/fittyVictory';
 
 const WORKOUT_TYPES = [
   { id: 'strength', name: msg('Strength'), icon: Dumbbell, hint: msg('Lift heavy') },
@@ -377,6 +378,7 @@ export const Workout: React.FC = () => {
       try { await checkWorkoutTimeBadge(profile.uid); } catch {}
       try { await checkCalorieBadge(profile.uid, cals); } catch {}
       setStep('summary');
+      celebrateTask('workout');
     } catch (err) {
       // logWorkout already queues offline on failure, so the data is safe — just move
       // on to the summary screen instead of nagging the customer.

@@ -35,6 +35,7 @@ import { useUnits } from '../hooks/useUnits';
 import { useDayKey } from '../hooks/useDayKey';
 import { UnitInput } from '../components/UnitInput';
 import { msg, t, tDyn } from '../i18n/i18n';
+import { celebrateTask } from '../components/fitty/fittyVictory';
 
 const downscaleToJpegBase64 = async (file: File, maxSide: number): Promise<string> => {
   const bitmap = await createImageBitmap(file);
@@ -622,6 +623,7 @@ export const Track: React.FC = () => {
       });
     }
     showToast(shared ? t('Logged, and saved so the next scan of this product is instant') : t('Logged'), 'success');
+    celebrateTask('meal');
     setScanOpen(false); setScannedProduct(null); setLabelFor(null);
   };
 
@@ -754,6 +756,7 @@ export const Track: React.FC = () => {
     }
     try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
     showToast(rows.length === 1 ? t('Logged') : t('Logged {n} items', { n: rows.length }), 'success');
+    celebrateTask('meal');
     setAiReview(null); setAiOpen(false); setAiInput(''); setAskHint(false); setOilLevel('none');
     setIsAnalyzing(false);
   };
@@ -778,6 +781,7 @@ export const Track: React.FC = () => {
     });
     try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
     showToast(t('Logged'), 'success');
+    celebrateTask('meal');
     setManualOpen(false);
     setManualName(''); setManualCals(0); setManualP(0); setManualC(0); setManualF(0);
     setIsAnalyzing(false);
@@ -863,6 +867,7 @@ export const Track: React.FC = () => {
     });
     try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
     showToast(t('Re-logged {name}', { name: m.name }), 'success');
+    celebrateTask('meal');
   };
 
   const logSuggestion = async (s: any) => {
@@ -901,6 +906,7 @@ export const Track: React.FC = () => {
     });
     try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
     showToast(t('Logged'), 'success');
+    celebrateTask('meal');
     setSearch('');
     setAiSuggestions([]);
   };

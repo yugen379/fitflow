@@ -21,6 +21,7 @@ import { isLinkedToNext, normalise, supersetLabel, toggleLink } from '../lib/sup
 import { MUSCLE_GROUPS, EQUIPMENT, CATEGORIES as TAXONOMY_CATEGORIES, DIFFICULTIES as TAXONOMY_DIFFICULTIES } from '../data/taxonomy';
 
 import { useBackHandler } from '../lib/backButton';
+import { celebrateTask } from '../components/fitty/fittyVictory';
 // Filter vocabulary comes from src/data/taxonomy.ts, the same source the data
 // is normalised against. Held separately here, the two drifted: the equipment
 // list omitted six values the dataset actually used (Yoga Mat, Bench, Pull-up
@@ -104,6 +105,7 @@ export const Library: React.FC = () => {
       notes: `Library Activity: ${ex.category}`,
     });
     showToast(t('Activity logged to your history'));
+    celebrateTask('workout');
     setSelectedExercise(null);
   };
 

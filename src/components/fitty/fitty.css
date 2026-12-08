@@ -555,3 +555,49 @@
     transition: opacity 200ms ease-out !important;
   }
 }
+
+/* ── Victory pop-up: two jumps with arms up, then settle ─────────────────── */
+@keyframes fitty-victory-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fitty-victory-leap {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  10% { transform: translate3d(0, 18px, 0) scale(1.09, 0.88); }
+  28% { transform: translate3d(0, -74px, 0) scale(0.94, 1.08); }
+  38% { transform: translate3d(0, -80px, 0) scale(0.98, 1.03); }
+  52% { transform: translate3d(0, 14px, 0) scale(1.08, 0.9); }
+  62% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  74% { transform: translate3d(0, -34px, 0) scale(0.97, 1.04); }
+  86% { transform: translate3d(0, 6px, 0) scale(1.04, 0.96); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+.fitty-victory-in { animation: fitty-victory-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fitty-victory-jump {
+  transform-origin: 50% 100%;
+  animation: fitty-victory-leap 1500ms cubic-bezier(0.34, 0, 0.4, 1) 120ms 2 both;
+}
+.fitty-victory-jump .fitty-layer-arm-l-upper { animation: fitty-victory-l-upper 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+.fitty-victory-jump .fitty-layer-arm-l-forearm { animation: fitty-victory-l-forearm 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+.fitty-victory-jump .fitty-layer-arm-r-upper { animation: fitty-victory-r-upper 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+.fitty-victory-jump .fitty-layer-arm-r-forearm { animation: fitty-victory-r-forearm 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+.fitty-victory-jump .fitty-layer-leg-l { animation: fitty-leg-l-jump 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+.fitty-victory-jump .fitty-layer-leg-r { animation: fitty-leg-r-jump 1500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 2 both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fitty-victory-in,
+  .fitty-victory-jump,
+  .fitty-victory-jump [class*="fitty-layer-"] { animation: none; }
+}
+
+/* The leap is sized for the full screen; scale it down inside the meal card. */
+@keyframes fitty-victory-hop {
+  0%, 62%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  12% { transform: translate3d(0, 3px, 0) scale(1.08, 0.9); }
+  34% { transform: translate3d(0, -12px, 0) scale(0.96, 1.06); }
+  50% { transform: translate3d(0, 2px, 0) scale(1.05, 0.94); }
+}
+[data-testid="fitty-meal-card"] .fitty-victory-jump { animation-name: fitty-victory-hop; }
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="fitty-meal-card"] .fitty-victory-jump { animation: none; }
+}

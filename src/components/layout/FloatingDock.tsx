@@ -112,7 +112,7 @@ const DockNav: React.FC = () => {
                   isActive ? 'text-accent' : 'text-text-dim',
                 )}
               >
-                <item.icon size={21} strokeWidth={isActive ? 2.4 : 1.9} aria-hidden="true" />
+                <item.icon size={21} strokeWidth={isActive ? 2.4 : 1.9} aria-hidden="true" className={isActive ? 'ff-tab-pop' : undefined} />
                 <span className="text-[11px] font-semibold tracking-tight leading-none">{tDyn(item.label)}</span>
               </div>
             </div>

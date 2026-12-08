@@ -22,11 +22,12 @@ export interface FittyVideoProps {
   react?: Exclude<FittyClip, 'idle'> | null;
   reactKey?: number;
   interactive?: boolean;
+  onTap?: () => void;
   className?: string;
 }
 
 export const FittyVideo: React.FC<FittyVideoProps> = ({
-  charge, tier, theme, react = null, reactKey = 0, interactive = true, className = '',
+  charge, tier, theme, react = null, reactKey = 0, interactive = true, onTap: onTapped, className = '',
 }) => {
   const ref = useRef<HTMLVideoElement | null>(null);
   const [clip, setClip] = useState<FittyClip>('idle');
@@ -58,9 +59,10 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
 
   const onTap = useCallback(() => {
     if (!interactive) return;
+    onTapped?.();
     setTapCount((n) => n + 1);
     setClip((c) => (c !== 'idle' ? c : tapCount % 2 === 0 ? 'point' : 'punch'));
-  }, [interactive, tapCount]);
+  }, [interactive, tapCount, onTapped]);
 
   const spec = CHARGE_VISUALS[charge];
   const chargeFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;

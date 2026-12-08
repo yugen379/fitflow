@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
 import { t } from '../../i18n/i18n';
@@ -29,7 +30,23 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const accent = theme === 'light' ? vis.energyLight : vis.energyDark;
   const lit = tierApplies(snapshot.level);
   const flame = lit ? accent : snapshot.visual.energyDark;
-  const line = getStreakLine(days) ?? getChargeLine(snapshot.level);
+  // Tapping Fitty answers with one short line for a few seconds.
+  const [taps, setTaps] = useState(0);
+  const [talking, setTalking] = useState(false);
+  const onTap = useCallback(() => {
+    void haptic('light');
+    setTaps((n) => n + 1);
+    setTalking(true);
+  }, []);
+  useEffect(() => {
+    if (!talking) return;
+    const timer = window.setTimeout(() => setTalking(false), 2800);
+    return () => window.clearTimeout(timer);
+  }, [talking, taps]);
+  const replies = [t('Ready when you are.'), t('Let’s beat yesterday.'), t('One small win. Go.')];
+  const line = talking
+    ? replies[(taps - 1) % replies.length]
+    : getStreakLine(days) ?? getChargeLine(snapshot.level);
   const base = TIER_MIN_DAYS[tier];
   const pct = next ? Math.min(100, Math.round(((days - base) / (TIER_MIN_DAYS[next.tier] - base)) * 100)) : 100;
 
@@ -41,10 +58,10 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
       <div style={{ width: 150, height: 150, flex: '0 0 auto' }}>
-        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} className="w-full h-full" />
+        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} className="w-full h-full" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-white leading-snug">{line}</p>
+        <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
         <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
           <Flame size={18} aria-hidden="true" style={{ color: flame }} fill="currentColor" />
           <span className="text-base font-extrabold" style={{ color: flame }}>{days}</span>

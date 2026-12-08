@@ -9,6 +9,7 @@ import { haptic } from '../lib/haptics';
 import { useUnits } from '../hooks/useUnits';
 import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
+import { celebrateTask } from './fitty/fittyVictory';
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
 const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } as const;
@@ -48,6 +49,18 @@ export const TodayMission: React.FC<Props> = ({
     // A genuine win: the day's mission is done. The policy decides if it asks.
     void import('../services/reviewService').then((m) => m.maybeAskForReview('daily_goal')).catch(() => {});
   }, [mission.complete, loading, uid]);
+
+  // Fitty jumps once per local day, the first time the step goal is seen as
+  // reached (usually on opening the app: the walking happens with it closed).
+  const steps = mission.tasks.find((task) => task.id === 'steps');
+  const stepsReached = !!steps && steps.target > 0 && steps.current >= steps.target;
+  useEffect(() => {
+    if (loading || !uid || !stepsReached) return;
+    const key = `ff_steps_victory_${uid}_${dayKey(new Date())}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    celebrateTask('steps');
+  }, [stepsReached, loading, uid]);
 
   return (
     <motion.div

@@ -31,6 +31,7 @@ import type { GpsSnapshot, RecordingState } from '../lib/gpsTracker';
 import { t, msg, tDyn } from '../i18n/i18n';
 import { routeRecord, runsFromWorkouts, type RouteRun } from '../lib/routeMatch';
 import { isStaleSession } from '../lib/gpsStale';
+import { celebrateTask } from '../components/fitty/fittyVictory';
 
 const ACTIVITIES: { id: GpsActivity; label: string; icon: typeof Bike; type: string }[] = [
   // `label` is shown with tDyn(); the saved workout title keeps the English.
@@ -256,6 +257,7 @@ export const TrackActivity: React.FC = () => {
       if (saved !== 'queued' && saved !== 'offline-queued') {
         void import('../services/reviewService').then((m) => m.maybeAskForReview('gps_activity')).catch(() => {});
       }
+      celebrateTask('workout');
       await reset();
       navigate('/workout');
     } catch {
