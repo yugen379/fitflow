@@ -6,7 +6,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter } from './FittyCharacter';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
-import victorySrc from '../../assets/fitty/video/fitty-victory-sound.mp4';
+import victorySrc from '../../assets/fitty/video/fitty-victory-v2.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 
@@ -19,12 +19,12 @@ export interface FittyVictoryStageProps {
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
-const MAX_OPEN_MS = 13000;
+const MAX_OPEN_MS = 12000;
 
 /** Vibration cues, in seconds of the clip: charge, launch, burst at the top, landing slam. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [1.5, 'light'], [2.0, 'light'], [2.35, 'medium'], [2.75, 'heavy'], [3.05, 'heavy'], [3.35, 'medium'],
-  [3.7, 'medium'], [6.35, 'heavy'], [6.5, 'heavy'], [6.75, 'medium'],
+  [0.55, 'light'], [0.85, 'light'], [1.3, 'heavy'], [1.55, 'medium'], [2.35, 'heavy'], [2.55, 'heavy'],
+  [2.9, 'medium'], [4.7, 'heavy'], [4.85, 'heavy'], [5.15, 'medium'],
 ];
 const SOUND_KEY = 'ff_victory_sound';
 const soundWanted = (): boolean => {
