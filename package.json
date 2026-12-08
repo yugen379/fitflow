@@ -79,6 +79,7 @@
     "proof:touch": "node scripts/touch-proof.mjs",
     "proof:character": "tsx scripts/character-proof.mjs",
     "proof:tier": "tsx scripts/tier-proof.mjs",
+    "live:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-live.mjs\"",
     "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\""
   },
   "dependencies": {
