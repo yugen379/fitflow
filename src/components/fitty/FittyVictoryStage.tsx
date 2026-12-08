@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter } from './FittyCharacter';
-import { tierForStreak } from './fittyTier';
+import { tierForStreak, tierSuitFilter } from './fittyTier';
+import victorySrc from '../../assets/fitty/video/fitty-victory.mp4';
+import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 
 export interface FittyVictoryStageProps {
@@ -13,8 +15,10 @@ export interface FittyVictoryStageProps {
   onClose: () => void;
 }
 
-/** Long enough to see both jumps and read the line, then get out of the way. */
-const AUTO_CLOSE_MS = 4500;
+/** Close shortly after the jump lands; the cap covers a video that never ends. */
+const AFTER_VIDEO_MS = 800;
+const STILL_CLOSE_MS = 4500;
+const MAX_OPEN_MS = 9000;
 const MEAL_CLOSE_MS = 3000;
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -33,16 +37,43 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
   }
 };
 
+/** The jump itself. Reduced motion, or a video that cannot play, shows the final pose. */
+const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void }> = ({ streak, onEnded, still, onFail }) => {
+  const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
+  const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
+  const video = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    // AbortError only means the screen closed first.
+    video.current?.play().catch((e: unknown) => { if ((e as { name?: string })?.name !== 'AbortError') onFail(); });
+  }, [onFail]);
+
+  return (
+    <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }}>
+      {still ? (
+        <img src={victoryStill} alt="" style={style} data-testid="fitty-victory-still" />
+      ) : (
+        <video ref={video} src={victorySrc} muted playsInline autoPlay preload="auto" disablePictureInPicture
+          onEnded={onEnded} onError={onFail} style={style} data-testid="fitty-victory-video" />
+      )}
+      {/* melts the footage's edges into the black screen */}
+      <div className="absolute inset-0" style={{ boxShadow: 'inset 0 0 28px 14px #000' }} />
+    </div>
+  );
+};
+
 /** Full-screen win moment: Fitty jumps, one line, one button. */
 export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose }) => {
-  const { theme } = useTheme();
   useBackHandler(true, onClose);
+  const [still, setStill] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const [ended, setEnded] = useState(false);
+  const showStill = useCallback(() => setStill(true), []);
   const button = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { void haptic('success'); }, []);
   useEffect(() => {
-    const timer = window.setTimeout(onClose, AUTO_CLOSE_MS);
+    const wait = ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
+    const timer = window.setTimeout(onClose, wait);
     return () => window.clearTimeout(timer);
-  }, [onClose]);
+  }, [onClose, still, ended]);
   // A real modal: focus its one control, keep Tab on it, Escape closes, and the
   // page behind does not scroll.
   useEffect(() => {
@@ -70,23 +101,15 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       aria-label={title}
       data-testid="fitty-victory"
       data-kind={kind}
-      className="fixed inset-0 z-[160] touch-none flex flex-col items-center bg-surface px-6 pb-8 fitty-victory-in"
+      className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
+      style={{ background: '#000' }}
     >
-      <div className="flex-1 min-h-0 flex flex-col items-center justify-center">
-        <div className="fitty-victory-jump" style={{ width: 'min(72vw, 300px, 40dvh)', aspectRatio: '420 / 460' }}>
-          <FittyCharacter
-            charge="full"
-            tier={tierForStreak(streak)}
-            move="victory"
-            face="excited"
-            theme={theme}
-            shardBurst
-            className="w-full h-full"
-          />
-        </div>
-        <p className="mt-8 font-display text-3xl font-bold text-white text-center tabular-nums">{title}</p>
-        <p className="mt-2 text-sm text-text-dim text-center">{line}</p>
+      <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
+        <VictoryClip streak={streak} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
       </div>
+      {/* inline colours: light mode recolours text-white, and this screen is always black */}
+      <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
+      <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       <button ref={button} type="button" onClick={onClose} className="btn-3d h-12 w-full max-w-xs shrink-0">
         {t('Continue')}
