@@ -1,4 +1,5 @@
 import React, { Component, useEffect, useRef, useState } from 'react';
+import { FittyOrbit } from './FittyOrbit';
 import layerHead from '../../assets/fitty/layer-head.webp';
 import layerTorso from '../../assets/fitty/layer-torso.webp';
 import layerArmLeftUpper from '../../assets/fitty/layer-arm-left-upper.webp';
@@ -409,6 +410,8 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
         }}
       />
 
+      <FittyOrbit side="back" charge={charge} color={energyColor} />
+
       {/* Unified 400ms smooth charge-colour transition across all 12 real-artwork layers */}
       <div
         data-testid="fitty-puppet"
@@ -543,6 +546,8 @@ export const FittyCharacter: React.FC<FittyCharacterProps> = ({
           </div>
         </div>
       </div>
+
+      <FittyOrbit side="front" charge={charge} color={energyColor} />
 
       {/* Soft feathered luminous energy motes when FULLY CHARGED (radial-gradient only, zero squares!) */}
       {spec.sparks && (

@@ -40,7 +40,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       data-charge={snapshot.level}
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
-      <div style={{ width: 112, height: 122, flex: '0 0 auto' }}>
+      <div style={{ width: 168, height: 184, flex: "0 0 auto", margin: "-14px -8px -14px -14px" }}>
         <FittyErrorBoundary>
           <FittyCharacter
             charge={snapshot.level}

@@ -500,8 +500,27 @@
   animation-play-state: paused !important;
 }
 
+/* Orbiting energy ribbons: pure transform rotation. Constant speed is the point of an orbit,
+   so the timing function is set as a longhand (steady velocity, no ease-in/out stutter per lap). */
+@keyframes fitty-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.fitty-orbit-spin {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation-name: fitty-orbit-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
 /* Accessibility: prefers-reduced-motion disables all flying, rolling, waving & bobbing */
 @media (prefers-reduced-motion: reduce) {
+  .fitty-orbit-spin { animation: none; }
   .fitty-move-fly-in,
   .fitty-move-hover,
   .fitty-move-tumble,
