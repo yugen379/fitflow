@@ -28,13 +28,13 @@ export interface FittyVictoryStageProps {
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
-const MAX_OPEN_MS = 14000; // the clip is 10s
+const MAX_OPEN_MS = 14000; // the clip is under 7s
 const MEAL_CLOSE_MS = 3200; // long enough for his line
 
 /** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [0.6, 'light'], [0.85, 'light'], [1.2, 'heavy'], [1.45, 'medium'], [2.2, 'heavy'], [2.4, 'heavy'],
-  [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
+  [0.5, 'light'], [0.7, 'light'], [0.95, 'heavy'], [1.15, 'medium'], [1.75, 'heavy'], [1.9, 'heavy'],
+  [2.25, 'medium'], [3.7, 'heavy'], [3.85, 'heavy'], [4.15, 'medium'], [5.55, 'light'],
 ];
 
 type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
