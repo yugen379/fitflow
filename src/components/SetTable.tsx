@@ -4,13 +4,15 @@
  * done (the parent starts the rest timer). Below it, the plate calculator for
  * the next set to lift. Logic lives in lib/setLog.ts (proof:setlog).
  */
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import { motion } from 'motion/react';
 import { Check, Minus, Plus } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { t } from '../i18n/i18n';
 import { UnitInput } from './UnitInput';
 import { MAX_SETS, RPE_CHOICES, cleanSet, platesFor, type SetEntry } from '../lib/setLog';
 import type { useUnits } from '../hooks/useUnits';
+import { ComboBurst, countSet } from './fitty/SetCombo';
 
 type Units = ReturnType<typeof useUnits>;
 
@@ -31,6 +33,8 @@ const nextRpe = (rpe: number | undefined): number | undefined => {
 };
 
 export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodyweight }) => {
+  const [combo, setCombo] = useState<number | null>(null);
+  const endCombo = useCallback(() => setCombo(null), []);
   const update = (i: number, patch: Partial<SetEntry>) =>
     onRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
@@ -109,6 +113,8 @@ export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodywei
               onClick={() => {
                 const done = !r.done;
                 update(i, { done });
+                const hit = countSet(done ? 1 : -1);
+                if (hit) setCombo(hit);
                 if (done) onDone(i);
               }}
               aria-pressed={!!r.done}
@@ -118,11 +124,15 @@ export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodywei
                 r.done ? 'bg-accent text-bg border-accent' : 'border-white/10 text-text-dim',
               )}
             >
-              <Check size={18} strokeWidth={3} />
+              <motion.span key={String(!!r.done)} initial={r.done ? { scale: 2, rotate: -30 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }}>
+                <Check size={18} strokeWidth={3} />
+              </motion.span>
             </button>
           </div>
         );
       })}
+
+      {combo !== null && <ComboBurst key={combo} count={combo} onDone={endCombo} />}
 
       <div className="flex gap-2 pt-1">
         <button
