@@ -35,6 +35,9 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
   const [waking, setWaking] = useState<null | (() => void)>(null);
   const first = useRef<HTMLButtonElement | null>(null);
   useBackHandler(true, onClose);
+  // leaving mid charge-up must not navigate afterwards
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
   useEffect(() => {
     first.current?.focus({ preventScroll: true });
@@ -46,16 +49,26 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     return () => { document.body.style.overflow = overflow; window.clearTimeout(beat); window.removeEventListener('keydown', onKey); };
   }, [onClose]);
 
-  // Choosing a way back powers Fitty up for a moment before leaving.
+  // Choosing a way back powers Fitty up before leaving; a second tap skips it.
+  const left = useRef(false);
+  const leave = (go: () => void) => {
+    if (left.current) return;
+    left.current = true;
+    timers.current.forEach((id) => window.clearTimeout(id));
+    go();
+  };
   const wake = (go: () => void) => {
-    if (waking) return;
+    if (waking) { leave(waking); return; }
     if (reduced()) { go(); return; }
     setWaking(() => go);
     sfx.open();
     void haptic('success');
     power.current?.play().catch(() => {});
-    window.setTimeout(() => { void haptic('heavy'); }, 700);
-    window.setTimeout(go, 1800);
+    const at = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
+    at(350, () => { void haptic('heavy'); });
+    at(2300, () => { sfx.open(); void haptic('heavy'); });
+    at(3300, () => { void haptic('success'); });
+    at(4200, () => leave(go));
   };
 
   return (
@@ -65,7 +78,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       role="dialog" aria-modal="true" aria-label={t('Easy re-entry')} data-testid="streak-reentry" data-tier={tier}
     >
       {/* shards stay up with Fitty, never across the words */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[60%]"><Embers colors={TIER_SPARK[tier]} count={waking ? 70 : 18} speed={waking ? 5 : 0.45} /></div>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[60%]"><Embers colors={TIER_SPARK[tier]} count={waking ? 24 : 12} speed={waking ? 3 : 0.45} /></div>
       <motion.h2
         initial={{ opacity: 0, y: -18, letterSpacing: '0.18em' }} animate={{ opacity: 1, y: 0, letterSpacing: '0em' }}
         transition={{ duration: 0.9, delay: 0.25, ease: 'easeOut' }}
@@ -78,18 +91,14 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       <motion.div
         className="relative -mt-2 min-h-0 flex-1"
         initial={{ scale: 0.94 }} animate={{ scale: waking ? 1.1 : 1.03 }}
-        transition={{ duration: waking ? 1.7 : 7, ease: 'easeOut' }}
+        transition={{ duration: waking ? 3.9 : 7, ease: 'easeOut' }}
         style={{ maskImage: EDGES, WebkitMaskImage: EDGES }}
       >
         {/* a box the shape of the footage, so its sides can fade too */}
         <div className="relative mx-auto h-full max-w-full" style={{ aspectRatio: '9 / 16', maskImage: SIDES, WebkitMaskImage: SIDES }}>
-        <motion.div className="absolute inset-0"
-          animate={waking ? { opacity: 0 } : reduced() ? { filter: 'grayscale(0.8) brightness(0.6)' }
-            : { filter: ['grayscale(0.9) brightness(0.5)', 'grayscale(0.2) brightness(0.95)', 'grayscale(0.85) brightness(0.55)', 'grayscale(0.4) brightness(0.8)', 'grayscale(0.9) brightness(0.5)'] }}
-          transition={waking ? { duration: 0.2 } : { duration: 2.4, delay: 0.8, repeat: Infinity, times: [0, 0.12, 0.24, 0.36, 1] }}>
-          <video src={restSrc} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
-            className="h-full w-full" style={footage} />
-        </motion.div>
+        {/* the tired loop already carries its dimness and weak flickers */}
+        <video src={restSrc} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
+          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 0 : 1, transition: 'opacity 200ms' }} />
         <video ref={power} src={powerSrc} muted playsInline preload="auto" disablePictureInPicture
           className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 1 : 0, transition: 'opacity 200ms' }} />
         </div>
