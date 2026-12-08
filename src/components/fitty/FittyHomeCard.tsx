@@ -2,7 +2,7 @@ import React from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
 import { t } from '../../i18n/i18n';
-import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
+import { FittyVideo } from './FittyVideo';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierApplies, tierForStreak } from './fittyTier';
@@ -40,18 +40,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       data-charge={snapshot.level}
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
-      <div style={{ width: 168, height: 184, flex: "0 0 auto", margin: "-14px -8px -14px -14px" }}>
-        <FittyErrorBoundary>
-          <FittyCharacter
-            charge={snapshot.level}
-            tier={tier}
-            move="hover"
-            face={snapshot.visual.defaultFace}
-            theme={theme}
-            interactive={false}
-            className="w-full h-full"
-          />
-        </FittyErrorBoundary>
+      <div style={{ width: 150, height: 150, flex: '0 0 auto' }}>
+        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} className="w-full h-full" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-white leading-snug">{line}</p>
