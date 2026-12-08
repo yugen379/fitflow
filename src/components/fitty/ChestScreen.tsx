@@ -6,6 +6,7 @@ import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
+import { BurstClip } from './BurstClip';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
@@ -166,6 +167,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
                 <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
               </div>
             )}
+            {!still && <BurstClip left="50%" top="52%" size="135%" />}
             {/* the open chest the energy bursts out of; its mouth sits on `floor` */}
             {!still && (
               <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">

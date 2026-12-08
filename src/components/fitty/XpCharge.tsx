@@ -11,6 +11,7 @@ import {
   backOut, BEAT, drawScene, hit, inCubic, LIME, MAX_STEPS, ORB_FLIGHT, ORB_GAP, outCubic, span,
   type Point,
 } from './XpChargeFx';
+import { BurstClip } from './BurstClip';
 
 // avoid-ai-design-ignore: M1 M4 (the bounce and glow are the owner's brief:
 // Duolingo-grade reward motion)
@@ -42,6 +43,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
   const [{ gain, sum }] = useState(() => ({ gain: Math.max(0, Math.round(gained || 0)), sum: Math.max(0, Math.round(total || 0)) }));
   const [still] = useState(() => gain === 0 || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [shown, setShown] = useState(() => (still ? sum : Math.max(0, sum - gain)));
+  const [boom, setBoom] = useState<{ x: number; y: number } | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
   const finished = useRef(false);
@@ -253,7 +255,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
       [BEAT.batteryLand, () => { void haptic('medium'); }],
       [BEAT.charge, () => sfx.zap()],
       ...Array.from({ length: pulses }, (_, i) => [pulseTime(i), () => { sfx.charge(i); void haptic('light'); }] as const),
-      [BEAT.pop, () => { sfx.zap(); sfx.chime(); void haptic('heavy'); }],
+      [BEAT.pop, () => { if (box) setBoom({ x: box.orb.x, y: box.orb.y }); sfx.zap(); sfx.chime(); void haptic('heavy'); }],
       [BEAT.orbs, aim],
       ...Array.from({ length: orbs }, (_, i) => [orbArrives(i), () => {
         setShown(sum - gain + part(i, orbs));
@@ -305,6 +307,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         </div>
         <div ref={ledge} className="absolute origin-left" style={{ background: 'transparent', transform: 'scaleX(0)' }} />
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+        {boom && <BurstClip left={boom.x} top={boom.y} size="min(120vw, 460px)" />}
         <div ref={badge} className="absolute flex items-center justify-center" style={{ opacity: 0, willChange: 'transform' }}>
           <span ref={number} className="block font-display font-bold leading-none tabular-nums"
             style={{ color: '#FFFFFF', textShadow: '-2px -2px 0 #0B1200, 2px -2px 0 #0B1200, -2px 2px 0 #0B1200, 2px 2px 0 #0B1200, 0 4px 0 #0B1200' }} />
