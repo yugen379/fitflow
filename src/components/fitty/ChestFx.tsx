@@ -212,7 +212,7 @@ export const XpFountain: React.FC<{
     }
 
     behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
-    if (rise > 0) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1 });
+    if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1 });
     front.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
     flying.forEach(({ x, y, size, alpha }) => {
       ctx.globalAlpha = alpha;

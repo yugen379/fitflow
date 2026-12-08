@@ -409,6 +409,13 @@ const appUrl = `http://127.0.0.1:${port}/`;
 const studioUrl = `http://127.0.0.1:${port}/character-preview.html`;
 
 const browser = await chromium.launch({ headless: true });
+// mascot pop-ups would cover click targets
+const openPage = browser.newPage.bind(browser);
+browser.newPage = async (opts) => {
+  const p = await openPage(opts);
+  await p.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } });
+  return p;
+};
 
 try {
   // 1. Cold app start on real FitFlow '/'

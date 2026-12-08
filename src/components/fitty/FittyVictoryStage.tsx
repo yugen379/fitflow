@@ -257,7 +257,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
 
   const { title, line } = copyFor(kind, streak);
   const chestClosed = step === 'chest' && !chestOpen;
+  // The charge screen moves on by itself. A tap meant for it, arriving just
+  // after, must not also skip the screen that replaced it.
+  const movedAt = useRef(0);
+  const chargeDone = () => { movedAt.current = Date.now(); advance(); };
   const press = () => {
+    if (Date.now() - movedAt.current < 600) return;
     if (!chestClosed) { advance(); return; }
     const next = taps + 1;
     setTaps(next);
@@ -310,7 +315,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         </>
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
-      {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={advance} />}
+      {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} />}
