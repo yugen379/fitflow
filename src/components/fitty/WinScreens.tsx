@@ -9,7 +9,8 @@ import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
-import { sfx } from './winSfx';
+import { say, sfx } from './winSfx';
+import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
@@ -66,7 +67,9 @@ const squash = (calm: boolean, delay: number) => (calm
 // ── Result ─────────────────────────────────────────────────────────────────
 interface Stat { label: string; value: number | null; color: string; decimals?: number; prefix?: string }
 
-export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number }> = ({ title, line, stats, streak }) => {
+export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean }> = ({ title, line, stats, streak, cheer = false }) => {
+  // His shout as the punch lands (about 1.1s into the clip).
+  useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
   const [calm] = useState(reducedMotion);
@@ -98,6 +101,14 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-stats">
+      {cheer && (
+        <motion.p initial={{ opacity: 0, scale: 0.4, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ ...POP, delay: calm ? 0 : 1.05 }} data-testid="win-shout"
+          className="relative z-10 mt-14 self-center rounded-[12px] px-4 py-2.5 text-lg font-bold" style={{ background: '#F4F7EC', color: '#06070A' }}>
+          {t('That was legendary!')}
+          <span aria-hidden="true" className="absolute -bottom-[6px] left-1/2 h-[13px] w-[13px] -translate-x-1/2 rotate-45" style={{ background: '#F4F7EC' }} />
+        </motion.p>
+      )}
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
         <div style={{ width: 'min(86vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
           <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />

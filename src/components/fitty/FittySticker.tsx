@@ -1,10 +1,9 @@
-// Fitty leans in from the side of the screen, says one line and leaves.
+// Fitty leans in from a side of the screen, says one line and leaves.
 //
-// The art has a flat side and a flat bottom, and neither may ever show: the
-// sticker rests with its side pushed BLEED px past the screen edge and its
-// bottom SINK px below a clip line (the top of the dock, or the screen's own
-// edge when the dock is away). Every overshoot, tilt and squash stays inside
-// those two margins and pivots on that bottom corner.
+// The owner drew where: a band across the middle of the screen. Each time he
+// picks a height and a side inside it, and neither he nor his bubble crosses it.
+// The art has a flat side and a flat bottom: the side stays BLEED px past the
+// screen edge, and the bottom fades out so it never reads as a pasted picture.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -27,37 +26,36 @@ export interface FittyStickerProps {
 }
 
 const BLEED = 18;
-const SINK = 14;
+/** The owner's band, as shares of the screen height. */
+export const BAND_TOP = 0.23;
+export const BAND_BOTTOM = 0.70;
+/** Room kept above his head for a two-line bubble. */
+const BUBBLE_ROOM = 86;
+const FADE = 'linear-gradient(#000 68%, transparent 97%)';
 const STAY_MS = 4500;
 const LEAVE_MS = 260;
 /** Seconds after mounting at which he reaches the edge. */
 const LAND = 0.34;
 
-/** How far above the screen's bottom the dock's top edge is; 0 without a dock. */
-const dockTop = (): number => {
-  const rect = document.getElementById('bottom-nav')?.getBoundingClientRect();
-  if (!rect || !rect.height || rect.top >= window.innerHeight || rect.top < window.innerHeight / 2) return 0;
-  return Math.round(window.innerHeight - rect.top);
-};
-
 export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, onDone }) => {
   const art = STICKERS[kind];
   const still = useReducedMotion() === true;
   const tier = tierForStreak(streak);
-  const left = art.side === 'left';
+  // Decided once per appearance. The art is mirrored when he takes the other side.
+  const [spot] = useState(() => {
+    const side: 'left' | 'right' = Math.random() < 0.5 ? 'left' : 'right';
+    const top = window.innerHeight * BAND_TOP;
+    const room = window.innerHeight * BAND_BOTTOM - top - BUBBLE_ROOM;
+    const width = Math.round(Math.min(200, window.innerWidth * 0.52, (room * art.width) / art.height));
+    const height = Math.round((width * art.height) / art.width);
+    return { side, width, height, y: Math.round(top + BUBBLE_ROOM + Math.random() * Math.max(0, room - height)) };
+  });
+  const { side, width, height } = spot;
+  const left = side === 'left';
+  const mirrored = side !== art.side;
   const out = left ? -1 : 1; // the x direction that leaves the screen
-
-  const width = Math.min(180, Math.round(window.innerWidth * 0.44));
-  const height = Math.round((width * art.height) / art.width);
   const edge = art.cutInset * width + BLEED;
-  const pivot = `${(left ? art.cutInset : 1 - art.cutInset) * 100}% ${((height - SINK) / height) * 100}%`;
-
-  const [floor, setFloor] = useState(dockTop);
-  useEffect(() => {
-    // The dock can be swiped away while he is up: follow it down.
-    const id = window.setInterval(() => setFloor(dockTop()), 200);
-    return () => window.clearInterval(id);
-  }, []);
+  const pivot = `${(left ? art.cutInset : 1 - art.cutInset) * 100}% 90%`;
 
   const [leaving, setLeaving] = useState(false);
   const leave = useCallback(() => setLeaving(true), []);
@@ -117,16 +115,16 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
   const touch = leaving ? 'none' : 'auto';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[65] overflow-hidden" style={{ bottom: floor }} data-testid="fitty-sticker" data-kind={kind}>
+    <div className="pointer-events-none fixed inset-0 z-[65] overflow-hidden" data-testid="fitty-sticker" data-kind={kind} data-side={side}>
       <motion.div
         className="absolute"
-        style={{ width, height, bottom: -SINK, [art.side]: -edge }}
+        style={{ width, height, top: spot.y, [side]: -edge }}
         drag={leaving ? false : 'x'}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: left ? 0.9 : 0, right: left ? 0 : 0.9 }}
         onDragEnd={(_e, info) => { if (info.offset.x * out > 30 || info.velocity.x * out > 300) leave(); }}
       >
-        <motion.div className="absolute inset-0" {...slide}>
+        <motion.div className="absolute inset-0" {...slide} style={{ maskImage: FADE, WebkitMaskImage: FADE }}>
           <motion.div
             className="h-full w-full"
             style={{ transformOrigin: pivot }}
@@ -134,6 +132,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
             transition={{ delay: LAND, duration: 0.42 }}
           >
             <motion.div className="h-full w-full" style={{ transformOrigin: pivot }} animate={tilt} transition={tiltTiming}>
+              <div className="h-full w-full" style={mirrored ? { transform: 'scaleX(-1)' } : undefined}>
               <motion.img
                 src={art.src}
                 alt=""
@@ -144,6 +143,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
                 animate={idle}
                 transition={idleTiming}
               />
+              </div>
             </motion.div>
           </motion.div>
         </motion.div>
@@ -157,7 +157,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
           style={{
             // a solid light bubble reads over any screen, in either theme
             background: PAPER, color: INK,
-            bottom: height + 2, [art.side]: edge + 12, width: 'max-content', maxWidth: Math.min(232, window.innerWidth - 32),
+            bottom: height + 2, [side]: edge + 12, width: 'max-content', maxWidth: Math.min(232, window.innerWidth - 32),
             textAlign: left ? 'left' : 'right', transformOrigin: left ? 'left bottom' : 'right bottom', pointerEvents: touch,
           }}
           initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.6, y: 8 }}
@@ -165,7 +165,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
           transition={leaving ? { duration: 0.16 } : { type: 'spring', stiffness: 420, damping: 22, delay: still ? 0 : LAND + 0.08 }}
         >
           <span role="status">{line}</span>
-          <span aria-hidden="true" className="absolute -bottom-[6px] h-[13px] w-[13px] rotate-45" style={{ background: PAPER, [art.side]: 24 }} />
+          <span aria-hidden="true" className="absolute -bottom-[6px] h-[13px] w-[13px] rotate-45" style={{ background: PAPER, [side]: 24 }} />
         </motion.button>
       </motion.div>
     </div>

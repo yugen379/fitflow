@@ -19,6 +19,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
+import champVoice from '../../assets/fitty/voice/champ.mp3';
 import goodJobVoice from '../../assets/fitty/voice/goodjob.mp3';
 
 export interface FittyVictoryStageProps {
@@ -62,6 +63,7 @@ export const warmVictoryMedia = (): void => {
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
   void fetch(goodJobVoice).catch(() => {});
+  void fetch(champVoice).catch(() => {});
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -307,7 +309,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
         </>
       )}
-      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
+      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={advance} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
