@@ -61,13 +61,13 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     try {
       const raw = localStorage.getItem(seenKey(uid));
       seen = raw === null ? null : Number(raw);
-      localStorage.setItem(seenKey(uid), String(streak));
     } catch { return; }
-    if (seen === null || !Number.isFinite(seen) || streak <= seen) return;
+    const remember = () => { try { localStorage.setItem(seenKey(uid), String(streak)); } catch { /* private mode */ } };
+    if (seen === null || !Number.isFinite(seen) || streak <= seen) { remember(); return; }
     const kind: FittyTaskKind = tierForStreak(streak) !== tierForStreak(seen) ? 'evolve' : 'streak';
     // The log that raised the streak reports its own win a moment later; let it
     // go first so the streak is shown once, inside it.
-    const timer = window.setTimeout(() => push(kind), 2500);
+    const timer = window.setTimeout(() => { remember(); push(kind); }, 2500);
     return () => window.clearTimeout(timer);
   }, [uid, streak, push]);
 

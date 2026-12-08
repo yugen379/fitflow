@@ -145,8 +145,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   useEffect(() => {
     if (!profile?.uid) return;
     let live = true;
-    loadWinData(profile).then((d) => { if (live) setData(d); }).catch(() => { /* the jump still plays */ });
-    return () => { live = false; };
+    // A failed or very slow read still shows the streak number, without the week.
+    const nothing: WinData = { week: [], mission: null };
+    const giveUp = window.setTimeout(() => { if (live) setData((d) => d ?? nothing); }, 6000);
+    loadWinData(profile)
+      .then((d) => { if (live) setData(d); })
+      .catch(() => { if (live) setData(nothing); });
+    return () => { live = false; window.clearTimeout(giveUp); };
     // one read per win: profile changes while the screen is up must not reload it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
