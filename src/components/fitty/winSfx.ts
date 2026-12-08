@@ -28,6 +28,18 @@ const tone = (freq: number, at: number, length: number, type: OscillatorType, le
   } catch { /* no audio on this device */ }
 };
 
+/** Fitty speaks. Returns a stop function, so a closed screen goes quiet. */
+export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) => {
+  if (!soundWanted()) return () => {};
+  let audio: HTMLAudioElement | null = null;
+  const timer = window.setTimeout(() => {
+    audio = new Audio(src);
+    audio.onended = () => onEnd?.();
+    audio.play().catch(() => onEnd?.()); // sound refused: the picture carries on
+  }, delayMs);
+  return () => { window.clearTimeout(timer); audio?.pause(); onEnd?.(); };
+};
+
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
 
 export const sfx = {

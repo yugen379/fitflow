@@ -10,7 +10,8 @@ import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
-import { sfx } from './winSfx';
+import { say, sfx } from './winSfx';
+import wellDoneVoice from '../../assets/fitty/voice/welldone.mp3';
 import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers, LivingEmblem } from './TierFx';
 
@@ -52,7 +53,9 @@ const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ childr
 // ── Result ─────────────────────────────────────────────────────────────────
 interface Stat { label: string; value: number | null; color: string; decimals?: number; prefix?: string }
 
-export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number }> = ({ title, line, stats, streak }) => {
+export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean }> = ({ title, line, stats, streak, cheer = false }) => {
+  // "Well done, buddy!" as the punch lands.
+  useEffect(() => (cheer ? say(wellDoneVoice, 350) : undefined), [cheer]);
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
   useEffect(() => {

@@ -15,7 +15,8 @@ import { dayKey } from '../../services/retentionUtils';
 import { ChestScreen, QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
-import { SOUND_KEY, sfx, soundWanted } from './winSfx';
+import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
+import wooVoice from '../../assets/fitty/voice/woo.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -34,6 +35,8 @@ const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
   [0.55, 'light'], [0.85, 'light'], [1.3, 'heavy'], [1.55, 'medium'], [2.35, 'heavy'], [2.55, 'heavy'],
   [2.9, 'medium'], [4.7, 'heavy'], [4.85, 'heavy'], [5.15, 'medium'],
 ];
+
+const WOO_AT_MS = 500;
 
 type Step = 'clip' | 'stats' | 'streak' | 'quests' | 'chest';
 const readNumber = (key: string): number | null => {
@@ -92,6 +95,15 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.play().catch(onFail);
     });
   }, [onFail]);
+  // "Woo, woo, woo!" over the jump, with the footage's own sound turned down.
+  useEffect(() => {
+    if (!sound) return;
+    const v = () => video.current;
+    const clip = v();
+    if (clip) clip.volume = 0.35;
+    const stop = say(wooVoice, WOO_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
+    return stop;
+  }, [sound]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
   useEffect(() => {
     if (still) return;
@@ -288,7 +300,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
         </>
       )}
-      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
+      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} open={chestOpen} />}
