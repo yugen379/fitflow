@@ -1,3 +1,4 @@
+import { Volume2, VolumeX } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
@@ -5,7 +6,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter } from './FittyCharacter';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
-import victorySrc from '../../assets/fitty/video/fitty-victory-film.mp4';
+import victorySrc from '../../assets/fitty/video/fitty-victory-sound.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
 import type { FittyTaskKind } from './fittyVictory';
 
@@ -19,6 +20,16 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 13000;
+
+/** Vibration cues, in seconds of the clip: charge, launch, burst at the top, landing slam. */
+const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
+  [1.5, 'light'], [2.0, 'light'], [2.35, 'medium'], [2.75, 'heavy'], [3.05, 'heavy'], [3.35, 'medium'],
+  [3.7, 'medium'], [6.35, 'heavy'], [6.5, 'heavy'], [6.75, 'medium'],
+];
+const SOUND_KEY = 'ff_victory_sound';
+const soundWanted = (): boolean => {
+  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; }
+};
 const MEAL_CLOSE_MS = 3000;
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -38,21 +49,44 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
 };
 
 /** The jump itself. Reduced motion, or a video that cannot play, shows the final pose. */
-const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void }> = ({ streak, onEnded, still, onFail }) => {
+const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean }> = ({ streak, onEnded, still, onFail, sound }) => {
   const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
   const video = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
-    // AbortError only means the screen closed first.
-    video.current?.play().catch((e: unknown) => { if ((e as { name?: string })?.name !== 'AbortError') onFail(); });
+    const v = video.current;
+    if (!v) return;
+    // AbortError only means the screen closed first. If sound is refused, play muted.
+    v.play().catch((e: unknown) => {
+      const name = (e as { name?: string })?.name;
+      if (name === 'AbortError') return;
+      if (name !== 'NotAllowedError') { onFail(); return; }
+      v.muted = true;
+      v.play().catch(onFail);
+    });
   }, [onFail]);
+  // Follow the footage frame by frame, so each buzz lands with the picture.
+  useEffect(() => {
+    if (still) return;
+    let next = 0;
+    let frame = 0;
+    const tick = () => {
+      const now = video.current?.currentTime ?? 0;
+      let due: 'light' | 'medium' | 'heavy' | null = null;
+      while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
+      if (due) void haptic(due);
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [still]);
 
   return (
     <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }}>
       {still ? (
         <img src={victoryStill} alt="" style={style} data-testid="fitty-victory-still" />
       ) : (
-        <video ref={video} src={victorySrc} muted playsInline autoPlay preload="auto" disablePictureInPicture
+        <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
           onEnded={onEnded} onError={onFail} style={style} data-testid="fitty-victory-video" />
       )}
       {/* melts the footage's edges into the black screen */}
@@ -68,7 +102,16 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const [ended, setEnded] = useState(false);
   const showStill = useCallback(() => setStill(true), []);
   const button = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { void haptic('success'); }, []);
+  const soundButton = useRef<HTMLButtonElement | null>(null);
+  const [sound, setSound] = useState(soundWanted);
+  const toggleSound = () => {
+    setSound((on) => {
+      try { localStorage.setItem(SOUND_KEY, on ? 'off' : 'on'); } catch { /* private mode */ }
+      return !on;
+    });
+  };
+  // With no footage to follow, one buzz says the same thing.
+  useEffect(() => { if (still) void haptic('success'); }, [still]);
   useEffect(() => {
     const wait = ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
     const timer = window.setTimeout(onClose, wait);
@@ -83,7 +126,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     button.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      if (e.key === 'Tab') { e.preventDefault(); button.current?.focus(); }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        (document.activeElement === button.current ? soundButton : button).current?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -104,8 +150,20 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
       style={{ background: '#000' }}
     >
+      <button
+        ref={soundButton}
+        type="button"
+        onClick={toggleSound}
+        aria-label={sound ? t('Sound on') : t('Sound off')}
+        aria-pressed={sound}
+        data-testid="fitty-victory-sound"
+        className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-[10px]"
+        style={{ top: 'max(0.75rem, env(safe-area-inset-top))', color: '#fff', background: 'rgba(0,0,0,0.6)' }}
+      >
+        {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
+      </button>
       <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
-        <VictoryClip streak={streak} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
+        <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
       </div>
       {/* inline colours: light mode recolours text-white, and this screen is always black */}
       <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
