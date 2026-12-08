@@ -17,8 +17,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
-import jumpVoice from '../../assets/fitty/voice/jump.mp3';
-import thanksVoice from '../../assets/fitty/voice/thanks.mp3';
+import hooVoice from '../../assets/fitty/voice/hoo.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -30,7 +29,7 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 12000;
-const MEAL_CLOSE_MS = 3000;
+const MEAL_CLOSE_MS = 4200; // long enough for his line
 
 /** Vibration cues, in seconds of the clip: charge, launch, burst at the top, landing slam. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
@@ -62,8 +61,7 @@ export const warmVictoryMedia = (): void => {
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
-  void fetch(jumpVoice).catch(() => {});
-  void fetch(thanksVoice).catch(() => {});
+  void fetch(hooVoice).catch(() => {});
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {
@@ -99,13 +97,13 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.play().catch(onFail);
     });
   }, [onFail]);
-  // "I have waited for this for a long time" over the jump, with the footage's own sound turned down.
+  // "Hoo hooo, good job!" over the jump, with the footage's own sound turned down.
   useEffect(() => {
     if (!sound) return;
     const v = () => video.current;
     const clip = v();
     if (clip) clip.volume = 0.35;
-    const stop = say(jumpVoice, VOICE_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
+    const stop = say(hooVoice, VOICE_AT_MS, () => { const el = v(); if (el) el.volume = 1; });
     return stop;
   }, [sound]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
@@ -310,7 +308,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
         </>
       )}
-      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
+      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} />}
@@ -337,6 +335,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
 export const FittyMealCard: React.FC<{ streak: number; onClose: () => void }> = ({ streak, onClose }) => {
   const { theme } = useTheme();
   const { title, line } = copyFor('meal', streak);
+  useEffect(() => say(hooVoice, 200), []);
   useEffect(() => {
     const timer = window.setTimeout(onClose, MEAL_CLOSE_MS);
     return () => window.clearTimeout(timer);

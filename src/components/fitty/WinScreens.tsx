@@ -9,8 +9,7 @@ import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
-import { say, sfx } from './winSfx';
-import thanksVoice from '../../assets/fitty/voice/thanks.mp3';
+import { sfx } from './winSfx';
 import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers, LivingEmblem } from './TierFx';
 import { ChestArt } from './ChestArt';
@@ -57,9 +56,7 @@ const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ childr
 // ── Result ─────────────────────────────────────────────────────────────────
 interface Stat { label: string; value: number | null; color: string; decimals?: number; prefix?: string }
 
-export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean }> = ({ title, line, stats, streak, cheer = false }) => {
-  // "Thank you, buddy, for your effort" as the punch lands.
-  useEffect(() => (cheer ? say(thanksVoice, 350) : undefined), [cheer]);
+export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number }> = ({ title, line, stats, streak }) => {
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
   useEffect(() => {

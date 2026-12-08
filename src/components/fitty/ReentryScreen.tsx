@@ -1,16 +1,22 @@
 // "Easy re-entry": the streak is paused and the user is back. Fitty is powered
-// down; one workout, meal or mission lights him up again.
+// down; one workout, meal or mission charges him up again. Both states are real
+// footage on black, so nothing looks cut out and pasted on.
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { haptic } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
 import { t } from '../../i18n/i18n';
-import { tierForStreak } from './fittyTier';
-import { TIER_FITTY, TIER_INK, TIER_SPARK } from './tierArt';
+import { tierForStreak, tierSuitFilter } from './fittyTier';
+import restSrc from '../../assets/fitty/video/fitty-rest.mp4';
+import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
+import { TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { sfx } from './winSfx';
 
 const LIME = '#CCFF00';
+// the footage's own black melts into the screen's
+const EDGES = 'linear-gradient(transparent, #000 7%, #000 90%, transparent)';
+const SIDES = 'linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent)';
 const reduced = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export interface ReentryProps {
@@ -23,7 +29,9 @@ export interface ReentryProps {
 
 export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWorkout, onMeal, onClose }) => {
   const tier = tierForStreak(streak);
-  const art = TIER_FITTY[tier];
+  const power = useRef<HTMLVideoElement | null>(null);
+  const look = tierSuitFilter(tier, 'full', 'dark');
+  const footage: React.CSSProperties = { filter: look, objectFit: 'contain' };
   const [waking, setWaking] = useState<null | (() => void)>(null);
   const first = useRef<HTMLButtonElement | null>(null);
   useBackHandler(true, onClose);
@@ -45,13 +53,15 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     setWaking(() => go);
     sfx.open();
     void haptic('success');
-    window.setTimeout(go, 900);
+    power.current?.play().catch(() => {});
+    window.setTimeout(() => { void haptic('heavy'); }, 700);
+    window.setTimeout(go, 1800);
   };
 
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }}
-      className="fixed inset-0 z-[115] flex flex-col overflow-hidden" style={{ background: '#05080A' }}
+      className="fixed inset-0 z-[115] flex flex-col overflow-hidden" style={{ background: '#000' }}
       role="dialog" aria-modal="true" aria-label={t('Easy re-entry')} data-testid="streak-reentry" data-tier={tier}
     >
       {/* shards stay up with Fitty, never across the words */}
@@ -59,27 +69,30 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       <motion.h2
         initial={{ opacity: 0, y: -18, letterSpacing: '0.18em' }} animate={{ opacity: 1, y: 0, letterSpacing: '0em' }}
         transition={{ duration: 0.9, delay: 0.25, ease: 'easeOut' }}
-        className="relative mx-auto w-full max-w-sm px-6 pt-16 font-display text-5xl font-bold leading-none" style={{ color: '#F1F7E8' }}
+        className="relative z-10 mx-auto w-full max-w-sm px-6 pt-16 font-display text-5xl font-bold leading-none" style={{ color: '#F1F7E8' }}
       >
         {waking ? t('Powering up') : t('Easy re-entry')}
       </motion.h2>
 
-      {/* slow push-in on a floating, dimmed Fitty */}
+      {/* slow push-in: resting and dim, with his light trying to come back */}
       <motion.div
-        className="relative flex-1 min-h-0"
-        initial={{ scale: 0.92 }} animate={{ scale: waking ? 1.14 : 1.05 }}
-        transition={{ duration: waking ? 0.8 : 7, ease: 'easeOut' }}
+        className="relative -mt-2 min-h-0 flex-1"
+        initial={{ scale: 0.94 }} animate={{ scale: waking ? 1.1 : 1.03 }}
+        transition={{ duration: waking ? 1.7 : 7, ease: 'easeOut' }}
+        style={{ maskImage: EDGES, WebkitMaskImage: EDGES }}
       >
-        <motion.div className="absolute inset-0" animate={reduced() ? undefined : { y: [0, -9, 0] }} transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}>
-          <img src={art} alt="" className="absolute inset-0 h-full w-full object-contain" style={{ filter: 'grayscale(0.85) brightness(0.5)' }} />
-          {/* the light trying to come back: only opacity animates */}
-          <motion.img
-            src={art} alt="" className="absolute inset-0 h-full w-full object-contain"
-            initial={{ opacity: 0 }}
-            animate={waking ? { opacity: 1 } : reduced() ? { opacity: 0.2 } : { opacity: [0.04, 0.42, 0.1, 0.32, 0.04] }}
-            transition={waking ? { duration: 0.45 } : { duration: 2.4, delay: 0.8, repeat: Infinity, times: [0, 0.12, 0.24, 0.36, 1] }}
-          />
+        {/* a box the shape of the footage, so its sides can fade too */}
+        <div className="relative mx-auto h-full max-w-full" style={{ aspectRatio: '9 / 16', maskImage: SIDES, WebkitMaskImage: SIDES }}>
+        <motion.div className="absolute inset-0"
+          animate={waking ? { opacity: 0 } : reduced() ? { filter: 'grayscale(0.8) brightness(0.6)' }
+            : { filter: ['grayscale(0.9) brightness(0.5)', 'grayscale(0.2) brightness(0.95)', 'grayscale(0.85) brightness(0.55)', 'grayscale(0.4) brightness(0.8)', 'grayscale(0.9) brightness(0.5)'] }}
+          transition={waking ? { duration: 0.2 } : { duration: 2.4, delay: 0.8, repeat: Infinity, times: [0, 0.12, 0.24, 0.36, 1] }}>
+          <video src={restSrc} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
+            className="h-full w-full" style={footage} />
         </motion.div>
+        <video ref={power} src={powerSrc} muted playsInline preload="auto" disablePictureInPicture
+          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 1 : 0, transition: 'opacity 200ms' }} />
+        </div>
       </motion.div>
 
       <motion.div
