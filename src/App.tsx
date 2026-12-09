@@ -26,6 +26,7 @@ import { t } from './i18n/i18n';
 // Lazy: its card animates with `motion`, which must stay off the boot path (proof:perf).
 const LevelUpWatcher = lazy(() => import('./components/LevelUpWatcher').then(m => ({ default: m.LevelUpWatcher })));
 const FittyVictoryWatcher = lazy(() => import('./components/fitty/FittyVictoryWatcher').then(m => ({ default: m.FittyVictoryWatcher })));
+const WelcomeVideo = lazy(() => import('./components/fitty/WelcomeVideo').then(m => ({ default: m.WelcomeVideo })));
 const StreakReentry = lazy(() => import('./components/fitty/StreakReentry').then(m => ({ default: m.StreakReentry })));
 const StickerHost = lazy(() => import('./components/fitty/StickerHost').then(m => ({ default: m.StickerHost })));
 const SquadSyncWatcher = lazy(() => import('./components/SquadSyncWatcher').then(m => ({ default: m.SquadSyncWatcher })));
@@ -241,6 +242,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
       <DockTabs tabs={DOCK_TABS} pathname={pathname} />
       {!isProfileIncomplete && <Suspense fallback={null}><LevelUpWatcher /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><FittyVictoryWatcher uid={profile?.uid} streak={profile?.streak} points={profile?.points} /></Suspense>}
+      {!isProfileIncomplete && <Suspense fallback={null}><WelcomeVideo uid={profile?.uid} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><StreakReentry uid={profile?.uid} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><StickerHost uid={profile?.uid} streak={profile?.streak} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><SquadSyncWatcher /></Suspense>}

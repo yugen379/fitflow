@@ -7,7 +7,6 @@ import { dayKey } from '../../services/retentionUtils';
 
 const loadStage = () => import('./FittyVictoryStage');
 const FittyVictoryStage = lazy(() => loadStage().then((m) => ({ default: m.FittyVictoryStage })));
-const FittyMealCard = lazy(() => loadStage().then((m) => ({ default: m.FittyMealCard })));
 
 const seenKey = (uid: string) => `ff_streak_seen_${uid}`;
 
@@ -20,14 +19,13 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       if (localStorage.getItem(key) === null) localStorage.setItem(key, String(points));
     } catch { /* private mode */ }
   }, [uid, points]);
-  // Full-screen wins wait in line; the meal card never blocks the screen.
+  // Full-screen wins wait in line. Meals get no Fitty card (owner, 2026-12-10).
   const [queue, setQueue] = useState<FittyTaskKind[]>([]);
-  const [meal, setMeal] = useState(0);
   const current = queue[0] ?? null;
 
   const push = useCallback((kind: FittyTaskKind) => {
-    if (kind === 'meal') setMeal((n) => n + 1);
-    else setQueue((q) => {
+    if (kind === 'meal') return;
+    setQueue((q) => {
       if (q.includes(kind)) return q;
       // a workout or step win already carries its own streak screen (the evolve
       // colour change included), so neither plays twice
@@ -35,10 +33,9 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       return [...q, kind];
     });
     // He flexes once the win screens are gone (StickerHost waits for them).
-    if (kind !== 'meal') showSticker('flex');
+    showSticker('flex');
   }, []);
   const next = useCallback(() => setQueue((q) => q.slice(1)), []);
-  const closeMeal = useCallback(() => setMeal(0), []);
 
   useEffect(() => {
     const onWin = (e: Event) => {
@@ -75,17 +72,15 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     return () => window.clearTimeout(timer);
   }, [uid, streak, push]);
 
-  // Other pop-ups (level-up) wait while either Fitty moment is up.
-  const busy = current !== null || meal !== 0;
+  // Other pop-ups (level-up) wait while a Fitty win is up.
+  const busy = current !== null;
   useEffect(() => { setVictoryOpen(busy); }, [busy]);
 
-  if (current === null && meal === 0) return null;
+  if (current === null) return null;
   return (
-    <FittyErrorBoundary key={current ?? 'meal'} onFail={current ? next : closeMeal}>
+    <FittyErrorBoundary key={current} onFail={next}>
       <Suspense fallback={null}>
-        {current !== null
-          ? <FittyVictoryStage key={current} kind={current} streak={streak ?? 0} onClose={next} />
-          : <FittyMealCard key={meal} streak={streak ?? 0} onClose={closeMeal} />}
+        <FittyVictoryStage key={current} kind={current} streak={streak ?? 0} onClose={next} />
       </Suspense>
     </FittyErrorBoundary>
   );

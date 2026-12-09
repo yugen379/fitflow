@@ -95,7 +95,8 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
   useBeats(shown.map((_, i) => [450 + i * 220, () => { sfx.pop(i); void haptic('light'); }] as const));
   const [hero, ...rest] = shown;
   const value = (row: Stat) => (row.value === null ? '…' : (
-    <>{row.prefix}<AnimatedNumber value={row.value} decimals={row.decimals} duration={1100} /></>
+    <>{row.prefix}<AnimatedNumber value={row.value} decimals={row.decimals} duration={1100}
+      format={(n) => n.toLocaleString(undefined, { minimumFractionDigits: row.decimals ?? 0, maximumFractionDigits: row.decimals ?? 0 })} /></>
   ));
 
   return (
@@ -243,6 +244,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
 
 // ── Quests ─────────────────────────────────────────────────────────────────
 const FILL_MS = 480;
+const OVER = '#FF3366';
 /** A calorie quest is done from 85% of the target; the other two at 100%. */
 const wasDone = (id: string, pct: number): boolean => pct >= (id === 'calories' ? 85 : 100);
 
@@ -324,8 +326,10 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
               <div className="relative flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: done ? LIME : WHITE }}>
+                    <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: task.state === 'over' ? OVER : done ? LIME : WHITE }}>
                       {task.label}
+                      {/* Eating past the band is not a finished quest: say so, no tick */}
+                      {task.state === 'over' && <span className="text-xs font-semibold">{t('Over target')}</span>}
                       {done && (
                         <motion.span initial={calm || !isFresh ? false : { scale: 0 }} animate={{ scale: 1 }} transition={POP} className="inline-flex">
                           <Check size={18} strokeWidth={3.5} aria-hidden="true" />
@@ -338,7 +342,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
                   </div>
                   <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
                     <motion.div className="h-full w-full"
-                      style={{ background: task.state === 'over' ? '#FF3366' : done ? LIME : WHITE, clipPath: BAR }}
+                      style={{ background: task.state === 'over' ? OVER : done ? LIME : WHITE, clipPath: BAR }}
                       initial={{ x: `${(calm ? task.pct : Math.min(task.pct, before[task.id] ?? 0)) - 100}%` }}
                       animate={{ x: `${pct - 100}%` }}
                       transition={calm ? { duration: 0 } : { duration: FILL_MS / 1000, ease: [0.22, 1, 0.36, 1] }} />

@@ -13,6 +13,7 @@ import { reportSwallowed } from '../lib/telemetry';
 import { useUnits, bindUnits } from '../hooks/useUnits';
 import { legacyWeightUnitFor, type UnitPrefs, type WeightUnit, type UnitSystem } from '../lib/units';
 import { msg, t, tDyn } from '../i18n/i18n';
+import { queueWelcomeVideo } from '../components/fitty/welcomeQueue';
 
 type Goal = 'fat_loss' | 'muscle_gain' | 'maintenance' | 'athletic_performance';
 
@@ -141,6 +142,8 @@ export const Onboarding: React.FC = () => {
       updatedAt: serverTimestamp(),
     };
 
+    // Fitty's welcome clip plays once the questions are saved (App shows it).
+    queueWelcomeVideo(user.uid);
     try {
       await updateDoc(userRef, corePayload);
 

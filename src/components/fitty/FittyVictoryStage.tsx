@@ -3,9 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
-import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n/i18n';
-import { FittyCharacter } from './FittyCharacter';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
@@ -20,7 +18,6 @@ import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
-import goodJobVoice from '../../assets/fitty/voice/goodjob.mp3';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -32,7 +29,6 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is under 7s
-const MEAL_CLOSE_MS = 3200; // long enough for his line
 
 /** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
@@ -62,7 +58,6 @@ export const warmVictoryMedia = (): void => {
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryStill).catch(() => {});
-  void fetch(goodJobVoice).catch(() => {});
   void fetch(champVoice).catch(() => {});
 };
 
@@ -337,41 +332,6 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : t('Continue')}
         </button>
       </motion.div>
-    </div>
-  );
-};
-
-/** Meals are logged many times a day: a small card that blocks nothing. */
-export const FittyMealCard: React.FC<{ streak: number; onClose: () => void }> = ({ streak, onClose }) => {
-  const { theme } = useTheme();
-  const { title, line } = copyFor('meal', streak);
-  useEffect(() => say(goodJobVoice, 200), []);
-  useEffect(() => {
-    const timer = window.setTimeout(onClose, MEAL_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [onClose]);
-
-  // Taps pass straight through: the card sits over the log buttons.
-  return (
-    <div
-      role="status"
-      data-testid="fitty-meal-card"
-      className="pointer-events-none fixed bottom-56 left-4 right-4 z-[100] mx-auto max-w-sm flex items-center gap-3 rounded-[10px] bg-surface border border-white/[0.08] px-3 py-2 text-left fitty-victory-in"
-    >
-      <span className="fitty-victory-jump block shrink-0" style={{ width: 64, aspectRatio: '420 / 460' }}>
-        <FittyCharacter
-          charge="full"
-          tier={tierForStreak(streak)}
-          move="victory"
-          face="excited"
-          theme={theme}
-          className="w-full h-full"
-        />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-white">{title}</span>
-        <span className="block text-xs text-text-dim">{line}</span>
-      </span>
     </div>
   );
 };

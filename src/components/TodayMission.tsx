@@ -191,7 +191,7 @@ const MissionRow: React.FC<{
         <span className={`num text-[11px] font-semibold ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
           {task.id === 'calories' || task.id === 'steps' ? (
             <>
-              <AnimatedNumber value={shown(task.current)} />
+              <AnimatedNumber value={shown(task.current)} format={(n) => n.toLocaleString()} />
               <span className="text-text-dim font-medium">/{shown(task.target).toLocaleString()}</span>
             </>
           ) : (

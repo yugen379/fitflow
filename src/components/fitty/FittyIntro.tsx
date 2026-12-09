@@ -6,7 +6,7 @@ import { useBackHandler } from '../../lib/backButton';
 import { prefersReducedMotion } from '../../lib/motion';
 import { dayKey, daysBetweenKeys } from '../../services/retentionUtils';
 import { t } from '../../i18n/i18n';
-import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
+import { FittyErrorBoundary } from './FittyCharacter';
 import { FittyCinematic } from './FittyCinematic';
 import { tierForStreak } from './fittyTier';
 import { setIntroOpen } from './fittyVictory';
@@ -188,7 +188,14 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
     }
   }, [visible, state, authLoading, dismiss]);
 
-  if (!visible) return null;
+  // Owner (2026-12-10): only the owner's Gemini video, never the cut-out
+  // puppet. A same-day reopen, reduced motion or a failed video opens the app
+  // straight away instead.
+  useEffect(() => {
+    if (visible && !useFastCinematic) dismiss();
+  }, [visible, useFastCinematic, dismiss]);
+
+  if (!visible || !useFastCinematic) return null;
 
   const pres = presentationForState(state, activeCharge, {
     goalDoneToday: overrideGoalDone,
@@ -281,56 +288,7 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
             </button>
           </div>
         </div>
-      ) : (
-        <>
-          {/* Simple pill speech bubble (NO card inside a card) */}
-          <div className="min-h-[44px] mb-3 flex items-center justify-center">
-            {pres.showBubble && (
-              <p
-                data-testid="fitty-speech-pill"
-                className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2 border border-white/[0.10] text-sm font-semibold text-white text-center max-w-[300px]"
-              >
-                {spokenLine}
-              </p>
-            )}
-          </div>
-
-          {/* Centred Fitty — ~45% of phone screen height, NO box around Fitty */}
-          <div
-            style={{ height: '45dvh', maxHeight: 360, minHeight: 220, aspectRatio: '420 / 460', overflow: 'visible' }}
-            className="flex items-center justify-center"
-          >
-            <FittyCharacter
-              charge={activeCharge}
-              move={pres.move}
-              face={pres.face}
-              theme={theme}
-              tier={tierForStreak(liveStreak)}
-              shardBurst={pres.shardBurst}
-              lookX={look.x}
-              lookY={look.y}
-              moveKey={tapCount}
-              interactive={true}
-              onTap={handleFittyTap}
-              onImageError={dismiss}
-              forceImageError={forceImageError}
-              className="w-full h-full"
-            />
-          </div>
-
-          <button
-            type="button"
-            data-testid="fitty-skip-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              dismiss();
-            }}
-            className="mt-6 min-h-[48px] px-5 rounded-full text-xs font-semibold text-text-dim"
-          >
-            {t('Tap anywhere to skip')}
-          </button>
-        </>
-      )}
+      ) : null}
     </div>
   );
 };
