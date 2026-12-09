@@ -28,31 +28,31 @@ export interface FittyTierVisual {
 export const TIER_VISUALS: Record<FittyTier, FittyTierVisual> = {
   spark: {
     tier: 'spark',
-    energyDark: '#4ADE80',
-    energyLight: '#2E7D32',
+    energyDark: '#9DFF00',
+    energyLight: '#3F7F00',
     suitFilterDark: 'none',
     suitFilterLight: 'none',
   },
   blaze: {
     tier: 'blaze',
-    energyDark: '#FF5A36',
-    energyLight: '#C23B1B',
-    suitFilterDark: 'hue-rotate(-128deg) saturate(1.35) brightness(1.05)',
-    suitFilterLight: 'hue-rotate(-128deg) saturate(1.25)',
+    energyDark: '#C4122F',
+    energyLight: '#8F001A',
+    suitFilterDark: 'hue-rotate(-134deg) saturate(2) brightness(0.85)',
+    suitFilterLight: 'hue-rotate(-134deg) saturate(1.9) brightness(0.8)',
   },
   frost: {
     tier: 'frost',
-    energyDark: '#22D3EE',
-    energyLight: '#0E7490',
-    suitFilterDark: 'hue-rotate(62deg) saturate(1.2) brightness(1.05)',
-    suitFilterLight: 'hue-rotate(62deg) saturate(1.15)',
+    energyDark: '#0FA3A8',
+    energyLight: '#0B6B6E',
+    suitFilterDark: 'hue-rotate(57deg) saturate(1.2)',
+    suitFilterLight: 'hue-rotate(57deg) saturate(1.15) brightness(0.9)',
   },
   legend: {
     tier: 'legend',
-    energyDark: '#C084FC',
-    energyLight: '#7E22CE',
-    suitFilterDark: 'hue-rotate(158deg) saturate(1.2) brightness(1.08)',
-    suitFilterLight: 'hue-rotate(158deg) saturate(1.15)',
+    energyDark: '#FFD700',
+    energyLight: '#A855F7',
+    suitFilterDark: 'hue-rotate(-62deg) saturate(1.6) brightness(1.15)',
+    suitFilterLight: 'hue-rotate(-62deg) saturate(1.5)',
   },
 };
 
@@ -75,9 +75,15 @@ export const nextEvolution = (
   return { tier: next, daysLeft: TIER_MIN_DAYS[next] - Math.max(0, Math.floor(streakDays || 0)) };
 };
 
-/** A drained Fitty keeps the charge look; only rested Fitty shows the evolved colour. */
-export const tierApplies = (charge: FittyChargeLevel): boolean =>
-  charge === 'full' || charge === 'good';
+/** Owner, 2026-12-10: the streak colour is the same everywhere, so a tired Fitty keeps it too
+ * (his tiredness shows in the dim, slow clip, not in losing his colour). */
+export const tierApplies = (_charge: FittyChargeLevel): boolean => true;
+
+/** The streak's colour for any flame or number, from the one tier rule. */
+export const streakInk = (streakDays: number, theme: 'dark' | 'light' = 'dark'): string => {
+  const v = TIER_VISUALS[tierForStreak(streakDays)];
+  return theme === 'light' ? v.energyLight : v.energyDark;
+};
 
 export const tierSuitFilter = (tier: FittyTier, charge: FittyChargeLevel, theme: 'dark' | 'light'): string => {
   if (!tierApplies(charge)) return 'none';

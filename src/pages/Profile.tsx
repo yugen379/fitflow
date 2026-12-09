@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
   Settings, LogOut, Crown, ChevronRight, Weight, Activity, User as UserIcon,
-  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3,
+  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3, Flame,
 } from 'lucide-react';
+import { streakInk } from '../components/fitty/fittyTier';
 import { useNavigate } from 'react-router-dom';
 import { WorkoutHistory } from '../components/WorkoutHistory';
 import { StreakHeatmap } from '../components/StreakHeatmap';
@@ -225,7 +226,7 @@ export const Profile: React.FC = () => {
             <div className="flex items-center gap-3 mt-2 text-xs">
               <span className="text-accent font-semibold num">Lv <AnimatedNumber value={computeLevel(profile?.points).level} duration={600} /></span>
               <span className="text-text-dim num"><AnimatedNumber value={profile?.points || 0} duration={1200} /> XP</span>
-              <span className="text-text-dim num">🔥 <AnimatedNumber value={profile?.streak || 0} duration={800} /></span>
+              <span className="text-text-dim num inline-flex items-center gap-1"><Flame size={13} aria-hidden="true" fill="currentColor" style={{ color: streakInk(profile?.streak || 0) }} /><AnimatedNumber value={profile?.streak || 0} duration={800} /></span>
             </div>
           </div>
         </div>

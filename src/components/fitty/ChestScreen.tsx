@@ -7,6 +7,7 @@ import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
 import { BurstClip } from './BurstClip';
+import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
@@ -45,7 +46,9 @@ const REWARD_MS = 560;    // the screen is all white: swap the scene behind it
 const AMOUNT_MS = 1450;   // "+N" pops over the energy orb
 const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
 
-export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void }> = ({ xpToday, total = xpToday, taps, open, onTap }) => {
+export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void; streak?: number }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0 }) => {
+  // The burst and the energy orb wear the streak tier colour, like Fitty.
+  const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const [still] = useState(reducedMotion);
   const final = levelFor(xpToday);
   // Each tap before the last may lift it one rarity, never past what today earned.
@@ -152,7 +155,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
         {!open && !still && <ChestTwinkles level={level} />}
 
         {/* mounted from the start, hidden, so it is decoded before the energy bursts out */}
-        {!still && <BurstClip play={reward} left="50%" top="52%" size="135%" />}
+        {!still && <BurstClip play={reward} left="50%" top="52%" size="135%" filter={tierLook} />}
 
         {reward && (
           <>
@@ -166,7 +169,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
             </div>
             {still && (
               <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[20%] flex flex-col items-center justify-center">
-                <EnergyOrb size={180} />
+                <EnergyOrb size={180} filter={tierLook} />
                 <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
               </div>
             )}

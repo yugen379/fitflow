@@ -14,7 +14,9 @@ import { FittyErrorBoundary } from './FittyCharacter';
 import { FittySticker } from './FittySticker';
 import { STICKERS, type StickerKind } from './stickerMeta';
 import { cancelSticker, showSticker, waitingStickers, type StickerRequest } from './stickerBus';
-import { pickStickerLine } from './stickerLines';
+import { pickStickerLine, pickTierStickerLine } from './stickerLines';
+import { tierForStreak } from './fittyTier';
+import { TIER_STICKERS, tierPoseFor, type StickerArt } from './tierStickers';
 
 const MAX_A_DAY = 3;
 const GAP_MS = 4 * 60_000;
@@ -59,7 +61,7 @@ const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date
 export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, streak = 0 }) => {
   const { pathname } = useLocation();
   const victory = useVictoryOpen();
-  const [shown, setShown] = useState<{ id: number; kind: StickerKind; line: string } | null>(null);
+  const [shown, setShown] = useState<{ id: number; kind: StickerKind; line: string; art?: StickerArt } | null>(null);
   const now = useRef({ pathname, victory, streak, shown: false });
   now.current = { pathname, victory, streak, shown: shown !== null };
 
@@ -144,19 +146,24 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
       const request = next();
       if (!request) return;
       loading = true;
+      // From Day 7 the owner's colour set for the tier, picked from the same streak as everything else.
+      const tier = tierForStreak(now.current.streak);
+      const pose = tier === 'spark' ? null : tierPoseFor(request.kind);
+      const colour = tier !== 'spark' && pose ? TIER_STICKERS[`${tier}-${pose}`] : undefined;
       const art = new Image();
-      art.src = STICKERS[request.kind].src;
+      art.src = (colour ?? STICKERS[request.kind]).src;
       art.decode().then(() => {
         if (!live || busy() || hasBackHandlers() || !waitingStickers().includes(request)) return;
         cancelSticker(request.kind);
-        const line = pickStickerLine(request.kind, { ...request.context, hour: new Date().getHours(), streak: now.current.streak });
+        const facts = { ...request.context, hour: new Date().getHours(), streak: now.current.streak };
+        const line = colour && tier !== 'spark' && pose ? pickTierStickerLine(tier, pose, facts) : pickStickerLine(request.kind, facts);
         if (!line) return;
         const log = readLog(uid);
         try {
           localStorage.setItem(`ff_sticker_day_${uid}`, JSON.stringify({ day: log.day, kinds: [...log.kinds, request.kind], lastAt: Date.now() }));
         } catch { return; } // cannot count them, so do not show any
         now.current.shown = true;
-        setShown({ id: Date.now(), kind: request.kind, line });
+        setShown({ id: Date.now(), kind: request.kind, line, art: colour });
       }).catch(() => { cancelSticker(request.kind); /* art not cached and offline */ })
         .finally(() => { loading = false; });
     };
@@ -171,7 +178,7 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
   if (!shown || victory) return null;
   return (
     <FittyErrorBoundary key={shown.id} onFail={() => setShown(null)}>
-      <FittySticker kind={shown.kind} line={shown.line} streak={streak} onDone={() => setShown(null)} />
+      <FittySticker kind={shown.kind} line={shown.line} streak={streak} art={shown.art} onDone={() => setShown(null)} />
     </FittyErrorBoundary>
   );
 };

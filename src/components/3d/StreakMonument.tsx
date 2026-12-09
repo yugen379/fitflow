@@ -15,6 +15,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, Color, Mesh, Points } from 'three';
 import { Flame } from 'lucide-react';
+import { streakInk } from '../fitty/fittyTier';
 
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/motion';
@@ -30,7 +31,8 @@ const LIME = '#CCFF00';
 
 const Crystal: React.FC<{ streak: number; isBest: boolean }> = ({ streak, isBest }) => {
   const mesh = useRef<Mesh>(null);
-  const color = useMemo(() => new Color(isBest ? GOLD : LIME), [isBest]);
+  // The crystal wears the streak tier colour, like Fitty and every flame.
+  const color = useMemo(() => new Color(streakInk(streak)), [streak]);
 
   // More facets as the streak grows: detail 0 is an octahedron, 2 is dense.
   const detail = streak >= 30 ? 2 : streak >= 10 ? 1 : 0;
@@ -212,7 +214,7 @@ export const StreakMonument: React.FC<StreakMonumentProps> = ({ streak, bestStre
             {isBest && streak > 0 ? t('Personal best') : t('Current streak')}
           </p>
           <h2 id="streak-heading" className="font-display text-3xl font-bold text-white tracking-tight mt-0.5 inline-flex items-center gap-2">
-            <Flame size={22} style={{ color: isBest ? GOLD : LIME }} aria-hidden="true" />
+            <Flame size={22} style={{ color: streakInk(streak) }} fill="currentColor" aria-hidden="true" />
             <span className="num tabular-nums">{streak}</span>
             <span className="text-lg text-text-dim font-semibold">{streak === 1 ? t('day') : t('days')}</span>
           </h2>

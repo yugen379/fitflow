@@ -7,11 +7,15 @@ import type { FittyTier } from './fittyTier';
 
 export const TIER_EMBLEM: Record<FittyTier, string> = { spark: emblemSpark, blaze: emblemBlaze, frost: emblemFrost, legend: emblemLegend };
 
-/** Sampled from the artwork, for the number, checks and embers on black. */
-export const TIER_INK: Record<FittyTier, string> = { spark: '#9CFF2E', blaze: '#FF6A1F', frost: '#2FE0FF', legend: '#FFD257' };
+/** The owner's strict tier palette (CLAUDE.md section 5; Day 7 Ruby #C4122F chosen 2026-12-09). */
+export const TIER_INK: Record<FittyTier, string> = { spark: '#9DFF00', blaze: '#C4122F', frost: '#0FA3A8', legend: '#FFD700' };
 export const TIER_SPARK: Record<FittyTier, readonly string[]> = {
-  spark: ['#9CFF2E', '#E3FF9A'],
-  blaze: ['#FF4A1C', '#FFB347'],
-  frost: ['#2FE0FF', '#BDF6FF'],
-  legend: ['#FFD257', '#B56CFF'],
+  spark: ['#9DFF00', '#9DFF00'],
+  blaze: ['#C4122F', '#8F001A'],
+  frost: ['#0FA3A8', '#2ED4C7'],
+  legend: ['#FFD700', '#A855F7'],
 };
+/** Ruby is 3.47:1 on black: big numbers only. Small labels on it stay white. */
+export const TIER_LABEL: Record<FittyTier, string> = { spark: '#9DFF00', blaze: '#FFFFFF', frost: '#0FA3A8', legend: '#FFD700' };
+/** The tick drawn on a filled day disc. */
+export const TIER_CHECK: Record<FittyTier, string> = { spark: '#000000', blaze: '#FFFFFF', frost: '#000000', legend: '#000000' };

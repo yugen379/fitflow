@@ -11,7 +11,9 @@ import restSrc from '../../assets/fitty/video/fitty-rest.mp4';
 import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
 import { TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
-import { sfx } from './winSfx';
+import { sfx, soundWanted } from './winSfx';
+import beforeSound from '../../assets/fitty/voice/reentry-before.m4a';
+import chargeSound from '../../assets/fitty/voice/reentry-charge.m4a';
 
 const LIME = '#CCFF00';
 // the footage's own black melts into the screen's
@@ -39,6 +41,19 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
+  // The owner's two sounds (2026-12-09): a low hum while he rests, the charge-up when a way back is chosen.
+  // Same mute switch as the other win sounds.
+  const sounds = useRef<{ before: HTMLAudioElement; charge: HTMLAudioElement } | null>(null);
+  useEffect(() => {
+    if (!soundWanted()) return;
+    const before = new Audio(beforeSound);
+    const charge = new Audio(chargeSound);
+    charge.preload = 'auto';
+    sounds.current = { before, charge };
+    void before.play().catch(() => { /* sound refused: the picture carries on */ });
+    return () => { before.pause(); charge.pause(); sounds.current = null; };
+  }, []);
+
   useEffect(() => {
     first.current?.focus({ preventScroll: true });
     const overflow = document.body.style.overflow;
@@ -61,6 +76,10 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     if (waking) { leave(waking); return; }
     if (reduced()) { go(); return; }
     setWaking(() => go);
+    if (sounds.current) {
+      sounds.current.before.pause();
+      void sounds.current.charge.play().catch(() => {});
+    }
     sfx.open();
     void haptic('success');
     power.current?.play().catch(() => {});

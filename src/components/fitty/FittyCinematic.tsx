@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { tierSuitFilter, type FittyTier } from './fittyTier';
 import cinematicPosterUrl from '../../assets/fitty/fitty-cinematic-poster.webp';
 import endholdBgUrl from '../../assets/fitty/fitty-endhold-bg.webp';
 import endholdFgUrl from '../../assets/fitty/fitty-endhold-fg.webp';
@@ -15,6 +16,8 @@ export interface FittyCinematicProps {
   onError?: () => void;
   onTimeUpdate?: (seconds: number) => void;
   className?: string;
+  /** The streak tier: the intro wears the same colour as Home. */
+  tier?: FittyTier;
 }
 
 interface HoldParticle {
@@ -212,11 +215,14 @@ export const FittyCinematic: React.FC<FittyCinematicProps> = ({
   onError,
   onTimeUpdate,
   className = '',
+  tier = 'spark',
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [holdActive, setHoldActive] = useState(false);
   const spec = CHARGE_VISUALS[charge];
-  const suitFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;
+  const chargeFilter = theme === 'light' ? spec.suitFilterLight : spec.suitFilterDark;
+  const tierFilter = tierSuitFilter(tier, charge, theme);
+  const suitFilter = [chargeFilter, tierFilter].filter((f) => f && f !== 'none').join(' ') || 'none';
 
   useEffect(() => {
     const v = videoRef.current;

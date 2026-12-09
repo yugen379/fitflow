@@ -12,6 +12,7 @@ import { useBackHandler } from '../../lib/backButton';
 import { sfx } from './winSfx';
 import { TIER_VISUALS, tierForStreak, tierSuitFilter } from './fittyTier';
 import { STICKERS, type StickerKind } from './stickerMeta';
+import type { StickerArt } from './tierStickers';
 
 const PAPER = '#F4F7EC';
 const INK = '#06070A';
@@ -23,6 +24,8 @@ export interface FittyStickerProps {
   streak: number;
   /** Called once it has left the screen. */
   onDone: () => void;
+  /** The owner's colour sticker for an evolved tier: already in its colours, so no tint. */
+  art?: StickerArt;
 }
 
 const BLEED = 18;
@@ -37,8 +40,8 @@ const LEAVE_MS = 260;
 /** Seconds after mounting at which he reaches the edge. */
 const LAND = 0.34;
 
-export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, onDone }) => {
-  const art = STICKERS[kind];
+export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, onDone, art: colourArt }) => {
+  const art = colourArt ?? STICKERS[kind];
   const still = useReducedMotion() === true;
   const tier = tierForStreak(streak);
   // Decided once per appearance. The art is mirrored when he takes the other side.
@@ -115,7 +118,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
   const touch = leaving ? 'none' : 'auto';
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[65] overflow-hidden" data-testid="fitty-sticker" data-kind={kind} data-side={side}>
+    <div className="pointer-events-none fixed inset-0 z-[65] overflow-hidden" data-testid="fitty-sticker" data-kind={kind} data-side={side} data-art={colourArt ? tier : 'green'}>
       <motion.div
         className="absolute"
         style={{ width, height, top: spot.y, [side]: -edge }}
@@ -139,7 +142,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
                 draggable={false}
                 onClick={leave}
                 className="h-full w-full select-none"
-                style={{ transformOrigin: pivot, filter: tierSuitFilter(tier, 'full', 'dark'), pointerEvents: touch }}
+                style={{ transformOrigin: pivot, filter: colourArt ? undefined : tierSuitFilter(tier, 'full', 'dark'), pointerEvents: touch }}
                 animate={idle}
                 transition={idleTiming}
               />

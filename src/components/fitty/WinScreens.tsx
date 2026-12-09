@@ -11,7 +11,7 @@ import { FittyVideo } from './FittyVideo';
 import { tierForStreak } from './fittyTier';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
-import { TIER_INK, TIER_SPARK } from './tierArt';
+import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
@@ -160,7 +160,6 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   const from = tierForStreak(yesterday);
   const to = tierForStreak(streak);
   const tier = lit ? to : from;
-  const ink = TIER_INK[tier];
   const perfect = week.length === 7 && week.every((d) => d.state === 'done');
   const today = week.length - 1;
   const weekday = new Intl.DateTimeFormat(getLanguage(), { weekday: 'narrow' });
@@ -220,7 +219,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                   className="absolute inset-0 flex items-center justify-center rounded-full"
                   style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0' }}
                 >
-                  {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color="#000" /> : <Snowflake size={16} color={WHITE} />}
+                  {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color={TIER_CHECK[to]} /> : <Snowflake size={16} color={WHITE} />}
                 </motion.span>
               )}
               {i === today && d.state !== 'missed' && !calm && (
@@ -230,7 +229,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                   transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
               )}
             </motion.span>
-            <span className="text-xs font-semibold" style={{ color: i === today ? ink : DIM }}>{weekday.format(d.date)}</span>
+            <span className="text-xs font-semibold" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{weekday.format(d.date)}</span>
           </motion.div>
         ))}
       </div>

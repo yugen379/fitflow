@@ -6,7 +6,7 @@ import { t } from '../../i18n/i18n';
 import { FittyVideo } from './FittyVideo';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
-import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierApplies, tierForStreak } from './fittyTier';
+import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
 import type { HomeRecoveryInput } from './fittyCharge';
 
 export interface FittyHomeCardProps {
@@ -28,8 +28,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const next = nextEvolution(days);
   const { theme } = useTheme();
   const accent = theme === 'light' ? vis.energyLight : vis.energyDark;
-  const lit = tierApplies(snapshot.level);
-  const flame = lit ? accent : snapshot.visual.energyDark;
+  // One colour for the streak everywhere: the tier's, even when he is tired (owner, 2026-12-10).
+  const flame = accent;
   // Tapping Fitty answers with one short line for a few seconds.
   const [taps, setTaps] = useState(0);
   const [talking, setTalking] = useState(false);

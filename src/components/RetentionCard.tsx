@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Flame, CalendarCheck, TrendingUp, Snowflake } from 'lucide-react';
+import { streakInk } from './fitty/fittyTier';
 import { useAuth } from '../hooks/useAuth';
 import { getRetentionStats } from '../services/analyticsService';
 import { getFreezeStatus, spendStreakFreeze } from '../services/streakFreezeService';
@@ -71,7 +72,7 @@ export const RetentionCard: React.FC = () => {
         <>
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-3.5 flex items-center gap-3">
-              <Flame size={20} className="text-accent shrink-0" />
+              <Flame size={20} className="shrink-0" style={{ color: streakInk(stats.currentStreak) }} fill="currentColor" />
               <div>
                 <p className="num font-display text-2xl font-bold text-white leading-none">{stats.currentStreak}</p>
                 <p className="text-[10px] text-text-dim mt-1">{t('day streak')}</p>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { computeLevel } from '../services/missionUtils';
 import { t } from '../i18n/i18n';
+import { streakInk } from './fitty/fittyTier';
 
 // The XP/Level strip under the Home header. Level and progress are DERIVED from
 // lifetime points via the shared curve (missionUtils.computeLevel) — never from
@@ -82,7 +83,7 @@ export const XPBar: React.FC<{ points?: number; streak?: number }> = ({ points, 
         <span className="num text-[10px] text-text-dim font-medium">
           {info.intoLevel}/{info.toNext}
         </span>
-        {streak !== undefined && <span className="num text-[10px] text-accent font-semibold">{streak || 0}🔥</span>}
+        {streak !== undefined && <span className="num text-[10px] font-semibold" style={{ color: streakInk(streak || 0) }}>{streak || 0}🔥</span>}
       </div>
     </div>
   );

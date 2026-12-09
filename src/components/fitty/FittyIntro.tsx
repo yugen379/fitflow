@@ -8,6 +8,7 @@ import { dayKey, daysBetweenKeys } from '../../services/retentionUtils';
 import { t } from '../../i18n/i18n';
 import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
 import { FittyCinematic } from './FittyCinematic';
+import { tierForStreak } from './fittyTier';
 import { resolveFittyCharge, type FittyChargeLevel } from './fittyCharge';
 import { getTapReactionPool, pickNonRepeating, selectGreetingLine } from './fittyLines';
 import {
@@ -244,6 +245,7 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
               variant="fast"
               charge={activeCharge}
               theme={theme}
+              tier={tierForStreak(liveStreak)}
               muted={true}
               onEnded={() => {
                 if (!authLoading) dismiss();
@@ -298,6 +300,7 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
               move={pres.move}
               face={pres.face}
               theme={theme}
+              tier={tierForStreak(liveStreak)}
               shardBurst={pres.shardBurst}
               lookX={look.x}
               lookY={look.y}
