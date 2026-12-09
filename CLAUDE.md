@@ -68,6 +68,7 @@ Set by the owner after a Gemini review of a phone recording against Duolingo and
 - **Audio:** UI SFX stay crisp and short, honour device mute, and have a one-tap SFX toggle in settings.
 - **UX and retention (Hick's Law):** one single source of truth for the streak count and Energy Orbs (never a flame bar saying 5 and a text saying 4). No duplicate counters, rows or CTAs (no duplicate Daily habits, no duplicate Explore > Recovery link). Your Coach card shows 1 Fitty message and 1 CTA. The trial banner stays subtle and below Today's Mission, never above Fitty or blocking workout or meal logging.
 - **Missed days never shame:** show Low Flow (dim and tired, never dead or angry) and the 5-Day Comeback Quest (a 15-minute express workout reactivates the streak). Rest Day Recharge (sleep, recovery, stress check-in) awards +10 Energy and keeps the streak safe. Missed-streak nudges are capped at 1 per day for 5 days, then auto-pause after Day 5.
+- **Demo first, main app only after approval (owner, 2026-12-09):** every NEW change to Fitty or the UX rules is built first as a variant in the phone demo (`zz-preview/`, opened in Chrome on the test phone over USB, never committed) so the owner can see it and approve it. Do not write the change into the main app code (`src/`) until the owner says it is approved in the chat. Keep each proposal as its own demo button, so the old and new can be compared.
 
 ## Working notes (hard-won, keep)
 
