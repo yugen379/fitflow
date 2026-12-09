@@ -39,7 +39,7 @@ export const levelFor = (points: number): number => {
 
 // Amounts match XP_AWARDS / the old client call sites, so honest users see
 // no change in what they earn.
-export const XP = { meal: 15, workout: 40, wellness: 30, badge: 150, onboarding: 100 };
+export const XP = { meal: 15, workout: 40, wellness: 30, recharge: 10, badge: 150, onboarding: 100 };
 
 /** Per local day, per activity type. Generous for real use, finite for abuse. */
 export const DAILY_CAP: Record<string, number> = {
@@ -93,7 +93,8 @@ const xpForRecord = (reason: Reason, rec: Record<string, any>): number => {
   switch (reason) {
     case "meal": return XP.meal;
     case "workout": return XP.workout;
-    case "wellness": return XP.wellness;
+    // Rest Day Recharge (a wellness log carrying `recharge`) is a lighter check-in: +10.
+    case "wellness": return Array.isArray(rec.recharge) ? XP.recharge : XP.wellness;
     case "water": {
       const ml = Number(rec.amount);
       return Number.isFinite(ml) && ml > 0 ? Math.floor(Math.min(ml, 2000) / 25) : 0;

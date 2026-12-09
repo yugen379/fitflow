@@ -25,6 +25,7 @@ import { TrialBanner } from '../components/TrialBanner';
 import { TodayMission } from '../components/TodayMission';
 import { XPBar } from '../components/XPBar';
 import { FittyHomeCard } from '../components/fitty/FittyHomeCard';
+import { RECHARGE_XP, RestRecharge, rechargedToday } from '../components/fitty/RestRecharge';
 import { StepHubWidget } from '../components/StepHubWidget';
 import { prefetchPath } from '../lib/prefetch';
 import { HydrationDrop } from '../components/HydrationDrop';
@@ -232,6 +233,8 @@ export const Home: React.FC = () => {
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(waterPicker, () => { setWaterPicker(false); return true; });
   const [showRecap, setShowRecap] = useState(false);
+  const [recharge, setRecharge] = useState(false);
+  const [recharged, setRecharged] = useState(() => rechargedToday(profile?.uid));
   const [communityCount, setCommunityCount] = useState<number | null>(null);
 
   const addWater = async (amount = 250) => {
@@ -452,6 +455,19 @@ export const Home: React.FC = () => {
         activeMinutes={summary?.workoutMinutes || 0}
         onAction={onMissionAction}
       />
+
+      {/* Rest Day Recharge (owner rules): offered only while nothing is done today, once a day. */}
+      {!loading && profile?.uid && mission.done === 0 && !recharged && !rechargedToday(profile.uid) && (
+        <button type="button" data-testid="rest-recharge-open" onClick={() => setRecharge(true)}
+          className="-mt-2 flex min-h-[44px] w-full items-center justify-between px-1 text-sm">
+          <span className="text-text-dim">{t('Rest day?')}</span>
+          <span className="font-semibold text-accent">{t('Recharge +{n} Energy', { n: RECHARGE_XP })}</span>
+        </button>
+      )}
+      {recharge && profile?.uid && (
+        <RestRecharge uid={profile.uid} streak={profile.streak || 0}
+          onClose={(done) => { setRecharge(false); if (done) setRecharged(true); }} />
+      )}
 
       {/* Trial notice sits below the mission so Fitty + all 3 missions fit on the first screen. */}
       <TrialBanner />
