@@ -1,3 +1,5 @@
+> **New here? Read [`docs/ABOUT_FITFLOW.md`](docs/ABOUT_FITFLOW.md) first:** what FitFlow is for, everything it has, and how it is built, tested and shipped.
+
 # FitFlow: standing rules for every session
 
 These rules apply automatically to every prompt in this repo. They were set by the owner on 2026-12-04. `DESIGN.md` holds the real tokens they refer to, and `docs/SCORECARD.md` holds the scoring rubric.

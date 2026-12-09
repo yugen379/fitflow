@@ -1,3 +1,5 @@
+> **New here? Read [`docs/ABOUT_FITFLOW.md`](docs/ABOUT_FITFLOW.md) first:** what FitFlow is for, everything it has, and how it is built, tested and shipped.
+
 # AGENTS.md: instructions for Cursor (and any other coding agent) on FitFlow
 
 Written 2026-12-06 as a handoff from Claude Code. Read this whole file before touching anything.
