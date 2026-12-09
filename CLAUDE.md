@@ -60,7 +60,7 @@ Set by the owner after a Gemini review of a phone recording against Duolingo and
 - **Mascot (Fitty):** solid, sealed black cybernetic mask, never an open mouth, teeth or monster face when speaking or transforming. Pure #000000 background on every mascot animation: no grey fog, ground plane, scenery, or visible circle crop or border around Fitty on Home. No watermarks, text or logos baked into clips or stickers.
 - **Tier colours (strict, nothing outside these four palettes):**
   - Day 1-6: #9DFF00
-  - Day 7-13 (Cherry Cola): #2B010B, #540012, #8F001A only. No peach #FF6B7A, no orange, no white-pink #FFE7EA.
+  - Day 7-13 (Cherry Cola): #2B010B, #540012, #8F001A plus the owner-approved Ruby #C4122F (2026-12-09, the Day 7 colour: core, crest rim, streak number and discs; 3.47:1 on black, so large text only, small labels stay white). No peach #FF6B7A, no orange, no white-pink #FFE7EA.
   - Day 14-29 (Teal Ocean): #062C30, #0B6B6E, #0FA3A8, subtle #2ED4C7 only. No white-ice #D9FAF6.
   - Day 30+ (Apex Overdrive): #FFD700 gold and #A855F7 cosmic violet.
   - No muddy brown, grey smoke or black flash frames during evolutions.

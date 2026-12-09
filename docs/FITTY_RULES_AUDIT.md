@@ -22,5 +22,5 @@ Rules: CLAUDE.md section 5. Evidence is from reading the code (grep and file rea
 
 ## Decisions needed from the owner
 
-- **Cherry Cola contrast:** #8F001A on black is about 2.2:1. Proposal: use the palette for fills, rings, glow and art; make numbers and text white.
+- **Cherry Cola (DECIDED 2026-12-09):** the owner chose Ruby #C4122F as the Day 7 colour (version B). Shown in the phone demo (zz-preview/palette.html, port 5232); not yet in src/. Small labels stay white (ruby is 3.47:1 on black).
 - **Accent lime:** change the whole app from #CCFF00 to #9DFF00 (about 56 places), or keep #CCFF00 and apply #9DFF00 only to Fitty?
