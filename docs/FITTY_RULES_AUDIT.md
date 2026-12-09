@@ -16,11 +16,11 @@ Rules: CLAUDE.md section 5. Evidence is from reading the code (grep and file rea
 | 10 | Rest Day Recharge +10 Energy, streak safe | FAIL | Does not exist. Wellness shows a "Recovery logged" toast with no award (Wellness.tsx:109). |
 | 11 | Nudges: 1/day for 5 days, then auto-pause | FAIL | Streak-risk is 1/day (pushJobs.ts:254) but win-back continues at 1/3/7/14/30 days; no 5-day pause (pushJobs.ts:208-271). Server code: do not deploy without the owner. |
 | 12 | Tier palettes exact | FAIL | tierArt.ts and fittyTier.ts use #FF6A1F orange (blaze) and #2FE0FF cyan (frost); art is recoloured with hue-rotate, which cannot make cherry cola. Gold/violet are close but not exact (#FFD257, #B56CFF). |
-| 13 | Accent #9DFF00 | FAIL | The app token is `--color-laser-lime: #CCFF00` (index.css:47) with about 56 hardcoded #CCFF00/#C6FF3D hits in 32 files; #9CFF2E in tierArt. |
+| 13 | App accent | DECIDED, keep #CCFF00 | Owner compared both on the phone (2026-12-09) and kept #CCFF00 for the app; #9DFF00 is Fitty's Day 1-6 colour only. |
 | 14 | Sealed mask, pure #000 clips, no circle crop on Home, no watermark | UNKNOWN | Needs frame checks of the clips and a Home screenshot. The Gemini star watermark is known to be in the new footage. |
 | 15 | No full-screen video for small logs | PASS | Water and meal logs do not open `FittyVictoryStage`. |
 
 ## Decisions needed from the owner
 
 - **Cherry Cola (DECIDED 2026-12-09):** the owner chose Ruby #C4122F as the Day 7 colour (version B). Shown in the phone demo (zz-preview/palette.html, port 5232); not yet in src/. Small labels stay white (ruby is 3.47:1 on black).
-- **Accent lime:** change the whole app from #CCFF00 to #9DFF00 (about 56 places), or keep #CCFF00 and apply #9DFF00 only to Fitty?
+- **Accent lime (DECIDED 2026-12-09):** keep #CCFF00 for the app.
