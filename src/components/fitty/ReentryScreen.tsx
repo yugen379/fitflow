@@ -98,9 +98,9 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
         <div className="relative mx-auto h-full max-w-full" style={{ aspectRatio: '9 / 16', maskImage: SIDES, WebkitMaskImage: SIDES }}>
         {/* the tired loop already carries its dimness and weak flickers */}
         <video src={restSrc} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
-          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 0 : 1, transition: 'opacity 200ms' }} />
+          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 0 : 1, transition: 'opacity 280ms' }} />
         <video ref={power} src={powerSrc} muted playsInline preload="auto" disablePictureInPicture
-          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 1 : 0, transition: 'opacity 200ms' }} />
+          className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 1 : 0, transition: 'opacity 280ms' }} />
         </div>
       </motion.div>
 

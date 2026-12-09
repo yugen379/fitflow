@@ -52,6 +52,23 @@ The target is the standard of top consumer apps: Duolingo for habit and progress
 3. Apply `avoid-ai-design` alongside these rules.
 4. After the change: run the scanner, run the gates below, and test on the phone when it is connected.
 
+## 5. Fitty and FitFlow strict rules (owner, 2026-12-09)
+
+Set by the owner after a Gemini review of a phone recording against Duolingo and the other fitness apps. They apply to every session. Audit status lives in `docs/FITTY_RULES_AUDIT.md`.
+
+- **Theme:** pure #000000 / #0A0D0C dark mode. Primary accent #9DFF00.
+- **Mascot (Fitty):** solid, sealed black cybernetic mask, never an open mouth, teeth or monster face when speaking or transforming. Pure #000000 background on every mascot animation: no grey fog, ground plane, scenery, or visible circle crop or border around Fitty on Home. No watermarks, text or logos baked into clips or stickers.
+- **Tier colours (strict, nothing outside these four palettes):**
+  - Day 1-6: #9DFF00
+  - Day 7-13 (Cherry Cola): #2B010B, #540012, #8F001A only. No peach #FF6B7A, no orange, no white-pink #FFE7EA.
+  - Day 14-29 (Teal Ocean): #062C30, #0B6B6E, #0FA3A8, subtle #2ED4C7 only. No white-ice #D9FAF6.
+  - Day 30+ (Apex Overdrive): #FFD700 gold and #A855F7 cosmic violet.
+  - No muddy brown, grey smoke or black flash frames during evolutions.
+- **Animation playback:** preload the next state clip and bridge swaps with a 0.25s to 0.3s energy flash or cross-fade; never hard-cut or show a black loading frame. A daily app open takes 1.5s or less (fast splash or instant idle); full voice/evolution videos are for onboarding and tier milestones only. Small logs (water, meal, habit) get a 0.5s to 1.2s inline micro-reaction (nod, eye-flare, orb pop), never a full-screen video modal.
+- **Audio:** UI SFX stay crisp and short, honour device mute, and have a one-tap SFX toggle in settings.
+- **UX and retention (Hick's Law):** one single source of truth for the streak count and Energy Orbs (never a flame bar saying 5 and a text saying 4). No duplicate counters, rows or CTAs (no duplicate Daily habits, no duplicate Explore > Recovery link). Your Coach card shows 1 Fitty message and 1 CTA. The trial banner stays subtle and below Today's Mission, never above Fitty or blocking workout or meal logging.
+- **Missed days never shame:** show Low Flow (dim and tired, never dead or angry) and the 5-Day Comeback Quest (a 15-minute express workout reactivates the streak). Rest Day Recharge (sleep, recovery, stress check-in) awards +10 Energy and keeps the streak safe. Missed-streak nudges are capped at 1 per day for 5 days, then auto-pause after Day 5.
+
 ## Working notes (hard-won, keep)
 
 - **Gates:** `npm run lint`, `proof:ui`, `proof:csp`, `proof:flows`, `proof:i18n`, `proof:mealmath`, `proof:backhandlers`, `proof:perf`. Emulator proofs need `JAVA_HOME` set to Android Studio's `jbr` on PATH, and free ports 8080/9099/9150 (a leftover Firestore emulator makes them fail with "port taken").
