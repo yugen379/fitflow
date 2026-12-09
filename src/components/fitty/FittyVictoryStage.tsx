@@ -143,7 +143,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const showStill = useCallback(() => setStill(true), []);
   const [data, setData] = useState<WinData | null>(null);
   const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
-  const [index, setIndex] = useState(0);
+  // Steps already shown, by name: a step that appears late (XP arriving after a
+  // slow award) is shown next, and nothing already seen is ever shown again.
+  const [passed, setPassed] = useState<Step[]>([]);
   // XP this win actually awarded; the battery screen only appears for a real gain.
   const [gained, setGained] = useState(0);
   useEffect(() => {
@@ -195,12 +197,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     }
     return list;
   }, [kind, stats, streak, seen, data, xpToday, gained]);
-  const step = steps[Math.min(index, steps.length - 1)];
-  const last = index >= steps.length - 1;
+  const remaining = steps.filter((s) => !passed.includes(s));
+  const step = remaining[0] ?? steps[steps.length - 1];
+  const last = remaining.length <= 1;
   const advance = useCallback(() => {
     if (last) onClose();
-    else setIndex((n) => n + 1);
-  }, [last, onClose]);
+    else setPassed((p) => [...p, step]);
+  }, [last, onClose, step]);
 
   useEffect(() => {
     if (step === 'streak' && data) {

@@ -9,7 +9,7 @@ import { useLocation } from 'react-router-dom';
 import { hasBackHandlers } from '../../lib/backButton';
 import { getStreakState } from '../../services/analyticsService';
 import { dayKey } from '../../services/retentionUtils';
-import { FITTY_VICTORY_EVENT, useVictoryOpen } from './fittyVictory';
+import { useVictoryOpen } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
 import { FittySticker } from './FittySticker';
 import { STICKERS, type StickerKind } from './stickerMeta';
@@ -28,8 +28,12 @@ const BREAK_DAYS = 3;
 
 const ORDER: readonly StickerKind[] = ['peek', 'wave', 'flex', 'thumbs', 'point', 'bottle'];
 const HOME_ONLY: ReadonlySet<StickerKind> = new Set<StickerKind>(['peek', 'wave', 'point', 'bottle']);
+// Each request outlives the gap between stickers, so one asked for soon after
+// another waits its turn instead of quietly expiring (they used to be shorter
+// than GAP_MS, so most never showed).
 const KEEPS_MS: Record<StickerKind, number> = {
-  peek: 120_000, wave: 120_000, flex: 180_000, thumbs: 90_000, point: 90_000, bottle: 90_000,
+  peek: GAP_MS + 120_000, wave: GAP_MS + 120_000, flex: GAP_MS + 180_000,
+  thumbs: GAP_MS + 90_000, point: GAP_MS + 90_000, bottle: GAP_MS + 90_000,
 };
 const NO_ROUTES = ['/onboarding', '/track-activity', '/lab', '/pro'];
 
@@ -92,15 +96,8 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
     return () => { live = false; document.removeEventListener('visibilitychange', look); };
   }, [uid]);
 
-  // A workout or a streak step: he flexes once the win screens are gone.
-  useEffect(() => {
-    const onWin = (e: Event) => {
-      const kind = (e as CustomEvent<unknown>).detail;
-      if (kind === 'workout' || kind === 'streak' || kind === 'evolve') showSticker('flex');
-    };
-    window.addEventListener(FITTY_VICTORY_EVENT, onWin);
-    return () => window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
-  }, []);
+  // The flex after a win is asked for by FittyVictoryWatcher, which sees every
+  // full-screen win (the event here only ever carried workouts).
 
   useEffect(() => {
     if (!uid) return;

@@ -9,6 +9,7 @@ import { t } from '../../i18n/i18n';
 import { FittyCharacter, FittyErrorBoundary } from './FittyCharacter';
 import { FittyCinematic } from './FittyCinematic';
 import { tierForStreak } from './fittyTier';
+import { setIntroOpen } from './fittyVictory';
 import { resolveFittyCharge, type FittyChargeLevel } from './fittyCharge';
 import { getTapReactionPool, pickNonRepeating, selectGreetingLine } from './fittyLines';
 import {
@@ -82,6 +83,10 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
   const [videoFailed, setVideoFailed] = useState(false);
   const swipeStartY = useRef<number | null>(null);
   const dismissedRef = useRef(false);
+  useEffect(() => {
+    setIntroOpen(visible);
+    return () => setIntroOpen(false);
+  }, [visible]);
   const useFastCinematic =
     !reduced &&
     decisionRef.current.variant === 'full' &&

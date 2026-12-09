@@ -25,8 +25,9 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
   const [daysSnap, freezes, summary, synced] = await Promise.all([
     getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
     getFreezeDays(uid).catch(() => [] as string[]),
-    getDailySummary(uid),
-    fetchStepDay(uid, dayKey(today)),
+    // A weak signal after the gym must not cost the quests and chest.
+    getDailySummary(uid).catch(() => null),
+    fetchStepDay(uid, dayKey(today)).catch(() => 0),
   ]);
   // Home's live count if it has been open, else today's synced total.
   const steps = Math.max(stepsKnownFor(uid, dayKey(today)) ?? 0, synced) || null;

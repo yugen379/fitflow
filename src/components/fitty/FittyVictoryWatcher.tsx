@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { FITTY_VICTORY_EVENT, isFittyTaskKind, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
+import { showSticker } from './stickerBus';
 import { tierForStreak } from './fittyTier';
 import { dayKey } from '../../services/retentionUtils';
 
@@ -28,10 +29,13 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     if (kind === 'meal') setMeal((n) => n + 1);
     else setQueue((q) => {
       if (q.includes(kind)) return q;
-      // a workout or step win already carries its own streak screen
-      if (kind === 'streak' && q.some((k) => k === 'workout' || k === 'steps')) return q;
+      // a workout or step win already carries its own streak screen (the evolve
+      // colour change included), so neither plays twice
+      if ((kind === 'streak' || kind === 'evolve') && q.some((k) => k === 'workout' || k === 'steps')) return q;
       return [...q, kind];
     });
+    // He flexes once the win screens are gone (StickerHost waits for them).
+    if (kind !== 'meal') showSticker('flex');
   }, []);
   const next = useCallback(() => setQueue((q) => q.slice(1)), []);
   const closeMeal = useCallback(() => setMeal(0), []);

@@ -55,3 +55,19 @@ export const useVictoryOpen = (): boolean =>
     (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
     () => fullScreenOpen,
   );
+
+// ── The app-open intro ─────────────────────────────────────────────────────
+// Screens that would open at launch (re-entry) wait until the intro has gone,
+// so its sound and focus never start underneath it.
+let introOpen = false;
+const introListeners = new Set<() => void>();
+export const setIntroOpen = (open: boolean): void => {
+  if (open === introOpen) return;
+  introOpen = open;
+  introListeners.forEach((l) => l());
+};
+export const useIntroOpen = (): boolean =>
+  useSyncExternalStore(
+    (l) => { introListeners.add(l); return () => { introListeners.delete(l); }; },
+    () => introOpen,
+  );

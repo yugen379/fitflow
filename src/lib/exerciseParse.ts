@@ -35,7 +35,8 @@ export const parseExercise = (raw: unknown): ParsedExercise => {
 
   // Judge the clean name only: the prose ("using light weights or water
   // bottles") would otherwise flip a decision either way.
-  const bodyweight = BODYWEIGHT.test(name) && !LOADED.test(name);
+  // An explicit flag wins (translated names can't be read by the English test).
+  const bodyweight = obj.bodyweight === true || (BODYWEIGHT.test(name) && !LOADED.test(name));
   const out: ParsedExercise = {
     ...obj,
     name,

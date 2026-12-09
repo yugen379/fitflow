@@ -288,14 +288,16 @@ export const Workout: React.FC = () => {
     if (!exercises.length) return;
     planStartedRef.current = plan;
     navigate(location.pathname, { replace: true, state: null });
-    startSession(plan.name || 'Custom Stack', exercises.map((e: any) => ({
+    // A plan may name an English workout type (for calories and analytics) apart from its shown title.
+    startSession(plan.type || plan.name || 'Custom Stack', exercises.map((e: any) => ({
       id: e.id,
       name: e.name,
       sets: e.sets,
       reps: e.reps,
       weight: e.weight,
       superset: e.superset,
-    })));
+      ...(e.bodyweight === true ? { bodyweight: true } : {}),
+    })), plan.type ? plan.name : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 

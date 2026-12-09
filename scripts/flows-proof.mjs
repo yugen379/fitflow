@@ -201,6 +201,14 @@ const dismissLvl = async () => {
   await page.waitForTimeout(900);
   const go = page.locator('[role="dialog"][aria-label^="Level"] button');
   if (await go.count()) { await go.first().click().catch(() => {}); await page.waitForTimeout(500); }
+  // The first logged meal raises the streak 0 -> 1, and Fitty's streak screen
+  // (full screen, by design) follows about 2.5 s later. Wait for it and tap through.
+  for (let i = 0; i < 12; i++) {
+    const win = page.locator('[data-testid="fitty-victory"]');
+    if (!(await win.count())) { if (i >= 6) break; await page.waitForTimeout(500); continue; }
+    await win.locator('button.btn-slab').last().click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(700);
+  }
 };
 await dismissLvl();
 let editErr = '';

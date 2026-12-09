@@ -465,7 +465,7 @@ export const Home: React.FC = () => {
         </button>
       )}
       {recharge && profile?.uid && (
-        <RestRecharge uid={profile.uid} streak={profile.streak || 0}
+        <RestRecharge uid={profile.uid} streak={profile.streak || 0} points={profile.points || 0}
           onClose={(done) => { setRecharge(false); if (done) setRecharged(true); }} />
       )}
 

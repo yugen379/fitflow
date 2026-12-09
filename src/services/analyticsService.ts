@@ -31,9 +31,16 @@ import { getLanguage } from '../i18n/i18n';
  */
 let recordedFor: { uid: string; day: string; visit: boolean } | null = null;
 
-/** Days the user DID something. Older markers carry neither flag and count. */
+/**
+ * Days the user DID something: only markers flagged `acted`.
+ *
+ * Older builds (up to v1.6.17, still on Play) wrote a flagless marker on every
+ * app OPEN, so counting flagless markers turned "opened the app 8 days" into an
+ * 8-day streak for someone who had done nothing (owner, 2026-12-10: "today is
+ * supposed to be day 1"). Every action since v1.6.18 writes `acted: true`.
+ */
 export const streakDaysOf = (markers: Array<Record<string, unknown>>): string[] =>
-  markers.filter((m) => m.acted === true || m.visit !== true)
+  markers.filter((m) => m.acted === true)
     .map((m) => m.day).filter((d): d is string => typeof d === 'string');
 
 /** Where the streak stands right now, from the markers themselves. */

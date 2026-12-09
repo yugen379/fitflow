@@ -9,13 +9,14 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firestore';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
-import { awardXp } from '../../services/xpService';
+import { awardFor, awardXp } from '../../services/xpService';
 import { checkAndUpdateStreak } from '../../services/dataService';
 import { dayKey } from '../../services/retentionUtils';
 import { reportSwallowed } from '../../lib/telemetry';
 import { t } from '../../i18n/i18n';
 import { EnergyOrb } from './EnergyOrb';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
+import { XpCharge } from './XpCharge';
 
 export const RECHARGE_XP = 10;
 const doneKey = (uid: string) => `ff_recharge_${uid}`;
@@ -28,9 +29,11 @@ export const rechargedToday = (uid?: string): boolean => {
 
 type Pick = 'sleep' | 'recovery' | 'calm';
 
-export const RestRecharge: React.FC<{ uid: string; streak: number; onClose: (recharged: boolean) => void }> = ({ uid, streak, onClose }) => {
+export const RestRecharge: React.FC<{ uid: string; streak: number; points: number; onClose: (recharged: boolean) => void }> = ({ uid, streak, points, onClose }) => {
   const [picked, setPicked] = useState<Pick[]>([]);
   const [state, setState] = useState<'pick' | 'saving' | 'done'>('pick');
+  // After collecting, Fitty charges up exactly like the workout win's XP charge.
+  const [charge, setCharge] = useState<{ gained: number; total: number } | null>(null);
   const first = useRef<HTMLButtonElement | null>(null);
   const finished = state === 'done';
   useBackHandler(true, () => { onClose(finished); return true; });
@@ -57,7 +60,12 @@ export const RestRecharge: React.FC<{ uid: string; streak: number; onClose: (rec
       void checkAndUpdateStreak(uid).catch(() => {}); // a rest day keeps the streak
       void awardXp(uid, 'wellness', ref.id);
       void haptic('success');
+      // What the server actually gave (10 once the recharge rule is deployed); never wait long.
+      const result = await Promise.race([awardFor(ref.id), new Promise<null>((r) => window.setTimeout(() => r(null), 2500))]);
+      const gained = result && result.awarded > 0 ? result.awarded : RECHARGE_XP;
+      const total = result && result.points > 0 ? result.points : points + gained;
       setState('done');
+      setCharge({ gained, total });
     } catch (err) {
       reportSwallowed('restRecharge.save', err, { uid });
       setState('pick');
@@ -75,6 +83,16 @@ export const RestRecharge: React.FC<{ uid: string; streak: number; onClose: (rec
       </button>
     );
   };
+
+  if (charge) {
+    return (
+      <div role="dialog" aria-modal="true" aria-label={t('Rest day recharge')} data-testid="rest-recharge-charge"
+        className="fixed inset-0 z-[115] flex flex-col items-center px-6 pb-8" style={{ background: '#000' }}>
+        <XpCharge gained={charge.gained} total={charge.total} streak={streak} />
+        <button type="button" className="btn-slab h-[52px] w-full max-w-xs shrink-0" onClick={() => onClose(true)}>{t('Continue')}</button>
+      </div>
+    );
+  }
 
   return (
     <div role="dialog" aria-modal="true" aria-label={t('Rest day recharge')} data-testid="rest-recharge"
