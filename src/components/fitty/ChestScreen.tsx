@@ -151,6 +151,9 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
         )}
         {!open && !still && <ChestTwinkles level={level} />}
 
+        {/* mounted from the start, hidden, so it is decoded before the energy bursts out */}
+        {!still && <BurstClip play={reward} left="50%" top="52%" size="135%" />}
+
         {reward && (
           <>
             <div className="pointer-events-none absolute inset-x-0 top-[8%] text-center">
@@ -167,7 +170,6 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
                 <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
               </div>
             )}
-            {!still && <BurstClip left="50%" top="52%" size="135%" />}
             {/* the open chest the energy bursts out of; its mouth sits on `floor` */}
             {!still && (
               <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">
