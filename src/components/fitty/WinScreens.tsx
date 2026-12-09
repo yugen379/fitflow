@@ -27,8 +27,7 @@ const GOLD = '#FFB800';
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
-// the slanted cut of the emblems' blades, shared by the week and the quest bars
-const BLADE = 'polygon(18% 0, 100% 0, 82% 100%, 0 100%)';
+// the slanted cut of the emblems' blades, used by the quest bars
 const BAR = 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)';
 const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
 
@@ -200,10 +199,10 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
           <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
             initial={calm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
             transition={{ ...POP, delay: WEEK_AT / 1000 + i * 0.035 }}>
-            <motion.span className="relative flex h-11 w-full"
+            <motion.span className="relative mx-auto flex h-10 w-10"
               animate={perfect && !calm ? { y: [0, -12, 0] } : { y: 0 }}
               transition={{ duration: 0.34, delay: PERFECT_AT / 1000 + i * 0.05 }}>
-              <span className="absolute inset-0" style={{ background: LINE, clipPath: BLADE }} />
+              <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
               {d.state !== 'missed' && (
                 <motion.span
                   {...(calm ? { initial: false as const }
@@ -214,12 +213,12 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                         transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], delay: STAMP_AT / 1000 - 0.12 },
                       }
                       : {
-                        initial: { scaleY: 0 },
-                        animate: { scaleY: 1 },
+                        initial: { scale: 0 },
+                        animate: { scale: 1 },
                         transition: { ...POP, delay: (FILL_AT + i * FILL_GAP) / 1000 },
                       })}
-                  className="absolute inset-0 flex origin-bottom items-center justify-center"
-                  style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0', clipPath: BLADE, originY: i === today ? 0.5 : 1 }}
+                  className="absolute inset-0 flex items-center justify-center rounded-full"
+                  style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0' }}
                 >
                   {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color="#000" /> : <Snowflake size={16} color={WHITE} />}
                 </motion.span>
