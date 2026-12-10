@@ -7,6 +7,7 @@ import { t } from '../../i18n/i18n';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
 import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
+import { BurstClip } from './BurstClip';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
@@ -29,6 +30,8 @@ export interface FittyVictoryStageProps {
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is under 7s
+/** Later wins the same day: a 1.4s hit instead of the full clip (Duolingo keeps every win short). */
+const QUICK_MS = 1400;
 
 /** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
@@ -140,6 +143,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const [still, setStill] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [ended, setEnded] = useState(false);
   const showStill = useCallback(() => setStill(true), []);
+  // Owner (2026-12-11): the full clip is for the first win of the day (and an
+  // evolution); after that, the win is a quick hit so it never feels like waiting.
+  const [quick] = useState(() => kind !== 'evolve' && read(`ff_win_clip_${uid}`) === today);
   const [data, setData] = useState<WinData | null>(null);
   const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
   // Steps already shown, by name: a step that appears late (XP arriving after a
@@ -240,14 +246,15 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     });
   };
   // With no footage to follow, one buzz says the same thing.
-  useEffect(() => { if (still && step === 'clip') void haptic('success'); }, [still, step]);
+  useEffect(() => { if ((still || quick) && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
   // The jump moves on by itself; the reward screens wait for the user.
   useEffect(() => {
     if (step !== 'clip') return;
-    const wait = ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
+    if (!quick) write(`ff_win_clip_${uid}`, today);
+    const wait = quick ? QUICK_MS : ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
     const timer = window.setTimeout(advance, wait);
     return () => window.clearTimeout(timer);
-  }, [step, advance, still, ended]);
+  }, [step, advance, still, ended, quick, uid, today]);
   // A real modal: focus its main control, keep Tab inside, Escape closes, and
   // the page behind does not scroll.
   useEffect(() => {
@@ -319,10 +326,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       >
         {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
       </button>
+      {/* each screen fades in (0.25s) instead of cutting hard */}
+      <motion.div key={step} className="flex w-full flex-1 min-h-0 flex-col items-center justify-center"
+        initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
       {step === 'clip' && (
         <>
-          <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
-            <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
+          <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
+            <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
+            {quick && !still && <BurstClip left="50%" top="55%" size="120%" filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
@@ -334,6 +345,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as 0 | 1 | 2} />}
+      </motion.div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
         initial={chestOpen ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}
