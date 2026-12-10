@@ -22,6 +22,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { INTERACTIVE } from "./capacity";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
+import { markFriendStreaksActed } from "./friendStreaks";
 
 // --- Level curve. MUST match src/services/missionUtils.ts (proof:backend
 // asserts the two agree for every total from 0 to 500,000). ----------------
@@ -72,6 +73,8 @@ const RECORD_COLLECTION: Record<string, string> = {
 
 type Reason = "meal" | "workout" | "water" | "wellness" | "run" | "badge" | "onboarding";
 const REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run", "badge", "onboarding"];
+/** Reasons that are something the user DID today (badges and onboarding are not). */
+const ACTED_REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run"];
 
 export interface XpResult {
   awarded: number;
@@ -208,5 +211,13 @@ export const awardXp = onCall(INTERACTIVE, async (request): Promise<XpResult> =>
   if (reason !== "onboarding" && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
     throw new HttpsError("invalid-argument", "Bad record id");
   }
-  return awardXpFor(uid, reason as Reason, id);
+  const result = await awardXpFor(uid, reason as Reason, id);
+  // Friend streaks: a real action (the record was checked above; a forged one
+  // threw) marks today on the caller's friend streaks. A reward on top of the
+  // award, so it can never fail it. Awaited: work left running after a v2
+  // function returns can be cut off.
+  if (ACTED_REASONS.includes(reason as Reason)) {
+    try { await markFriendStreaksActed(uid); } catch (e) { console.error("friend streak mark failed", uid, e); }
+  }
+  return result;
 });

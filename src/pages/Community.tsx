@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Flag, Ban, Users } from 'lucide-react';
+import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Flag, Ban, Users, Flame, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { likePost, blockUser, reportContent } from '../services/dataService';
@@ -17,6 +17,14 @@ import { Avatar } from '../components/Avatar';
 import { useToast } from '../hooks/useToast';
 import { haptic } from '../lib/haptics';
 import { t } from '../i18n/i18n';
+import { FriendStreaksSection } from '../components/FriendStreaksSection';
+import {
+  FriendStreak, friendStreakErrorMessage, inviteFriendStreak, watchFriendStreaks,
+} from '../services/friendStreakService';
+import { FollowGraph, followUser, unfollowUser, watchFollowGraph } from '../services/followService';
+
+/** Where I stand with another user, for the follow / streak buttons. */
+type Relation = 'self' | 'blocked' | 'none' | 'following' | 'mutual' | 'paired';
 
 export const Community: React.FC = () => {
   const { user } = useAuth();
@@ -71,6 +79,63 @@ export const Community: React.FC = () => {
     () => posts.filter(p => !blockedIds.has(p.userId)),
     [posts, blockedIds],
   );
+
+  // Friend streaks + the follow graph they are built on (mutual follows only).
+  const [friendStreaks, setFriendStreaks] = useState<FriendStreak[] | null>(null);
+  const [graph, setGraph] = useState<FollowGraph>({ following: new Set(), followers: new Set() });
+  const [socialBusy, setSocialBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (!uid) { setFriendStreaks(null); return; }
+    const unsubStreaks = watchFriendStreaks(uid, setFriendStreaks, () => setFriendStreaks([]));
+    const unsubGraph = watchFollowGraph(uid, setGraph, () => { /* follow buttons stay in their last state */ });
+    return () => {
+      safeUnsubscribe(unsubStreaks);
+      safeUnsubscribe(unsubGraph);
+    };
+  }, [uid]);
+
+  const relationTo = (other: string): Relation => {
+    if (!uid || !other || other === uid) return 'self';
+    if (blockedIds.has(other)) return 'blocked';
+    if (friendStreaks?.some((s) => s.partnerUid === other)) return 'paired';
+    if (!graph.following.has(other)) return 'none';
+    return graph.followers.has(other) ? 'mutual' : 'following';
+  };
+
+  const handleFollow = async (other: string, name: string) => {
+    if (!uid || socialBusy) return;
+    const rel = relationTo(other);
+    if (rel === 'self' || rel === 'blocked') return;
+    if (rel !== 'none' && !window.confirm(t('Unfollow {name}?', { name }))) return;
+    haptic('light');
+    setSocialBusy(other);
+    try {
+      if (rel === 'none') {
+        await followUser(uid, other);
+        showToast(t('Following {name}', { name }), 'success');
+      } else {
+        await unfollowUser(uid, other);
+      }
+    } catch {
+      showToast(t('Something went wrong. Try again.'), 'error');
+    } finally {
+      setSocialBusy(null);
+    }
+  };
+
+  const handleInviteStreak = async (other: string, name: string) => {
+    if (!uid || socialBusy || relationTo(other) !== 'mutual') return;
+    haptic('medium');
+    setSocialBusy(other);
+    try {
+      await inviteFriendStreak(other);
+      showToast(t('Friend streak invite sent to {name}', { name }), 'success');
+    } catch (e) {
+      showToast(friendStreakErrorMessage(e), 'error');
+    } finally {
+      setSocialBusy(null);
+    }
+  };
 
   const handleLike = async (postId: string) => {
     if (!user) return;
@@ -144,6 +209,8 @@ export const Community: React.FC = () => {
         </div>
       </header>
 
+      {uid && <FriendStreaksSection uid={uid} streaks={friendStreaks} />}
+
       <AnimatePresence mode="wait">
         {activeTab === 'Feed' ? (
           <motion.div 
@@ -169,6 +236,9 @@ export const Community: React.FC = () => {
                   onReport={() => setReportTarget(post)}
                   onBlock={() => handleBlock(post)}
                   isOwnPost={user?.uid === post.userId}
+                  relation={relationTo(post.userId)}
+                  onFollow={() => handleFollow(post.userId, post.username)}
+                  onInviteStreak={() => handleInviteStreak(post.userId, post.username)}
                 />
               ))
             ) : (
@@ -191,8 +261,8 @@ export const Community: React.FC = () => {
           >
             {leaderboard.map((u, i) => (
               <div key={u.id} className="glass flex items-center justify-between p-4 relative overflow-hidden">
-                <div className="flex items-center gap-3 z-10">
-                  <div className={`num w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold ${
+                <div className="flex items-center gap-3 z-10 min-w-0">
+                  <div className={`num w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-sm font-bold ${
                     i === 0 ? 'bg-accent text-bg' :
                     i === 1 ? 'bg-white/[0.08] text-white' :
                     i === 2 ? 'bg-accent-2/15 text-accent-2' :
@@ -200,17 +270,26 @@ export const Community: React.FC = () => {
                   }`}>
                     {i + 1}
                   </div>
-                  <div className="w-9 h-9 rounded-full border border-white/10 overflow-hidden">
+                  <div className="w-9 h-9 shrink-0 rounded-full border border-white/10 overflow-hidden">
                     <Avatar src={u.photoURL} name={u.displayName} size={36} />
                   </div>
-                  <div>
-                    <p className="text-white font-medium text-sm">{u.displayName}</p>
+                  <div className="min-w-0">
+                    <p className="text-white font-medium text-sm truncate">{u.displayName}</p>
                     <p className="num text-xs text-text-dim mt-0.5">🔥 {t('{n} day streak', { n: u.streak || 0 })}</p>
                   </div>
                 </div>
-                <div className="text-right z-10">
-                  <p className="num font-display text-base font-bold text-white leading-none">{u.points || 0}</p>
-                  <p className="text-xs text-accent font-medium mt-1">XP</p>
+                <div className="flex items-center gap-3 z-10">
+                  <SocialButton
+                    relation={relationTo(u.id)}
+                    busy={socialBusy === u.id}
+                    name={u.displayName || t('Athlete')}
+                    onFollow={() => handleFollow(u.id, u.displayName || t('Athlete'))}
+                    onInviteStreak={() => handleInviteStreak(u.id, u.displayName || t('Athlete'))}
+                  />
+                  <div className="text-right">
+                    <p className="num font-display text-base font-bold text-white leading-none">{u.points || 0}</p>
+                    <p className="text-xs text-accent font-medium mt-1">XP</p>
+                  </div>
                 </div>
               </div>
             ))}
@@ -239,6 +318,40 @@ export const Community: React.FC = () => {
   );
 };
 
+/**
+ * Follow / start-a-streak control on a leaderboard row. One button at a time:
+ * Follow, then (once they follow back) Start streak. "Following" while waiting
+ * for a follow back; tapping it offers to unfollow. Nothing for yourself, for
+ * someone you blocked, or once a streak or invite with them exists.
+ */
+const SocialButton: React.FC<{
+  relation: Relation;
+  busy: boolean;
+  name: string;
+  onFollow: () => void;
+  onInviteStreak: () => void;
+}> = ({ relation, busy, name, onFollow, onInviteStreak }) => {
+  if (relation === 'self' || relation === 'blocked' || relation === 'paired') return null;
+  if (relation === 'mutual') {
+    return (
+      <button onClick={onInviteStreak} disabled={busy}
+        className="h-11 px-3 rounded-full bg-accent text-bg text-xs font-semibold flex items-center gap-1 disabled:opacity-60"
+        aria-label={t('Start a friend streak with {name}', { name })}>
+        <Flame size={14} aria-hidden="true" /> {t('Streak')}
+      </button>
+    );
+  }
+  return (
+    <button onClick={onFollow} disabled={busy}
+      className={cn('h-11 px-3 rounded-full text-xs font-semibold flex items-center gap-1 border disabled:opacity-60',
+        relation === 'none' ? 'border-accent/60 text-accent' : 'border-white/[0.12] text-text-dim')}
+      aria-label={relation === 'none' ? t('Follow {name}', { name }) : t('Unfollow {name}', { name })}>
+      {relation === 'none' && <UserPlus size={14} aria-hidden="true" />}
+      {relation === 'none' ? t('Follow') : t('Following')}
+    </button>
+  );
+};
+
 const PostCard: React.FC<{
   post: Post,
   onLike: () => void,
@@ -247,8 +360,11 @@ const PostCard: React.FC<{
   onShare: () => void,
   onReport: () => void,
   onBlock: () => void,
-  isOwnPost: boolean
-}> = ({ post, onLike, onEdit, onComment, onShare, onReport, onBlock, isOwnPost }) => {
+  isOwnPost: boolean,
+  relation: Relation,
+  onFollow: () => void,
+  onInviteStreak: () => void,
+}> = ({ post, onLike, onEdit, onComment, onShare, onReport, onBlock, isOwnPost, relation, onFollow, onInviteStreak }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -291,7 +407,23 @@ const PostCard: React.FC<{
           <MoreHorizontal size={18} />
         </button>
         {!isOwnPost && menuOpen && (
-          <div className="absolute right-0 top-10 z-20 w-44 bg-surface-2 border border-white/[0.08] rounded-xl shadow-2xl overflow-hidden py-1">
+          <div className="absolute right-0 top-10 z-20 w-52 bg-surface-2 border border-white/[0.08] rounded-xl shadow-2xl overflow-hidden py-1">
+            {(relation === 'none' || relation === 'following' || relation === 'mutual') && (
+              <button
+                onClick={() => { setMenuOpen(false); onFollow(); }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-white hover:bg-white/[0.05] transition-colors"
+              >
+                <UserPlus size={15} className="text-accent" /> {relation === 'none' ? t('Follow {name}', { name: post.username }) : t('Unfollow {name}', { name: post.username })}
+              </button>
+            )}
+            {relation === 'mutual' && (
+              <button
+                onClick={() => { setMenuOpen(false); onInviteStreak(); }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-white hover:bg-white/[0.05] transition-colors"
+              >
+                <Flame size={15} className="text-accent" /> {t('Start a friend streak')}
+              </button>
+            )}
             <button
               onClick={() => { setMenuOpen(false); onReport(); }}
               className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-white hover:bg-white/[0.05] transition-colors"
