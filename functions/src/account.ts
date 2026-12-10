@@ -104,13 +104,14 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   // and the user's weekly numbers go with them).
   await removeUserFromAllSquads(uid);
 
-  // Leagues: drop the user from their group's standings and their league status.
-  await removeUserFromLeagues(uid);
-
   // The user doc and every subcollection (progression, blocks, following,
   // followers, xp_awards, xp_days). The public mirror is removed explicitly
   // rather than left to the syncPublicProfile trigger.
   await db.recursiveDelete(userRef);
+
+  // Leagues: after the XP ledger is gone, so an award trigger still in flight
+  // finds no ledger doc and cannot put the user back into a group.
+  await removeUserFromLeagues(uid);
   await db.doc(`public_profiles/${uid}`).delete();
 };
 
