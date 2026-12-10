@@ -19,6 +19,7 @@ import { tierForStreak } from './fittyTier';
 import { TIER_STICKERS, tierPoseFor, type StickerArt } from './tierStickers';
 import { currentSheetScene, pickSceneLine, sceneKindFor, sceneForPath, type Scene } from './stickerScenes';
 import { t } from '../../i18n/i18n';
+import { voiceFor, type VoiceLine } from './voiceLines';
 
 const MAX_A_DAY = 3;
 const GAP_MS = 4 * 60_000;
@@ -58,7 +59,7 @@ const readSceneLog = (uid: string): SceneLog => {
   return { day: today, scenes: [], lastAt: 0 };
 };
 
-interface Shown { id: number; kind: StickerKind; line: string; art?: StickerArt; voice?: 'goodjob'; scene?: Scene; sheet?: boolean }
+interface Shown { id: number; kind: StickerKind; line: string; art?: StickerArt; voice?: VoiceLine | null; scene?: Scene; sheet?: boolean }
 
 interface DayLog { day: string; kinds: StickerKind[]; lastAt: number }
 
@@ -186,7 +187,8 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
         } catch { return; } // cannot count them, so do not show any
         now.current.shown = true;
         setShown({
-          id: Date.now(), kind, line: pickSceneLine(here.scene), scene: here.scene, sheet: here.sheet, art: colour,
+          ...(() => { const l = pickSceneLine(here.scene); return { line: l.text, voice: voiceFor(l.english) }; })(),
+          id: Date.now(), kind, scene: here.scene, sheet: here.sheet, art: colour,
         });
       }).catch(() => { /* art not cached and offline */ })
         .finally(() => { loading = false; });
@@ -231,7 +233,8 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
         if (!live || busy() || hasBackHandlers() || !waitingStickers().includes(request)) return;
         cancelSticker(request.kind);
         const facts = { ...request.context, hour: new Date().getHours(), streak: now.current.streak };
-        const voice = request.kind === 'thumbs' && Math.random() < VOICE_SHARE;
+        const recorded = voiceFor('Good job, buddy!');
+        const voice = request.kind === 'thumbs' && recorded !== null && Math.random() < VOICE_SHARE;
         const line = voice ? t('Good job, buddy!')
           : colour && tier !== 'spark' && pose ? pickTierStickerLine(tier, pose, facts) : pickStickerLine(request.kind, facts);
         if (!line) return;
@@ -240,7 +243,7 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
           localStorage.setItem(`ff_sticker_day_${uid}`, JSON.stringify({ day: log.day, kinds: [...log.kinds, request.kind], lastAt: Date.now() }));
         } catch { return; } // cannot count them, so do not show any
         now.current.shown = true;
-        setShown({ id: Date.now(), kind: request.kind, line, art: colour, voice: voice ? 'goodjob' : undefined });
+        setShown({ id: Date.now(), kind: request.kind, line, art: colour, voice: voice ? recorded : null });
       }).catch(() => { cancelSticker(request.kind); /* art not cached and offline */ })
         .finally(() => { loading = false; });
     };
@@ -255,7 +258,7 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
   if (!shown || victory) return null;
   return (
     <FittyErrorBoundary key={shown.id} onFail={() => setShown(null)}>
-      <FittySticker kind={shown.kind} line={shown.line} streak={streak} art={shown.art} voice={shown.voice}
+      <FittySticker kind={shown.kind} line={shown.line} streak={streak} art={shown.art} voice={shown.voice ?? undefined}
         above={shown.sheet} scene={shown.scene} onDone={() => setShown(null)} />
     </FittyErrorBoundary>
   );

@@ -51,8 +51,8 @@ export const sceneKindFor = (scene: Scene, random: () => number = Math.random): 
   return kinds[Math.floor(random() * kinds.length)];
 };
 
-/** One line, never the same as last time on this screen. */
-export const pickSceneLine = (scene: Scene): string => {
+/** One line, never the same as last time on this screen: what to show, and its English (for a recording). */
+export const pickSceneLine = (scene: Scene): { text: string; english: string } => {
   const lines = LINES[scene];
   const key = `ff_scene_last_${scene}`;
   let last = -1;
@@ -60,7 +60,7 @@ export const pickSceneLine = (scene: Scene): string => {
   const open = lines.map((_, i) => i).filter((i) => i !== last);
   const i = open[Math.floor(Math.random() * open.length)];
   try { localStorage.setItem(key, String(i)); } catch { /* private mode */ }
-  return tDyn(lines[i]);
+  return { text: tDyn(lines[i]), english: lines[i] };
 };
 
 // A sheet that is a "screen" of its own (the water picker) says so while it is open.

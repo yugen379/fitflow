@@ -69,7 +69,7 @@
     "proof:storetext": "node scripts/store-text-proof.mjs",
     "proof:i18n": "tsx scripts/i18n-proof.mjs",
     "proof:ailanguage": "tsx scripts/ai-language-proof.mjs",
-    "proof:voice": "tsx scripts/voice-proof.mjs",
+    "proof:voice": "node scripts/voice-lines.mjs --check",
     "proof:setlog": "tsx scripts/setlog-proof.mjs",
     "proof:routes": "tsx scripts/routes-proof.mjs",
     "proof:aisheet": "node scripts/aisheet-proof.mjs",
@@ -80,7 +80,8 @@
     "proof:character": "tsx scripts/character-proof.mjs",
     "proof:tier": "tsx scripts/tier-proof.mjs",
     "live:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-live.mjs\"",
-    "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\""
+    "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\"",
+    "voice:lines": "node scripts/voice-lines.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",

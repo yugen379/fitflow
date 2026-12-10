@@ -10,7 +10,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { buzz } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
 import { sfx, soundWanted } from './winSfx';
-import goodJobVoice from '../../assets/fitty/voice/goodjob.mp3';
+import type { VoiceLine } from './voiceLines';
 import { TIER_VISUALS, tierForStreak, tierSuitFilter } from './fittyTier';
 import { STICKERS, type StickerKind } from './stickerMeta';
 import type { StickerArt } from './tierStickers';
@@ -28,19 +28,17 @@ export interface FittyStickerProps {
   /** The owner's colour sticker for an evolved tier: already in its colours, so no tint. */
   art?: StickerArt;
   /** His recorded voice says the line. Lines without a recording are shown word by word, silently. */
-  voice?: 'goodjob';
+  voice?: VoiceLine;
   /** Shown over a sheet (the water picker), so it sits above it. */
   above?: boolean;
   /** For tests and the phone check: which screen asked for him. */
   scene?: string;
 }
 
-/** Loudness of goodjob.mp3, 20 steps a second (measured with ffmpeg from the clip). */
-const GOODJOB_LEVELS = [0.23, 0.32, 0.44, 0.3, 0.36, 0.64, 0.63, 0.47, 0.3, 0.44, 0.76, 0.94, 1, 0.97, 0.67, 0.36, 0.43, 0.51, 0.53, 0.45, 0.47, 0.47, 0.27, 0.35, 0.26, 0.25, 0.33, 0.27, 0.25, 0.23, 0.26, 0.25, 0.25];
 const WORD_S = 0.2;
 /** When each word of the line is said, in seconds after he starts talking. */
-const wordTimes = (words: number, voice?: 'goodjob'): number[] =>
-  Array.from({ length: words }, (_, i) => (voice ? (i * (GOODJOB_LEVELS.length / 20) * 0.8) / Math.max(1, words) : i * WORD_S));
+const wordTimes = (words: number, voice?: VoiceLine): number[] =>
+  Array.from({ length: words }, (_, i) => (voice ? (i * (voice.levels.length / 20) * 0.8) / Math.max(1, words) : i * WORD_S));
 
 const BLEED = 18;
 /** The owner's band, as shares of the screen height. */
@@ -81,7 +79,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
   const words = line.split(' ');
   const TALK = LAND + 0.12;
   const times = wordTimes(words.length, voice);
-  const talkSeconds = voice ? GOODJOB_LEVELS.length / 20 : times[times.length - 1] + WORD_S;
+  const talkSeconds = voice ? voice.levels.length / 20 : times[times.length - 1] + WORD_S;
   const stayMs = Math.max(STAY_MS, (TALK + talkSeconds) * 1000 + 2200);
   // With his recording, talking starts when the audio really starts playing, so
   // a slow first play on the phone cannot put the mouth ahead of the voice.
@@ -104,7 +102,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
     if (voice) {
       const silent = () => setTalkFrom((v) => v ?? 0); // no sound: talk anyway
       if (soundWanted()) {
-        audio = new Audio(goodJobVoice);
+        audio = new Audio(voice.src);
         audio.preload = 'auto';
         audio.addEventListener('playing', () => setTalkFrom((v) => v ?? 0), { once: true });
         cue = window.setTimeout(() => { audio?.play().catch(silent); }, TALK * 1000);
@@ -158,7 +156,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
 
   const talking = talkFrom !== null;
   const talk = still || !talking ? undefined : voice
-    ? { scaleY: GOODJOB_LEVELS.map((v) => 1 + 0.06 * Math.max(0, (v - 0.25) / 0.75)), scaleX: GOODJOB_LEVELS.map((v) => 1 - 0.02 * Math.max(0, (v - 0.25) / 0.75)) }
+    ? { scaleY: voice.levels.map((v) => 1 + 0.06 * Math.max(0, (v - 0.25) / 0.75)), scaleX: voice.levels.map((v) => 1 - 0.02 * Math.max(0, (v - 0.25) / 0.75)) }
     : { scaleY: [1, ...times.flatMap(() => [1.045, 1]), 1] };
   const talkTiming = voice
     ? { delay: talkFrom ?? 0, duration: talkSeconds, ease: 'linear' as const }
@@ -168,7 +166,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
     };
 
   return (
-    <div className={`pointer-events-none fixed inset-0 ${above ? 'z-[120]' : 'z-[65]'} overflow-hidden`} data-testid="fitty-sticker" data-kind={kind} data-side={side} data-art={colourArt ? tier : 'green'} data-scene={scene} data-voice={voice ?? 'blips'}>
+    <div className={`pointer-events-none fixed inset-0 ${above ? 'z-[120]' : 'z-[65]'} overflow-hidden`} data-testid="fitty-sticker" data-kind={kind} data-side={side} data-art={colourArt ? tier : 'green'} data-scene={scene} data-voice={voice ? 'recorded' : 'silent'}>
       <motion.div
         className="absolute"
         style={{ width, height, top: spot.y, [side]: -edge }}
