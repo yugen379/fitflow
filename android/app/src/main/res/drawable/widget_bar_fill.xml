@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mission bar fill. White here; the provider tints it with the tier colour
+     (setColorFilter) and sets how much shows with setImageLevel (0..10000). -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipOrientation="horizontal"
+    android:gravity="start">
+    <shape android:shape="rectangle">
+        <solid android:color="#FFFFFF" />
+        <corners android:radius="2dp" />
+    </shape>
+</clip>

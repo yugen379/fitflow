@@ -6,6 +6,7 @@ import com.fitflow.app.steps.BackgroundStepsPlugin;
 import com.fitflow.app.health.SleepPlugin;
 import com.fitflow.app.gps.GpsTrackerPlugin;
 import com.fitflow.app.review.ReviewPlugin;
+import com.fitflow.app.widget.FitflowWidgetPlugin;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -21,6 +22,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GpsTrackerPlugin.class);
         // Google Play in-app review; WHEN to ask lives in src/lib/reviewPrompt.ts.
         registerPlugin(ReviewPlugin.class);
+        // Home-screen widget (streak + today's mission); see widget/FitflowWidgetProvider.java.
+        registerPlugin(FitflowWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
