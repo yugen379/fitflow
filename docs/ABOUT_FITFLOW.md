@@ -200,6 +200,7 @@ npx cap sync android        # after every build that goes to Android
 ## 9. Where things stand (2026-12-10)
 
 - Current code: **v1.6.18 (versionCode 42)** on local branch `feat/character` (Fitty, stickers, Rest Day Recharge, win screens). These commits are **not pushed** and wait for the owner's approval.
+- Tested reminders (push A/B experiments) are committed on a branch, not deployed: the `pushLog` indexes and TTL in `docs/reminders-rules-snippet.md` must go out before the functions.
 - Last Play build prepared: v1.6.17 (vc41) AAB. The Play upload is the owner's step.
 - Open work: phone tests of the newest Fitty screens, light mode on several secondary screens, the Train refactor (`docs/REFACTOR_PLAN.md`), the iPhone App Store release, and real-user reviews and retention data. The live list is in `docs/OWNER_TODO.md`.
 

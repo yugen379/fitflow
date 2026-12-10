@@ -172,7 +172,10 @@ for (let i = 0; i < SIM_USERS; i++) {
   const withArms = simulate(simUids[i], tz, active);
   const control = simulate(undefined, tz, active);
   total += withArms.length;
-  const key = (s) => s.map((x) => `${x.day}|${x.type}`).sort().join();
+  // Full local days only: the run starts and ends mid-day in some zones (09:30
+  // at +9.5), where an 08:00 arm and a 10:00 control see different windows.
+  const first = dayKeyOf(START, tz), last = dayKeyOf(START + 12 * DAY - 1, tz);
+  const key = (s) => s.filter((x) => x.day !== first && x.day !== last).map((x) => `${x.day}|${x.type}`).sort().join();
   if (key(withArms) === key(control)) equal++;
   const perDay = {};
   for (const s of withArms) {
