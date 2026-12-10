@@ -78,7 +78,7 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
 };
 
 /** The jump itself, with the owner's video and its own sound. Reduced motion, or a video that cannot play, shows the final pose. */
-const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean }> = ({ streak, onEnded, still, onFail, sound }) => {
+const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean; onVoiced: () => void }> = ({ streak, onEnded, still, onFail, sound, onVoiced }) => {
   const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
   const video = useRef<HTMLVideoElement | null>(null);
@@ -93,6 +93,9 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.muted = true;
       v.play().catch(onFail);
     });
+    // Leaving the clip silences it at once: a WebView can keep a removed video's
+    // sound going, which was heard as an echo under the next screen's shout.
+    return () => { v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
   useEffect(() => {
@@ -116,7 +119,8 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
         <img src={victoryStill} alt="" style={style} data-testid="fitty-victory-still" />
       ) : (
         <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-          onEnded={onEnded} onError={onFail} style={style} data-testid="fitty-victory-video" />
+          onEnded={onEnded} onError={onFail} onPlaying={(e) => { if (!e.currentTarget.muted) onVoiced(); }}
+          style={style} data-testid="fitty-victory-video" />
       )}
       {/* melts the footage's edges into the black screen */}
       <div className="absolute inset-0" style={{ boxShadow: 'inset 0 0 28px 14px #000' }} />
@@ -227,6 +231,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);
   const [sound, setSound] = useState(soundWanted);
+  // One voice per win: when the clip was heard, the result screen does not shout over it again.
+  const [clipVoiced, setClipVoiced] = useState(false);
   const toggleSound = () => {
     setSound((on) => {
       write(SOUND_KEY, on ? 'off' : 'on');
@@ -316,14 +322,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'clip' && (
         <>
           <div className="-mx-6 flex-1 min-h-0 self-stretch flex justify-center">
-            <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} />
+            <VictoryClip streak={streak} sound={sound} still={still} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
           <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
         </>
       )}
-      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound} />}
+      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced} />}
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}

@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
-import { getLanguage, t } from '../../i18n/i18n';
+import { t } from '../../i18n/i18n';
 import type { Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
@@ -163,7 +163,12 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   const tier = lit ? to : from;
   const perfect = week.length === 7 && week.every((d) => d.state === 'done');
   const today = week.length - 1;
-  const weekday = new Intl.DateTimeFormat(getLanguage(), { weekday: 'narrow' });
+  // Owner (2026-12-11): the row counts the streak's own days (Day 1, Day 2...),
+  // not weekday names. Days before the streak began show a dash.
+  const dayLabel = (i: number): string => {
+    const n = streak - (today - i);
+    return n >= 1 ? t('Day {n}', { n }) : '–';
+  };
   const ignite = () => { setLit(true); sfx.ignite(); void haptic('heavy'); };
   const celebrate = () => { sfx.open(); void haptic('success'); };
   useBeats(calm
@@ -230,7 +235,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                   transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
               )}
             </motion.span>
-            <span className="text-xs font-semibold" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{weekday.format(d.date)}</span>
+            <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{dayLabel(i)}</span>
           </motion.div>
         ))}
       </div>
