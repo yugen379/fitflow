@@ -175,7 +175,8 @@ service cloud.firestore {
       return data.keys().hasAll(['userId', 'name', 'calories', 'timestamp']) &&
              data.userId == request.auth.uid &&
              data.name is string && data.name.size() <= 100 &&
-             data.calories is number && data.calories >= 0 &&
+             // one meal is at most 5,000 kcal (MAX_MEAL_KCAL in src/lib/mealMacros.ts)
+             data.calories is number && data.calories >= 0 && data.calories <= 5000 &&
              data.timestamp is timestamp;
     }
 

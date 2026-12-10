@@ -56,6 +56,8 @@ await testEnv.withSecurityRulesDisabled(async (ctx) => {
   for (const id of ['banana', 'apple']) {
     await setDoc(doc(adb, 'food_catalog', id), { name: id, calories: 105, protein: 1, carbs: 27, fats: 0 });
   }
+  // A meal logged before the 5,000 kcal limit existed (the owner's 50,000,000 kcal test).
+  await setDoc(doc(adb, 'meals', 'm_old_huge'), { userId: ALICE, name: 'Typo', calories: 50000000, protein: 0, carbs: 0, fats: 0, timestamp: Timestamp.now() });
   for (const id of ['c_seed1', 'c_seed2']) {
     await setDoc(doc(adb, 'posts/bobPost/comments', id), { userId: ALICE, username: 'Alice', userPhoto: '', content: 'seeded' });
   }
@@ -124,6 +126,15 @@ await attack('a like cannot carry extra fields', setDoc(doc(alice, 'posts/other1
 await attack('a like cannot name another user', setDoc(doc(alice, 'posts/other2/likes', ALICE), { userId: BOB }));
 await works('the app\'s own like is accepted', setDoc(doc(alice, 'posts/bobPost/likes', ALICE), { userId: ALICE, timestamp: serverTimestamp() }));
 await works('nobody can like as someone else', assertFails(setDoc(doc(alice, 'posts/bobPost/likes', BOB), { userId: BOB })));
+
+section('Meals');
+const meal = (extra = {}) => ({ userId: ALICE, name: 'Nasi Lemak', calories: 644, protein: 17, carbs: 80, fats: 28, mealType: 'snack', timestamp: serverTimestamp(), ...extra });
+await attack('a 50,000,000 kcal meal is refused', setDoc(doc(alice, 'meals', 'm_huge'), meal({ calories: 50000000 })));
+await attack('a meal just over 5,000 kcal is refused', setDoc(doc(alice, 'meals', 'm_5001'), meal({ calories: 5001 })));
+await works('a normal meal is accepted', setDoc(doc(alice, 'meals', 'm_ok'), meal()));
+await works('a 5,000 kcal meal is accepted', setDoc(doc(alice, 'meals', 'm_5000'), meal({ calories: 5000 })));
+await works('an old over-limit meal can be corrected', updateDoc(doc(alice, 'meals', 'm_old_huge'), { name: 'Fixed', calories: 900, protein: 20, carbs: 100, fats: 40 }));
+await works('an old over-limit meal can be deleted', deleteDoc(doc(alice, 'meals', 'm_old_huge')));
 
 section('Shared food catalog');
 const food = (extra = {}) => ({ name: 'Oat Bar', calories: 190, protein: 4, carbs: 29, fats: 7, updatedAt: serverTimestamp(), ...extra });

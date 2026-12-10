@@ -2199,5 +2199,7 @@
   "↓ Deload": "↓ डीलोड",
   "↓ Recover": "↓ रिकवर करें",
   "≈ {price}/mo · one payment a year": "≈ {price}/महीना · साल में एक बार पेमेंट",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/महीना · {pct}% बचाएँ"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/महीना · {pct}% बचाएँ",
+  "One meal can be at most {kcal} kcal. Check the number.": "एक भोजन में अधिकतम {kcal} kcal हो सकती हैं। संख्या जाँचें।",
+  "Worked out from the name and calories. Change them if you know better.": "नाम और कैलोरी से निकाला गया। बेहतर जानते हैं तो बदल दें।"
 }

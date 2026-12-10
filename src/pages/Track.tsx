@@ -20,6 +20,7 @@ import { labelPlausible } from '../services/foodCatalogUtils';
 import { searchBrandedFoods, fetchProductServing } from '../services/remoteFoodSearch';
 import { cn } from '../lib/utils';
 import { haptic } from '../lib/haptics';
+import { MAX_MEAL_KCAL, macrosFor } from '../lib/mealMacros';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { MealRecord } from '../types';
 import { db, safeUnsubscribe } from '../lib/firestore';
@@ -113,8 +114,16 @@ export const Track: React.FC = () => {
     setEditMeal(m); setConfirmDelete(false);
     setEditForm({ name: m.name, calories: m.calories || 0, protein: m.protein || 0, carbs: m.carbs || 0, fats: m.fats || 0 });
   };
+  // No single meal is over 5,000 kcal: a typo must not wreck the day's numbers.
+  const tooBig = (kcal: number): boolean => {
+    if (!(kcal > MAX_MEAL_KCAL)) return false;
+    void haptic('error');
+    showToast(t('One meal can be at most {kcal} kcal. Check the number.', { kcal: MAX_MEAL_KCAL.toLocaleString() }), 'error');
+    return true;
+  };
   const saveEdit = async () => {
     if (!editMeal?.id || !editForm.name.trim()) return;
+    if (tooBig(editForm.calories)) return;
     setEditBusy(true);
     try { await updateMeal(editMeal.id, editForm); showToast(t('Meal updated'), 'success'); setEditMeal(null); }
     catch { showToast(t('Could not save. Try again.'), 'error'); }
@@ -132,7 +141,7 @@ export const Track: React.FC = () => {
         action: {
           label: t('Undo'),
           onClick: () => {
-            if (!profile?.uid) return;
+            if (!profile?.uid || tooBig(restore.calories)) return;
             logMeal(profile.uid, restore)
               .then(() => showToast(t('Meal restored'), 'success'))
               .catch(() => showToast(t('Could not restore.'), 'error'));
@@ -183,6 +192,10 @@ export const Track: React.FC = () => {
   const [manualP, setManualP] = useState(0);
   const [manualC, setManualC] = useState(0);
   const [manualF, setManualF] = useState(0);
+  // Name + calories is enough: protein, carbs and fat are worked out from the
+  // matching food (or a balanced plate) until the user types their own.
+  const [macrosAuto, setMacrosAuto] = useState(true);
+  useEffect(() => { if (!manualOpen) setMacrosAuto(true); }, [manualOpen]);
   // Set when the sheet was opened from a packaged product: Open Food Facts
   // gives values per 100 g, so the sheet shows an amount field that rescales
   // them. Cleared whenever the sheet closes, so a plain manual entry never
@@ -602,6 +615,7 @@ export const Track: React.FC = () => {
   const logScanned = async () => {
     if (!profile?.uid || !scannedProduct) return;
     const r = portionSize / 100;
+    if (tooBig(scannedProduct.calories100g * r)) return;
     // logMeal queues offline on any failure — safe to always show success.
     await logMeal(profile.uid, {
       name: scannedProduct.unit === 'ml' ? `${scannedProduct.name} (${portionSize} ml)` : scannedProduct.name,
@@ -742,6 +756,7 @@ export const Track: React.FC = () => {
     const rows = aiReview
       .map((l) => ({ name: diaryName(l), ...lineMacros(l) }))
       .filter((r) => r.calories > 0);
+    if (rows.some((r) => tooBig(r.calories))) { setIsAnalyzing(false); return; }
     const oilG = oilGrams(oilLevel, oilBaseGrams(aiReview));
     // The diary name stays English: it is stored data, like the food names.
     if (oilG > 0) {
@@ -761,6 +776,26 @@ export const Track: React.FC = () => {
     setIsAnalyzing(false);
   };
 
+  useEffect(() => {
+    if (!manualOpen || !macrosAuto || manualBase) return;
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      const name = manualName.trim();
+      let like = null as null | { protein: number; carbs: number; fats: number };
+      like = await lookupMacrosLike(name);
+      if (!live) return;
+      const m = macrosFor(manualCals, like);
+      setManualP(m.protein); setManualC(m.carbs); setManualF(m.fats);
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [manualOpen, macrosAuto, manualBase, manualName, manualCals]);
+  const typedMacro = (set: (n: number) => void) => (n: number) => { setMacrosAuto(false); set(n); };
+  // Only a food the name names outright: a loose search turned "Dinner" into a KFC plate.
+  const lookupMacrosLike = async (name: string) => {
+    if (name.length < 2) return null;
+    try { return await resolveLocalFood(name); } catch { return null; }
+  };
+
   const submitManual = async () => {
     if (!profile?.uid) return;
     if (!manualName.trim() || manualCals <= 0) {
@@ -770,13 +805,18 @@ export const Track: React.FC = () => {
       showToast(t('Add a name and a calorie amount to log this meal.'), 'error');
       return;
     }
+    if (tooBig(manualCals)) { setShakeManual((n) => n + 1); return; }
     setIsAnalyzing(true);
+    // A fast tap can beat the auto-fill: work the macros out again from what is typed now.
+    const macros = macrosAuto && !manualBase
+      ? macrosFor(manualCals, await lookupMacrosLike(manualName.trim()))
+      : { protein: manualP, carbs: manualC, fats: manualF };
     await logMeal(profile.uid, {
       name: manualName.trim(),
       calories: Math.round(manualCals),
-      protein: Math.round(manualP),
-      carbs: Math.round(manualC),
-      fats: Math.round(manualF),
+      protein: Math.round(macros.protein),
+      carbs: Math.round(macros.carbs),
+      fats: Math.round(macros.fats),
       mealType: 'snack',
     });
     try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
@@ -844,7 +884,7 @@ export const Track: React.FC = () => {
         for (const d of snap.docs) {
           const m = d.data() as any;
           const key = (m.name || '').toLowerCase().trim();
-          if (!key || seen.has(key) || !(m.calories > 0)) continue;
+          if (!key || seen.has(key) || !(m.calories > 0) || m.calories > MAX_MEAL_KCAL) continue;
           seen.add(key);
           distinct.push({ name: m.name, calories: m.calories, protein: m.protein || 0, carbs: m.carbs || 0, fats: m.fats || 0 });
           if (distinct.length >= 8) break;
@@ -857,7 +897,7 @@ export const Track: React.FC = () => {
 
   const reLogBusy = useRef(false);
   const reLog = async (m: any) => {
-    if (!profile?.uid || reLogBusy.current) return;
+    if (!profile?.uid || reLogBusy.current || tooBig(m.calories)) return;
     reLogBusy.current = true;
     window.setTimeout(() => { reLogBusy.current = false; }, 1200);
     await logMeal(profile.uid, {
@@ -899,6 +939,7 @@ export const Track: React.FC = () => {
       }
       return;
     }
+    if (tooBig(s.calories)) return;
     await logMeal(profile.uid, {
       name: s.name,
       calories: Math.round(s.calories),
@@ -1794,10 +1835,15 @@ export const Track: React.FC = () => {
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <MacroInput label={t('Protein (g)')} value={manualP} onChange={setManualP} />
-                <MacroInput label={t('Carbs (g)')} value={manualC} onChange={setManualC} />
-                <MacroInput label={t('Fats (g)')} value={manualF} onChange={setManualF} />
+                <MacroInput label={t('Protein (g)')} value={manualP} onChange={typedMacro(setManualP)} />
+                <MacroInput label={t('Carbs (g)')} value={manualC} onChange={typedMacro(setManualC)} />
+                <MacroInput label={t('Fats (g)')} value={manualF} onChange={typedMacro(setManualF)} />
               </div>
+              {macrosAuto && !manualBase && manualCals > 0 && (
+                <p className="text-xs text-text-dim ml-1" data-testid="manual-macros-auto">
+                  {t('Worked out from the name and calories. Change them if you know better.')}
+                </p>
+              )}
               <button
                 key={shakeManual}
                 onClick={submitManual}

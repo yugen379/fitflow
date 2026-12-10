@@ -23,6 +23,7 @@
 import { get, set } from 'idb-keyval';
 
 import { logMeal, logWorkout } from './dataService';
+import { MAX_MEAL_KCAL } from '../lib/mealMacros';
 
 const OFFLINE_QUEUE_KEY = 'offline_sync_queue';
 
@@ -126,6 +127,8 @@ export const syncOfflineQueue = async (): Promise<{ sent: number; failed: number
         // `queueOnFailure: false` — the retry must THROW rather than quietly
         // re-queueing the item we are already holding.
         if (action.type === 'logMeal') {
+          // Queued before the per-meal limit: the server will never take it, so let it go.
+          if (Number(action.payload?.calories) > MAX_MEAL_KCAL) continue;
           await logMeal(action.userId, action.payload, { queueOnFailure: false });
         } else if (action.type === 'logWorkout') {
           await logWorkout(action.userId, action.payload, { queueOnFailure: false });

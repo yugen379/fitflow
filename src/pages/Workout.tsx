@@ -416,111 +416,106 @@ export const Workout: React.FC = () => {
         </button>
       </div>
 
-      {/* AI plan */}
-      <div className="glass p-5 space-y-4 relative overflow-hidden">
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 ai-gradient-box rounded-xl flex items-center justify-center">
-            <Sparkles size={16} className="text-accent" />
-          </div>
-          <div className="flex-1">
-            <p className="text-eyebrow text-accent">{t('AI plan')}</p>
-            <p className="text-white font-semibold text-sm mt-0.5">{t('Adapted to your goal')}</p>
-          </div>
-          {aiPlan && !isGenerating && (
-            <button
-              onClick={() => startSession(aiPlan.type || 'Strength', aiPlan.exercises || [], aiPlan.title)}
-              className="btn-primary px-4 py-2 text-xs"
-            >
-              <Play size={12} fill="currentColor" /> {t('Start')}
-            </button>
-          )}
-        </div>
+      {/* Hero: today's AI plan. Typography and a numbered list, no boxes inside boxes. */}
+      <section data-testid="train-plan" className="pt-2">
+        <p className="flex items-center gap-2 text-eyebrow text-accent">
+          <Sparkles size={14} aria-hidden="true" /> {t('AI plan')} · {t('Adapted to your goal')}
+        </p>
         {isGenerating ? (
-          <div className="flex items-center gap-2 relative z-10">
-            <Loader2 className="animate-spin text-accent" size={14} />
+          <div className="flex items-center gap-2 mt-4">
+            <Loader2 className="animate-spin text-accent" size={16} />
             <span className="text-sm text-text-dim">{t('Building your session…')}</span>
           </div>
         ) : aiPlan ? (
-          <div className="relative z-10">
-            <p className="text-white font-medium text-base">{aiPlan.title}</p>
-            <p className="text-text-dim text-sm leading-relaxed mt-1">{aiPlan.description}</p>
+          <>
+            <h2 className="font-display text-2xl font-bold text-white tracking-tight leading-tight mt-2">{aiPlan.title}</h2>
+            <p className="text-text-dim text-sm leading-relaxed mt-2">{aiPlan.description}</p>
             {Array.isArray(aiPlan.exercises) && aiPlan.exercises.length > 0 && (
-              <ul className="mt-3 grid grid-cols-2 gap-2">
+              <ol className="mt-4 border-t border-white/[0.08]">
                 {aiPlan.exercises.slice(0, 6).map((ex: any, i: number) => (
-                  <li key={i} className="text-xs text-white/80 bg-white/[0.03] px-3 py-2 rounded-lg border border-white/[0.05]">{ex.name}</li>
+                  <li key={i} className="flex items-baseline gap-4 py-3 border-b border-white/[0.08]">
+                    <span className="num w-5 shrink-0 text-xs font-semibold text-text-dim tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="text-[15px] font-medium text-white">{ex.name}</span>
+                  </li>
                 ))}
                 {aiPlan.exercises.length > 6 && (
-                  <li className="text-xs text-accent px-3 py-2 rounded-lg border border-accent/20 bg-accent/5 flex items-center">
+                  <li className="py-3 text-xs font-semibold text-accent">
                     {t('+ {n} more · {total} total', { n: aiPlan.exercises.length - 6, total: aiPlan.exercises.length })}
                   </li>
                 )}
-              </ul>
+              </ol>
             )}
-          </div>
+            <button
+              onClick={() => startSession(aiPlan.type || 'Strength', aiPlan.exercises || [], aiPlan.title)}
+              className="btn-slab mt-5 h-[52px] w-full"
+            >
+              <Play size={14} fill="currentColor" /> {t('Start')}
+            </button>
+          </>
         ) : null}
-      </div>
+      </section>
 
-      {/* The recommended session comes first; these are the alternatives. */}
-      <p className="text-eyebrow text-text-dim">{t('Or choose a session')}</p>
-      <div className="grid grid-cols-2 gap-3">
-        {WORKOUT_TYPES.map(w => (
-          <motion.button
-            key={w.id}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => { haptic('medium'); startSession(w.name); }}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: WORKOUT_TYPES.indexOf(w) * 0.06, type: 'spring', stiffness: 240, damping: 22 }}
-            className="glass p-4 h-28 flex flex-col justify-between text-left relative overflow-hidden group"
-          >
-            <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center">
-              <w.icon size={20} className="text-accent" />
-            </div>
-            <div>
-              <p className="text-white font-semibold text-base">{tDyn(w.name)}</p>
-              <p className="text-xs text-text-dim mt-0.5">{tDyn(w.hint)}</p>
-            </div>
-          </motion.button>
-        ))}
-      </div>
-
-      {/* GPS walk / run / ride recorder (lazy route). */}
-      <button
-        type="button"
-        onClick={() => { void haptic('light'); navigate('/track-activity'); }}
-        className="glass w-full p-5 flex items-center gap-4 text-left"
-      >
-        <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center shrink-0">
-          <MapPin size={20} className="text-accent" aria-hidden="true" />
-        </div>
-        <div className="flex-1">
-          <p className="text-white font-semibold text-base">{t('Record a walk / run')}</p>
-          <p className="text-xs text-text-dim mt-0.5">{t('GPS route, pace, splits — walk, run or ride.')}</p>
-        </div>
-      </button>
-
-      {/* Biomechanics Lab entry — 3D form work, separate from the live session. */}
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.98 }}
-        onClick={() => { haptic('light'); navigate('/lab'); }}
-        // The Lab pulls in three.js, so its chunk is never fetched on a hunch —
-        // only once a pointer actually lands on this card.
-        {...prefetchHandlers('lab')}
-        className="glass w-full p-5 flex items-center gap-4 text-left relative overflow-hidden"
-      >
-        <div className="w-11 h-11 rounded-xl bg-accent-3/12 border border-accent-3/25 flex items-center justify-center shrink-0 relative z-10">
-          <Boxes size={20} className="text-accent-3" />
-        </div>
-        <div className="flex-1 relative z-10">
-          <p className="text-eyebrow text-accent-3">{t('New')}</p>
-          <p className="text-white font-semibold text-base mt-0.5">{t('Biomechanics Lab')}</p>
-          <p className="text-xs text-text-dim mt-0.5 leading-relaxed">
-            {t('Rotate a 3D model of the lift, scrub every phase, see which muscles take the load.')}
-          </p>
-        </div>
-        <ArrowRight size={18} className="text-text-mute shrink-0 relative z-10" />
-      </motion.button>
+      {/* The recommended session comes first; these are the alternatives, as flat rows. */}
+      <section className="pt-3">
+        <p className="text-eyebrow text-text-dim">{t('Or choose a session')}</p>
+        <ul className="mt-2 border-t border-white/[0.08]">
+          {WORKOUT_TYPES.map(w => (
+            <li key={w.id} className="border-b border-white/[0.08]">
+              <motion.button
+                whileTap={{ scale: 0.98 }}
+                onClick={() => { haptic('medium'); startSession(w.name); }}
+                className="w-full min-h-[56px] py-3 flex items-center gap-4 text-left"
+              >
+                <w.icon size={20} className="text-accent shrink-0" aria-hidden="true" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-white font-semibold text-base">{tDyn(w.name)}</span>
+                  <span className="block text-xs text-text-dim mt-0.5">{tDyn(w.hint)}</span>
+                </span>
+                <ArrowRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
+              </motion.button>
+            </li>
+          ))}
+          {/* GPS walk / run / ride recorder (lazy route). */}
+          <li className="border-b border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => { void haptic('light'); navigate('/track-activity'); }}
+              className="w-full min-h-[56px] py-3 flex items-center gap-4 text-left"
+            >
+              <MapPin size={20} className="text-accent shrink-0" aria-hidden="true" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-white font-semibold text-base">{t('Record a walk / run')}</span>
+                <span className="block text-xs text-text-dim mt-0.5">{t('GPS route, pace, splits — walk, run or ride.')}</span>
+              </span>
+              <ArrowRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
+            </button>
+          </li>
+          {/* Biomechanics Lab entry — 3D form work, separate from the live session. */}
+          <li className="border-b border-white/[0.08]">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={() => { haptic('light'); navigate('/lab'); }}
+              // The Lab pulls in three.js, so its chunk is never fetched on a hunch —
+              // only once a pointer actually lands on this row.
+              {...prefetchHandlers('lab')}
+              className="w-full min-h-[56px] py-3 flex items-center gap-4 text-left"
+            >
+              <Boxes size={20} className="text-accent-3 shrink-0" aria-hidden="true" />
+              <span className="flex-1 min-w-0">
+                <span className="flex items-baseline gap-2">
+                  <span className="text-white font-semibold text-base">{t('Biomechanics Lab')}</span>
+                  <span className="text-eyebrow text-accent-3">{t('New')}</span>
+                </span>
+                <span className="block text-xs text-text-dim mt-0.5 leading-relaxed">
+                  {t('Rotate a 3D model of the lift, scrub every phase, see which muscles take the load.')}
+                </span>
+              </span>
+              <ArrowRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
+            </motion.button>
+          </li>
+        </ul>
+      </section>
 
       {/* Live workout overlay */}
       <AnimatePresence>

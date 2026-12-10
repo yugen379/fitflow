@@ -2199,5 +2199,7 @@
   "↓ Deload": "↓ Descarga",
   "↓ Recover": "↓ Recuperar",
   "≈ {price}/mo · one payment a year": "≈ {price}/mês · um pagamento por ano",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/mês · economize {pct}%"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/mês · economize {pct}%",
+  "One meal can be at most {kcal} kcal. Check the number.": "Uma refeição pode ter no máximo {kcal} kcal. Confira o número.",
+  "Worked out from the name and calories. Change them if you know better.": "Calculado a partir do nome e das calorias. Altere se souber melhor."
 }

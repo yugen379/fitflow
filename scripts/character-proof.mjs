@@ -459,9 +459,10 @@ try {
     await context.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
     const page = await context.newPage();
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
-    const variant = await page.locator('[data-testid="fitty-intro"]').getAttribute('data-variant', { timeout: 5000 }).catch(() => null);
-    const hidden = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 2500 }).then(() => true, () => false);
-    check('prefers-reduced-motion: uses still reduced variant (~0.5s) and exits cleanly', variant === 'reduced' && hidden, `variant=${variant}`);
+    // Owner (2026-12-10): no cut-out puppet, so reduced motion opens the app straight away.
+    const appeared = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
+    const appUp = await page.locator('h1, button').first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
+    check('prefers-reduced-motion: no intro, the app opens straight away', !appeared && appUp, `introShown=${appeared} appUp=${appUp}`);
     await context.close();
   }
 

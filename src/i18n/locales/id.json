@@ -2199,5 +2199,7 @@
   "↓ Deload": "↓ Deload",
   "↓ Recover": "↓ Pulihkan",
   "≈ {price}/mo · one payment a year": "≈ {price}/bln · sekali bayar setahun",
-  "≈ {price}/mo · save {pct}%": "≈ {price}/bln · hemat {pct}%"
+  "≈ {price}/mo · save {pct}%": "≈ {price}/bln · hemat {pct}%",
+  "One meal can be at most {kcal} kcal. Check the number.": "Satu makanan paling banyak {kcal} kkal. Periksa angkanya.",
+  "Worked out from the name and calories. Change them if you know better.": "Dihitung dari nama dan kalori. Ubah jika Anda tahu lebih tepat."
 }
