@@ -4,4 +4,15 @@
     <string name="title_activity_main">FitFlow</string>
     <string name="package_name">com.fitflow.fitness</string>
     <string name="custom_url_scheme">com.fitflow.fitness</string>
+
+    <!-- Home-screen widget (widget/FitflowWidgetProvider.java) -->
+    <string name="widget_label">FitFlow streak</string>
+    <string name="widget_description">Your streak and today\'s mission</string>
+    <string name="widget_day_streak">day streak</string>
+    <string name="widget_mission">Today\'s mission</string>
+    <string name="widget_mission_done">Mission done</string>
+    <string name="widget_keep_going">Keep it going</string>
+    <string name="widget_open_app">Open FitFlow</string>
+    <string name="widget_fitty_description">Fitty</string>
+    <string name="widget_mission_count">%1$d/%2$d</string>
 </resources>

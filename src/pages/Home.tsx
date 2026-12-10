@@ -42,6 +42,7 @@ import { useBackHandler } from '../lib/backButton';
 import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
 import { setSheetScene } from '../components/fitty/stickerScenes';
 import { fittyReact } from '../components/fitty/fittyVictory';
+import { syncWidget } from '../services/widgetService';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
 const STEP_GOAL = STEPS_GOAL;
 
@@ -349,6 +350,12 @@ export const Home: React.FC = () => {
   const missionsLeft = mission.total - mission.done;
   const missionNext = mission.next;
   const workoutPending = mission.tasks.some((task) => task.id === 'workout' && task.state !== 'done');
+  // Android home-screen widget: only once the profile and today's data are in, so a cold start never flashes 0.
+  const streakNow = profile?.streak || 0;
+  useEffect(() => {
+    if (loading || !profile?.uid) return;
+    void syncWidget({ streak: streakNow, missionDone: mission.done, missionTotal: mission.total, dayKey });
+  }, [loading, profile?.uid, streakNow, mission.done, mission.total, dayKey]);
   useEffect(() => {
     cancelSticker('point');
     if (loading || !missionNext || new Date().getHours() < 11) return;

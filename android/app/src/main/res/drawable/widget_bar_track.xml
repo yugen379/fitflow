@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mission bar track: white at 16% on black, so it never reads as a tier colour. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#29FFFFFF" />
+    <corners android:radius="2dp" />
+</shape>
