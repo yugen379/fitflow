@@ -88,7 +88,7 @@ Other routes (opened from the tabs):
 
 ### The coach (the main reason FitFlow is different)
 - **Proactive coach briefing** on Home: a deterministic engine decides what matters today (`services/coachBriefing.ts`); the AI only polishes the wording.
-- **Smart push notifications** from Cloud Functions: streak at risk, missed meal, win-back, workout reminders, trial ending. Capped so they never nag (missed-streak nudges at most 1 a day for 5 days, then they pause).
+- **Smart push notifications** from Cloud Functions: streak at risk, missed meal, win-back, workout reminders, trial ending. Capped so they never nag (missed-streak nudges at most 1 a day for 5 days, then they pause). **Tested reminders:** each nudge's wording (and the streak-risk / win-back send hour) is an A/B experiment (`functions/src/reminderCore.ts`): every user gets a stable arm, sends go to `pushLog`, taps are reported by `recordPushOpen`, and a daily job picks a winner by open rate once each arm has 200+ sends and p < 0.05 (`experiments/{id}`, `proof:reminders`).
 - **Coach chat** (Pro beyond 3 a day) and an **AI weekly recap** every Sunday (Pro).
 
 ### Habit and progression (Duolingo-style)

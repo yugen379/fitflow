@@ -37,6 +37,7 @@
     "proof:catalog": "tsx scripts/catalog-proof.mjs",
     "proof:retention": "tsx scripts/retention-proof.mjs",
     "proof:engagement": "tsx scripts/engagement-proof.mjs",
+    "proof:reminders": "tsx scripts/reminders-proof.mjs",
     "proof:seed": "tsx scripts/seed-proof.mjs",
     "proof:liquid": "tsx scripts/liquid-proof.mjs",
     "proof:subscription": "tsx scripts/subscription-proof.mjs",
