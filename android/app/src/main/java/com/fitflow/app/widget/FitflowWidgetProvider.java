@@ -40,8 +40,12 @@ public class FitflowWidgetProvider extends AppWidgetProvider {
     static final String KEY_MISSION_TOTAL = "missionTotal";
     static final String KEY_DAY = "dayKey";
 
-    /** Wide layout from about 3 cells across. */
-    private static final int WIDE_MIN_DP = 180;
+    /**
+     * Wide layout only from about 3-4 cells across. OPTION_APPWIDGET_MIN_WIDTH reports the
+     * real span: a 2x2 on a 4-column phone grid is already ~190-200dp, too narrow for the
+     * text column beside the 96dp Fitty, so the small layout simply stretches until 250dp.
+     */
+    private static final int WIDE_MIN_DP = 250;
 
     // Tier colours, same values as src/components/fitty/fittyTier.ts (energyDark).
     static final int SPARK = 0xFF9DFF00;   // Day 1-6
