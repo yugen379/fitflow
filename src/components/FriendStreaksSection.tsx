@@ -7,7 +7,7 @@
  * tabular numerals. Missed days never shame: a paused pair reads "Paused" with
  * the days left, never "lost" or "broken".
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Flame, Loader2, X } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { cn } from '../lib/utils';
@@ -17,7 +17,8 @@ import { t } from '../i18n/i18n';
 import {
   FriendStreak, acceptFriendStreak, declineFriendStreak, endFriendStreak, friendStreakErrorMessage,
 } from '../services/friendStreakService';
-import { FRIEND_STREAK_MAX } from '../lib/friendStreakUtils';
+import { FRIEND_STREAK_MAX, friendStreakView } from '../lib/friendStreakUtils';
+import { dayKey } from '../services/retentionUtils';
 
 const todayLine = (s: FriendStreak): string => {
   const name = s.partner.name;
@@ -32,9 +33,20 @@ const todayLine = (s: FriendStreak): string => {
   return s.view.count > 0 ? t('Log anything today to keep it going') : t('Both log something today to start');
 };
 
-export const FriendStreaksSection: React.FC<{ uid: string; streaks: FriendStreak[] | null }> = ({ uid, streaks }) => {
+export const FriendStreaksSection: React.FC<{ uid: string; streaks: FriendStreak[] | null }> = ({ uid, streaks: raw }) => {
   const { showToast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  // "Today" is computed at render, not when the snapshot arrived: Community is
+  // a kept-alive tab, and a view frozen at 23:59 would still say "You both
+  // showed up today" the next morning. Coming back to the app re-renders.
+  const [, setWake] = useState(0);
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') setWake((n) => n + 1); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const today = dayKey(new Date());
+  const streaks = raw === null ? null : raw.map((s) => ({ ...s, view: friendStreakView(s.state, uid, today) }));
 
   const run = async (id: string, fn: () => Promise<unknown>, ok?: string) => {
     if (busy) return;

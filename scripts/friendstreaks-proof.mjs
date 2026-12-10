@@ -164,6 +164,15 @@ section('Time zones (each member\'s own day key)');
     return count;
   })();
   control('a single latest-day key per member misses the shared day', naive !== s.count);
+  // Bob (London) acts on his 10th; Alice (KL) skips her 10th and acts on her
+  // 11th, which is still the 10th in London. The 10th will never count, so
+  // Bob must not be told "you both showed up".
+  const skew = mark(active(), [B, '2026-12-10'], [A, '2026-12-11']);
+  const bobView = S.friendStreakView(skew, B, '2026-12-10');
+  check('a partner already on tomorrow is not "done today" for a day that will not count',
+    bobView.today === 'waitingPartner' && skew.count === 0, JSON.stringify(bobView));
+  const aheadHeuristic = S.dayOrdinal(skew.todayDone[A]) > S.dayOrdinal('2026-12-10');
+  control('"partner is a day ahead, so done" would show both on a day that does not count', aheadHeuristic && skew.count === 0);
   const kept = mark(active(), [A, '2026-12-01'], [A, '2026-12-02'], [A, '2026-12-03'], [A, '2026-12-04']);
   check(`only the newest ${S.RECENT_DAYS_KEPT} days are kept per member`, JSON.stringify(kept.recentDays[A]) === JSON.stringify(['2026-12-04', '2026-12-03', '2026-12-02']));
 }

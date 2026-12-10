@@ -153,12 +153,12 @@ export interface FriendStreakView {
 export const friendStreakView = (s: FriendStreakState, viewerUid: string, todayKey: string): FriendStreakView => {
   const partner = s.members.find((m) => m !== viewerUid) || "";
   const meDone = (s.recentDays[viewerUid] || []).includes(todayKey);
-  // The partner may be a day ahead or behind; "done" means done on THEIR
-  // current day, which is at least the viewer's day minus one.
+  // Done on the VIEWER's day key, exactly what markActed counts. A partner who
+  // is already on tomorrow (another time zone) is not "done today" unless they
+  // also acted on this day: the row must never say "both" for a day that will
+  // not count.
   const tOrd = dayOrdinal(todayKey);
-  const pLatest = dayOrdinal(s.todayDone[partner]);
-  const partnerDone = (s.recentDays[partner] || []).includes(todayKey) ||
-    (tOrd !== null && pLatest !== null && pLatest > tOrd);
+  const partnerDone = (s.recentDays[partner] || []).includes(todayKey);
   const today: FriendDayStatus = meDone && partnerDone ? "both" : meDone ? "waitingPartner" : partnerDone ? "waitingMe" : "neither";
 
   if (s.status !== "active" || !s.lastBothDay || s.count <= 0) return { count: 0, paused: false, daysLeft: 0, today };
