@@ -33,6 +33,7 @@ export { createSquad, joinSquad, leaveSquad, manageSquad } from "./squads";
 export { inviteFriendStreak, respondFriendStreak, endFriendStreak } from "./friendStreaks";
 // Tested reminders: tap tracking, daily per-arm results, admin report.
 export { recordPushOpen, aggregateReminderExperiments, reminderExperimentsReport } from "./reminderExperiments";
+export { onXpAwardedLeague, rolloverLeagues } from "./leagues";
 import { correctedTrialStart } from "./trialGuard";
 // From the package entry, not admin.firestore.*: the emulator's binding of
 // admin.firestore drops these statics.

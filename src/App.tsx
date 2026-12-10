@@ -63,6 +63,7 @@ const Lab = lazy(() => import('./pages/Lab').then(m => ({ default: m.Lab })));
 const TrackActivity = lazy(() => import('./pages/TrackActivity').then(m => ({ default: m.TrackActivity })));
 const Steps = lazyPage('steps', (m) => m.Steps);
 const Squads = lazy(() => import('./pages/Squads').then(m => ({ default: m.Squads })));
+const League = lazy(() => import('./pages/League').then(m => ({ default: m.League })));
 const Achievements = lazyPage('achievements', (m) => m.Achievements);
 
 // The bottom-nav tabs. Kept alive between visits by DockTabs; must match the
@@ -391,6 +392,7 @@ export default function App() {
               {/* Dock tabs render inside ProtectedRoute via DockTabs. */}
               {DOCK_TABS.map((tab) => <Route key={tab.path} path={tab.path} element={null} />)}
               <Route path="/community" element={lazyRoute(<Community />)} />
+              <Route path="/league" element={lazyRoute(<League />)} />
               <Route path="/onboarding" element={lazyRoute(<Onboarding />)} />
               <Route path="/wellness" element={lazyRoute(<Wellness />)} />
               <Route path="/explore" element={lazyRoute(<Explore />)} />

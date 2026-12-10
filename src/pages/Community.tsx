@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Flag, Ban, Users, Flame, UserPlus } from 'lucide-react';
+import { Heart, MessageCircle, Share2, MoreHorizontal, Plus, Flag, Ban, Users, Flame, UserPlus, Trophy, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { likePost, blockUser, reportContent } from '../services/dataService';
@@ -28,6 +29,7 @@ type Relation = 'self' | 'blocked' | 'none' | 'following' | 'mutual' | 'paired';
 
 export const Community: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -259,6 +261,17 @@ export const Community: React.FC = () => {
             exit={{ opacity: 0, x: -20 }}
             className="px-6 space-y-3"
           >
+            <button
+              onClick={() => navigate('/league')}
+              className="w-full h-14 flex items-center gap-3 border-b border-white/[0.08] text-left"
+            >
+              <Trophy size={20} className="text-accent-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-white">{t('Weekly league')}</span>
+                <span className="block text-xs text-text-dim">{t('Climb from Bronze to Apex every week')}</span>
+              </span>
+              <ChevronRight size={18} className="text-text-dim shrink-0" aria-hidden="true" />
+            </button>
             {leaderboard.map((u, i) => (
               <div key={u.id} className="glass flex items-center justify-between p-4 relative overflow-hidden">
                 <div className="flex items-center gap-3 z-10 min-w-0">

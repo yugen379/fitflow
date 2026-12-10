@@ -21,6 +21,7 @@ import { DocumentReference, FieldPath } from "firebase-admin/firestore";
 import { db } from "./db";
 import { removeUserFromAllSquads } from "./squads";
 import { removeUserFromAllFriendStreaks } from "./friendStreaks";
+import { removeUserFromLeagues } from "./leagues";
 
 /** Top-level collections whose documents carry the owner in `userId`. */
 export const USER_COLLECTIONS = [
@@ -110,6 +111,10 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   // followers, xp_awards, xp_days). The public mirror is removed explicitly
   // rather than left to the syncPublicProfile trigger.
   await db.recursiveDelete(userRef);
+
+  // Leagues: after the XP ledger is gone, so an award trigger still in flight
+  // finds no ledger doc and cannot put the user back into a group.
+  await removeUserFromLeagues(uid);
   await db.doc(`public_profiles/${uid}`).delete();
 };
 
