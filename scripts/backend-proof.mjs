@@ -568,7 +568,7 @@ const unbounded = endpoints.filter(([, f]) => !(f.__endpoint.maxInstances > 0) |
 check('every function sets maxInstances and a timeout', endpoints.length >= 13 && unbounded.length === 0, `${endpoints.length} functions; missing: ${unbounded}`);
 const jobs = endpoints.filter(([, f]) => f.__endpoint.scheduleTrigger);
 check('scheduled jobs run one at a time, so a slow run cannot overlap the next',
-  jobs.length === 5 && jobs.every(([, f]) => f.__endpoint.maxInstances === 1), jobs.map(([n, f]) => `${n}=${f.__endpoint.maxInstances}`).join());
+  jobs.length === 6 && jobs.every(([, f]) => f.__endpoint.maxInstances === 1), jobs.map(([n, f]) => `${n}=${f.__endpoint.maxInstances}`).join());
 const aiEp = allFns.geminiProxy.__endpoint;
 check('the AI endpoint has a set memory, concurrency and timeout',
   aiEp.availableMemoryMb === 1024 && aiEp.concurrency === 40 && aiEp.timeoutSeconds === 30, JSON.stringify(aiEp));

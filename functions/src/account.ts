@@ -20,6 +20,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { DocumentReference, FieldPath } from "firebase-admin/firestore";
 import { db } from "./db";
 import { removeUserFromAllSquads } from "./squads";
+import { removeUserFromLeagues } from "./leagues";
 
 /** Top-level collections whose documents carry the owner in `userId`. */
 export const USER_COLLECTIONS = [
@@ -102,6 +103,9 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   // Squads: leave each one (ownership passes on; a squad left empty is deleted,
   // and the user's weekly numbers go with them).
   await removeUserFromAllSquads(uid);
+
+  // Leagues: drop the user from their group's standings and their league status.
+  await removeUserFromLeagues(uid);
 
   // The user doc and every subcollection (progression, blocks, following,
   // followers, xp_awards, xp_days). The public mirror is removed explicitly

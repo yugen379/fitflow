@@ -57,6 +57,7 @@ Other routes (opened from the tabs):
 | `/challenges` | Daily and community challenges (some Pro-only) |
 | `/community` | Social feed: posts, comments, likes, reports |
 | `/squads`, `/squads/:id` | Small groups that train together and sync progress |
+| `/league` | Weekly league: Bronze to Apex divisions, groups of 30, top 7 up and bottom 5 down every Monday (server-written, `functions/src/leagues.ts`) |
 | `/wellness` | Sleep, mood, stress check-ins, recovery ("Recovery" in the UI) |
 | `/explore` | Discovery hub linking the sections above |
 | `/settings` | Theme (dark/light), units, language, notifications, sound, data export, delete account |
@@ -160,7 +161,7 @@ firestore.indexes.json  index truth for deploys
 `geminiProxy` (all AI, with daily caps and refunds on failure), `createCheckoutSession`, `createPortalSession`, `syncSubscription`, `stripeWebhook`, `revenueCatWebhook`, `syncPublicProfile`, `sendWorkoutReminders`, `sendEngagementNudges`, `sendTrialEndingReminders`, `generateWeeklyRecaps`, `updateCommunityStats`.
 
 ### Firestore collections
-Per user: `users`, `meals`, `workouts`, `workout_plans`, `meal_plans`, `water_logs`, `sleep_logs`, `wellness_logs`, `weight_history`, `body_metrics`, `step_days`, `activity_days`, `activity_routes`, `streak_freezes`, `progression`, `notifications`, `weekly_recaps`/`weekly`. Shared: `food_catalog`, `posts` (+ `comments`, `likes`), `reports`, `public_profiles`, `community_stats`, `squads`. The named database is **Firestore Enterprise**.
+Per user: `users`, `meals`, `workouts`, `workout_plans`, `meal_plans`, `water_logs`, `sleep_logs`, `wellness_logs`, `weight_history`, `body_metrics`, `step_days`, `activity_days`, `activity_routes`, `streak_freezes`, `progression`, `notifications`, `weekly_recaps`/`weekly`. Shared: `food_catalog`, `posts` (+ `comments`, `likes`), `reports`, `public_profiles`, `community_stats`, `squads`, `league_groups` (+ `members`), `league_status`, `league_cursor`. The named database is **Firestore Enterprise**.
 
 ### Native Android (`android/app/src/main/java/...`)
 `StepCounterService` + `StepStore` + `BootReceiver` + `BackgroundStepsPlugin` (steps), `LocationTrackingService` + `GpsTrackerPlugin` + `GpsTrackStore` (GPS), `SleepPlugin`, `ReviewPlugin` (Play in-app review), `AppSettingsPlugin`, `MainActivity`.
