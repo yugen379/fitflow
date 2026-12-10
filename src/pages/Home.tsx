@@ -40,6 +40,7 @@ import { useDayKey } from '../hooks/useDayKey';
 
 import { useBackHandler } from '../lib/backButton';
 import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
+import { setSheetScene } from '../components/fitty/stickerScenes';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
 const STEP_GOAL = STEPS_GOAL;
 
@@ -232,6 +233,8 @@ export const Home: React.FC = () => {
   const [waterPicker, setWaterPicker] = useState(false);
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(waterPicker, () => { setWaterPicker(false); return true; });
+  // The water picker is a screen of its own for Fitty's water sticker.
+  useEffect(() => { setSheetScene(waterPicker ? 'water' : null); return () => setSheetScene(null); }, [waterPicker]);
   const [showRecap, setShowRecap] = useState(false);
   const [recharge, setRecharge] = useState(false);
   const [recharged, setRecharged] = useState(() => rechargedToday(profile?.uid));

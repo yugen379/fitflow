@@ -17,6 +17,8 @@ import { cancelSticker, showSticker, waitingStickers, type StickerRequest } from
 import { pickStickerLine, pickTierStickerLine } from './stickerLines';
 import { tierForStreak } from './fittyTier';
 import { TIER_STICKERS, tierPoseFor, type StickerArt } from './tierStickers';
+import { currentSheetScene, pickSceneLine, sceneArtFor, sceneForPath, type Scene } from './stickerScenes';
+import { t } from '../../i18n/i18n';
 
 const MAX_A_DAY = 3;
 const GAP_MS = 4 * 60_000;
@@ -36,6 +38,27 @@ const KEEPS_MS: Record<StickerKind, number> = {
   thumbs: GAP_MS + 90_000, point: GAP_MS + 90_000, bottle: GAP_MS + 90_000,
 };
 const NO_ROUTES = ['/onboarding', '/track-activity', '/lab', '/pro'];
+
+// Screen stickers (owner, 2026-12-11): each screen at most once a day, a few a
+// day in all, a random few seconds after arriving, never straight after another.
+const SCENE_MAX_A_DAY = 6;
+const SCENE_GAP_MS = 90_000;
+const SCENE_WAIT_MS: [number, number] = [5000, 12000];
+const SHEET_WAIT_MS: [number, number] = [1800, 3500];
+/** Half the time a "logged" thumbs-up is his recorded "Good job, buddy!". */
+const VOICE_SHARE = 0.5;
+
+interface SceneLog { day: string; scenes: Scene[]; lastAt: number }
+const readSceneLog = (uid: string): SceneLog => {
+  const today = dayKey(new Date());
+  try {
+    const log = JSON.parse(localStorage.getItem(`ff_scene_day_${uid}`) || 'null') as SceneLog | null;
+    if (log && log.day === today && Array.isArray(log.scenes)) return log;
+  } catch { /* unreadable: start the day again */ }
+  return { day: today, scenes: [], lastAt: 0 };
+};
+
+interface Shown { id: number; kind: StickerKind; line: string; art?: StickerArt; voice?: 'goodjob'; scene?: Scene; sheet?: boolean }
 
 interface DayLog { day: string; kinds: StickerKind[]; lastAt: number }
 
@@ -65,9 +88,9 @@ const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date
 export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, streak = 0 }) => {
   const { pathname } = useLocation();
   const victory = useVictoryOpen();
-  const [shown, setShown] = useState<{ id: number; kind: StickerKind; line: string; art?: StickerArt } | null>(null);
-  const now = useRef({ pathname, victory, streak, shown: false });
-  now.current = { pathname, victory, streak, shown: shown !== null };
+  const [shown, setShown] = useState<Shown | null>(null);
+  const now = useRef({ pathname, victory, streak, shown: false, sheet: false });
+  now.current = { pathname, victory, streak, shown: shown !== null, sheet: shown?.sheet === true };
 
   // First open of the day: a wave, or a peek after some days away. A paused
   // streak has its own screen (StreakReentry), so then he stays quiet.
@@ -124,24 +147,77 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
         }
         return !HOME_ONLY.has(r.kind) || now.current.pathname === '/';
       });
-      if (log.kinds.length >= MAX_A_DAY || time - log.lastAt < GAP_MS) return null;
+      // One shared quiet time: a screen sticker also holds back the next greeting or thumbs-up.
+      if (log.kinds.length >= MAX_A_DAY || time - log.lastAt < GAP_MS || time - readSceneLog(uid).lastAt < SCENE_GAP_MS) return null;
       return open.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))[0] ?? null;
     };
 
+    // Which screen he would talk about, and since when the user has been on it.
+    const arrival = { key: '', since: 0, wait: 0 };
+    const sceneNow = (): { scene: Scene; sheet: boolean } | null => {
+      const sheet = currentSheetScene();
+      if (sheet) return { scene: sheet, sheet: true };
+      const scene = sceneForPath(now.current.pathname);
+      return scene ? { scene, sheet: false } : null;
+    };
+    // Over a sheet that asked for him, only a win, typing or a hidden app stop him.
+    const sheetBusy = (): boolean =>
+      document.visibilityState !== 'visible' || now.current.victory || textFocused();
+
+    const tryScene = (here: { scene: Scene; sheet: boolean }, time: number): boolean => {
+      if (time - arrival.since < arrival.wait) return false;
+      const log = readSceneLog(uid);
+      const greetings = readLog(uid);
+      if (log.scenes.includes(here.scene) || log.scenes.length >= SCENE_MAX_A_DAY
+        || time - log.lastAt < SCENE_GAP_MS || time - greetings.lastAt < SCENE_GAP_MS) return false;
+      const tier = tierForStreak(now.current.streak);
+      const pick = sceneArtFor(here.scene, tier);
+      loading = true;
+      const img = new Image();
+      img.src = pick.src;
+      img.decode().then(() => {
+        const still = sceneNow();
+        if (!live || !still || still.scene !== here.scene || (here.sheet ? sheetBusy() : busy() || hasBackHandlers())) return;
+        try {
+          localStorage.setItem(`ff_scene_day_${uid}`, JSON.stringify({ day: log.day, scenes: [...log.scenes, here.scene], lastAt: Date.now() }));
+        } catch { return; } // cannot count them, so do not show any
+        now.current.shown = true;
+        setShown({
+          id: Date.now(), kind: 'thumbs', line: pickSceneLine(here.scene), scene: here.scene, sheet: here.sheet,
+          art: { src: pick.src, side: 'right', width: img.naturalWidth, height: img.naturalHeight, cutInset: 0, whole: true, tint: pick.tint },
+        });
+      }).catch(() => { /* art not cached and offline */ })
+        .finally(() => { loading = false; });
+      return true;
+    };
+
     const tick = () => {
+      const here = sceneNow();
+      const key = here ? `${here.scene}:${here.sheet}` : '';
+      if (key !== arrival.key) {
+        const [lo, hi] = here?.sheet ? SHEET_WAIT_MS : SCENE_WAIT_MS;
+        Object.assign(arrival, { key, since: Date.now(), wait: lo + Math.random() * (hi - lo) });
+      }
       if (now.current.shown) {
-        // Something more important has arrived: get out of its way.
-        if (busy()) setShown(null);
+        // Something more important has arrived (or his sheet closed): get out of its way.
+        if (now.current.sheet ? !here?.sheet || sheetBusy() : busy()) setShown(null);
         return;
       }
       try { if (localStorage.getItem('ff_stickers') === 'off') return; } catch { return; }
+      const time = Date.now();
+      if (here?.sheet) {
+        if (!loading && !sheetBusy() && time - started >= BOOT_QUIET_MS) tryScene(here, time);
+        return;
+      }
       // Back handlers are what every open sheet and workout registers.
       if (busy() || hasBackHandlers()) { freeSince = 0; return; }
-      const time = Date.now();
       freeSince ||= time;
       if (loading || time - started < BOOT_QUIET_MS || time - freeSince < SETTLE_MS) return;
       const request = next();
-      if (!request) return;
+      if (!request) {
+        if (here) tryScene(here, time);
+        return;
+      }
       loading = true;
       // From Day 7 the owner's colour set for the tier, picked from the same streak as everything else.
       const tier = tierForStreak(now.current.streak);
@@ -153,14 +229,16 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
         if (!live || busy() || hasBackHandlers() || !waitingStickers().includes(request)) return;
         cancelSticker(request.kind);
         const facts = { ...request.context, hour: new Date().getHours(), streak: now.current.streak };
-        const line = colour && tier !== 'spark' && pose ? pickTierStickerLine(tier, pose, facts) : pickStickerLine(request.kind, facts);
+        const voice = request.kind === 'thumbs' && Math.random() < VOICE_SHARE;
+        const line = voice ? t('Good job, buddy!')
+          : colour && tier !== 'spark' && pose ? pickTierStickerLine(tier, pose, facts) : pickStickerLine(request.kind, facts);
         if (!line) return;
         const log = readLog(uid);
         try {
           localStorage.setItem(`ff_sticker_day_${uid}`, JSON.stringify({ day: log.day, kinds: [...log.kinds, request.kind], lastAt: Date.now() }));
         } catch { return; } // cannot count them, so do not show any
         now.current.shown = true;
-        setShown({ id: Date.now(), kind: request.kind, line, art: colour });
+        setShown({ id: Date.now(), kind: request.kind, line, art: colour, voice: voice ? 'goodjob' : undefined });
       }).catch(() => { cancelSticker(request.kind); /* art not cached and offline */ })
         .finally(() => { loading = false; });
     };
@@ -175,7 +253,8 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
   if (!shown || victory) return null;
   return (
     <FittyErrorBoundary key={shown.id} onFail={() => setShown(null)}>
-      <FittySticker kind={shown.kind} line={shown.line} streak={streak} art={shown.art} onDone={() => setShown(null)} />
+      <FittySticker kind={shown.kind} line={shown.line} streak={streak} art={shown.art} voice={shown.voice}
+        above={shown.sheet} scene={shown.scene} onDone={() => setShown(null)} />
     </FittyErrorBoundary>
   );
 };

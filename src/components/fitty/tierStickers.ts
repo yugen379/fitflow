@@ -24,7 +24,13 @@ import legend_think from '../../assets/fitty/stickers/tier/legend-think.webp';
 
 export type TierPose = 'thumbs' | 'wave' | 'flex' | 'punch' | 'point' | 'think';
 export type ColourTier = Exclude<FittyTier, 'spark'>;
-export interface StickerArt { src: string; side: 'left' | 'right'; width: number; height: number; cutInset: number }
+export interface StickerArt {
+  src: string; side: 'left' | 'right'; width: number; height: number; cutInset: number;
+  /** A whole sticker with an outline all round (the pack's scene art): it sits fully on screen, unfaded. */
+  whole?: boolean;
+  /** Art from an earlier tier: recoloured to the user's tier like the green set. */
+  tint?: boolean;
+}
 
 export const TIER_STICKERS: Record<`${ColourTier}-${TierPose}`, StickerArt> = {
   'blaze-thumbs': { src: blaze_thumbs, side: 'right', width: 522, height: 620, cutInset: 0.01 },
