@@ -410,7 +410,8 @@ const kinds = new Set();
 const noSend = async () => { throw new Error('the comparison must not send'); };
 for (let step = 0; step < 96; step++) {
   const at = NOW + step * 30 * 60_000;
-  const expected = new Set(everyone.filter((d) => d.id.startsWith(PFX) && decideNudge(d.data(), at)).map((d) => d.id));
+  // d.id places each user in the reminder experiments (timing arms), as the job does.
+  const expected = new Set(everyone.filter((d) => d.id.startsWith(PFX) && decideNudge(d.data(), at, d.id)).map((d) => d.id));
   const got = new Set();
   const rep = await runEngagementNudges({
     now: at, send: noSend, stamp: false,
@@ -568,7 +569,8 @@ const unbounded = endpoints.filter(([, f]) => !(f.__endpoint.maxInstances > 0) |
 check('every function sets maxInstances and a timeout', endpoints.length >= 13 && unbounded.length === 0, `${endpoints.length} functions; missing: ${unbounded}`);
 const jobs = endpoints.filter(([, f]) => f.__endpoint.scheduleTrigger);
 check('scheduled jobs run one at a time, so a slow run cannot overlap the next',
-  jobs.length === 5 && jobs.every(([, f]) => f.__endpoint.maxInstances === 1), jobs.map(([n, f]) => `${n}=${f.__endpoint.maxInstances}`).join());
+  // 6 = the five push/recap/stats jobs + aggregateReminderExperiments (tested reminders).
+  jobs.length === 6 && jobs.every(([, f]) => f.__endpoint.maxInstances === 1), jobs.map(([n, f]) => `${n}=${f.__endpoint.maxInstances}`).join());
 const aiEp = allFns.geminiProxy.__endpoint;
 check('the AI endpoint has a set memory, concurrency and timeout',
   aiEp.availableMemoryMb === 1024 && aiEp.concurrency === 40 && aiEp.timeoutSeconds === 30, JSON.stringify(aiEp));

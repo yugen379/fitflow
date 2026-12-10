@@ -10,6 +10,29 @@ firebase.initializeApp({
   appId: "1:715686253437:web:75501e3b0aedb2ead87214",
 });
 
+// Tested reminders: a tapped push that carries a logId is reported by the app
+// (src/services/pushOpenService.ts). Registered BEFORE firebase.messaging(),
+// whose own click handler stops other listeners for FCM-shown notifications.
+// Pushes without a logId fall through to the handlers below, unchanged.
+self.addEventListener('notificationclick', (event) => {
+  const d = (event.notification && event.notification.data) || {};
+  const logId = d.logId || (d.FCM_MSG && d.FCM_MSG.data && d.FCM_MSG.data.logId);
+  if (typeof logId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(logId)) return;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'fitflow-push-open', logId });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/?pushLog=' + encodeURIComponent(logId));
+    })
+  );
+});
+
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {

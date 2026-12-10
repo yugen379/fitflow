@@ -331,6 +331,90 @@ export const PUSH_TEXT = {
     pt: "Registre o café da manhã antes das 10h na segunda-feira.",
     hi: "सोमवार को सुबह 10 बजे से पहले नाश्ता लॉग करें।",
   },
+
+  // --- Tested reminders (reminderCore.ts) ---
+  // Extra arms of the push copy experiments. Arm "a" of each experiment is the
+  // original text above, unchanged. Friendly, Fitty's voice, never shaming.
+  "streak.b.title": {
+    en: "Fitty's waiting for you 🔥",
+    ms: "Fitty sedang menunggu anda 🔥",
+    id: "Fitty menunggumu 🔥",
+    es: "Fitty te está esperando 🔥",
+    pt: "O Fitty está te esperando 🔥",
+    hi: "Fitty आपका इंतज़ार कर रहा है 🔥",
+  },
+  "streak.b.body": {
+    en: "5 minutes keeps your {n}-day streak alive. You've got this.",
+    ms: "5 minit sudah cukup untuk kekalkan rentetan {n} hari anda. Anda boleh!",
+    id: "5 menit cukup untuk menjaga streak {n} harimu. Kamu pasti bisa.",
+    es: "5 minutos mantienen viva tu racha de {n} días. ¡Tú puedes!",
+    pt: "5 minutos mantêm viva sua sequência de {n} dias. Você consegue!",
+    hi: "5 मिनट आपकी {n} दिन की स्ट्रीक बनाए रखने के लिए काफ़ी हैं। आप कर सकते हैं!",
+  },
+  "streak.c.title": {
+    en: "{n} days strong 💪",
+    ms: "{n} hari berturut-turut 💪",
+    id: "{n} hari berturut-turut 💪",
+    es: "{n} días seguidos 💪",
+    pt: "{n} dias seguidos 💪",
+    hi: "लगातार {n} दिन 💪",
+  },
+  "streak.c.body": {
+    en: "One small log tonight and the streak rolls on.",
+    ms: "Satu log kecil malam ini dan rentetan anda diteruskan.",
+    id: "Satu catatan kecil malam ini dan streak-mu terus berlanjut.",
+    es: "Un pequeño registro esta noche y la racha sigue.",
+    pt: "Um pequeno registro hoje à noite e a sequência continua.",
+    hi: "आज रात एक छोटा सा लॉग, और स्ट्रीक जारी रहेगी।",
+  },
+  "meal.b.title": {
+    en: "Lunch check-in with Fitty",
+    ms: "Semakan makan tengah hari bersama Fitty",
+    id: "Cek makan siang bersama Fitty",
+    es: "Fitty pregunta por tu almuerzo",
+    pt: "O Fitty quer saber do seu almoço",
+    hi: "Fitty के साथ लंच चेक-इन",
+  },
+  "meal.b.body": {
+    en: "Snap it or say it — your meal is logged in 2 taps.",
+    ms: "Ambil gambar atau sebut sahaja — makanan anda dilog dalam 2 ketikan.",
+    id: "Foto atau ucapkan saja — makananmu tercatat dalam 2 ketukan.",
+    es: "Hazle una foto o descríbela: tu comida queda registrada en 2 toques.",
+    pt: "Tire uma foto ou descreva — sua refeição fica registrada em 2 toques.",
+    hi: "फ़ोटो लें या बस बताइए — 2 टैप में आपका भोजन लॉग हो जाएगा।",
+  },
+  "winback.b.title": {
+    en: "Fitty's ready when you are",
+    ms: "Fitty sedia bila-bila anda sedia",
+    id: "Fitty siap kapan pun kamu siap",
+    es: "Fitty está listo cuando tú lo estés",
+    pt: "O Fitty está pronto quando você estiver",
+    hi: "जब आप तैयार हों, Fitty तैयार है",
+  },
+  "winback.b.body": {
+    en: "No pressure. One small log today and you're back in.",
+    ms: "Tiada tekanan. Satu log kecil hari ini dan anda kembali semula.",
+    id: "Tanpa tekanan. Satu catatan kecil hari ini dan kamu kembali lagi.",
+    es: "Sin presión. Un pequeño registro hoy y vuelves a estar dentro.",
+    pt: "Sem pressão. Um pequeno registro hoje e você está de volta.",
+    hi: "कोई दबाव नहीं। आज एक छोटा सा लॉग, और आप फिर से वापस।",
+  },
+  "workout.b.title": {
+    en: "Fitty's warming up",
+    ms: "Fitty sedang memanaskan badan",
+    id: "Fitty sedang pemanasan",
+    es: "Fitty está calentando",
+    pt: "O Fitty está aquecendo",
+    hi: "Fitty वार्म-अप कर रहा है",
+  },
+  "workout.b.body": {
+    en: "Your {time} session is close. Even 10 minutes counts.",
+    ms: "Sesi {time} anda hampir tiba. 10 minit pun sudah dikira.",
+    id: "Sesi {time}-mu sudah dekat. 10 menit pun tetap berarti.",
+    es: "Tu sesión de las {time} se acerca. Hasta 10 minutos cuentan.",
+    pt: "Sua sessão das {time} está chegando. Até 10 minutos contam.",
+    hi: "आपका {time} वाला सेशन करीब है। 10 मिनट भी गिने जाते हैं।",
+  },
 } satisfies Record<string, Entry>;
 
 export type PushTextKey = keyof typeof PUSH_TEXT;

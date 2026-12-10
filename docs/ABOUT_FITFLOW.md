@@ -88,7 +88,7 @@ Other routes (opened from the tabs):
 
 ### The coach (the main reason FitFlow is different)
 - **Proactive coach briefing** on Home: a deterministic engine decides what matters today (`services/coachBriefing.ts`); the AI only polishes the wording.
-- **Smart push notifications** from Cloud Functions: streak at risk, missed meal, win-back, workout reminders, trial ending. Capped so they never nag (missed-streak nudges at most 1 a day for 5 days, then they pause).
+- **Smart push notifications** from Cloud Functions: streak at risk, missed meal, win-back, workout reminders, trial ending. Capped so they never nag (missed-streak nudges at most 1 a day for 5 days, then they pause). **Tested reminders:** each nudge's wording (and the streak-risk / win-back send hour) is an A/B experiment (`functions/src/reminderCore.ts`): every user gets a stable arm, sends go to `pushLog`, taps are reported by `recordPushOpen`, and a daily job picks a winner by open rate once each arm has 200+ sends and p < 0.05 (`experiments/{id}`, `proof:reminders`).
 - **Coach chat** (Pro beyond 3 a day) and an **AI weekly recap** every Sunday (Pro).
 
 ### Habit and progression (Duolingo-style)
@@ -200,6 +200,7 @@ npx cap sync android        # after every build that goes to Android
 ## 9. Where things stand (2026-12-10)
 
 - Current code: **v1.6.18 (versionCode 42)** on local branch `feat/character` (Fitty, stickers, Rest Day Recharge, win screens). These commits are **not pushed** and wait for the owner's approval.
+- Tested reminders (push A/B experiments) are committed on a branch, not deployed: the `pushLog` indexes and TTL in `docs/reminders-rules-snippet.md` must go out before the functions.
 - Last Play build prepared: v1.6.17 (vc41) AAB. The Play upload is the owner's step.
 - Open work: phone tests of the newest Fitty screens, light mode on several secondary screens, the Train refactor (`docs/REFACTOR_PLAN.md`), the iPhone App Store release, and real-user reviews and retention data. The live list is in `docs/OWNER_TODO.md`.
 

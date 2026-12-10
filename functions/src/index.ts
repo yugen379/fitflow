@@ -31,6 +31,8 @@ export { onPostLikeWritten, onPostCommentWritten, onPostCountersChanged } from "
 export { searchFoods } from "./foodSearch";
 export { createSquad, joinSquad, leaveSquad, manageSquad } from "./squads";
 export { inviteFriendStreak, respondFriendStreak, endFriendStreak } from "./friendStreaks";
+// Tested reminders: tap tracking, daily per-arm results, admin report.
+export { recordPushOpen, aggregateReminderExperiments, reminderExperimentsReport } from "./reminderExperiments";
 import { correctedTrialStart } from "./trialGuard";
 // From the package entry, not admin.firestore.*: the emulator's binding of
 // admin.firestore drops these statics.
@@ -1058,7 +1060,8 @@ const pushViaFcm = async (token: string, push: PushContent) => {
   await admin.messaging().send({
     token,
     notification: { title: push.title, body: push.body },
-    data: { type: push.type },
+    // push.data carries the tested-reminder logId the app reports a tap with.
+    data: { ...(push.data ?? {}), type: push.type },
     android: { priority: "high", notification: { channelId: "fitflow_reminders" } },
   });
 };

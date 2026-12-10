@@ -21,6 +21,12 @@ import { FieldValue, Query, QueryDocumentSnapshot } from "firebase-admin/firesto
 import { db } from "./db";
 // Push text in the user doc's `language` (English, unchanged, by default).
 import { pushText, type PushTextKey } from "./pushText";
+// Tested reminders: which copy / send hour each user gets (pure), and the log.
+import {
+  COPY_EXPERIMENT, TIME_EXPERIMENT, assignArm, copyKeysFor, sendHourFor, sendHoursOf,
+  type PushExperimentTag, type Winners,
+} from "./reminderCore";
+import { loadWinners, newPushLogRef, writePushLog } from "./reminderExperiments";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -29,6 +35,10 @@ export interface PushContent {
   title: string;
   body: string;
   type: string;
+  /** Extra FCM data (string values only), e.g. the pushLog id. */
+  data?: Record<string, string>;
+  /** Experiment arms this push carries; set only inside a scheduled run. */
+  exp?: PushExperimentTag;
 }
 export type PushSend = (token: string, push: PushContent) => Promise<void>;
 
@@ -51,6 +61,8 @@ export interface JobOptions {
   stamp?: boolean;
   /** Called with each uid that would be pushed. */
   onDecision?: (uid: string, push: PushContent) => void;
+  /** Experiment winners; read from experiments/* once per run when not given. */
+  winners?: Winners;
 }
 
 const newReport = (): JobReport => ({ candidates: 0, sent: 0, failed: 0, stoppedEarly: false });
@@ -115,6 +127,7 @@ export const runWorkoutReminders = async (opts: JobOptions): Promise<JobReport> 
   // the guard also holds across midnight UTC.
   const target = new Date(now + 30 * 60_000);
   const today = target.toISOString().slice(0, 10);
+  const winners = opts.winners ?? await loadWinners();
 
   await forEachPage(
     pushableUsers().where("pushReminderHourUtc", "==", target.getUTCHours()),
@@ -125,10 +138,14 @@ export const runWorkoutReminders = async (opts: JobOptions): Promise<JobReport> 
       const u = doc.data();
       if (!u.fcmToken || !u.preferredWorkoutTime || u.lastReminderDate === today) return;
       const time = { time: u.preferredWorkoutTime };
+      // Copy experiment only: the hour is the user's own choice, so it is never moved.
+      const copy = assignArm(doc.id, COPY_EXPERIMENT.workout_reminder, winners);
+      const keys = copyKeysFor(copy.experimentId, copy.arm);
       const push: PushContent = {
-        title: pushText(u.language, "workout.title"),
-        body: pushText(u.language, "workout.body", time),
+        title: pushText(u.language, keys.title as PushTextKey),
+        body: pushText(u.language, keys.body as PushTextKey, time),
         type: "workout_reminder",
+        exp: { copy, dayKey: today },
       };
       await deliver(doc, u.fcmToken, push, { lastReminderDate: today }, "reminder",
         pushText(u.language, "workout.inbox", time), opts, report);
@@ -149,9 +166,21 @@ const deliver = async (
 ) => {
   opts.onDecision?.(doc.id, push);
   if (opts.stamp === false) return;
+  // Tested reminders: the log id is made first so it can ride in the FCM data
+  // (the app reports a tap with it); the log itself is written only once FCM
+  // has accepted the push, so a failed send is never counted as sent.
+  const logRef = push.exp ? newPushLogRef() : null;
+  const outgoing: PushContent = logRef ? { ...push, data: { ...(push.data ?? {}), logId: logRef.id } } : push;
   try {
-    await opts.send(token, push);
+    await opts.send(token, outgoing);
     await doc.ref.set(stamp, { merge: true });
+    if (logRef && push.exp) {
+      try {
+        await writePushLog(logRef, doc.id, push.type, push.exp, Date.now());
+      } catch (err) {
+        console.warn("pushLog write failed for", doc.id, err);
+      }
+    }
     await db.collection("notifications").add({
       userId: doc.id,
       title: push.title,
@@ -214,11 +243,25 @@ const ENG = {
   WINBACK_HOUR: 10, // local hour to send the daily win-back check (once/day/user)
 };
 
-// Win-back copy per tier lives in pushText.ts ("winback.<tier>.title|body").
-const winbackCopy = (gap: number, lang: unknown): { title: string; body: string } => ({
-  title: pushText(lang, `winback.${gap}.title` as PushTextKey),
-  body: pushText(lang, `winback.${gap}.body` as PushTextKey),
-});
+// Tested reminders (reminderCore.ts) change only WHICH sentence a nudge uses and,
+// for streak-risk and win-back, which local hour it fires at. The control arms
+// are exactly ENG.STREAK_RISK_HOUR / ENG.WINBACK_HOUR and the original text, and
+// every once-a-day guard below applies to every arm unchanged.
+const STREAK_TIME = TIME_EXPERIMENT.streak_risk!;
+const WINBACK_TIME = TIME_EXPERIMENT.winback!;
+const STREAK_EARLIEST_HOUR = Math.min(...sendHoursOf(STREAK_TIME));
+const WINBACK_HOURS = sendHoursOf(WINBACK_TIME);
+
+/** Title and body for a copy arm (win-back control picks its text by tier). */
+const armCopy = (
+  experimentId: string, arm: string, lang: unknown, vars?: Record<string, string | number>, tier?: number,
+): { title: string; body: string } => {
+  const keys = copyKeysFor(experimentId, arm, tier);
+  return {
+    title: pushText(lang, keys.title as PushTextKey, vars),
+    body: pushText(lang, keys.body as PushTextKey, vars),
+  };
+};
 
 // 'YYYY-MM-DD' (UTC fields of a wall-clock-shifted instant) → whole-day ordinal.
 const dayOrdinal = (key: string): number | null => {
@@ -229,8 +272,15 @@ const dayOrdinal = (key: string): number | null => {
 
 export type Nudge = PushContent & { update: Record<string, unknown> };
 
-/** Whether this user gets a push right now, and which. At most one per run. */
-export const decideNudge = (u: Record<string, any>, now: number): Nudge | null => {
+/**
+ * Whether this user gets a push right now, and which. At most one per run.
+ *
+ * `uid` places the user in the reminder experiments; without it (callers
+ * outside a scheduled run) every experiment gives its control arm, which is
+ * exactly the behaviour before experiments existed. `winners` pins decided
+ * experiments to their winning arm.
+ */
+export const decideNudge = (u: Record<string, any>, now: number, uid?: string, winners?: Winners): Nudge | null => {
   if (!u.fcmToken) return null;
   // User-local wall clock (offsetHours = localHour - utcHour; default UTC).
   const offsetHours = typeof u.tzOffsetHours === "number" ? u.tzOffsetHours : 0;
@@ -244,30 +294,42 @@ export const decideNudge = (u: Record<string, any>, now: number): Nudge | null =
   const lastActiveDay: string | null = typeof u.lastActiveDay === "string" ? u.lastActiveDay : null;
   const lastActiveOrd = lastActiveDay ? dayOrdinal(lastActiveDay) : null;
   const streak = Number(u.currentStreak) || 0;
+  // Experiment tags ride on the push only inside a scheduled run (uid given).
+  const tag = (copy: ReturnType<typeof assignArm>, time?: ReturnType<typeof assignArm>) =>
+    uid ? { exp: { copy, ...(time ? { time } : {}), dayKey: today } } : {};
 
   // --- 1. Streak-at-risk (highest priority) ---
+  const streakTime = assignArm(uid, STREAK_TIME, winners);
   if (
     streak >= ENG.STREAK_RISK_MIN &&
     lastActiveOrd !== null &&
     todayOrd - lastActiveOrd === 1 &&
-    hourLocal >= ENG.STREAK_RISK_HOUR &&
+    hourLocal >= sendHourFor(STREAK_TIME, streakTime.arm) &&
     u.streakRiskNotifiedDate !== today
   ) {
+    const copyArm = assignArm(uid, COPY_EXPERIMENT.streak_risk, winners);
+    const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language, { n: streak });
     return {
-      title: pushText(u.language, "streak.title", { n: streak }),
-      body: pushText(u.language, "streak.body", { n: streak }),
+      title: copy.title,
+      body: copy.body,
       type: "streak_risk",
       update: { streakRiskNotifiedDate: today },
+      ...tag(copyArm, streakTime),
     };
   }
 
-  // --- 2. Win-back (fired once/day at ~10:00 local) ---
-  if (lastActiveOrd !== null && hourLocal === ENG.WINBACK_HOUR) {
+  // --- 2. Win-back (fired once/day at the arm's local hour, ~10:00 control) ---
+  const winbackTime = assignArm(uid, WINBACK_TIME, winners);
+  if (lastActiveOrd !== null && hourLocal === sendHourFor(WINBACK_TIME, winbackTime.arm)) {
     const gap = todayOrd - lastActiveOrd;
     const lastTier = Number(u.winbackLastTier) || 0;
     if (ENG.WINBACK_TIERS.includes(gap) && gap > lastTier) {
-      const copy = winbackCopy(gap, u.language);
-      return { title: copy.title, body: copy.body, type: "winback", update: { winbackLastTier: gap } };
+      const copyArm = assignArm(uid, COPY_EXPERIMENT.winback, winners);
+      const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language, undefined, gap);
+      return {
+        title: copy.title, body: copy.body, type: "winback", update: { winbackLastTier: gap },
+        ...tag(copyArm, winbackTime),
+      };
     }
   }
 
@@ -276,11 +338,14 @@ export const decideNudge = (u: Record<string, any>, now: number): Nudge | null =
     const lastMealMs = u.lastMealAt?.toMillis ? u.lastMealAt.toMillis()
       : (typeof u.lastMealAt?._seconds === "number" ? u.lastMealAt._seconds * 1000 : null);
     if (!(lastMealMs != null && lastMealMs >= startOfTodayMs)) {
+      const copyArm = assignArm(uid, COPY_EXPERIMENT.meal_nudge, winners);
+      const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language);
       return {
-        title: pushText(u.language, "meal.title"),
-        body: pushText(u.language, "meal.body"),
+        title: copy.title,
+        body: copy.body,
         type: "meal_nudge",
         update: { mealNudgeDate: today },
+        ...tag(copyArm),
       };
     }
   }
@@ -302,8 +367,10 @@ export const nudgeQueriesAt = (now: number): Query[] => {
     const hour = new Date(localMs).getUTCHours();
     const dayKey = (daysAgo: number) => new Date(localMs - daysAgo * DAY_MS).toISOString().slice(0, 10);
     const zone = pushableUsers().where("pushTzBucket", "==", tz);
-    if (hour >= ENG.STREAK_RISK_HOUR) out.push(zone.where("lastActiveDay", "==", dayKey(1)));
-    else if (hour === ENG.WINBACK_HOUR) out.push(zone.where("lastActiveDay", "in", ENG.WINBACK_TIERS.map(dayKey)));
+    // Earliest hour any streak / win-back timing arm can fire (decideNudge
+    // checks each user's own arm), so no arm's users are left unqueried.
+    if (hour >= STREAK_EARLIEST_HOUR) out.push(zone.where("lastActiveDay", "==", dayKey(1)));
+    else if (WINBACK_HOURS.includes(hour)) out.push(zone.where("lastActiveDay", "in", ENG.WINBACK_TIERS.map(dayKey)));
     else if (hour >= ENG.MEAL_NUDGE_HOUR_START && hour < ENG.MEAL_NUDGE_HOUR_END) out.push(zone);
   }
   return out;
@@ -313,11 +380,12 @@ export const runEngagementNudges = async (opts: JobOptions): Promise<JobReport> 
   const now = opts.now ?? Date.now();
   const report = newReport();
   const deadline = Date.now() + (opts.budgetMs ?? 8 * 60_000);
+  const winners = opts.winners ?? await loadWinners();
   for (const query of nudgeQueriesAt(now)) {
     await forEachPage(query, opts.pageSize ?? 500, deadline, report, (docs) =>
       runPool(docs, opts.concurrency ?? 25, async (doc) => {
         const u = doc.data();
-        const nudge = decideNudge(u, now);
+        const nudge = decideNudge(u, now, doc.id, winners);
         if (!nudge) return;
         const { update, ...push } = nudge;
         await deliver(doc, u.fcmToken, push, update, "reminder", push.body, opts, report);

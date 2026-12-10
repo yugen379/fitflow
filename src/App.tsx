@@ -6,6 +6,7 @@ import { ThemeProvider } from './hooks/useTheme';
 import { Logo } from './components/Logo';
 import { requestNotificationPermission, onMessageListener } from './lib/firebase';
 import { isNativeApp } from './lib/pushPermission';
+import { notePushOpened, startPushOpenTracking } from './services/pushOpenService';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { EmailPasswordForm } from './components/EmailPasswordForm';
 import { FacebookSignInButton, AppleSignInButton } from './components/SocialSignInButtons';
@@ -150,18 +151,27 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     // Native: FCM only auto-displays when backgrounded — surface foreground
     // pushes as the same in-app toast the web shows.
     let nativeHandle: { remove(): Promise<void> } | undefined;
+    let tapHandle: { remove(): Promise<void> } | undefined;
     if (isNativeApp()) {
       import('@capacitor/push-notifications')
-        .then(({ PushNotifications }) =>
-          PushNotifications.addListener('pushNotificationReceived', n => {
+        .then(({ PushNotifications }) => {
+          // Tested reminders: a tapped push reports its logId (queued until signed in).
+          PushNotifications.addListener('pushNotificationActionPerformed', a => {
+            notePushOpened(a.notification?.data?.logId);
+          }).then(h => { tapHandle = h; }).catch(() => {});
+          return PushNotifications.addListener('pushNotificationReceived', n => {
             const text = [n.title, n.body].filter(Boolean).join(': ');
             if (text) showToast(text, 'info');
-          }).then(h => { nativeHandle = h; }))
+          }).then(h => { nativeHandle = h; });
+        })
         .catch(() => { /* plugin missing on this platform — fine */ });
     }
+    const stopPushOpens = startPushOpenTracking();
     return () => {
       if (unsubscribeMessage) unsubscribeMessage();
       nativeHandle?.remove().catch(() => {});
+      tapHandle?.remove().catch(() => {});
+      stopPushOpens();
     };
   }, [showToast]);
   
