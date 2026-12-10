@@ -492,9 +492,8 @@ export const Workout: React.FC = () => {
           </li>
           {/* Biomechanics Lab entry — 3D form work, separate from the live session. */}
           <li className="border-b border-white/[0.08]">
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.98 }}
               onClick={() => { haptic('light'); navigate('/lab'); }}
               // The Lab pulls in three.js, so its chunk is never fetched on a hunch —
               // only once a pointer actually lands on this row.
@@ -512,7 +511,7 @@ export const Workout: React.FC = () => {
                 </span>
               </span>
               <ArrowRight size={16} className="text-text-mute shrink-0" aria-hidden="true" />
-            </motion.button>
+            </button>
           </li>
         </ul>
       </section>
