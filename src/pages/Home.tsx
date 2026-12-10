@@ -41,6 +41,7 @@ import { useDayKey } from '../hooks/useDayKey';
 import { useBackHandler } from '../lib/backButton';
 import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
 import { setSheetScene } from '../components/fitty/stickerScenes';
+import { fittyReact } from '../components/fitty/fittyVictory';
 /** Daily step goal. Matches the target the /steps page and the nudge engine use. */
 const STEP_GOAL = STEPS_GOAL;
 
@@ -257,6 +258,7 @@ export const Home: React.FC = () => {
       });
       cancelSticker('bottle');
       showSticker('thumbs'); // waits until the water sheet is closed
+      fittyReact(); // the Home Fitty answers the log
       // The server reads the amount from the log itself (1 XP per 25 ml).
       await awardXp(profile.uid, 'water', waterRef.id);
       await checkAndAwardBadge(profile.uid, 'hydration_hero');

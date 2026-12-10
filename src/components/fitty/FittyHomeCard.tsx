@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, type FittyTaskKind } from './fittyVictory';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
@@ -44,6 +45,39 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     return () => window.clearTimeout(timer);
   }, [talking, taps]);
   const replies = [t('Ready when you are.'), t('Let’s beat yesterday.'), t('One small win. Go.')];
+
+  // Fitty answers every log (owner, 2026-12-11): a workout or steps win gets his
+  // punch, a meal or water his point. Logged from another tab, he reacts the
+  // moment Home is on screen again (the dock keeps Home mounted but hidden).
+  const card = useRef<HTMLElement | null>(null);
+  const pending = useRef<'punch' | 'point' | null>(null);
+  const [react, setReact] = useState<{ clip: 'punch' | 'point'; key: number } | null>(null);
+  useEffect(() => {
+    const play = () => {
+      const el = card.current;
+      if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
+      const clip = pending.current;
+      pending.current = null;
+      setReact((r) => ({ clip, key: (r?.key ?? 0) + 1 }));
+    };
+    const onWin = (e: Event) => {
+      const kind = (e as CustomEvent<FittyTaskKind>).detail;
+      pending.current = kind === 'workout' || kind === 'steps' || kind === 'evolve' ? 'punch' : 'point';
+      play();
+    };
+    const onLog = () => { pending.current ??= 'point'; play(); };
+    window.addEventListener(FITTY_VICTORY_EVENT, onWin);
+    window.addEventListener(FITTY_REACT_EVENT, onLog);
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(() => play()) : null;
+    if (card.current) io?.observe(card.current);
+    document.addEventListener('visibilitychange', play);
+    return () => {
+      window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
+      window.removeEventListener(FITTY_REACT_EVENT, onLog);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', play);
+    };
+  }, []);
   const line = talking
     ? replies[(taps - 1) % replies.length]
     : getStreakLine(days) ?? getChargeLine(snapshot.level);
@@ -52,13 +86,14 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
 
   return (
     <section
+      ref={card}
       data-testid="fitty-home-card"
       data-tier={tier}
       data-charge={snapshot.level}
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
       <div style={{ width: 150, height: 150, flex: '0 0 auto' }}>
-        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} className="w-full h-full" />
+        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
       </div>
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>

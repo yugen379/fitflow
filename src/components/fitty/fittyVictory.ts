@@ -15,6 +15,9 @@ const KINDS: readonly string[] = ['meal', 'workout', 'steps', 'streak', 'evolve'
 export const isFittyTaskKind = (v: unknown): v is FittyTaskKind => typeof v === 'string' && KINDS.includes(v);
 
 export const FITTY_VICTORY_EVENT = 'fitty:victory';
+/** A small log (water) that has no win screen: the Home Fitty still reacts. */
+export const FITTY_REACT_EVENT = 'fitty:react';
+export const fittyReact = (): void => { window.dispatchEvent(new Event(FITTY_REACT_EVENT)); };
 
 // The watcher is lazy-loaded: a win that arrives before it is kept for it.
 let watching = false;
