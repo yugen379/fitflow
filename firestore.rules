@@ -712,6 +712,47 @@ service cloud.firestore {
       }
     }
 
+    // Weekly leagues (functions/src/leagues.ts). Every league document is
+    // written by Cloud Functions (Admin SDK) only: league points are the XP a
+    // user earned this week, and awardXp is the only thing that creates XP.
+    // A member reads their own group and its standings (name, photo, points);
+    // nobody reads another group, and /users stays owner-only.
+    // league_cursor has no rule on purpose: the default deny keeps it server-only.
+    function isLeagueMember(groupId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/league_groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    match /league_groups/{groupId} {
+      allow get: if isLeagueMember(groupId);
+      allow list, create, update, delete: if false;
+
+      match /members/{memberUid} {
+        allow get, list: if isLeagueMember(groupId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /league_status/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+    // end weekly leagues
+
+    // Friend streaks (functions/src/friendStreaks.ts). SERVER-OWNED, like squads:
+    // invite / accept / decline / end are callables, and the per-day marks,
+    // count and lastBothDay are written only when the awardXp function has
+    // checked a real action. Rules cannot count to 5, cannot stop two accepts
+    // racing past 5, and cannot read the other user's blocks, so no client
+    // writes at all. Members read their own pair; nobody else can.
+    //
+    // A get of a pair that does not exist is refused (resource is null). The
+    // app never reads by id: it lists `members array-contains <me>`.
+    match /friendStreaks/{pairId} {
+      allow get, list: if isSignedIn() && request.auth.uid in resource.data.members;
+      allow create, update, delete: if false;
+    }
+
     // Weekly AI Recaps — id format: <uid>_<weekId>, client reads, only server writes
     match /weekly_recaps/{docId} {
       allow read: if isSignedIn() && docId.matches('^' + request.auth.uid + '_.*$');

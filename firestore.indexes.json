@@ -297,6 +297,156 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "copyExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "copyArm",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "copyExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "copyArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "opened",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "copyExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "copyArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "acted",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "copyExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "copyArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "actedChecked",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "timeExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeArm",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "timeExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "opened",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "timeExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "acted",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "timeExpId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeArm",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "actedChecked",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pushLog",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "actedChecked",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "sentAtMs",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

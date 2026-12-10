@@ -3,7 +3,7 @@
 // To wire in (after the rules block in docs/friendstreaks-rules-snippet.md is
 // pasted into firestore.rules):
 //   1. at the top of scripts/rules-security-test.mjs:
-//        import { friendStreakRulesChecks } from '../docs/friendstreaks-rules-tests.mjs';
+//        import { friendStreakRulesChecks } from './rules-friendstreaks-checks.mjs';
 //   2. just before `await testEnv.cleanup();`:
 //        await friendStreakRulesChecks({ testEnv, attack, fixed, works, guard, section, ALICE, BOB });
 //
