@@ -4,9 +4,8 @@ import React, { useEffect, useRef } from 'react';
 
 const REVEAL_MS = 110;
 const END_MS = 1100;
-const GOLD = '#FFB800';
-const PALE = '#FFF1B8';
-const LIME = '#CCFF00';
+/** Bolt colours: the outer bolt, its bright core, and the three spark colours. */
+export interface BoltColours { outer: string; core: string; sparks: [string, string, string] }
 
 type Point = [number, number];
 
@@ -33,7 +32,8 @@ const stroke = (ctx: CanvasRenderingContext2D, points: Point[], shown: number, w
 };
 
 /** `delay` is the ms from mount to the strike. */
-export const LightningStrike: React.FC<{ delay: number }> = ({ delay }) => {
+export const LightningStrike: React.FC<{ delay: number; colours: BoltColours }> = ({ delay, colours }) => {
+  const { outer: GOLD, core: PALE } = colours;
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -62,7 +62,7 @@ export const LightningStrike: React.FC<{ delay: number }> = ({ delay }) => {
       const speed = 180 + Math.random() * 420;
       return {
         vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0.4 + Math.random() * 0.45,
-        size: 3 + Math.random() * 6, spin: Math.random() * 12 - 6, color: [GOLD, PALE, LIME][i % 3],
+        size: 3 + Math.random() * 6, spin: Math.random() * 12 - 6, color: colours.sparks[i % 3],
       };
     });
     const start = performance.now() + delay;
@@ -115,6 +115,7 @@ export const LightningStrike: React.FC<{ delay: number }> = ({ delay }) => {
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one strike per mount
   }, [delay]);
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden="true" />;
 };

@@ -343,7 +343,6 @@
   "Come back — the scanner turns on automatically.": "वापस आइए — स्कैनर अपने-आप चालू हो जाएगा।",
   "Comeback Kid": "ज़बरदस्त वापसी",
   "Comments": "कमेंट",
-  "Common": "सामान्य",
   "Community": "कम्युनिटी",
   "Community hydration challenge — collectively drink 100L.": "कम्युनिटी हाइड्रेशन चैलेंज — मिलकर 100L पानी पिएँ।",
   "Community hydration challenge — collectively drink {volume}.": "कम्युनिटी हाइड्रेशन चैलेंज — मिलकर {volume} पानी पिएँ।",
@@ -561,7 +560,6 @@
   "Enter the email address for your account.": "अपने अकाउंट का ईमेल पता डालें।",
   "Enter your email address.": "अपना ईमेल पता डालें।",
   "Enter your password.": "अपना पासवर्ड डालें।",
-  "Epic": "महान",
   "Equal to your best on this route.": "इस रूट पर आपके सर्वश्रेष्ठ के बराबर।",
   "Equipment": "उपकरण",
   "Est. 1-rep max {load}": "अनुमानित 1-रेप मैक्स {load}",
@@ -1330,7 +1328,6 @@
   "Raise target to {energy}": "टारगेट बढ़ाकर {energy} करें",
   "Ranger of the Forest": "जंगल का रखवाला",
   "Rank {n}": "रैंक {n}",
-  "Rare": "दुर्लभ",
   "Rate": "दर",
   "Re-log in one tap": "एक टैप में दोबारा लॉग करें",
   "Re-logged {name}": "{name} दोबारा लॉग किया",
@@ -2223,5 +2220,8 @@
   "Keep climbing, warrior!": "चढ़ते रहो, योद्धा!",
   "Every milestone levels up your Fitty.": "हर माइलस्टोन तुम्हारे Fitty को लेवल अप करता है।",
   "Look how far you've come.": "देखो, तुम कितनी दूर आ गए हो।",
-  "Good job, buddy!": "बढ़िया काम, दोस्त!"
+  "Good job, buddy!": "बढ़िया काम, दोस्त!",
+  "Basic chest": "बेसिक चेस्ट",
+  "Good Day chest": "गुड डे चेस्ट",
+  "Epic chest": "एपिक चेस्ट"
 }

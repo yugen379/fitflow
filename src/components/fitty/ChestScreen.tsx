@@ -22,16 +22,12 @@ const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // ── Rarity ─────────────────────────────────────────────────────────────────
-// Not luck: it is today's XP, and it changes nothing about what was earned. The
-// chest only appears once the mission is done, which is already a workout (40)
-// and the day's meals (15 each), so about 55 to 100 XP:
-//   Common  under 100     the mission itself
-//   Rare    100 to 179    plus something extra, such as water or a check-in
-//   Epic    180 and over  a big day: several extras, a run or a second session
-const RARE_AT = 100;
-const EPIC_AT = 180;
+// Not luck: it is how much of today's mission is done (owner, 2026-12-11).
+//   Basic     one task done
+//   Good Day  two tasks done
+//   Epic      the whole mission: the ultimate opening
 type Level = 0 | 1 | 2;
-const levelFor = (xp: number): Level => (xp >= EPIC_AT ? 2 : xp >= RARE_AT ? 1 : 0);
+const EPIC_RINGS = ['#FFD700', '#A855F7', '#FFD700'];
 const RARITY = ['common', 'rare', 'epic'] as const;
 /** Flat backdrops for each rarity, and the colour of its name. */
 const BACKDROP = ['#141920', '#05281F', '#142E06'];
@@ -46,11 +42,11 @@ const REWARD_MS = 560;    // the screen is all white: swap the scene behind it
 const AMOUNT_MS = 1450;   // "+N" pops over the energy orb
 const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
 
-export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void; streak?: number }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0 }) => {
+export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void; streak?: number; earned?: Level }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 2 }) => {
   // The burst and the energy orb wear the streak tier colour, like Fitty.
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const [still] = useState(reducedMotion);
-  const final = levelFor(xpToday);
+  const final = earned;
   // Each tap before the last may lift it one rarity, never past what today earned.
   const level = (open ? final : Math.min(final, taps)) as Level;
 
@@ -76,6 +72,8 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
     if (!open) return;
     const ids = [
       window.setTimeout(() => setPopped(true), still ? 0 : LID_MS),
+      // Epic: the lid goes with a second, bigger burst and a rising fanfare.
+      ...(final === 2 && !still ? [window.setTimeout(() => { sfx.upgrade(2); void haptic('heavy'); }, LID_MS + 260)] : []),
       window.setTimeout(() => setReward(true), still ? 0 : REWARD_MS),
       window.setTimeout(() => { setAmount(true); sfx.chime(); void haptic('medium'); }, still ? 0 : AMOUNT_MS),
       window.setTimeout(() => setArrived(XP_FLIGHTS), still ? 0 : SETTLED_MS),
@@ -94,7 +92,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
   const before = Math.max(0, total - xpToday);
   const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
 
-  const names = [t('Common'), t('Rare'), t('Epic')];
+  const names = [t('Basic chest'), t('Good Day chest'), t('Epic chest')];
   const hint = taps <= 0 ? t('Tap to power it up!') : taps === 1 ? t('Tap! Tap!') : t('One more!');
 
   return (
@@ -109,6 +107,14 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
             initial={still ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: 'easeOut' }} />
         ))}
       </div>
+
+      {/* Epic only: gold and violet shock rings rolling out of the chest as it opens */}
+      {open && final === 2 && !still && !reward && EPIC_RINGS.map((color, i) => (
+        <motion.span key={i} aria-hidden="true" className="pointer-events-none fixed block rounded-full"
+          style={{ left: '50%', top: '46%', width: 80, height: 80, marginLeft: -40, marginTop: -40, border: `6px solid ${color}`, zIndex: 5 }}
+          initial={{ scale: 0.2, opacity: 1 }} animate={{ scale: 14, opacity: 0 }}
+          transition={{ duration: 0.9, delay: LID_MS / 1000 + i * 0.12, ease: [0.16, 1, 0.3, 1] }} />
+      ))}
 
       {/* top right, left of the sound button */}
       {reward && (

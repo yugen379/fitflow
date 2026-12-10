@@ -17,7 +17,7 @@ import { cancelSticker, showSticker, waitingStickers, type StickerRequest } from
 import { pickStickerLine, pickTierStickerLine } from './stickerLines';
 import { tierForStreak } from './fittyTier';
 import { TIER_STICKERS, tierPoseFor, type StickerArt } from './tierStickers';
-import { currentSheetScene, pickSceneLine, sceneArtFor, sceneForPath, type Scene } from './stickerScenes';
+import { currentSheetScene, pickSceneLine, sceneKindFor, sceneForPath, type Scene } from './stickerScenes';
 import { t } from '../../i18n/i18n';
 
 const MAX_A_DAY = 3;
@@ -171,10 +171,13 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
       if (log.scenes.includes(here.scene) || log.scenes.length >= SCENE_MAX_A_DAY
         || time - log.lastAt < SCENE_GAP_MS || time - greetings.lastAt < SCENE_GAP_MS) return false;
       const tier = tierForStreak(now.current.streak);
-      const pick = sceneArtFor(here.scene, tier);
+      const kind = sceneKindFor(here.scene);
+      // Same art rule as every other sticker: green on Days 1-6, then the tier set.
+      const pose = tier === 'spark' ? null : tierPoseFor(kind);
+      const colour = tier !== 'spark' && pose ? TIER_STICKERS[`${tier}-${pose}`] : undefined;
       loading = true;
       const img = new Image();
-      img.src = pick.src;
+      img.src = (colour ?? STICKERS[kind]).src;
       img.decode().then(() => {
         const still = sceneNow();
         if (!live || !still || still.scene !== here.scene || (here.sheet ? sheetBusy() : busy() || hasBackHandlers())) return;
@@ -183,8 +186,7 @@ export const StickerHost: React.FC<{ uid?: string; streak?: number }> = ({ uid, 
         } catch { return; } // cannot count them, so do not show any
         now.current.shown = true;
         setShown({
-          id: Date.now(), kind: 'thumbs', line: pickSceneLine(here.scene), scene: here.scene, sheet: here.sheet,
-          art: { src: pick.src, side: 'right', width: img.naturalWidth, height: img.naturalHeight, cutInset: 0, whole: true, tint: pick.tint },
+          id: Date.now(), kind, line: pickSceneLine(here.scene), scene: here.scene, sheet: here.sheet, art: colour,
         });
       }).catch(() => { /* art not cached and offline */ })
         .finally(() => { loading = false; });

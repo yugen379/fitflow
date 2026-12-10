@@ -343,7 +343,6 @@
   "Come back — the scanner turns on automatically.": "Kembali lagi — pemindai akan menyala otomatis.",
   "Comeback Kid": "Si Bangkit Kembali",
   "Comments": "Komentar",
-  "Common": "Biasa",
   "Community": "Komunitas",
   "Community hydration challenge — collectively drink 100L.": "Tantangan hidrasi komunitas — minum total 100L bersama-sama.",
   "Community hydration challenge — collectively drink {volume}.": "Tantangan hidrasi komunitas — minum total {volume} bersama-sama.",
@@ -561,7 +560,6 @@
   "Enter the email address for your account.": "Masukkan alamat email akunmu.",
   "Enter your email address.": "Masukkan alamat emailmu.",
   "Enter your password.": "Masukkan kata sandimu.",
-  "Epic": "Epik",
   "Equal to your best on this route.": "Sama dengan rekor terbaikmu di rute ini.",
   "Equipment": "Peralatan",
   "Est. 1-rep max {load}": "Perkiraan 1-rep maks {load}",
@@ -1330,7 +1328,6 @@
   "Raise target to {energy}": "Naikkan target ke {energy}",
   "Ranger of the Forest": "Penjaga Hutan",
   "Rank {n}": "Peringkat {n}",
-  "Rare": "Langka",
   "Rate": "Laju",
   "Re-log in one tap": "Catat ulang dengan satu ketukan",
   "Re-logged {name}": "{name} dicatat ulang",
@@ -2223,5 +2220,8 @@
   "Keep climbing, warrior!": "Terus mendaki, pejuang!",
   "Every milestone levels up your Fitty.": "Setiap pencapaian menaikkan level Fitty-mu.",
   "Look how far you've come.": "Lihat sudah sejauh apa kamu melangkah.",
-  "Good job, buddy!": "Kerja bagus, sobat!"
+  "Good job, buddy!": "Kerja bagus, sobat!",
+  "Basic chest": "Peti Dasar",
+  "Good Day chest": "Peti Hari Baik",
+  "Epic chest": "Peti Epik"
 }

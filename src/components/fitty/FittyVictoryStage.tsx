@@ -155,7 +155,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // Decided once, when the screen opens, so marking them seen cannot remove them.
   const [seen] = useState(() => ({
     streak: read(`ff_streak_screen_${uid}`) === today,
-    chest: read(`ff_chest_${uid}`) === today,
+    // The highest chest already opened today: -1 none. A bare date is the old
+    // one-chest-a-day mark, given only for the whole mission (Epic).
+    chest: (() => {
+      const v = read(`ff_chest_${uid}`) ?? '';
+      if (v === today) return 2;
+      const [day, level] = v.split(':');
+      return day === today ? Number(level) : -1;
+    })(),
     quests: (() => {
       try {
         const v = JSON.parse(read(`ff_quest_seen_${uid}`) ?? '{}') as { day?: string; pct?: Record<string, number> };
@@ -178,6 +185,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
+  const done = data?.mission?.done ?? 0;
+  const chestLevel = !data?.mission || done < 1 ? -1 : data.mission.complete || done >= data.mission.total ? 2 : done >= 2 ? 1 : 0;
   const baseline = readNumber(`ff_points_day_${uid}_${today}`);
   const xpToday = baseline === null ? 0 : Math.max(0, (profile?.points ?? 0) - baseline);
   const steps = useMemo<Step[]>(() => {
@@ -188,10 +197,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (streak > 0 && (kind === 'evolve' || !seen.streak)) list.push('streak');
     if (kind !== 'evolve' && data?.mission) {
       list.push('quests');
-      if (data.mission.complete && !seen.chest && xpToday > 0) list.push('chest');
+      // Owner (2026-12-11): one task done opens the Basic chest, two the Good Day
+      // chest, the whole mission the Epic chest. Each one once a day.
+      if (chestLevel >= 0 && chestLevel > seen.chest && xpToday > 0) list.push('chest');
     }
     return list;
-  }, [kind, stats, streak, seen, data, xpToday, gained]);
+  }, [kind, stats, streak, seen, data, xpToday, gained, chestLevel]);
   const remaining = steps.filter((s) => !passed.includes(s));
   const step = remaining[0] ?? steps[steps.length - 1];
   const last = remaining.length <= 1;
@@ -269,7 +280,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       void haptic('light');
       return;
     }
-    write(`ff_chest_${uid}`, today);
+    write(`ff_chest_${uid}`, `${today}:${chestLevel}`);
     sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
@@ -316,7 +327,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
-      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} />}
+      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as 0 | 1 | 2} />}
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
         initial={chestOpen ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}

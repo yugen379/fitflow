@@ -343,7 +343,6 @@
   "Come back — the scanner turns on automatically.": "Volte — o leitor liga automaticamente.",
   "Comeback Kid": "A Volta por Cima",
   "Comments": "Comentários",
-  "Common": "Comum",
   "Community": "Comunidade",
   "Community hydration challenge — collectively drink 100L.": "Desafio de hidratação da comunidade — bebam 100L juntos.",
   "Community hydration challenge — collectively drink {volume}.": "Desafio de hidratação da comunidade — bebam {volume} juntos.",
@@ -561,7 +560,6 @@
   "Enter the email address for your account.": "Digite o e-mail da sua conta.",
   "Enter your email address.": "Digite seu e-mail.",
   "Enter your password.": "Digite sua senha.",
-  "Epic": "Épico",
   "Equal to your best on this route.": "Igual ao seu melhor tempo nesta rota.",
   "Equipment": "Equipamento",
   "Est. 1-rep max {load}": "1RM estimado {load}",
@@ -1330,7 +1328,6 @@
   "Raise target to {energy}": "Aumentar a meta para {energy}",
   "Ranger of the Forest": "Patrulheiro da Floresta",
   "Rank {n}": "Patente {n}",
-  "Rare": "Raro",
   "Rate": "Taxa",
   "Re-log in one tap": "Registre de novo com um toque",
   "Re-logged {name}": "{name} registrado de novo",
@@ -2223,5 +2220,8 @@
   "Keep climbing, warrior!": "Continue subindo, guerreiro!",
   "Every milestone levels up your Fitty.": "Cada conquista sobe o nível do seu Fitty.",
   "Look how far you've come.": "Olha só o quanto você já avançou.",
-  "Good job, buddy!": "Mandou bem, parceiro!"
+  "Good job, buddy!": "Mandou bem, parceiro!",
+  "Basic chest": "Baú básico",
+  "Good Day chest": "Baú de dia bom",
+  "Epic chest": "Baú épico"
 }

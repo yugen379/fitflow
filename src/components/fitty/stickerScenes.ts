@@ -1,54 +1,26 @@
 // Screen-aware stickers (owner, 2026-12-11): on each screen Fitty may pop up once
-// a day with art and a line that fit what that screen is for. Art comes only from
-// the owner's Gemini sticker pack (FitFlow_Fitty_Sticker_Pack.docx), cut out whole.
+// a day with a pose and a line that fit what that screen is for. Art: the owner's
+// side-view Gemini stickers (stickerMeta / tierStickers).
 // Kept free of React and the animation library, like stickerBus.
 
 import { msg, tDyn } from '../../i18n/i18n';
-import type { FittyTier } from './fittyTier';
-import quest from '../../assets/fitty/stickers/scene/quest.webp';
-import jump from '../../assets/fitty/stickers/scene/jump.webp';
-import bottle from '../../assets/fitty/stickers/scene/bottle.webp';
-import meditate from '../../assets/fitty/stickers/scene/meditate.webp';
-import pod from '../../assets/fitty/stickers/scene/pod.webp';
-import bowl from '../../assets/fitty/stickers/scene/bowl.webp';
-import habits from '../../assets/fitty/stickers/scene/habits.webp';
-import squat from '../../assets/fitty/stickers/scene/squat.webp';
-import pushup from '../../assets/fitty/stickers/scene/pushup.webp';
-import curl from '../../assets/fitty/stickers/scene/curl.webp';
-import sprint from '../../assets/fitty/stickers/scene/sprint.webp';
-import plank from '../../assets/fitty/stickers/scene/plank.webp';
-import stretch from '../../assets/fitty/stickers/scene/stretch.webp';
-import run from '../../assets/fitty/stickers/scene/run.webp';
-import thumbs from '../../assets/fitty/stickers/scene/thumbs.webp';
-import trophy from '../../assets/fitty/stickers/scene/trophy.webp';
-import blazePod from '../../assets/fitty/stickers/scene/blaze-pod.webp';
-import frostStretch from '../../assets/fitty/stickers/scene/frost-stretch.webp';
-import frostLibrary from '../../assets/fitty/stickers/scene/frost-library.webp';
-import frostDumbbell from '../../assets/fitty/stickers/scene/frost-dumbbell.webp';
-import frostMeal from '../../assets/fitty/stickers/scene/frost-meal.webp';
-import legendBench from '../../assets/fitty/stickers/scene/legend-bench.webp';
-import legendTrophy from '../../assets/fitty/stickers/scene/legend-trophy.webp';
-import legendSalute from '../../assets/fitty/stickers/scene/legend-salute.webp';
-import legendHighfive from '../../assets/fitty/stickers/scene/legend-highfive.webp';
+import type { StickerKind } from './stickerMeta';
 
 export type Scene = 'home' | 'water' | 'recovery' | 'fuel' | 'mealplan' | 'train' | 'library' | 'steps' | 'community' | 'achievements';
 
-interface SceneArt { src: string; tier: FittyTier }
-
-const g = (src: string): SceneArt => ({ src, tier: 'spark' });
-
-const ART: Record<Scene, SceneArt[]> = {
-  home: [g(quest), g(jump), g(habits), { src: legendSalute, tier: 'legend' }],
-  water: [g(bottle)],
-  recovery: [g(meditate), g(pod), { src: blazePod, tier: 'blaze' }, { src: frostStretch, tier: 'frost' }, { src: legendBench, tier: 'legend' }],
-  fuel: [g(bowl), { src: frostMeal, tier: 'frost' }],
-  mealplan: [g(bowl), { src: frostMeal, tier: 'frost' }],
-  train: [g(squat), g(pushup), g(curl), g(sprint), g(plank), g(stretch), { src: frostDumbbell, tier: 'frost' }],
-  // The pack's YouTube-search stickers carry the YouTube logo, which the sticker rules ban (CLAUDE.md s5).
-  library: [g(stretch), g(curl), { src: frostLibrary, tier: 'frost' }],
-  steps: [g(run)],
-  community: [g(thumbs), { src: legendHighfive, tier: 'legend' }],
-  achievements: [g(trophy), { src: legendTrophy, tier: 'legend' }],
+// Owner (2026-12-11): only the side-view stickers that lean in from the edge of
+// the phone, never the full-body ones. Each screen has the poses that fit it.
+const KINDS: Record<Scene, StickerKind[]> = {
+  home: ['point', 'flex'],
+  water: ['bottle'],
+  recovery: ['peek', 'wave'],
+  fuel: ['thumbs', 'point'],
+  mealplan: ['thumbs', 'point'],
+  train: ['flex', 'point'],
+  library: ['point', 'peek'],
+  steps: ['point', 'flex'],
+  community: ['wave', 'thumbs'],
+  achievements: ['flex', 'thumbs'],
 };
 
 const LINES: Record<Scene, string[]> = {
@@ -73,15 +45,10 @@ const ROUTES: Record<string, Scene> = {
 export const sceneForPath = (pathname: string): Scene | null =>
   ROUTES[pathname] ?? (pathname.startsWith('/squads') ? 'community' : null);
 
-/**
- * Art in the user's own tier colours. When the pack has none for this screen,
- * the green art recoloured to their tier, like the green sticker set: art that
- * is already ruby, teal or gold is never recoloured.
- */
-export const sceneArtFor = (scene: Scene, tier: FittyTier, random: () => number = Math.random): { src: string; tint: boolean } => {
-  const own = ART[scene].filter((a) => a.tier === tier);
-  const pool = own.length ? own : ART[scene].filter((a) => a.tier === 'spark');
-  return { src: pool[Math.floor(random() * pool.length)].src, tint: !own.length && tier !== 'spark' };
+/** The pose for this screen, picked at random from the ones that fit it. */
+export const sceneKindFor = (scene: Scene, random: () => number = Math.random): StickerKind => {
+  const kinds = KINDS[scene];
+  return kinds[Math.floor(random() * kinds.length)];
 };
 
 /** One line, never the same as last time on this screen. */
