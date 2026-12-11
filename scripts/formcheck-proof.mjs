@@ -259,11 +259,16 @@ console.log(`\n${C.b}${C.c}Part G — close once, pause, XP shown = XP paid, cam
   check('so the sheet must show 10 XP, not the 15 XP of the latest photo alone',
     formCheckXp(averageReviewScore(shots)) === 10 && formCheckXp(shots[1].score) === 15);
   check('empty photos do not drag the average down', averageReviewScore([{ score: 0 }, { score: 8 }]) === 8 && averageReviewScore([]) === 0);
+  check('a scored photo then an empty one is still paid from the 9 (15 XP), so the sheet must not show 0',
+    averageReviewScore([{ score: 9 }, { score: 0 }]) === 9 && formCheckXp(averageReviewScore([{ score: 9 }, { score: 0 }])) === 15);
+  const xpLine = (s) => (s.match(/const reviewXp = [^\n]*/) || [''])[0];
   const sameNumber = (s) => /const avgRating = averageReviewScore\(scored\);/.test(s) &&
-    /const reviewXp = [^\n]*formCheckXp\(averageReviewScore\(reviewsRef\.current\)\)/.test(s);
-  check('the sheet XP and the saved summary both use averageReviewScore', sameNumber(src));
+    /formCheckXp\(averageReviewScore\(reviewsRef\.current\)\)/.test(xpLine(s)) && !/review\.score/.test(xpLine(s));
+  check('the sheet XP and the saved summary both use averageReviewScore (never the latest photo)', sameNumber(src));
   check('CONTROL: sheet XP from the latest photo is caught',
     !sameNumber(src.replace('formCheckXp(averageReviewScore(reviewsRef.current))', 'formCheckXp(review.score)')));
+  check('CONTROL: gating the sheet XP on the latest photo\'s score is caught',
+    !sameNumber(src.replace('review && xpChecksLeft > 0', 'review && review.score > 0 && xpChecksLeft > 0')));
 
   // 4. Closing before getUserMedia resolves: the late stream is stopped, not kept.
   const startFn = src.slice(src.indexOf('const start = useCallback('), src.indexOf('}, []);', src.indexOf('const start = useCallback(')));

@@ -343,7 +343,7 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
   // photos it took; the server pays the first few checks of each workout.
   // Shown from the same average buildReviewSummary saves, so the sheet never
   // promises more (or less) than the server pays.
-  const reviewXp = review && review.score > 0 && xpChecksLeft > 0 ? formCheckXp(averageReviewScore(reviewsRef.current)) : 0;
+  const reviewXp = review && xpChecksLeft > 0 ? formCheckXp(averageReviewScore(reviewsRef.current)) : 0;
 
   // Measured geometry wins whenever it is available: it is objective and it is
   // current, where a Gemini sample can be up to INTERVAL_MS stale. Gemini's
