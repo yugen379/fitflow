@@ -99,7 +99,7 @@ export const FormReviewSheet: React.FC<Props> = ({ review, xp, streak, onDone, o
       )}
 
       <p className="mt-4 text-xs leading-snug text-text-dim">
-        {review.source === 'ai' ? t('Reviewed by AI from one photo.') : t('Reviewed on your phone from your measured joint angles.')}
+        {review.source === 'ai' ? t('Reviewed by AI from one photo.') : review.score > 0 ? t('Reviewed on your phone from your measured joint angles.') : null}
         {` ${t('The photo is not stored.')}`}
         {xp > 0 && ` ${t('XP banks when you finish the workout.')}`}
       </p>
