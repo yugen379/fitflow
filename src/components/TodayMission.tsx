@@ -252,7 +252,7 @@ const MissionRow: React.FC<{
       {(isNext || isOver) && (
         <p className={`mt-1 text-[10px] font-semibold ${isOver ? 'text-accent-2' : 'text-accent'}`}>
           {isOver
-            ? <>{t('Over target — {action}', { action: task.action.label.toLowerCase() })}<span className="text-text-dim font-medium"> · {t('still counts for the mission')}</span></>
+            ? <>{t('Over target — {action}', { action: task.action.label.toLowerCase() })}<span className="text-text-dim font-medium"> · {t('counted')}</span></>
             : `${task.action.label} →`}
         </p>
       )}
