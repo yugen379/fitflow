@@ -99,7 +99,9 @@ function validity(m) {
     if (!t.action || typeof t.action.label !== 'string' || !t.action.label) return 'bad action label';
     if (typeof t.action.route !== 'string' || !t.action.route.startsWith('/')) return `bad route ${t.action && t.action.route}`;
   }
-  const doneCount = m.tasks.filter((t) => t.state === 'done').length;
+  // Owner (2026-12-12): calories over target still COUNT toward the mission;
+  // the row stays 'over' only so it can say "review meals".
+  const doneCount = m.tasks.filter((t) => t.state === 'done' || t.state === 'over').length;
   if (m.done !== doneCount) return `done ${m.done} != ${doneCount}`;
   if (m.total !== 3) return `total ${m.total}`;
   if (m.complete !== (doneCount === 3)) return 'complete flag wrong';
@@ -148,12 +150,39 @@ scenario('over calories → coral row, corrective action, never "next"', {
     m.next === 'calories' ? 'over row promoted to next' : null;
 });
 
-scenario('over calories + everything else done → corrective headline', {
+// Owner (2026-12-12): "if the user already reached 1800 calories ... you still
+// say over target, review meals, but it also counts: mission completed."
+scenario('over calories + everything else done → mission COMPLETE, row still says over/review meals', {
   hour: 20, mealsLogged: 5, caloriesConsumed: 3400, workoutsToday: 1, steps: 12000, streak: 2,
+}, (m) => {
+  const cal = m.tasks[1];
+  return !m.complete ? `not complete (done=${m.done})` :
+    m.done !== 3 ? `done=${m.done}` :
+    m.next !== null ? `next=${m.next}` :
+    m.headline !== 'Mission complete — recover well.' ? `headline "${m.headline}"` :
+    cal.state !== 'over' ? `cal state=${cal.state}` :
+    cal.action.label !== 'Review meals' ? `action=${cal.action.label}` : null;
+});
+
+scenario('over calories alone counts as 1 done, workout is next', {
+  hour: 14, mealsLogged: 4, caloriesConsumed: 3600, workoutsToday: 0, steps: 2000,
 }, (m) =>
-  m.complete ? 'should not be complete' :
-  m.next !== null ? `next=${m.next}` :
-  !m.headline.includes('rein the calories') ? `headline "${m.headline}"` : null);
+  m.done !== 1 ? `done=${m.done}` :
+  m.next !== 'workout' ? `next=${m.next}` :
+  m.headline !== '1 of 3 done — workout next.' ? `headline "${m.headline}"` :
+  m.tasks[1].state !== 'over' ? `cal state=${m.tasks[1].state}` : null);
+
+{
+  // Done → over (one more meal) must not take the mission back: no un-complete,
+  // so the once-a-day celebration/chest is never re-armed or re-fired.
+  const base = { hour: 19, workoutsToday: 1, mealsLogged: 3, steps: STEPS_GOAL + 100, goal: 'general' };
+  const target = computeTargets('general').calories;
+  const inBand = buildMission({ ...base, caloriesConsumed: target });
+  const over = buildMission({ ...base, mealsLogged: 4, caloriesConsumed: Math.ceil(target * 1.3) });
+  check('done → over: mission stays complete with the same done count',
+    inBand.complete && over.complete && inBand.done === 3 && over.done === 3 && over.tasks[1].state === 'over',
+    `inBand ${inBand.done}/${inBand.complete} over ${over.done}/${over.complete} state=${over.tasks[1].state}`);
+}
 
 scenario('evening untrained → quick 15-min suggestion', { hour: 19, mealsLogged: 2, caloriesConsumed: 1500 }, (m) =>
   m.tasks[0].action.label !== 'Quick 15-min' ? `label=${m.tasks[0].action.label}` : null);

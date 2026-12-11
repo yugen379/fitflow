@@ -4,7 +4,7 @@ import { Check, Snowflake } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
-import type { Mission } from '../../services/missionUtils';
+import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
@@ -257,7 +257,8 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
   const [calm] = useState(reducedMotion);
   const moved = mission.tasks.filter((task) => task.pct > (before[task.id] ?? 0));
   // Finished since this screen was last shown today: only these get the flash.
-  const fresh = moved.filter((task) => task.state === 'done' && !wasDone(task.id, before[task.id] ?? 0)).map((task) => task.id);
+  // 'over' counts as finished too (taskCounts), so doneShown matches the ticks.
+  const fresh = moved.filter((task) => taskCounts(task.state) && !wasDone(task.id, before[task.id] ?? 0)).map((task) => task.id);
   const [filled, setFilled] = useState<string[]>(() => (calm ? moved.map((task) => task.id) : []));
   const [flashed, setFlashed] = useState<string[]>(() => (calm ? fresh : []));
   const [finished, setFinished] = useState(false);
@@ -310,7 +311,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
         {mission.tasks.map((task, i) => {
           const isFresh = fresh.includes(task.id);
           const flash = flashed.includes(task.id);
-          const done = task.state === 'done' && (!isFresh || flash);
+          const done = taskCounts(task.state) && (!isFresh || flash);
           const moving = moved.some((m) => m.id === task.id);
           const pct = !moving || filled.includes(task.id) ? task.pct : Math.min(task.pct, before[task.id] ?? 0);
           return (
@@ -333,7 +334,8 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: task.state === 'over' ? OVER : done ? LIME : WHITE }}>
                       {task.label}
-                      {/* Eating past the band is not a finished quest: say so, no tick */}
+                      {/* Eating past the band still finishes the quest (tick, counted),
+                          but the row stays coral and says it is over target. */}
                       {task.state === 'over' && <span className="text-xs font-semibold">{t('Over target')}</span>}
                       {done && (
                         <motion.span initial={calm || !isFresh ? false : { scale: 0 }} animate={{ scale: 1 }} transition={POP} className="inline-flex">

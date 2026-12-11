@@ -103,6 +103,15 @@ export interface MissionSnapshot {
 export type MissionTaskId = 'workout' | 'calories' | 'steps';
 export type MissionTaskState = 'done' | 'next' | 'pending' | 'over';
 
+/**
+ * Does this row count toward the mission? 'over' (calories past the band)
+ * COUNTS (owner, 2026-12-12): eating past the target still means the calorie
+ * goal was reached. The row keeps its own 'over' state only so it can still say
+ * "Over target — review meals". Every counter (ring, quests, widget, chest)
+ * must use this, so the number and the ticks never disagree.
+ */
+export const taskCounts = (state: MissionTaskState): boolean => state === 'done' || state === 'over';
+
 export interface MissionTask {
   id: MissionTaskId;
   icon: string;
@@ -170,8 +179,9 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     },
   };
 
-  // Calories — "done" is a band, not a max: 85–115% of target. Above that the
-  // row flips to 'over' and the action steers correction instead of more logging.
+  // Calories — "done" from 85% of target. Above 115% the row flips to 'over':
+  // it still COUNTS as done (taskCounts), but the action steers correction
+  // ("Review meals") instead of more logging.
   const calOver = cal > targets.calories * 1.15;
   const calDone = !calOver && cal >= targets.calories * 0.85;
   const calories: MissionTask = {
@@ -207,17 +217,17 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
   };
 
   const tasks: MissionTask[] = [workout, calories, stepsTask];
-  const done = tasks.filter((t) => t.state === 'done').length;
+  const done = tasks.filter((t) => taskCounts(t.state)).length;
   const complete = done === tasks.length;
 
   // The ONE next action. Mornings with nothing eaten start with breakfast
   // (fuel before training); otherwise training leads, then food, then steps.
-  // 'over' calories never get highlighted as "next" — the row's own state
-  // already carries that message.
+  // 'over' calories count as done, so they are never "next" — the row's own
+  // state already carries the review-meals message.
   let next: MissionTaskId | null = null;
   if (!complete) {
     const undone = (id: MissionTaskId) =>
-      tasks.find((t) => t.id === id && t.state !== 'done' && t.state !== 'over');
+      tasks.find((t) => t.id === id && !taskCounts(t.state));
     const order: MissionTaskId[] =
       hour < 12 && meals === 0 ? ['calories', 'workout', 'steps'] : ['workout', 'calories', 'steps'];
     for (const id of order) {
@@ -241,8 +251,8 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     : urgency === 'streak-risk'
       ? t('Protect your {n}-day streak.', { n: streak })
       : next === null
-        // Only reachable when every unfinished row is 'over' (calories blew the
-        // band): nothing left to *start*, so steer correction instead.
+        // Defensive only: since 'over' counts as done, every unfinished row is
+        // pending, so next is always set when the mission is not complete.
         ? t('{done} of {total} done — rein the calories back in.', { done, total: tasks.length })
         : done === 0
           ? t("Today's mission — {task} first.", { task: nextLabel })
