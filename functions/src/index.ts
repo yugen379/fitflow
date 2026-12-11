@@ -687,7 +687,7 @@ const PROXY_ACTIONS = new Set([
   "estimateCalories", "analyzeMealImage", "analyzeNutritionLabel", "analyzeFormFrame",
   "generateWorkoutPlan", "generateMealPlan", "getRecipe", "swapMeal", "dailyChallenge",
   "getAICoachInsight", "askCoach", "generateWeeklyRecap", "quickAdd", "coachBriefing",
-  "decomposeMeal",
+  "decomposeMeal", "reviewFormPhoto",
 ]);
 
 // The model only names the ingredients and estimates grams. The app looks up
@@ -776,7 +776,7 @@ export const geminiProxy = functions.https.onRequest(
     // transactional allowance doc, so a modified client cannot exceed it.
     const freeCoach = action === "askCoach" && !isPro;
     const allowanceKind = freeCoach ? "coach"
-      : action === "analyzeFormFrame" ? "frame" : action === "coachBriefing" ? "briefing" : "call";
+      : action === "analyzeFormFrame" || action === "reviewFormPhoto" ? "frame" : action === "coachBriefing" ? "briefing" : "call";
     const refusal = await checkAiAllowance(
       callerUid, allowanceKind, isPro, undefined, undefined, action === "coachBriefing",
     );
@@ -866,6 +866,26 @@ Return ONLY valid JSON, no markdown:
 {"exercise":"${exercise}","rating":<1-10 form score>,"status":"good"|"fix"|"danger","cue":"<single short coaching cue, max 12 words, imperative voice>","details":"<one optional secondary detail, max 18 words>"}
 If no person visible, return rating 0 status "fix" cue "Step into frame so I can see your full body."${languageLineAfter(payload.language)}`),
           { exercise, rating: 0, status: "fix", cue: "Show your full body for a check." },
+        );
+        res.json(out);
+        return;
+      }
+
+      // One still from the Train session's form check, sent once and never
+      // stored. Keep the prompt in step with formReviewPrompt in
+      // src/services/geminiService.ts; the app parses the answer with
+      // parseFormReview (src/lib/formReview.ts).
+      case "reviewFormPhoto": {
+        const exercise = clip(payload.exerciseName, 100);
+        const pose = clip(payload.pose, 400);
+        const out = await json(
+          vision(payload.base64Image, payload.mimeType, `You are an expert strength coach reviewing ONE still photo of a person doing ${exercise}, taken mid-rep.
+On-device pose measurements (approximate): ${pose}.
+Return ONLY valid JSON, no markdown:
+{"score":<integer 1-10 form score>,"good":["<what is already good, max 10 words>"],"improve":["<one concrete coaching cue, imperative voice, max 12 words>"]}
+Give 1 to 3 items in "good" and 1 to 3 in "improve". Be specific to what is visible. Never comment on body shape, weight, clothing or appearance.
+If no person is visible, return {"score":0,"good":[],"improve":["Step back so your whole body is in the photo."]}${languageLineAfter(payload.language)}`),
+          { score: 0, good: [], improve: [] },
         );
         res.json(out);
         return;

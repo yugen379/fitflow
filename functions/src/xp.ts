@@ -23,6 +23,7 @@ import { INTERACTIVE } from "./capacity";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
+import { formCheckXpForRecord } from "./formCheckXp";
 
 // --- Level curve. MUST match src/services/missionUtils.ts (proof:backend
 // asserts the two agree for every total from 0 to 500,000). ----------------
@@ -49,6 +50,7 @@ export const DAILY_CAP: Record<string, number> = {
   water: 160,     // 4 litres
   wellness: 60,   // 2 check-ins
   run: 5000,      // 50 km
+  formcheck: 90,  // 2 sessions' worth of form checks (45 max each)
 };
 
 /** Fastest believable average speed per route type, km/h. */
@@ -69,10 +71,12 @@ const RECORD_COLLECTION: Record<string, string> = {
   water: "water_logs",
   wellness: "wellness_logs",
   run: "activity_routes",
+  // Form checks are read from the workout they were done in (its formChecks).
+  formcheck: "workouts",
 };
 
-type Reason = "meal" | "workout" | "water" | "wellness" | "run" | "badge" | "onboarding";
-const REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run", "badge", "onboarding"];
+type Reason = "meal" | "workout" | "water" | "wellness" | "run" | "badge" | "onboarding" | "formcheck";
+const REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run", "badge", "onboarding", "formcheck"];
 /** Reasons that are something the user DID today (badges and onboarding are not). */
 const ACTED_REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run"];
 
@@ -112,6 +116,7 @@ const xpForRecord = (reason: Reason, rec: Record<string, any>): number => {
       if (kmh > max) return 0;
       return Math.floor(km * 100);
     }
+    case "formcheck": return formCheckXpForRecord(rec);
     default: return 0;
   }
 };
