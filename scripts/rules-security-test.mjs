@@ -89,6 +89,17 @@ await attack('cannot be created with a paid plan and period end planted',
   signUpAs('mallory_uid_2', { plan: 'yearly', currentPeriodEnd: new Date('2099-01-01'), graceUntil: new Date('2099-01-01') }));
 await attack('cannot be created with a 999-day streak', signUpAs('mallory_uid_3', { streak: 999 }));
 await works('the app\'s own sign-up document is accepted', signUpAs(ALICE));
+// tzOffsetHours keys the server's daily XP caps (functions/src/xp.ts localDay):
+// a made-up offset would jump to a fresh day and reset every cap.
+await attack('cannot be created with a 1,000-hour time zone offset', signUpAs('mallory_uid_4', { tzOffsetHours: 1000 }));
+await attack('cannot be created with a text time zone offset', signUpAs('mallory_uid_5', { tzOffsetHours: '+8' }));
+await works('a half-hour offset (India, +5.5) is accepted at sign-up', signUpAs('tz_ok_uid_1', { tzOffsetHours: 5.5 }));
+await works('the edges of the real range (-12 and +14) are accepted',
+  Promise.all([signUpAs('tz_ok_uid_2', { tzOffsetHours: -12 }), signUpAs('tz_ok_uid_3', { tzOffsetHours: 14 })]));
+await attack('the offset cannot be moved to +40 later', updateDoc(doc(alice, 'users', ALICE), { tzOffsetHours: 40 }));
+await attack('nor to -13', updateDoc(doc(alice, 'users', ALICE), { tzOffsetHours: -13 }));
+await attack('nor to text', updateDoc(doc(alice, 'users', ALICE), { tzOffsetHours: 'UTC+8' }));
+await works('a travelling user can still move it (to +5.75, Nepal)', updateDoc(doc(alice, 'users', ALICE), { tzOffsetHours: 5.75, tzId: 'Asia/Kathmandu' }));
 
 section('Posts');
 const post = (extra = {}) => ({

@@ -708,6 +708,9 @@ Return ONLY valid JSON, no markdown:
 {"items":[{"ingredient_name":string,"estimated_grams":number,"confidence":number,"method":"raw"|"boiled"|"grilled"|"fried"|"stir_fried"|"saucy","per_100g":{"kcal":number,"protein":number,"carbs":number,"fat":number}}],"obscured":boolean}
 If there is no food, return {"items":[],"obscured":true}.`;
 const MAX_IMAGE_CHARS = 10_000_000; // about 7.5 MB of image
+/** Form-check images: the app sends a canvas JPEG; nothing else is forwarded to the model. */
+const FORM_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+const FORM_IMAGE_ACTIONS = new Set(["analyzeFormFrame", "reviewFormPhoto"]);
 
 export const geminiProxy = functions.https.onRequest(
   { ...AI_PROXY, secrets: [geminiApiKey] },
@@ -753,6 +756,12 @@ export const geminiProxy = functions.https.onRequest(
     // A photo this big is not a phone camera frame; it would only burn tokens.
     if (typeof payload.base64Image === "string" && payload.base64Image.length > MAX_IMAGE_CHARS) {
       res.status(413).json({ error: "Image too large" });
+      return;
+    }
+    // Form-check images: only these three types (no type means JPEG), refused
+    // before any allowance is used.
+    if (FORM_IMAGE_ACTIONS.has(action) && payload.mimeType !== undefined && !FORM_IMAGE_MIME.has(payload.mimeType)) {
+      res.status(400).json({ error: "Unsupported image type" });
       return;
     }
 

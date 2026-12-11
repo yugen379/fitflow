@@ -91,7 +91,11 @@ export interface XpResult {
 
 /** 'YYYY-MM-DD' on the user's own clock, matching how the app keys its days. */
 const localDay = (tzOffsetHours: unknown): string => {
-  const off = typeof tzOffsetHours === "number" && Number.isFinite(tzOffsetHours) ? tzOffsetHours : 0;
+  // Clamped to the real UTC-12..UTC+14 range: tzOffsetHours is client-written,
+  // and an arbitrary offset would let a client jump to a fresh day key and
+  // reset every daily cap (formcheck included). firestore.rules checks it too.
+  const raw = typeof tzOffsetHours === "number" && Number.isFinite(tzOffsetHours) ? tzOffsetHours : 0;
+  const off = Math.min(14, Math.max(-12, raw));
   return new Date(Date.now() + off * 3_600_000).toISOString().slice(0, 10);
 };
 

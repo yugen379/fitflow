@@ -16,6 +16,11 @@ service cloud.firestore {
     function existing() { return resource.data; }
     
     // Schema Validation Helpers
+    // A real UTC offset in hours (fractional ones like 5.5 and 5.75 exist).
+    function isValidTzOffset(v) {
+      return v is number && v >= -12 && v <= 14;
+    }
+
     function isValidUser(data) {
       return data.keys().hasAll(['displayName', 'photoURL', 'subscriptionType']) &&
              data.displayName is string &&
@@ -342,7 +347,8 @@ service cloud.firestore {
                     ]) &&
                     incoming().displayName.size() <= 80 &&
                     incoming().photoURL.size() <= 2048 &&
-                    (!('streak' in incoming()) || incoming().streak == 0);
+                    (!('streak' in incoming()) || incoming().streak == 0) &&
+                    (!('tzOffsetHours' in incoming()) || isValidTzOffset(incoming().tzOffsetHours));
       allow update: if isOwner(userId) && (
         // Action: Update Profile Info (allows fields added for flagship features).
         // NOTE: billing fields (subscriptionType, subscriptionStatus, trialStartedAt,
@@ -407,6 +413,12 @@ service cloud.firestore {
         !incoming().diff(existing()).affectedKeys().hasAny(['stepGoal']) ||
         !('stepGoal' in incoming()) ||
         (incoming().stepGoal is int && incoming().stepGoal >= 1000 && incoming().stepGoal <= 50000)
+      ) && (
+        // The server keys daily XP caps by this offset (functions/src/xp.ts
+        // localDay): a real UTC offset only, so no client can jump to a fresh day.
+        !incoming().diff(existing()).affectedKeys().hasAny(['tzOffsetHours']) ||
+        !('tzOffsetHours' in incoming()) ||
+        isValidTzOffset(incoming().tzOffsetHours)
       );
       allow delete: if isOwner(userId);
 
