@@ -114,9 +114,10 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
       'radial-gradient(ellipse at center, rgba(255, 226, 150, 0.56) 0%, rgba(255, 184, 0, 0.28) 42%, rgba(255, 184, 0, 0) 70%)',
     eyeBloomLight:
       'radial-gradient(ellipse at center, rgba(255, 214, 110, 0.42) 0%, rgba(255, 184, 0, 0.18) 42%, rgba(255, 184, 0, 0) 70%)',
-    // True warm FitFlow gold (--accent-4 #FFB800), dimmed — zero yellow-olive!
-    suitFilterDark: 'hue-rotate(-88deg) brightness(0.88) saturate(0.92)',
-    suitFilterLight: 'hue-rotate(-88deg) brightness(0.92) saturate(0.92)',
+    // Dim only, never a hue shift: the suit keeps its tier colour (owner rule: Day 1-6 is #9DFF00; a gold
+    // rotate on the green suit read as muddy brown on the phone, 2026-12-11).
+    suitFilterDark: 'brightness(0.82) saturate(0.85)',
+    suitFilterLight: 'brightness(0.88) saturate(0.85)',
     hoverDurationSec: 4.4,
     hoverAmplitudePx: 4,
     hoverBaseOffsetPx: 5,
@@ -138,8 +139,8 @@ export const CHARGE_VISUALS: Record<FittyChargeLevel, FittyChargeVisualSpec> = {
       'radial-gradient(ellipse at center, rgba(185, 198, 218, 0.34) 0%, rgba(139, 149, 168, 0.14) 38%, rgba(139, 149, 168, 0) 70%)',
     eyeBloomLight:
       'radial-gradient(ellipse at center, rgba(160, 174, 196, 0.24) 0%, rgba(139, 149, 168, 0.08) 38%, rgba(139, 149, 168, 0) 70%)',
-    suitFilterDark: 'hue-rotate(-48deg) brightness(0.68) saturate(0.28)',
-    suitFilterLight: 'hue-rotate(-48deg) brightness(0.78) saturate(0.32)',
+    suitFilterDark: 'brightness(0.68) saturate(0.6)',
+    suitFilterLight: 'brightness(0.78) saturate(0.6)',
     hoverDurationSec: 5.8,
     hoverAmplitudePx: 2.5,
     hoverBaseOffsetPx: 11,
