@@ -15,7 +15,8 @@ import { reportSwallowed } from '../lib/telemetry';
  * and caps each activity type per day. The new total reaches the UI through
  * the profile snapshot listener, exactly as before.
  */
-export type XpReason = 'meal' | 'workout' | 'water' | 'wellness' | 'run' | 'badge' | 'onboarding';
+/** 'formcheck' is read from the workout's own formChecks (refId = the workout id). */
+export type XpReason = 'meal' | 'workout' | 'water' | 'wellness' | 'run' | 'badge' | 'onboarding' | 'formcheck';
 
 export interface XpResult {
   awarded: number;
@@ -44,11 +45,16 @@ export const callAwardXp = async (reason: XpReason, refId = ''): Promise<XpResul
 const awards = new Map<string, Promise<XpResult | null>>();
 /** What the server awarded for a record saved this session (null = not yet). */
 export const awardFor = (refId: string): Promise<XpResult | null> => awards.get(refId) ?? Promise.resolve(null);
+/** A form-check award shares the workout's id, so it is kept under its own key. */
+const awardKey = (reason: XpReason, refId: string): string => (reason === 'formcheck' ? `formcheck:${refId}` : refId);
+/** What the server awarded for a saved workout's form checks (null = not yet, or not awarded). */
+export const formCheckAwardFor = (workoutId: string): Promise<XpResult | null> =>
+  awards.get(awardKey('formcheck', workoutId)) ?? Promise.resolve(null);
 
 export const awardXp = async (userId: string, reason: XpReason, refId: string): Promise<void> => {
   if (!userId || !refId) return;
   const call = callAwardXp(reason, refId);
-  awards.set(refId, call.catch(() => null));
+  awards.set(awardKey(reason, refId), call.catch(() => null));
   try {
     const { points, level } = await call;
     try {

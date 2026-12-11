@@ -275,6 +275,63 @@ console.log(`\n${C.b}Workout session runs without voice${C.x}`);
   check('no errors during the session', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
 }
 
+console.log(`\n${C.b}Session: one primary action per state (Hick's law)${C.x}`);
+{
+  // The redesigned session (lib/sessionFlow.ts) offers exactly ONE primary
+  // button in every state. Counted on the rendered screen, visible ones only.
+  errors.length = 0;
+  const primaries = () => page.locator('[data-testid="session"] [data-primary-cta]').evaluateAll((els) => els
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+    .map((e) => (e.textContent || '').trim()));
+  const before = (await db.collection('workouts').where('userId', '==', UID).get()).size;
+  await page.goto(BASE + '/workout', { waitUntil: 'load', timeout: 45000 });
+  await page.getByText('Lift heavy', { exact: true }).first().click({ timeout: 15000 }).catch((e) => errors.push('start: ' + e.message));
+  const doneSet = page.locator('[data-testid="cta-done-set"]');
+  check('a session opens on "Done set"', await doneSet.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false));
+  let p = await primaries();
+  check('set state: exactly one primary action', p.length === 1 && /Done set/.test(p[0]), p.join(' | '));
+  check('the whole workout is shown as a progress track', await page.locator('[data-testid="session-track"]').isVisible());
+  await doneSet.click().catch((e) => errors.push('done set: ' + e.message));
+  const skip = page.getByRole('button', { name: /Skip rest/ });
+  check('"Done set" starts the rest', await skip.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  p = await primaries();
+  check('rest state: exactly one primary action', p.length === 1 && /Skip rest/.test(p[0]), p.join(' | '));
+  await skip.click().catch(() => {});
+  check('"Done set" ticked set 1 in the set table', (await page.getByLabel('Set 1 done. Tap to undo.').getAttribute('aria-pressed').catch(() => null)) === 'true');
+  // Read the label, not the digits: the number counts up over 500 ms.
+  const xpLabel = await page.waitForFunction(() => /^40 XP/.test(document.querySelector('[data-testid="session-xp"]')?.getAttribute('aria-label') || ''), null, { timeout: 4000 })
+    .then(() => true, async () => page.locator('[data-testid="session-xp"]').getAttribute('aria-label').catch(() => null));
+  check('the session XP counter previews the workout XP', xpLabel === true, String(xpLabel));
+  const advance = page.locator('[data-testid="cta-advance"]');
+  // However many sets the plan prescribes: "Done set" until the exercise is done.
+  for (let i = 0; i < 10 && !(await advance.isVisible().catch(() => false)); i++) {
+    if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
+    else await doneSet.click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);
+  }
+  if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
+  check('with every set done the one action is "Finish session"', await advance.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  p = await primaries();
+  check('exercise-done state: exactly one primary action', p.length === 1 && /Finish session/.test(p[0]), p.join(' | '));
+  await page.locator('[data-testid="session-menu-button"]').click().catch((e) => errors.push('menu: ' + e.message));
+  const menu = page.locator('[data-testid="session-menu"]');
+  check('secondary actions live behind one menu', await menu.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false) &&
+    /I don't want to workout/.test(await menu.innerText()));
+  await menu.getByRole('button', { name: 'Close' }).click().catch(() => {});
+  await menu.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  // Two clicks in the same tick: the second reaches finishSession before React re-renders.
+  await advance.evaluate((el) => { el.click(); el.click(); }).catch((e) => errors.push('finish: ' + e.message));
+  const summary = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
+  check('finishing shows the summary', summary);
+  p = await primaries();
+  check('summary: exactly one primary action', p.length === 1 && /Done/.test(p[0]), p.join(' | '));
+  await page.waitForTimeout(1500);
+  const after = (await db.collection('workouts').where('userId', '==', UID).get()).size;
+  check('a double tap on finish saves exactly one workout', after === before + 1, `${before} -> ${after}`);
+  const crashed = /Something broke/i.test(await page.locator('body').innerText().catch(() => ''));
+  check('no errors in the session flow', errors.length === 0 && !crashed, errors[0]?.slice(0, 100) || (crashed ? 'ErrorBoundary shown' : ''));
+}
+
 console.log(`\n${C.b}Per-set logging, warm-ups, RPE, plate calculator${C.x}`);
 {
   // Every control is pressed and its EFFECT is checked (a button that renders

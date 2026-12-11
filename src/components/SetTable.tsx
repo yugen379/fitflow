@@ -4,7 +4,7 @@
  * done (the parent starts the rest timer). Below it, the plate calculator for
  * the next set to lift. Logic lives in lib/setLog.ts (proof:setlog).
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useImperativeHandle, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Minus, Plus } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -16,6 +16,9 @@ import { ComboBurst, countSet } from './fitty/SetCombo';
 
 type Units = ReturnType<typeof useUnits>;
 
+/** Lets the session's one big "Done set" button tick a row through the exact same path as the row's own tick. */
+export interface SetTableHandle { tick: (index: number) => void }
+
 interface Props {
   rows: SetEntry[];
   onRows: (rows: SetEntry[]) => void;
@@ -24,6 +27,7 @@ interface Props {
   units: Units;
   /** Bodyweight moves: no plate calculator. */
   bodyweight?: boolean;
+  handle?: React.Ref<SetTableHandle>;
 }
 
 const nextRpe = (rpe: number | undefined): number | undefined => {
@@ -32,7 +36,7 @@ const nextRpe = (rpe: number | undefined): number | undefined => {
   return i < 0 || i === RPE_CHOICES.length - 1 ? undefined : RPE_CHOICES[i + 1];
 };
 
-export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodyweight }) => {
+export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodyweight, handle }) => {
   const [combo, setCombo] = useState<number | null>(null);
   const endCombo = useCallback(() => setCombo(null), []);
   const update = (i: number, patch: Partial<SetEntry>) =>
@@ -44,6 +48,18 @@ export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodywei
     onRows([...rows, cleanSet({ weight: last?.weight ?? 0, reps: last?.reps ?? 10, rpe: last?.rpe })]);
   };
   const removeSet = () => { if (rows.length > 1) onRows(rows.slice(0, -1)); };
+
+  /** Tick or untick set i: the combo counter, then the parent's rest logic. */
+  const toggle = (i: number) => {
+    const r = rows[i];
+    if (!r) return;
+    const done = !r.done;
+    update(i, { done });
+    const hit = countSet(done ? 1 : -1);
+    if (hit) setCombo(hit);
+    if (done) onDone(i);
+  };
+  useImperativeHandle(handle, () => ({ tick: (i: number) => { if (rows[i] && !rows[i].done) toggle(i); } }));
 
   let n = 0; // working-set number shown in the badge
   const next = rows.find((r) => !r.done && !r.warmup && r.weight > 0) ?? rows.find((r) => !r.done && r.weight > 0);
@@ -110,13 +126,7 @@ export const SetTable: React.FC<Props> = ({ rows, onRows, onDone, units, bodywei
             </button>
             <button
               type="button"
-              onClick={() => {
-                const done = !r.done;
-                update(i, { done });
-                const hit = countSet(done ? 1 : -1);
-                if (hit) setCombo(hit);
-                if (done) onDone(i);
-              }}
+              onClick={() => toggle(i)}
               aria-pressed={!!r.done}
               aria-label={r.done ? t('Set {n} done. Tap to undo.', { n: i + 1 }) : t('Mark set {n} done', { n: i + 1 })}
               className={cn(

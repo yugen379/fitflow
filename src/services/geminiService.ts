@@ -11,6 +11,8 @@ import { decidePolish, polishBaseKey, polishSlot, readPolish, savePolish } from 
 // exercises) stay English because the app looks their names up in English tables.
 import { getLanguage } from "../i18n/i18n";
 import { languageLineAfter } from "../i18n/aiLanguage";
+// Pure, Firebase-free: the form-check photo review parser and fallback mapping.
+import { parseFormReview, reviewFromFrameFeedback, type FormReview } from "../lib/formReview";
 
 // Every client build sends every Gemini call through the geminiProxy Cloud
 // Function — the API key never ships in the bundle (vite.config.ts inlines ''
@@ -616,6 +618,54 @@ If no person visible, return rating 0 status "fix" cue "Step into frame so I can
     fallback,
   ) as Promise<FormFeedback>;
 };
+
+/**
+ * One-photo form review (Train > session > Form check). The still is sent
+ * once, never stored, with the on-device pose measurements so the model knows
+ * what the phone already saw. Returns null when no AI answer was possible; the
+ * caller then shows the on-device review (lib/formReview.ts deviceReview).
+ *
+ * Order on the proxy: the new `reviewFormPhoto` action; if the server is older
+ * and answers 400 (unknown action, which costs the user nothing), the deployed
+ * `analyzeFormFrame` action mapped into the same shape; anything else, null.
+ * Keep the prompt in step with functions/src/index.ts case "reviewFormPhoto".
+ */
+export const reviewFormPhoto = async (
+  base64Image: string,
+  exerciseName: string,
+  pose: string,
+  mimeType = 'image/jpeg',
+): Promise<FormReview | null> => {
+  if (useProxy) {
+    try {
+      return parseFormReview(await callProxy('reviewFormPhoto', { base64Image, mimeType, exerciseName, pose, language: getLanguage() }));
+    } catch (e: any) {
+      if (!/returned 400/.test(String(e?.message || ''))) return null;
+    }
+    try {
+      return reviewFromFrameFeedback(await callProxy('analyzeFormFrame', { base64Image, mimeType, exerciseName, language: getLanguage() }));
+    } catch {
+      return null;
+    }
+  }
+  if (!hasModel()) return null;
+  const text = await generate({
+    parts: [
+      { inlineData: { data: base64Image, mimeType } },
+      { text: formReviewPrompt(exerciseName.slice(0, 100), pose.slice(0, 400)) + languageLineAfter(getLanguage()) },
+    ],
+  });
+  return text ? parseFormReview(text) : null;
+};
+
+/** The review prompt. functions/src/index.ts carries the same text. */
+export const formReviewPrompt = (exercise: string, pose: string): string =>
+  `You are an expert strength coach reviewing ONE still photo of a person doing ${exercise}, taken mid-rep.
+On-device pose measurements (approximate): ${pose}.
+Return ONLY valid JSON, no markdown:
+{"score":<integer 1-10 form score>,"good":["<what is already good, max 10 words>"],"improve":["<one concrete coaching cue, imperative voice, max 12 words>"]}
+Give 1 to 3 items in "good" and 1 to 3 in "improve". Be specific to what is visible. Never comment on body shape, weight, clothing or appearance.
+If no person is visible, return {"score":0,"good":[],"improve":["Step back so your whole body is in the photo."]}`;
 
 // Heuristic swap pool — keyed by meal type so a "breakfast" swap never suggests dinner.
 // We rotate based on what the user is replacing so consecutive swaps give different results.

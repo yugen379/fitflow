@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import {
-  Play, Plus, Dumbbell, Bike, Waves, Zap, Sparkles, Loader2, ArrowRight,
-  TrendingUp, Trophy, CheckCircle2, X, Timer, Camera, Share2, Check, Boxes, Flame, MapPin,
+  Play, Plus, Dumbbell, Bike, Waves, Zap, Loader2, ArrowRight,
+  Trophy, X, Camera, Share2, Check, Boxes, Flame, MapPin, MoreHorizontal, ChevronDown, Wand2,
 } from 'lucide-react';
-import { FormCheck, FormCheckSummary } from '../components/FormCheck';
+import type { FormCheckSummary } from '../components/FormCheck';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { celebratePR, celebrateSession } from '../lib/celebrate';
 import { haptic } from '../lib/haptics';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../hooks/useAuth';
 import { logWorkout, createPost } from '../services/dataService';
@@ -26,11 +26,25 @@ import { msg, t, tDyn } from '../i18n/i18n';
 import { useBackHandler } from '../lib/backButton';
 import { parseExercise, prettyLabel } from '../lib/exerciseParse';
 import { useUnits } from '../hooks/useUnits';
-import { SetTable } from '../components/SetTable';
+import { SetTable, type SetTableHandle } from '../components/SetTable';
 import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
 import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
 import { celebrateTask } from '../components/fitty/fittyVictory';
-import { awardFor } from '../services/xpService';
+import { awardFor, formCheckAwardFor } from '../services/xpService';
+import {
+  createOnceGuard, nextTick, pendingSessionXp, primaryActionFor, secondaryAdvanceFor,
+  sessionStateOf, setProgress, trackFill,
+} from '../lib/sessionFlow';
+import { formCheckXp, isCameraSuitable, sessionFormXp, FORM_XP } from '../lib/formReview';
+import { ChunkyButton } from '../components/session/ChunkyButton';
+import { SessionTrack } from '../components/session/SessionTrack';
+import { FittySlot, type FittyCue } from '../components/session/FittySlot';
+import { RewardFlight, type Flight } from '../components/session/RewardFlight';
+import { RestState } from '../components/session/RestState';
+import { SessionMenu } from '../components/session/SessionMenu';
+
+// Camera, MediaPipe and the AI review load only when Form check is opened.
+const FormCheck = React.lazy(() => import('../components/FormCheck').then((m) => ({ default: m.FormCheck })));
 
 const WORKOUT_TYPES = [
   { id: 'strength', name: msg('Strength'), icon: Dumbbell, hint: msg('Lift heavy') },
@@ -55,11 +69,19 @@ const emphasise = (template: string, values: Record<string, React.ReactNode>): R
 /** sets/reps/weight summarise the top working set, so older readers still work; setLog has every set. */
 interface ExLog { exerciseId: string; name: string; sets: number; reps: number; weight: number; difficulty: number; setLog?: SetEntry[]; /** "A1", "A2" ...: set when done as part of a superset. */ superset?: string; }
 
+/** "3 × 10" for a stack entry's prescription (no load: the hero shows that). */
+const prescription = (ex: any): string => {
+  const s = typeof ex?.sets === 'number' && ex.sets > 0 ? ex.sets : 3;
+  const r = typeof ex?.reps === 'number' && ex.reps > 0 ? ex.reps : 10;
+  return `${s} × ${r}`;
+};
+
 export const Workout: React.FC = () => {
   const { profile } = useAuth();
   const units = useUnits();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
   const [activeWorkout, setActiveWorkout] = useState<string | null>(null);
   const [timer, setTimer] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -85,9 +107,14 @@ export const Workout: React.FC = () => {
   useBackHandler(customOpen, () => { setCustomOpen(false); return true; });
   /** Second-tap guard on the discard button; resets whenever the session changes. */
   const [confirmQuit, setConfirmQuit] = useState(false);
+  /** Everything that is not the next set lives behind one button (Hick's law). */
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** The 3D muscle view is one tap away instead of always taking the top of the screen. */
+  const [showMuscles, setShowMuscles] = useState(false);
   // Android Back during a session must never silently throw it away (it used
-  // to close the whole app). In the active step it arms the same two-tap
-  // discard guard; on the summary it just closes the summary.
+  // to close the whole app). In the active step it opens the session menu,
+  // where the same two-tap discard lives; on the summary it just closes it.
+  // (The menu registers its own handler when open, and the newest one wins.)
   useBackHandler(!!activeWorkout, () => {
     if (step === 'summary') {
       setActiveWorkout(null);
@@ -95,7 +122,7 @@ export const Workout: React.FC = () => {
       return true;
     }
     if (!confirmQuit) {
-      setConfirmQuit(true);
+      setMenuOpen(true);
       showToast(t('Workout in progress. Tap "I don\'t want to workout" twice to quit.'), 'info');
     }
     return true;
@@ -104,6 +131,34 @@ export const Workout: React.FC = () => {
   const [customFocus, setCustomFocus] = useState<'Strength' | 'Cardio' | 'Cycling' | 'Swimming'>('Strength');
   const [customDuration, setCustomDuration] = useState(30);
   const [customBuilding, setCustomBuilding] = useState(false);
+
+  // ── Session feel: Fitty's inline reaction, flying rewards ─────────────────
+  const [fitty, setFitty] = useState<{ cue: FittyCue; key: number }>({ cue: 'idle', key: 0 });
+  const react = useCallback((cue: FittyCue) => setFitty((f) => ({ cue, key: f.key + 1 })), []);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const flightKey = useRef(0);
+  const ctaRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const xpRef = useRef<HTMLSpanElement | null>(null);
+  const fly = useCallback((label: string, tone: Flight['tone'], delay = 0) => {
+    const launch = () => {
+      flightKey.current += 1;
+      const f: Flight = {
+        key: flightKey.current, label, tone,
+        from: ctaRef.current?.getBoundingClientRect() ?? null,
+        to: (tone === 'xp' ? xpRef.current : trackRef.current)?.getBoundingClientRect() ?? null,
+      };
+      setFlights((list) => [...list.slice(-3), f]);
+    };
+    if (delay) window.setTimeout(launch, delay); else launch();
+  }, []);
+  const landed = useCallback((key: number) => setFlights((list) => list.filter((f) => f.key !== key)), []);
+  /** The workout's XP preview flies once per session, on the first set. */
+  const workoutXpShown = useRef(false);
+  /** The one "Done set" button ticks sets through each table's own tick path. */
+  const tableHandles = useRef<Record<number, SetTableHandle | null>>({});
+  /** finishSession runs once per session (a double tap used to save twice). */
+  const finishGuard = useRef(createOnceGuard());
 
   const buildCustom = async () => {
     if (!customPrompt.trim()) {
@@ -252,7 +307,6 @@ export const Workout: React.FC = () => {
     if (restRemaining === null) return;
     if (restRemaining <= 0) {
       if (restRef.current) clearInterval(restRef.current);
-      const nextName = stack[curIdx]?.name;
       setRestRemaining(null);
       return;
     }
@@ -262,6 +316,9 @@ export const Workout: React.FC = () => {
 
   // A real name for the history list (every past session used to read "Strength").
   const [sessionTitle, setSessionTitle] = useState('');
+  /** The saved workout's id, for the XP the server awarded it (null while saving or when queued offline). */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [xpLanded, setXpLanded] = useState<{ workout: number | null; form: number | null } | null>(null);
   const startSession = (type: string, exercises: any[] = [], title?: string) => {
     const s = (exercises.length ? exercises : [{ name: type, id: type.toLowerCase() }]).map(parseExercise);
     setSessionTitle(
@@ -270,6 +327,10 @@ export const Workout: React.FC = () => {
     );
     setStack(s); setActiveWorkout(type); setStep('active'); setCurIdx(0); setTimer(0); setExLogs([]);
     setPrs([]); setShared(false); setRestRemaining(null); setFormChecks([]);
+    setMenuOpen(false); setShowMuscles(false); setConfirmQuit(false); setSavedId(null); setXpLanded(null);
+    setFitty({ cue: 'idle', key: 0 }); setFlights([]);
+    workoutXpShown.current = false;
+    finishGuard.current.reset();
   };
 
   // A session handed over from the Library's saved plans.
@@ -322,6 +383,7 @@ export const Workout: React.FC = () => {
     if (last < stack.length - 1) {
       setRestRemaining(DEFAULT_REST);
       setCurIdx(last + 1);
+      setShowMuscles(false);
     } else {
       finishSession(updated);
     }
@@ -340,7 +402,10 @@ export const Workout: React.FC = () => {
     // gone. Time spent training is worth recording even when nothing was
     // logged against it.
     if (!profile?.uid || !activeWorkout) return;
+    // Once per session: a double tap must not save two workouts or play two wins.
+    if (!finishGuard.current.take()) return;
     setIsSaving(true);
+    react('proud');
     try {
       const cals = Math.floor((MET[activeWorkout] || 5) * (profile.weight || 70) * (timer / 3600));
       const savedId = await logWorkout(profile.uid, {
@@ -360,6 +425,7 @@ export const Workout: React.FC = () => {
         sets: finalLogs.reduce((n, log) => n + (Number(log.sets) || 0), 0),
         xp: awardFor(String(savedId)),
       });
+      if (savedId && savedId !== 'queued' && savedId !== 'offline-queued') setSavedId(String(savedId));
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
         // Warm-ups only: nothing to progress from or to set a record with.
@@ -396,7 +462,60 @@ export const Workout: React.FC = () => {
     finally { setIsSaving(false); }
   };
 
+  // What the server actually awarded, once it answers. A form-check award that
+  // never lands (no network, or a server without the formcheck reason yet)
+  // stays shown as pending rather than as XP the user has.
+  useEffect(() => {
+    if (step !== 'summary' || !savedId) return;
+    let live = true;
+    void Promise.all([awardFor(savedId), formCheckAwardFor(savedId)]).then(([w, f]) => {
+      if (live) setXpLanded({ workout: w?.awarded ?? null, form: f?.awarded ?? null });
+    });
+    return () => { live = false; };
+  }, [step, savedId]);
+
   const calsBurned = Math.floor((MET[activeWorkout || 'Strength'] || 5) * (profile?.weight || 70) * (timer / 3600));
+
+  // ── The session state (lib/sessionFlow.ts) ────────────────────────────────
+  const group = activeWorkout && stack.length ? groupAt(stack, curIdx) : [curIdx];
+  const groupRows = group.map((idx) => (idx === curIdx ? rows : extraRows[idx] || []));
+  const isLastGroup = group[group.length - 1] >= stack.length - 1;
+  const sessionState = sessionStateOf({ step, restRemaining, isSaving, groupRows, isLastGroup });
+  const primary = primaryActionFor(sessionState, isLastGroup);
+  const secondary = secondaryAdvanceFor(sessionState, isLastGroup);
+  const fill = trackFill(stack.length, group, groupRows, step === 'summary' || isSaving);
+  const prog = setProgress(groupRows);
+  const target = nextTick(groupRows);
+  const targetIdx = target ? group[target.member] : curIdx;
+  const targetRow = target ? groupRows[target.member][target.row] : null;
+  const anySetDone = exLogs.some((l) => (l.setLog?.length ?? 0) > 0) || groupRows.some((g) => g.some((r) => r.done));
+  const formXp = sessionFormXp(formChecks);
+  /** How many more form checks this workout pays XP for (the server pays the first few). */
+  const formXpChecksLeft = Math.max(0, FORM_XP.maxPerWorkout - formChecks.filter((c) => c.avgRating > 0).length);
+  const pendingXp = pendingSessionXp(anySetDone, formXp);
+  const streak = Math.max(0, Number(profile?.streak) || 0);
+  const curName: string = stack[curIdx]?.name || '';
+  const bodyweightNow = !!stack[targetIdx]?.bodyweight || modalityOf(activeWorkout) !== 'strength';
+  const nextGroupStart = group[group.length - 1] + 1;
+  const upNext = stack[nextGroupStart];
+
+  /** A set was ticked (by the big button or by its row): the micro-celebration. */
+  const onSetDone = () => {
+    react('cheer');
+    fly('+1', 'set');
+    if (!workoutXpShown.current) {
+      workoutXpShown.current = true;
+      fly(t('+{n} XP', { n: pendingSessionXp(true, 0) }), 'xp', 260);
+    }
+  };
+
+  /** The primary "Done set": ticks the next open set, in superset round order. */
+  const doneSet = () => {
+    if (!target) return;
+    tableHandles.current[targetIdx]?.tick(target.row);
+  };
+
+  const advanceLabel = isLastGroup ? t('Finish session') : t('Next exercise');
 
   return (
     <div className="pb-28 pt-4 px-4 space-y-5">
@@ -419,7 +538,7 @@ export const Workout: React.FC = () => {
       {/* Hero: today's AI plan. Typography and a numbered list, no boxes inside boxes. */}
       <section data-testid="train-plan" className="pt-2">
         <p className="flex items-center gap-2 text-eyebrow text-accent">
-          <Sparkles size={14} aria-hidden="true" /> {t('AI plan')} · {t('Adapted to your goal')}
+          <Wand2 size={14} aria-hidden="true" /> {t('AI plan')} · {t('Adapted to your goal')}
         </p>
         {isGenerating ? (
           <div className="flex items-center gap-2 mt-4">
@@ -445,12 +564,13 @@ export const Workout: React.FC = () => {
                 )}
               </ol>
             )}
-            <button
-              onClick={() => startSession(aiPlan.type || 'Strength', aiPlan.exercises || [], aiPlan.title)}
-              className="btn-slab mt-5 h-[52px] w-full"
+            <ChunkyButton
+              data-testid="start-ai-plan"
+              onClick={() => { void haptic('medium'); startSession(aiPlan.type || 'Strength', aiPlan.exercises || [], aiPlan.title); }}
+              className="mt-5"
             >
               <Play size={14} fill="currentColor" /> {t('Start')}
-            </button>
+            </ChunkyButton>
           </>
         ) : null}
       </section>
@@ -523,384 +643,463 @@ export const Workout: React.FC = () => {
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+            data-testid="session"
+            data-session-state={sessionState}
             className="fixed inset-0 z-[70] bg-bg flex flex-col"
           >
             {step === 'active' && (
               <>
-                {/* Header bar */}
-                <div className="p-5 flex justify-between items-center border-b border-white/[0.06] bg-surface/60 backdrop-blur-xl">
-                  <div>
-                    <p className="text-eyebrow text-accent">{tDyn(prettyLabel(activeWorkout))}</p>
-                    <h3 className="font-display text-xl font-bold text-white tracking-tight">
-                      {supersetLabel(stack, curIdx) && (
-                        <span data-testid="superset-badge" className="mr-2 align-middle rounded-md bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{supersetLabel(stack, curIdx)}</span>
-                      )}
-                      {stack[curIdx]?.name}
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="glass px-3 py-2 rounded-xl">
-                      <span className="num text-white font-semibold text-base">
-                        {String(Math.floor(timer / 60)).padStart(2, '0')}:{String(timer % 60).padStart(2, '0')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Progress bar */}
-                <div className="px-5 pt-3 flex gap-1.5">
-                  {stack.map((_, i) => (
-                    <div
-                      key={i}
-                      className={cn(
-                        'flex-1 h-1 rounded-full transition-all',
-                        i < curIdx ? 'bg-accent' : i === curIdx ? 'bg-accent/40' : 'bg-white/[0.06]',
-                      )}
-                    />
-                  ))}
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                  {/* Live muscle activation. Reuses the biomechanics engine, so
-                      the heatmap is driven by the same solved joint angles the
-                      Lab uses rather than a decorative loop. */}
-                  {hasClipFor(stack[curIdx]?.id) && (
-                    <div className="h-52 rounded-[28px] overflow-hidden glass-spatial relative">
-                      <AnatomyViewer exerciseId={stack[curIdx]?.id} showAngles={false} />
-                      <div className="absolute top-3 left-4 pointer-events-none">
-                        <p className="text-eyebrow text-accent-3">{t('Muscle activation')}</p>
-                        {exerciseMotionNote(stack[curIdx]?.id) && (
-                          <p className="text-[10px] text-white/60 mt-0.5">{t('Simplified demo')}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        data-testid="see-in-3d"
-                        onClick={() => { haptic('light'); navigate(`/lab?exercise=${encodeURIComponent(stack[curIdx]?.id ?? '')}`); }}
-                        className="absolute bottom-3 right-3 h-9 px-3 rounded-xl bg-black/40 border border-white/10 text-[11px] font-semibold text-white"
-                      >
-                        {t('See it in 3D')}
-                      </button>
-                      <div className="absolute top-3 right-4 inline-flex items-center gap-1.5 pointer-events-none">
-                        <span className="w-1.5 h-1.5 rounded-full bg-accent-2 breathing-glow" />
-                        <span className="text-[10px] uppercase tracking-[0.14em] text-white/70 font-semibold">{t('Live')}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Progressive overload — amber, because it is a distinct
-                      signal from "on plan": the load actually went up. */}
-                  {progression && progression.trend === 'up' && (
-                    <div
-                      className="p-3.5 rounded-2xl flex items-center gap-3 border"
-                      style={{
-                        background: 'rgba(255,184,0,0.08)',
-                        borderColor: 'rgba(255,184,0,0.28)',
-                        boxShadow: '0 0 30px -10px rgba(255,184,0,0.6)',
-                      }}
+                {/* Top bar: one menu button, the whole workout as a track, the XP waiting to bank. */}
+                <div className="px-4 pt-[calc(env(safe-area-inset-top)+12px)]">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => { void haptic('light'); setMenuOpen(true); }}
+                      className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-text-dim"
+                      aria-label={t('Session options')}
+                      data-testid="session-menu-button"
                     >
-                      <Flame size={17} className="text-accent-4 shrink-0" aria-hidden="true" />
-                      <p className="text-sm text-white font-medium">
-                        {emphasise(t('Progressive overload — {load} vs your last session'), {
-                          load: <span className="num font-semibold text-accent-4">+{units.formatLoad(2.5)}</span>,
-                        })}
-                      </p>
+                      <MoreHorizontal size={22} />
+                    </button>
+                    <div ref={trackRef} className="flex flex-1">
+                      <SessionTrack fill={fill} />
                     </div>
-                  )}
+                    <span
+                      ref={xpRef}
+                      data-testid="session-xp"
+                      title={t('XP banks when you finish')}
+                      aria-label={t('{n} XP waiting to bank when you finish', { n: pendingXp })}
+                      className="num shrink-0 text-sm font-extrabold tabular-nums text-accent-4"
+                    >
+                      <AnimatedNumber value={pendingXp} duration={500} fromZero={false} /> XP
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between pl-1 text-xs text-text-dim">
+                    <span className="num tabular-nums">
+                      {String(Math.floor(timer / 60)).padStart(2, '0')}:{String(timer % 60).padStart(2, '0')}
+                    </span>
+                    <span className="num tabular-nums">{t('Exercise {n} of {total}', { n: curIdx + 1, total: stack.length })}</span>
+                  </div>
+                </div>
 
-                  {progression && (
-                    <div className="p-4 rounded-2xl ai-gradient-box flex items-center gap-3">
-                      <div className="w-10 h-10 bg-accent rounded-full flex items-center justify-center text-bg shrink-0">
-                        <TrendingUp size={16} />
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-eyebrow text-accent">{t('Coach')}</p>
-                        <p className="text-sm text-white mt-0.5">
-                          {/* Kilograms and reps are the wrong vocabulary for a
-                              swim or a ride, so the sentence comes from
-                              coachCue.ts and only strength carries a load. */}
-                          {coachCue.highlight ? (
-                            // The highlight is always a substring of the (translated)
-                            // sentence, so split on it rather than on English words.
-                            <>
-                              {coachCue.text.slice(0, coachCue.text.indexOf(coachCue.highlight))}
-                              <span className="text-accent font-semibold num">{coachCue.highlight}</span>
-                              {coachCue.text.slice(coachCue.text.indexOf(coachCue.highlight) + coachCue.highlight.length)}
-                            </>
-                          ) : (
-                            coachCue.text
-                          )}
-                          <span className={cn(
-                            'ml-2 text-xs font-medium',
-                            progression.trend === 'up' ? 'text-accent' : progression.trend === 'down' ? 'text-accent-2' : 'text-text-dim',
-                          )}>
-                            {coachCue.trendLabel}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                <div className="flex-1 overflow-y-auto overflow-x-hidden">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={curIdx}
+                      initial={reduceMotion ? { opacity: 0 } : { x: 56, opacity: 0 }}
+                      animate={{ x: 0, opacity: 1 }}
+                      exit={reduceMotion ? { opacity: 0 } : { x: -56, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                    >
+                      {/* HERO: the exercise, the set, the numbers. */}
+                      <section className="px-5 pt-6">
+                        <div className="flex items-start gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="flex items-center gap-2 text-eyebrow text-accent">
+                              {supersetLabel(stack, curIdx) && (
+                                <span data-testid="superset-badge" className="rounded-md border border-accent/30 px-1.5 py-0.5 text-[11px] font-semibold tracking-normal">{supersetLabel(stack, curIdx)}</span>
+                              )}
+                              {tDyn(prettyLabel(activeWorkout))}
+                            </p>
+                            <h2 className="mt-2 font-display text-[32px] font-bold leading-[1.05] tracking-tight text-white">{curName}</h2>
+                          </div>
+                          {sessionState !== 'rest' && <FittySlot cue={fitty.cue} cueKey={fitty.key} size={84} streak={streak} />}
+                        </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2">
-                      {/* One row per set. Weights typed in kg or lb, stored in kg
-                          (units.loadToKg). Ticking a set starts the rest timer. */}
-                      <SetTable
-                        rows={rows}
-                        onRows={setRows}
-                        units={units}
-                        bodyweight={!!stack[curIdx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
-                        onDone={(i) => {
-                          haptic('light');
-                          const group = groupAt(stack, curIdx);
-                          if (group.length > 1) {
-                            // Superset: rest only once every member has done this round's set.
-                            const all = group.map((idx) => (idx === curIdx ? rows : extraRows[idx] || []));
-                            if (shouldRest(all, 0, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
-                            return;
-                          }
-                          // Rest after a set only while there is more to lift.
-                          const moreHere = rows.some((r, j) => j !== i && !r.done);
-                          if (moreHere || curIdx < stack.length - 1) setRestRemaining(DEFAULT_REST);
-                        }}
-                      />
-                    </div>
-                    {groupAt(stack, curIdx).slice(1).map((idx, k, others) => (
-                      <div key={idx} className="col-span-2" data-testid="superset-member">
-                        <p className="text-xs font-semibold text-accent ml-1 mb-1.5">
-                          <span className="mr-2 rounded-md bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px]">{supersetLabel(stack, idx)}</span>
-                          {stack[idx]?.name}
-                        </p>
+                        {sessionState === 'exerciseDone' ? (
+                          <motion.div
+                            initial={reduceMotion ? false : { scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                            className="mt-6"
+                            data-testid="exercise-done"
+                          >
+                            <p className="font-display text-2xl font-bold text-accent">{t('Exercise complete!')}</p>
+                            <p className="mt-1 text-sm text-text-dim">{t('How hard was that? Rate it below, then keep going.')}</p>
+                          </motion.div>
+                        ) : (
+                          <div className="mt-6 flex items-end gap-6" data-testid="set-hero">
+                            <div>
+                              <p className="text-eyebrow text-text-dim">{t('Set')}</p>
+                              <p className="num mt-1 font-display text-[40px] font-bold leading-none tabular-nums text-white">
+                                {prog.current}<span className="text-xl text-text-dim">/{prog.total}</span>
+                              </p>
+                            </div>
+                            <div className="h-10 w-px bg-white/[0.08]" aria-hidden="true" />
+                            <div>
+                              <p className="text-eyebrow text-text-dim">{t('Reps')}</p>
+                              <p className="num mt-1 font-display text-[40px] font-bold leading-none tabular-nums text-white">{targetRow?.reps ?? '–'}</p>
+                            </div>
+                            {!bodyweightNow && (targetRow?.weight ?? 0) > 0 && (
+                              <>
+                                <div className="h-10 w-px bg-white/[0.08]" aria-hidden="true" />
+                                <div className="min-w-0">
+                                  <p className="text-eyebrow text-text-dim">{units.loadUnit}</p>
+                                  <p className="num mt-1 font-display text-[40px] font-bold leading-none tabular-nums text-white">
+                                    {Math.round(units.loadValue(targetRow?.weight ?? 0) * 10) / 10}
+                                  </p>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Coach line and progressive overload: sentences, not boxes. */}
+                        {progression && (
+                          <p className="mt-5 text-sm leading-snug text-white/90">
+                            {/* Kilograms and reps are the wrong vocabulary for a
+                                swim or a ride, so the sentence comes from
+                                coachCue.ts and only strength carries a load. */}
+                            {coachCue.highlight ? (
+                              // The highlight is always a substring of the (translated)
+                              // sentence, so split on it rather than on English words.
+                              <>
+                                {coachCue.text.slice(0, coachCue.text.indexOf(coachCue.highlight))}
+                                <span className="text-accent font-semibold num">{coachCue.highlight}</span>
+                                {coachCue.text.slice(coachCue.text.indexOf(coachCue.highlight) + coachCue.highlight.length)}
+                              </>
+                            ) : (
+                              coachCue.text
+                            )}
+                            <span className={cn(
+                              'ml-2 text-xs font-medium',
+                              progression.trend === 'up' ? 'text-accent' : progression.trend === 'down' ? 'text-accent-2' : 'text-text-dim',
+                            )}>
+                              {coachCue.trendLabel}
+                            </span>
+                          </p>
+                        )}
+                        {/* Progressive overload: gold, because it is a distinct
+                            signal from "on plan": the load actually went up. */}
+                        {progression && progression.trend === 'up' && (
+                          <p className="mt-2 flex items-center gap-2 text-sm font-medium text-white">
+                            <Flame size={16} className="shrink-0 text-accent-4" aria-hidden="true" />
+                            <span>
+                              {emphasise(t('Progressive overload — {load} vs your last session'), {
+                                load: <span className="num font-semibold text-accent-4">+{units.formatLoad(2.5)}</span>,
+                              })}
+                            </span>
+                          </p>
+                        )}
+
+                        {/* Form check, offered right here for moves the camera can judge. */}
+                        {isCameraSuitable(curName) && (
+                          <button
+                            type="button"
+                            data-testid="form-check-open"
+                            onClick={() => { void haptic('light'); setShowFormCheck(true); }}
+                            className="mt-5 inline-flex h-11 items-center gap-2 rounded-full border border-accent/40 px-4 text-sm font-semibold text-accent"
+                          >
+                            <Camera size={16} aria-hidden="true" />
+                            {t('Check my form')}
+                            <span className="num text-xs font-bold text-accent-4 tabular-nums">{t('+{n} XP', { n: FORM_XP.base })}</span>
+                          </button>
+                        )}
+                      </section>
+
+                      {/* ROWS: the set log, effort, muscles, what is next. Hairlines, no cards. */}
+                      <section className="mt-6 border-t border-white/[0.08] px-5 pt-5 space-y-5">
+                        {/* One row per set. Weights typed in kg or lb, stored in kg
+                            (units.loadToKg). Ticking a set starts the rest timer. */}
                         <SetTable
-                          rows={extraRows[idx] || []}
-                          onRows={(r) => setExtraRows((prev) => ({ ...prev, [idx]: r }))}
+                          rows={rows}
+                          onRows={setRows}
                           units={units}
-                          bodyweight={!!stack[idx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
+                          handle={(h) => { tableHandles.current[curIdx] = h; }}
+                          bodyweight={!!stack[curIdx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
                           onDone={(i) => {
-                            haptic('light');
+                            haptic('medium');
+                            onSetDone();
                             const group = groupAt(stack, curIdx);
-                            const all = group.map((gi) => (gi === curIdx ? rows : extraRows[gi] || []));
-                            if (shouldRest(all, k + 1, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
+                            if (group.length > 1) {
+                              // Superset: rest only once every member has done this round's set.
+                              const all = group.map((idx) => (idx === curIdx ? rows : extraRows[idx] || []));
+                              if (shouldRest(all, 0, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
+                              return;
+                            }
+                            // Rest after a set only while there is more to lift.
+                            const moreHere = rows.some((r, j) => j !== i && !r.done);
+                            if (moreHere || curIdx < stack.length - 1) setRestRemaining(DEFAULT_REST);
                           }}
                         />
-                      </div>
-                    ))}
-                    <div className="col-span-2">
-                      <label className="text-xs text-text-dim font-medium ml-1 mb-1.5 block">{t('Effort')}</label>
-                      <div className="flex glass rounded-2xl h-14 items-center justify-center gap-1.5 px-2">
-                        {[1, 2, 3, 4, 5].map(v => (
-                          <button
-                            key={v}
-                            onClick={() => setDifficulty(v)}
-                            aria-label={t('Effort {n} of 5', { n: v })}
-                            aria-pressed={difficulty === v}
-                            className={cn(
-                              'flex-1 py-2 rounded-xl num font-display text-xl font-bold transition-all',
-                              difficulty === v ? 'bg-accent text-bg shadow-[0_8px_24px_-4px_rgba(198,255,61,0.4)]' : 'text-text-dim hover:text-white',
-                            )}
-                          >
-                            {v}
-                          </button>
+                        {groupAt(stack, curIdx).slice(1).map((idx, k) => (
+                          <div key={idx} data-testid="superset-member" className="border-t border-white/[0.08] pt-4">
+                            <p className="text-xs font-semibold text-accent ml-1 mb-1.5">
+                              <span className="mr-2 rounded-md bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px]">{supersetLabel(stack, idx)}</span>
+                              {stack[idx]?.name}
+                            </p>
+                            <SetTable
+                              rows={extraRows[idx] || []}
+                              onRows={(r) => setExtraRows((prev) => ({ ...prev, [idx]: r }))}
+                              units={units}
+                              handle={(h) => { tableHandles.current[idx] = h; }}
+                              bodyweight={!!stack[idx]?.bodyweight || modalityOf(activeWorkout) !== 'strength'}
+                              onDone={(i) => {
+                                haptic('medium');
+                                onSetDone();
+                                const group = groupAt(stack, curIdx);
+                                const all = group.map((gi) => (gi === curIdx ? rows : extraRows[gi] || []));
+                                if (shouldRest(all, k + 1, i, group[group.length - 1] < stack.length - 1)) setRestRemaining(DEFAULT_REST);
+                              }}
+                            />
+                          </div>
                         ))}
-                      </div>
-                      <p className="text-xs text-text-mute mt-1.5 ml-1">{t('1 = easy, 5 = all out')}</p>
-                    </div>
-                  </div>
 
-                  <button
-                    onClick={nextExercise}
-                    disabled={isSaving}
-                    className="btn-3d w-full h-14 disabled:opacity-50"
-                  >
-                    {isSaving ? <Loader2 className="animate-spin" size={18} /> : (
-                      <>
-                        <span>{(() => { const g = groupAt(stack, curIdx); return g[g.length - 1] < stack.length - 1; })() ? t('Next exercise') : t('Finish session')}</span>
-                        <ArrowRight size={16} />
-                      </>
-                    )}
-                  </button>
+                        <div className="border-t border-white/[0.08] pt-4" data-testid="effort-row">
+                          <p className={cn('text-xs font-medium ml-1 mb-2', sessionState === 'exerciseDone' ? 'text-accent' : 'text-text-dim')}>{t('Effort')}</p>
+                          <div className="flex gap-1.5">
+                            {[1, 2, 3, 4, 5].map(v => (
+                              <motion.button
+                                key={v}
+                                type="button"
+                                whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+                                onClick={() => { void haptic('selection'); setDifficulty(v); }}
+                                aria-label={t('Effort {n} of 5', { n: v })}
+                                aria-pressed={difficulty === v}
+                                className={cn(
+                                  'h-12 flex-1 rounded-lg num font-display text-xl font-bold transition-colors',
+                                  difficulty === v ? 'bg-accent text-[#06070A]' : 'border border-white/[0.08] text-text-dim',
+                                )}
+                              >
+                                {v}
+                              </motion.button>
+                            ))}
+                          </div>
+                          <p className="text-xs text-text-mute mt-1.5 ml-1">{t('1 = easy, 5 = all out')}</p>
+                        </div>
+
+                        {/* Live muscle activation. Reuses the biomechanics engine, so
+                            the heatmap is driven by the same solved joint angles the
+                            Lab uses rather than a decorative loop. One tap away. */}
+                        {hasClipFor(stack[curIdx]?.id) && (
+                          <div className="border-t border-white/[0.08] pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setShowMuscles((v) => !v)}
+                              aria-expanded={showMuscles}
+                              data-testid="muscles-toggle"
+                              className="flex min-h-[48px] w-full items-center gap-3 text-left"
+                            >
+                              <span className="flex-1 text-sm font-semibold text-white">{t('Muscle activation')}</span>
+                              <ChevronDown size={16} className={cn('text-text-dim transition-transform', showMuscles && 'rotate-180')} aria-hidden="true" />
+                            </button>
+                            {showMuscles && (
+                              <div className="relative h-52 overflow-hidden rounded-xl bg-surface">
+                                <AnatomyViewer exerciseId={stack[curIdx]?.id} showAngles={false} />
+                                {exerciseMotionNote(stack[curIdx]?.id) && (
+                                  <p className="pointer-events-none absolute left-3 top-3 text-[10px] text-white/60">{t('Simplified demo')}</p>
+                                )}
+                                <button
+                                  type="button"
+                                  data-testid="see-in-3d"
+                                  onClick={() => { haptic('light'); navigate(`/lab?exercise=${encodeURIComponent(stack[curIdx]?.id ?? '')}`); }}
+                                  className="absolute bottom-3 right-3 h-11 px-3 rounded-lg bg-black/50 text-[12px] font-semibold text-white"
+                                >
+                                  {t('See it in 3D')}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Next exercise preview. */}
+                        {upNext && (
+                          <div className="flex items-center gap-3 border-t border-white/[0.08] py-4" data-testid="up-next">
+                            <span className="text-eyebrow text-text-dim">{t('Up next')}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{upNext.name}</span>
+                            <span className="num text-xs text-text-dim tabular-nums">{prescription(upNext)}</span>
+                          </div>
+                        )}
+                      </section>
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
 
-                <div className="p-5 border-t border-white/[0.06] flex justify-between items-center gap-3">
-                  {/* Quitting throws away every set logged in this session, so
-                      it asks once rather than firing on a stray tap. Two taps,
-                      not a modal: another sheet over a full-screen session is
-                      more disruptive than the confirmation is worth. */}
-                  <button
-                    onClick={() => {
-                      haptic('light');
-                      if (!confirmQuit) {
-                        setConfirmQuit(true);
-                        return;
-                      }
-                      setConfirmQuit(false);
-                      setActiveWorkout(null);
-                    }}
-                    onBlur={() => setConfirmQuit(false)}
-                    className={cn(
-                      'text-sm font-medium rounded-xl px-3 py-2 -ml-1 transition-colors text-left shrink-0',
-                      confirmQuit
-                        ? 'bg-accent-2/15 border border-accent-2/40 text-accent-2'
-                        : 'text-accent-2',
-                    )}
-                  >
-                    {confirmQuit ? t('Tap again to discard') : t("I don't want to workout")}
-                  </button>
-                  <button
-                    onClick={() => setShowFormCheck(true)}
-                    className="ai-gradient-box flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-accent"
-                  >
-                    <Camera size={14} />
-                    {t('Form check')}
-                  </button>
-                  <span className="text-text-dim text-sm num shrink-0">{curIdx + 1} / {stack.length}</span>
+                {/* ONE primary action per state (lib/sessionFlow.ts). */}
+                <div ref={ctaRef} className="border-t border-white/[0.06] px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+                  {primary === 'doneSet' && (
+                    <ChunkyButton onClick={doneSet} data-testid="cta-done-set">
+                      <Check size={18} strokeWidth={3} aria-hidden="true" />
+                      {t('Done set')}
+                    </ChunkyButton>
+                  )}
+                  {(primary === 'next' || primary === 'finish') && (
+                    <ChunkyButton onClick={nextExercise} data-testid="cta-advance">
+                      <span>{advanceLabel}</span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </ChunkyButton>
+                  )}
+                  {primary === 'saving' && (
+                    <ChunkyButton disabled aria-label={t('Saving…')}>
+                      <Loader2 className="animate-spin" size={18} />
+                    </ChunkyButton>
+                  )}
+                  {/* Leaving an exercise early stays one quiet tap away. */}
+                  {secondary && (
+                    <button
+                      type="button"
+                      onClick={nextExercise}
+                      disabled={isSaving}
+                      data-testid="cta-skip-ahead"
+                      className="mt-2 flex h-11 w-full items-center justify-center text-sm font-semibold text-text-dim disabled:opacity-50"
+                    >
+                      {advanceLabel}
+                    </button>
+                  )}
                 </div>
 
                 <AnimatePresence>
-                  {showFormCheck && (
-                    <FormCheck
-                      exerciseName={stack[curIdx]?.name || activeWorkout || 'Exercise'}
-                      onClose={(summary) => {
-                        setShowFormCheck(false);
-                        if (summary) setFormChecks(prev => [...prev, summary]);
+                  {menuOpen && (
+                    <SessionMenu
+                      showFormCheck={!isCameraSuitable(curName)}
+                      onFormCheck={() => { setMenuOpen(false); setShowFormCheck(true); }}
+                      confirmQuit={confirmQuit}
+                      onQuit={() => {
+                        haptic('light');
+                        if (!confirmQuit) {
+                          setConfirmQuit(true);
+                          return;
+                        }
+                        setConfirmQuit(false);
+                        setMenuOpen(false);
+                        setActiveWorkout(null);
                       }}
+                      onQuitBlur={() => setConfirmQuit(false)}
+                      onClose={() => { setMenuOpen(false); setConfirmQuit(false); }}
                     />
                   )}
                 </AnimatePresence>
 
-                {/* Rest timer overlay */}
+                <AnimatePresence>
+                  {showFormCheck && (
+                    <Suspense fallback={null}>
+                      <FormCheck
+                        exerciseName={stack[curIdx]?.name || activeWorkout || 'Exercise'}
+                        streak={streak}
+                        xpChecksLeft={formXpChecksLeft}
+                        onClose={(summary) => {
+                          setShowFormCheck(false);
+                          if (!summary) return;
+                          // XP is counted the way the server counts it: the first
+                          // FORM_XP.maxPerWorkout checks with a score.
+                          const earned = formXpChecksLeft > 0 ? formCheckXp(summary.avgRating) : 0;
+                          setFormChecks(prev => [...prev, summary]);
+                          if (earned > 0) {
+                            react('proud');
+                            fly(t('+{n} XP', { n: earned }), 'xp', 200);
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                </AnimatePresence>
+
+                {/* Rest: its own focused state. */}
                 <AnimatePresence>
                   {restRemaining !== null && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute inset-0 z-10 bg-bg/95 backdrop-blur-xl flex flex-col items-center justify-center px-6"
-                    >
-                      <div className="text-eyebrow text-accent mb-4">{t('Rest')}</div>
-                      <div className="relative w-56 h-56 mb-8">
-                        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                          <circle cx="50" cy="50" r="46" stroke="rgba(255,255,255,0.06)" strokeWidth="4" fill="none" />
-                          <motion.circle
-                            cx="50" cy="50" r="46"
-                            stroke="#C6FF3D"
-                            strokeWidth="4"
-                            fill="none"
-                            strokeLinecap="round"
-                            strokeDasharray={2 * Math.PI * 46}
-                            initial={{ strokeDashoffset: 0 }}
-                            animate={{ strokeDashoffset: 2 * Math.PI * 46 * (1 - restRemaining / DEFAULT_REST) }}
-                            transition={{ duration: 0.4, ease: 'linear' }}
-                          />
-                        </svg>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center">
-                          <span className="num text-7xl font-bold text-white">{restRemaining}</span>
-                          <span className="text-sm text-text-dim mt-1">{t('seconds')}</span>
-                        </div>
-                      </div>
-                      <p className="text-white/80 text-center max-w-xs">
-                        {emphasise(t('Up next: {name}'), {
-                          name: <span className="text-accent font-semibold">{stack[curIdx]?.name}</span>,
-                        })}
-                      </p>
-                      <button
-                        onClick={skipRest}
-                        className="btn-ghost mt-6 h-12 px-6"
-                      >
-                        <Timer size={14} /> {t('Skip rest')}
-                      </button>
-                    </motion.div>
+                    <RestState
+                      remaining={restRemaining}
+                      total={DEFAULT_REST}
+                      nextName={stack[targetIdx]?.name || curName}
+                      nextDetail={target ? t('Set {n} of {total}', { n: prog.current, total: prog.total }) : ''}
+                      streak={streak}
+                      onSkip={skipRest}
+                    />
                   )}
                 </AnimatePresence>
               </>
             )}
 
             {step === 'summary' && (
-              <div className="flex flex-col h-full p-6 space-y-5 overflow-y-auto relative">
-                <div className="absolute inset-0 bg-gradient-to-b from-accent/[0.04] to-transparent pointer-events-none" />
+              <div className="flex flex-col h-full overflow-y-auto px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+16px)]" data-testid="session-summary">
                 <button
                   onClick={() => { setActiveWorkout(null); }}
-                  className="self-end w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white"
+                  className="self-end flex h-11 w-11 items-center justify-center rounded-lg text-text-dim hover:text-white"
                   aria-label={t('Close')}
                 >
                   <X size={18} />
                 </button>
-                <div className="flex flex-col items-center text-center space-y-4 pt-6 relative">
-                  <div className="relative">
-                    <div className="w-20 h-20 bg-accent rounded-full flex items-center justify-center text-bg shadow-[0_20px_48px_-8px_rgba(198,255,61,0.5)] relative z-10">
-                      <Trophy size={36} />
-                    </div>
-                    <div className="absolute inset-0 bg-accent/20 rounded-full ring-pulse" />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-4xl font-bold text-white tracking-tight">{t('Session complete.')}</h2>
-                    <p className="text-text-dim text-sm mt-1">{t('Saved to your training log.')}</p>
-                  </div>
+                <div className="flex flex-col items-center text-center">
+                  <FittySlot cue="proud" cueKey={1} size={112} streak={streak} />
+                  <h2 className="mt-3 font-display text-4xl font-bold text-white tracking-tight">{t('Session complete.')}</h2>
+                  <p className="text-text-dim text-sm mt-1">{t('Saved to your training log.')}</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 relative">
-                  <div className="glass p-5">
+                {/* The numbers: one row, hairline-divided, no boxes. */}
+                <div className="mt-8 grid grid-cols-3 border-y border-white/[0.08] py-4" data-testid="summary-stats">
+                  <div className="px-1">
                     <p className="text-eyebrow text-text-dim">{t('Calories')}</p>
-                    <p className="num text-3xl font-bold text-accent mt-1">
+                    <p className="num mt-1 text-3xl font-bold text-accent tabular-nums">
                       <AnimatedNumber value={Math.round(units.energyValue(calsBurned))} duration={1400} />
                     </p>
                     <p className="text-xs text-text-dim mt-0.5">{t('{unit} burned', { unit: units.energyUnit })}</p>
                   </div>
-                  <div className="glass p-5">
+                  <div className="border-l border-white/[0.08] px-3">
                     <p className="text-eyebrow text-text-dim">{t('Duration')}</p>
-                    <p className="num text-3xl font-bold text-white mt-1">
+                    <p className="num mt-1 text-3xl font-bold text-white tabular-nums">
                       <AnimatedNumber value={Math.floor(timer / 60)} duration={1400} />
                       <span className="text-base text-text-dim">m</span>
                     </p>
                     <p className="text-xs text-text-dim mt-0.5">{t('total time')}</p>
                   </div>
+                  <div className="border-l border-white/[0.08] px-3">
+                    <p className="text-eyebrow text-text-dim">XP</p>
+                    <p className="num mt-1 text-3xl font-bold text-accent-4 tabular-nums" data-testid="summary-xp">
+                      +<AnimatedNumber value={xpLanded ? (xpLanded.workout ?? 0) + (xpLanded.form ?? 0) : pendingXp} duration={1400} />
+                    </p>
+                    <p className="text-xs text-text-dim mt-0.5">
+                      {xpLanded && (xpLanded.form !== null || formXp === 0)
+                        ? t('earned')
+                        : formXp > 0 && xpLanded
+                          ? t('+{n} form XP pending', { n: formXp })
+                          : t('pending')}
+                    </p>
+                  </div>
                 </div>
 
                 {prs.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 12, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ type: 'spring', damping: 24 }}
-                    className="relative ai-gradient-box p-5 rounded-2xl space-y-3"
+                  <motion.section
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className="mt-6"
                   >
                     <div className="flex items-center gap-2">
-                      <Trophy size={14} className="text-accent" />
-                      <span className="text-eyebrow text-accent">{prs.length > 1 ? t('New personal records') : t('New personal record')}</span>
+                      <Trophy size={14} className="text-accent-4" />
+                      <span className="text-eyebrow text-accent-4">{prs.length > 1 ? t('New personal records') : t('New personal record')}</span>
                     </div>
-                    <div className="space-y-2">
+                    <ul className="mt-2 border-t border-white/[0.08]">
                       {prs.map((pr, i) => (
-                        <div key={i} className="flex justify-between items-center">
+                        <li key={i} className="flex justify-between items-center border-b border-white/[0.08] py-3">
                           <p className="text-white font-medium text-sm">{pr.name}</p>
                           <p className="num text-sm">
-                            <span className="text-accent font-semibold">
+                            <span className="text-accent-4 font-semibold">
                               {pr.type === 'weight' ? units.formatLoad(pr.value) : pr.type === 'reps' ? t('{n} reps', { n: pr.value }) : t('{load} 1RM', { load: units.formatLoad(pr.value) })}
                             </span>
                           </p>
-                        </div>
+                        </li>
                       ))}
-                    </div>
-                  </motion.div>
+                    </ul>
+                  </motion.section>
                 )}
 
-                <div className="space-y-2 relative">
-                  {exLogs.map((log, i) => (
-                    <div key={i} className="glass p-4 flex justify-between items-center">
-                      <div>
-                        <p className="text-white font-medium text-sm">{log.name}</p>
-                        <p className="num text-xs text-text-dim mt-0.5">{log.sets} × {log.reps} @ {units.formatLoad(log.weight)}</p>
-                      </div>
-                      <CheckCircle2 className="text-accent" size={18} />
-                    </div>
-                  ))}
-                </div>
+                {exLogs.length > 0 && (
+                  <ul className="mt-6 border-t border-white/[0.08]">
+                    {exLogs.map((log, i) => (
+                      <li key={i} className="flex justify-between items-center border-b border-white/[0.08] py-3">
+                        <div>
+                          <p className="text-white font-medium text-sm">{log.name}</p>
+                          <p className="num text-xs text-text-dim mt-0.5">{log.sets} × {log.reps} @ {units.formatLoad(log.weight)}</p>
+                        </div>
+                        <Check className="text-accent" size={18} strokeWidth={3} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 {formChecks.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="relative glass p-4 space-y-3"
-                  >
+                  <section className="mt-6" data-testid="summary-form-checks">
                     <div className="flex items-center gap-2">
                       <Camera size={14} className="text-accent" />
                       <span className="text-eyebrow text-accent">{t('AI form check')}</span>
@@ -910,9 +1109,9 @@ export const Workout: React.FC = () => {
                         ) / 10 })}
                       </span>
                     </div>
-                    <div className="space-y-2">
+                    <ul className="mt-2 border-t border-white/[0.08]">
                       {formChecks.map((c, i) => (
-                        <div key={i} className="space-y-1">
+                        <li key={i} className="border-b border-white/[0.08] py-3 space-y-1">
                           <div className="flex justify-between items-center">
                             <p className="text-white text-sm font-medium">{c.exerciseName}</p>
                             <span className={`num text-sm font-semibold ${
@@ -924,28 +1123,28 @@ export const Workout: React.FC = () => {
                           {c.topCues[0] && (
                             <p className="text-xs text-text-dim leading-snug">{tDyn(c.topCues[0])}</p>
                           )}
-                        </div>
+                        </li>
                       ))}
-                    </div>
-                  </motion.div>
+                    </ul>
+                  </section>
                 )}
 
-                <div className="mt-auto space-y-2 relative">
-                  <button
+                <div className="mt-auto space-y-3 pt-8">
+                  <ChunkyButton
+                    tone="quiet"
                     onClick={() => shareToFeed(exLogs)}
                     disabled={sharing || shared}
-                    className="w-full h-12 glass flex items-center justify-center gap-2 text-white font-semibold disabled:opacity-60"
+                    className="disabled:opacity-60"
                   >
                     {sharing ? (<Loader2 className="animate-spin" size={16} />)
                       : shared ? (<><Check size={16} className="text-accent" /> {t('Shared to feed')}</>)
                       : (<><Share2 size={16} /> {t('Share to community feed')}</>)}
-                  </button>
-                  <button
+                  </ChunkyButton>
+                  <ChunkyButton
                     onClick={() => { setActiveWorkout(null); setShared(false); }}
-                    className="btn-3d w-full h-14"
                   >
                     {t('Done')}
-                  </button>
+                  </ChunkyButton>
                 </div>
               </div>
             )}
@@ -953,13 +1152,15 @@ export const Workout: React.FC = () => {
         )}
       </AnimatePresence>
 
+      {flights.map((f) => <RewardFlight key={f.key} flight={f} onDone={landed} />)}
+
       {/* Custom workout builder modal */}
       <AnimatePresence>
         {customOpen && (
           <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4">
             <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setCustomOpen(false)}
+              className="absolute inset-0 bg-black/80" onClick={() => setCustomOpen(false)}
             />
             <motion.div
               initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
@@ -969,7 +1170,7 @@ export const Workout: React.FC = () => {
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 ai-gradient-box rounded-xl flex items-center justify-center">
-                    <Sparkles size={16} className="text-accent" />
+                    <Wand2 size={16} className="text-accent" />
                   </div>
                   <div>
                     <p className="text-eyebrow text-accent">{t('Custom AI workout')}</p>
@@ -1039,7 +1240,7 @@ export const Workout: React.FC = () => {
                 disabled={customBuilding || !customPrompt.trim()}
                 className="btn-3d w-full h-13 disabled:opacity-50"
               >
-                {customBuilding ? <><Loader2 className="animate-spin" size={16} /> {t('Building…')}</> : <><Sparkles size={14} /> {t('Build & start')}</>}
+                {customBuilding ? <><Loader2 className="animate-spin" size={16} /> {t('Building…')}</> : <><Wand2 size={14} /> {t('Build & start')}</>}
               </button>
               <p className="text-center text-xs text-text-mute">
                 {t('AI tailors exercises to your focus, duration, and preferences.')}
@@ -1051,4 +1252,3 @@ export const Workout: React.FC = () => {
     </div>
   );
 };
-

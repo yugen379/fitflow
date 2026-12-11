@@ -275,6 +275,10 @@ export interface WorkoutRecord {
     worstStatus: 'good' | 'fix' | 'danger';
     topCues: string[];
     durationSec: number;
+    /** Photo review (text only; the photo itself is never stored). */
+    good?: string[];
+    improve?: string[];
+    source?: 'ai' | 'device';
   }[];
 }
 
