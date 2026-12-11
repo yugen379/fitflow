@@ -1,5 +1,6 @@
 // Short synthesised sounds for the reward screens: no files, no licensing.
 // They follow the same mute switch as the victory clip.
+import { playVoice } from './voiceChannel';
 
 export const SOUND_KEY = 'ff_victory_sound';
 export const soundWanted = (): boolean => {
@@ -28,14 +29,14 @@ const tone = (freq: number, at: number, length: number, type: OscillatorType, le
   } catch { /* no audio on this device */ }
 };
 
-/** Fitty speaks. Returns a stop function, so a closed screen goes quiet. */
+/** Fitty speaks, as the one voice (any other voice stops). Returns a stop function, so a closed screen goes quiet. */
 export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) => {
   if (!soundWanted()) return () => {};
   let audio: HTMLAudioElement | null = null;
   const timer = window.setTimeout(() => {
     audio = new Audio(src);
     audio.onended = () => onEnd?.();
-    audio.play().catch(() => onEnd?.()); // sound refused: the picture carries on
+    playVoice(audio).catch(() => onEnd?.()); // sound refused: the picture carries on
   }, delayMs);
   return () => { window.clearTimeout(timer); audio?.pause(); onEnd?.(); };
 };
