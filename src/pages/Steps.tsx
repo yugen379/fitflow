@@ -35,7 +35,9 @@ import { SPRING } from '../lib/motion';
 import { EMPTY_STATS, nextAchievements } from '../lib/achievements';
 import type { AchievementStats } from '../lib/achievements';
 import type { DayBar } from '../components/3d/StepBars3D';
-import { STEPS_GOAL } from '../services/missionUtils';
+import { useStepGoal } from '../hooks/useStepGoal';
+import { saveStepGoal } from '../services/stepGoal';
+import { StepGoalSheet, StepGoalIcon } from '../components/StepGoalSheet';
 import { t, msg, tDyn, getLanguage } from '../i18n/i18n';
 
 const StepBars3D = lazy(() => import('../components/3d/StepBars3D').then((m) => ({ default: m.StepBars3D })));
@@ -59,7 +61,6 @@ const weekdayLabel = (date: Date): string => {
     return DAY_LABELS[date.getDay()];
   }
 };
-const STEP_GOAL = STEPS_GOAL;
 
 /** The dates of the current Sunday–Saturday week, oldest first. */
 const weekDates = (): Date[] => {
@@ -100,6 +101,10 @@ export const Steps: React.FC = () => {
     weightKg: profile?.weight,
     heightCm: profile?.height,
   });
+
+  // The user's own daily goal (owner, 2026-12-12), edited from the header button.
+  const stepGoal = useStepGoal();
+  const [goalSheet, setGoalSheet] = useState(false);
 
   const [horizon, setHorizon] = useState<Horizon>('week');
   const [history, setHistory] = useState<Record<string, number>>({});
@@ -227,6 +232,26 @@ export const Steps: React.FC = () => {
             {t('Every step today')}
           </h1>
         </div>
+        {/* Top-right, where a settings gear would sit: set your own step goal. */}
+        <button
+          type="button"
+          onClick={() => { void haptic('light'); setGoalSheet(true); }}
+          aria-label={t('Set your step goal')}
+          title={t('Set your step goal')}
+          data-testid="step-goal-button"
+          className="w-12 h-12 -mr-1 rounded-xl border border-white/[0.08] bg-white/[0.03] flex items-center justify-center text-white active:scale-95 transition-transform shrink-0"
+        >
+          <StepGoalIcon size={20} />
+        </button>
+        {/* Inside the header row, not the page stack: space-y would put a margin on the fixed overlay. */}
+        <StepGoalSheet
+          open={goalSheet}
+          goal={stepGoal}
+          heightCm={profile?.height}
+          weightKg={profile?.weight}
+          onClose={() => setGoalSheet(false)}
+          onSave={(g) => saveStepGoal(profile?.uid, g)}
+        />
       </div>
 
       <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.weighty} className="glass-spatial p-5">
@@ -246,7 +271,7 @@ export const Steps: React.FC = () => {
           <AnimatedNumber value={Math.round(live.steps)} />
         </p>
         <p className="text-xs text-text-dim mt-1.5">
-          {t('of {n}', { n: STEP_GOAL.toLocaleString() })} · {live.cadence > 0 ? t('{n} steps/min', { n: live.cadence }) : t('stopped')}
+          {t('of {n}', { n: stepGoal.toLocaleString() })} · {live.cadence > 0 ? t('{n} steps/min', { n: live.cadence }) : t('stopped')}
         </p>
 
         <div className="grid grid-cols-3 gap-2 mt-4">
@@ -404,10 +429,10 @@ export const Steps: React.FC = () => {
           </span>
         </div>
         <Suspense fallback={<div className="h-44 liquid-skeleton rounded-[24px]" />}>
-          <StepBars3D bars={bars} goal={STEP_GOAL} />
+          <StepBars3D bars={bars} goal={stepGoal} />
         </Suspense>
         <p className="text-[11px] text-text-mute mt-2 leading-relaxed">
-          {t('Gold line marks {n} steps. Lime bars cleared it.', { n: STEP_GOAL.toLocaleString() })}
+          {t('Gold line marks {n} steps. Lime bars cleared it.', { n: stepGoal.toLocaleString() })}
         </p>
       </section>
 

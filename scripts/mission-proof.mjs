@@ -16,9 +16,10 @@
 // Success bar ("100% success, zero errors"):
 //   • Every assertion passes  • Zero thrown errors anywhere
 
+const MU = await import('../src/services/missionUtils.ts');
 const {
   computeLevel, xpForLevel, xpToNext, buildMission, XP_AWARDS, STEPS_GOAL,
-} = await import('../src/services/missionUtils.ts');
+} = MU;
 const { computeTargets } = await import('../src/services/coachBriefing.ts');
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', y: '\x1b[33m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
@@ -104,6 +105,8 @@ function validity(m) {
   const doneCount = m.tasks.filter((t) => t.state === 'done' || t.state === 'over').length;
   if (m.done !== doneCount) return `done ${m.done} != ${doneCount}`;
   if (m.total !== 3) return `total ${m.total}`;
+  const st = m.tasks[2].target;
+  if (!Number.isInteger(st) || st < 1000 || st > 50000 || st % 500 !== 0) return `step target ${st}`;
   if (m.complete !== (doneCount === 3)) return 'complete flag wrong';
   if (m.complete && m.next !== null) return 'complete but next set';
   const nextTasks = m.tasks.filter((t) => t.state === 'next');
@@ -214,6 +217,72 @@ scenario('steps connected at 0 → real value, walk action', { hour: 12, steps: 
 scenario(`steps goal (${STEPS_GOAL}) exactly → done`, { hour: 12, steps: STEPS_GOAL }, (m) =>
   m.tasks[2].state !== 'done' ? `state=${m.tasks[2].state}` : null);
 
+// ─── Personal step goal (owner, 2026-12-12: "set their own target") ─────────
+scenario('personal step goal 6,000: 6,500 steps → done, target 6,000', { hour: 12, steps: 6500, stepGoal: 6000 }, (m) =>
+  m.tasks[2].target !== 6000 ? `target=${m.tasks[2].target}` :
+  m.tasks[2].state !== 'done' ? `state=${m.tasks[2].state}` :
+  m.tasks[2].pct !== 100 ? `pct=${m.tasks[2].pct}` : null);
+
+scenario('personal step goal 15,000: 12,000 steps → not done, 80%', { hour: 12, steps: 12000, stepGoal: 15000 }, (m) =>
+  m.tasks[2].target !== 15000 ? `target=${m.tasks[2].target}` :
+  m.tasks[2].state === 'done' ? 'done below the personal goal' :
+  m.tasks[2].pct !== 80 ? `pct=${m.tasks[2].pct}` : null);
+
+scenario('personal goal reached completes the whole mission', {
+  hour: 18, workoutsToday: 1, mealsLogged: 3, caloriesConsumed: 2200, steps: 5000, stepGoal: 5000,
+}, (m) => (!m.complete ? `done=${m.done}` : null));
+
+scenario('garbage step goal falls back to the default', { hour: 12, steps: 100, stepGoal: 'lots' }, (m) =>
+  m.tasks[2].target !== STEPS_GOAL ? `target=${m.tasks[2].target}` : null);
+
+scenario('out-of-range step goal is clamped (60,000 → 50,000; 200 → 1,000)', { hour: 12, steps: 100, stepGoal: 60000 }, (m) => {
+  const low = buildMission({ hour: 12, steps: 100, stepGoal: 200 });
+  return m.tasks[2].target !== 50000 ? `high target=${m.tasks[2].target}` :
+    low.tasks[2].target !== 1000 ? `low target=${low.tasks[2].target}` : null;
+});
+
+check('clampStepGoal: rounds to 500, clamps 1,000..50,000, garbage → 10,000', (() => {
+  const c = MU.clampStepGoal;
+  if (typeof c !== 'function') return false;
+  return c(7300) === 7500 && c(7200) === 7000 && c(0) === 1000 && c(-5) === 1000 && c(1e9) === 50000 &&
+    c(NaN) === 10000 && c(undefined) === 10000 && c(null) === 10000 && c('8000') === 10000 && c(12000) === 12000 &&
+    MU.STEP_GOAL_MIN === 1000 && MU.STEP_GOAL_MAX === 50000 && MU.STEP_GOAL_INCREMENT === 500;
+})());
+
+// Persistence resolver (src/services/stepGoal.ts): localStorage + users.stepGoal.
+{
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => { mem.set(k, String(v)); },
+    removeItem: (k) => { mem.delete(k); },
+  };
+  const SG = await import('../src/services/stepGoal.ts');
+  check('step goal: nothing stored, no cloud value → 10,000', SG.readStepGoal('u1', undefined) === 10000);
+  check('step goal: cloud value only (new device) → cloud value', SG.readStepGoal('u1', 8000) === 8000);
+  const r = await SG.saveStepGoal(null, 6500); // no uid → never touches Firestore
+  check('step goal: save is local-first and clamped (6,500 kept; cloud skipped without a user)',
+    r.goal === 6500 && r.cloud === false && SG.readStepGoal(null, undefined) === 6500, JSON.stringify(r));
+  // Before the rules deploy the cloud write is refused: the profile never gets
+  // stepGoal, and the local choice must stand.
+  globalThis.localStorage.setItem('ff_step_goal_u2', JSON.stringify({ goal: 7000 }));
+  check('step goal: cloud refused (no profile value) → local 7,000 stands', SG.readStepGoal('u2', undefined) === 7000);
+  // Cloud accepted it once (remote seen = 12,000), then a newer local edit not yet synced.
+  globalThis.localStorage.setItem('ff_step_goal_u3', JSON.stringify({ goal: 9000, remote: 12000 }));
+  check('step goal: unchanged cloud value does not override a newer local edit', SG.readStepGoal('u3', 12000) === 9000);
+  check('step goal: a cloud value changed on another device wins', SG.readStepGoal('u3', 15000) === 15000);
+  SG.adoptRemoteStepGoal('u3', 15000);
+  check('step goal: adopting the cloud value records it locally', SG.readStepGoal('u3', 15000) === 15000 &&
+    JSON.parse(globalThis.localStorage.getItem('ff_step_goal_u3')).remote === 15000);
+  check('step goal: garbage cloud/local values never leak out of range',
+    SG.readStepGoal('u4', 'x') === 10000 && SG.readStepGoal('u4', 99999) === 10000 && SG.readStepGoal('u4', 7500.5) === 10000 &&
+    (globalThis.localStorage.setItem('ff_step_goal_u5', '{"goal":1e9}'), SG.readStepGoal('u5', undefined) === 50000) &&
+    (globalThis.localStorage.setItem('ff_step_goal_u6', 'not json'), SG.readStepGoal('u6', undefined) === 10000));
+  check('step goal: validity matches the Firestore rule (int, 1,000..50,000)',
+    SG.isValidStepGoal(1000) && SG.isValidStepGoal(50000) && !SG.isValidStepGoal(999) && !SG.isValidStepGoal(50001) &&
+    !SG.isValidStepGoal(7500.5) && !SG.isValidStepGoal('8000'));
+}
+
 scenario('calorie band lower edge (85%) counts as done', {
   hour: 14, goal: 'general', mealsLogged: 3, caloriesConsumed: Math.ceil(computeTargets('general').calories * 0.85),
 }, (m) => (m.tasks[1].state !== 'done' ? `state=${m.tasks[1].state}` : null));
@@ -258,6 +327,7 @@ for (let i = 0; i < 2000; i++) {
     workoutsToday: weird(rnd()),
     steps: rnd() < 0.3 ? null : weird(rnd()),
     streak: weird(rnd()),
+    stepGoal: rnd() < 0.5 ? undefined : weird(rnd()),
   };
   try {
     const v = validity(buildMission(snap));
