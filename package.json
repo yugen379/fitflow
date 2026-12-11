@@ -58,6 +58,7 @@
     "proof:csp": "vite build --mode e2e --outDir dist-e2e --emptyOutDir && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/csp-proof.mjs\"",
     "proof:flows": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/flows-proof.mjs\"",
     "proof:formcheck": "tsx scripts/formcheck-proof.mjs",
+    "proof:session": "tsx scripts/session-proof.mjs",
     "proof:regressions": "tsx scripts/regressions-proof.mjs",
     "proof:auth": "firebase emulators:exec --only auth \"tsx scripts/auth-proof.mjs\"",
     "proof:backend": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-fitflow \"tsx scripts/backend-proof.mjs\"",
