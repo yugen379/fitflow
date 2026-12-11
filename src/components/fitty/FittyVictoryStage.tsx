@@ -12,6 +12,7 @@ import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
+import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_TAPS, ChestScreen } from './ChestScreen';
 import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
@@ -298,6 +299,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [onClose]);
 
   const { title, line } = copyFor(kind, streak);
+  // Owner (2026-12-12): a perfect week ends on Duolingo's "Claim reward", but only when
+  // a real reward (today's chest) is still ahead in this sequence. No chest, no promise.
+  const perfectWeek = !!data && isPerfectWeek(data.week);
+  const rewardAhead = steps.includes('chest') && steps.indexOf('chest') > steps.indexOf(step);
+  const claim = step === 'streak' && perfectWeek && rewardAhead;
   const chestClosed = step === 'chest' && !chestOpen;
   // The charge screen moves on by itself. A tap meant for it, arriving just
   // after, must not also skip the screen that replaced it.
@@ -362,7 +368,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced} />}
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
-      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
+      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as 0 | 1 | 2} />}
       </motion.div>
@@ -372,13 +378,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 3.4 : 0 }}>
         {canShare && (
           <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
-            className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px]"
+            className="flex h-[52px] w-14 shrink-0 items-center justify-center rounded-[10px]"
             style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.24)' }}>
             <Share2 size={20} aria-hidden="true" />
           </button>
         )}
-        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1">
-          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : t('Continue')}
+        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1" data-testid="fitty-victory-cta">
+          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : t('Continue')}
         </button>
       </motion.div>
     </div>
