@@ -1242,7 +1242,6 @@
   "Pavement Starter": "Permulaan Jalanan",
   "Peak": "Puncak",
   "Pectorals": "Pektoral",
-  "Perfect week!": "Minggu sempurna!",
   "Performance": "Prestasi",
   "Permanently remove everything": "Buang semuanya secara kekal",
   "Permission denied": "Kebenaran ditolak",
@@ -2344,5 +2343,10 @@
   "Your torso stayed steady.": "Badan anda kekal stabil.",
   "Your torso stayed still.": "Badan anda kekal diam.",
   "earned": "diperoleh",
-  "{n} XP waiting to bank when you finish": "{n} XP menunggu untuk disimpan apabila anda selesai"
+  "{n} XP waiting to bank when you finish": "{n} XP menunggu untuk disimpan apabila anda selesai",
+  "Claim reward": "Tuntut ganjaran",
+  "Perfect Week": "Minggu Sempurna",
+  "Perfect week: 7 of 7 days done": "Minggu sempurna: 7 daripada 7 hari selesai",
+  "You reached a {perfect}!": "Anda mencapai {perfect}!",
+  "You reached a {perfect}! Here’s your reward…": "Anda mencapai {perfect}! Ini ganjaran anda…"
 }

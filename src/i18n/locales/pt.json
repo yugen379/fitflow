@@ -1242,7 +1242,6 @@
   "Pavement Starter": "Primeiros Passos na Calçada",
   "Peak": "Pico",
   "Pectorals": "Peitorais",
-  "Perfect week!": "Semana perfeita!",
   "Performance": "Desempenho",
   "Permanently remove everything": "Remover tudo permanentemente",
   "Permission denied": "Permissão negada",
@@ -2344,5 +2343,10 @@
   "Your torso stayed steady.": "Seu tronco ficou estável.",
   "Your torso stayed still.": "Seu tronco ficou parado.",
   "earned": "ganha",
-  "{n} XP waiting to bank when you finish": "{n} XP aguardando para somar ao terminar"
+  "{n} XP waiting to bank when you finish": "{n} XP aguardando para somar ao terminar",
+  "Claim reward": "Resgatar prêmio",
+  "Perfect Week": "Semana Perfeita",
+  "Perfect week: 7 of 7 days done": "Semana perfeita: 7 de 7 dias feitos",
+  "You reached a {perfect}!": "Você alcançou uma {perfect}!",
+  "You reached a {perfect}! Here’s your reward…": "Você alcançou uma {perfect}! Aqui está sua recompensa…"
 }

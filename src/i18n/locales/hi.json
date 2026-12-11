@@ -1242,7 +1242,6 @@
   "Pavement Starter": "सड़क पर शुरुआत",
   "Peak": "सबसे ज़्यादा",
   "Pectorals": "छाती की मांसपेशियाँ",
-  "Perfect week!": "पूरा हफ़्ता!",
   "Performance": "परफ़ॉर्मेंस",
   "Permanently remove everything": "सब कुछ हमेशा के लिए हटाएँ",
   "Permission denied": "अनुमति नहीं मिली",
@@ -2344,5 +2343,10 @@
   "Your torso stayed steady.": "आपका धड़ स्थिर रहा।",
   "Your torso stayed still.": "आपका धड़ हिला नहीं।",
   "earned": "मिला",
-  "{n} XP waiting to bank when you finish": "{n} XP खत्म करने पर जुड़ने के इंतज़ार में"
+  "{n} XP waiting to bank when you finish": "{n} XP खत्म करने पर जुड़ने के इंतज़ार में",
+  "Claim reward": "इनाम लें",
+  "Perfect Week": "परफ़ेक्ट वीक",
+  "Perfect week: 7 of 7 days done": "परफ़ेक्ट वीक: 7 में से 7 दिन पूरे",
+  "You reached a {perfect}!": "आपने {perfect} पूरा किया!",
+  "You reached a {perfect}! Here’s your reward…": "आपने {perfect} पूरा किया! यह रहा आपका इनाम…"
 }
