@@ -84,7 +84,24 @@ export const computeLevel = (points: unknown): LevelInfo => {
 // THE daily step goal, used everywhere steps appear. The mission used 8,000 while
 // the Steps card on the same Home screen said 10,000 (found on an Android 16
 // emulator, v1.6.3 review). One number now, the classic 10k.
+// Since 2026-12-12 (owner) this is only the DEFAULT: users set their own goal on
+// the Steps page (src/services/stepGoal.ts), and every screen reads that.
 export const STEPS_GOAL = 10000;
+export const DEFAULT_STEPS_GOAL = STEPS_GOAL;
+export const STEP_GOAL_MIN = 1000;
+export const STEP_GOAL_MAX = 50000;
+export const STEP_GOAL_INCREMENT = 500;
+
+/**
+ * Any value → a valid personal step goal: a whole multiple of 500 inside
+ * 1,000..50,000. Non-numbers (strings, NaN, null) → the 10,000 default.
+ * Firestore rules enforce the same range on `users.stepGoal`.
+ */
+export const clampStepGoal = (v: unknown): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_STEPS_GOAL;
+  const rounded = Math.round(v / STEP_GOAL_INCREMENT) * STEP_GOAL_INCREMENT;
+  return Math.min(STEP_GOAL_MAX, Math.max(STEP_GOAL_MIN, rounded));
+};
 
 export interface MissionSnapshot {
   /** The user's chosen daily calorie target, when set. */
@@ -98,10 +115,21 @@ export interface MissionSnapshot {
   /** Steps today from Health Connect; null/undefined = not connected. 0 is a real value. */
   steps?: number | null;
   streak?: number;
+  /** The user's personal daily step goal; absent/garbage → 10,000. */
+  stepGoal?: number;
 }
 
 export type MissionTaskId = 'workout' | 'calories' | 'steps';
 export type MissionTaskState = 'done' | 'next' | 'pending' | 'over';
+
+/**
+ * Does this row count toward the mission? 'over' (calories past the band)
+ * COUNTS (owner, 2026-12-12): eating past the target still means the calorie
+ * goal was reached. The row keeps its own 'over' state only so it can still say
+ * "Over target — review meals". Every counter (ring, quests, widget, chest)
+ * must use this, so the number and the ticks never disagree.
+ */
+export const taskCounts = (state: MissionTaskState): boolean => state === 'done' || state === 'over';
 
 export interface MissionTask {
   id: MissionTaskId;
@@ -170,8 +198,9 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     },
   };
 
-  // Calories — "done" is a band, not a max: 85–115% of target. Above that the
-  // row flips to 'over' and the action steers correction instead of more logging.
+  // Calories — "done" from 85% of target. Above 115% the row flips to 'over':
+  // it still COUNTS as done (taskCounts), but the action steers correction
+  // ("Review meals") instead of more logging.
   const calOver = cal > targets.calories * 1.15;
   const calDone = !calOver && cal >= targets.calories * 0.85;
   const calories: MissionTask = {
@@ -191,15 +220,16 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
 
   // Steps — counted by the OS in the background; the only manual action is
   // connecting Health Connect (or topping up with a walk).
-  const stepsDone = stepsConnected && steps >= STEPS_GOAL;
+  const stepGoal = snap.stepGoal === undefined ? DEFAULT_STEPS_GOAL : clampStepGoal(snap.stepGoal);
+  const stepsDone = stepsConnected && steps >= stepGoal;
   const stepsTask: MissionTask = {
     id: 'steps',
     icon: '👟',
     label: t('Steps'),
     current: steps,
-    target: STEPS_GOAL,
+    target: stepGoal,
     unit: 'steps',
-    pct: stepsConnected ? pctOf(steps, STEPS_GOAL) : 0,
+    pct: stepsConnected ? pctOf(steps, stepGoal) : 0,
     state: stepsDone ? 'done' : 'pending',
     action: stepsConnected
       ? { label: t('Take a walk'), route: '/steps' }
@@ -207,17 +237,17 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
   };
 
   const tasks: MissionTask[] = [workout, calories, stepsTask];
-  const done = tasks.filter((t) => t.state === 'done').length;
+  const done = tasks.filter((t) => taskCounts(t.state)).length;
   const complete = done === tasks.length;
 
   // The ONE next action. Mornings with nothing eaten start with breakfast
   // (fuel before training); otherwise training leads, then food, then steps.
-  // 'over' calories never get highlighted as "next" — the row's own state
-  // already carries that message.
+  // 'over' calories count as done, so they are never "next" — the row's own
+  // state already carries the review-meals message.
   let next: MissionTaskId | null = null;
   if (!complete) {
     const undone = (id: MissionTaskId) =>
-      tasks.find((t) => t.id === id && t.state !== 'done' && t.state !== 'over');
+      tasks.find((t) => t.id === id && !taskCounts(t.state));
     const order: MissionTaskId[] =
       hour < 12 && meals === 0 ? ['calories', 'workout', 'steps'] : ['workout', 'calories', 'steps'];
     for (const id of order) {
@@ -241,8 +271,8 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     : urgency === 'streak-risk'
       ? t('Protect your {n}-day streak.', { n: streak })
       : next === null
-        // Only reachable when every unfinished row is 'over' (calories blew the
-        // band): nothing left to *start*, so steer correction instead.
+        // Defensive only: since 'over' counts as done, every unfinished row is
+        // pending, so next is always set when the mission is not complete.
         ? t('{done} of {total} done — rein the calories back in.', { done, total: tasks.length })
         : done === 0
           ? t("Today's mission — {task} first.", { task: nextLabel })

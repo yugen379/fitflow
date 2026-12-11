@@ -160,6 +160,8 @@ export interface HomeRecoveryInput {
   streak?: number;
   /** Optional fallback daily signals if Home's recoveryScore is not yet loaded. */
   steps?: number | null;
+  /** The user's personal daily step goal (useStepGoal); absent → 10,000. */
+  stepGoal?: number | null;
   sleepHours?: number | null;
   waterMl?: number | null;
   caloriesConsumed?: number | null;
@@ -225,7 +227,8 @@ export const deriveChargeScoreFromToday = (input: HomeRecoveryInput): number => 
   }
 
   if (steps !== null && steps >= 0) {
-    score += Math.min(10, Math.round((steps / 10000) * 10));
+    const goal = cleanNum(input.stepGoal);
+    score += Math.min(10, Math.round((steps / (goal !== null && goal > 0 ? goal : 10000)) * 10));
   }
 
   if (water !== null && water > 0) {

@@ -385,6 +385,8 @@ service cloud.firestore {
           'todayActivity',
           // User-owned nutrition preferences (safe for the client to set).
           'macroTargets', 'dayTargets', 'trialEndingNotifiedAt',
+          // Personal daily step goal (Steps page). Range checked below.
+          'stepGoal',
           // Listed ONLY so the legacy onboarding grant below can pass; any
           // other change to these three is refused by the clause after this.
           'points', 'level', 'badges',
@@ -400,6 +402,11 @@ service cloud.firestore {
         !incoming().diff(existing()).affectedKeys().hasAny(['language']) ||
         !('language' in incoming()) ||
         incoming().language in ['en', 'ms', 'id', 'es', 'pt', 'hi']
+      ) && (
+        // A whole number of steps, 1,000..50,000 (src/services/stepGoal.ts).
+        !incoming().diff(existing()).affectedKeys().hasAny(['stepGoal']) ||
+        !('stepGoal' in incoming()) ||
+        (incoming().stepGoal is int && incoming().stepGoal >= 1000 && incoming().stepGoal <= 50000)
       );
       allow delete: if isOwner(userId);
 
