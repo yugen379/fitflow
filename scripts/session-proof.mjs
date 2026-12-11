@@ -226,6 +226,74 @@ section("B · Hick's law: one primary action per state");
     branches.some((b) => /'doneSet'/.test(b)) && branches.some((b) => /'next'.*'finish'/.test(b)) && branches.some((b) => /'saving'/.test(b)));
 }
 
+section('B2 · a double tap never carries into the next state\'s primary');
+{
+  // The one primary button stays under the same thumb while its action changes.
+  // The screen stamps every change (tapGuard.changed) and ignores taps for
+  // PRIMARY_SETTLE_MS after it.
+  const ms = flow.PRIMARY_SETTLE_MS;
+  check('the settle window is long enough for a double tap and short enough not to be felt', ms >= 300 && ms <= 600, `${ms} ms`);
+  const g = flow.createTapGuard(ms, () => 0);
+  g.seen('doneSet', 0);
+  check('the first primary stamps nothing: the first tap is never eaten', g.allow(10));
+  g.seen('skipRest', 1000);
+  check('Done set -> Skip rest: a tap 100 ms later is ignored', !g.allow(1100));
+  check(`a tap ${ms - 1} ms after the change is ignored`, !g.allow(1000 + ms - 1));
+  check(`a tap ${ms} ms after the change goes through`, g.allow(1000 + ms));
+  g.seen('skipRest', 2000);
+  check('a re-render with the same primary stamps nothing', g.allow(2010));
+  g.seen('doneSet', 3000);
+  check('Skip rest -> Done set: a tap 100 ms later is ignored', !g.allow(3100));
+  const g2 = flow.createTapGuard(ms, () => 0);
+  g2.seen('close', 0); g2.seen('doneSet', 5000);
+  check('a new session opening after the summary does not eat its first tap', g2.allow(5010));
+
+  // The last set of the last exercise: "Done set" becomes "Finish session" in
+  // place. A double tap used to save the workout before the exercise-done /
+  // effort state was ever seen.
+  const lastSet = (guard) => {
+    let done = 2, saves = 0, primary = 'doneSet';
+    const render = (t) => {
+      const st = flow.sessionStateOf({ step: 'active', restRemaining: null, isSaving: false, isLastGroup: true,
+        groupRows: [[0, 1, 2].map((i) => ({ done: i < done }))] });
+      const p = flow.primaryActionFor(st, true);
+      primary = p; guard.seen(p, t);
+    };
+    const tap = (t) => {
+      if (!guard.allow(t)) return;
+      if (primary === 'doneSet') done++;
+      else if (primary === 'finish') saves++;
+      render(t + 16);
+    };
+    render(0);
+    tap(1000); tap(1140); // the double tap
+    const afterDouble = { saves, primary };
+    tap(1000 + 16 + ms + 200); // a real, later tap on "Finish session"
+    return { afterDouble, saves };
+  };
+  const ok = lastSet(flow.createTapGuard(ms));
+  check('double tap on the last "Done set": ticks the set, does NOT finish', ok.afterDouble.saves === 0 && ok.afterDouble.primary === 'finish', JSON.stringify(ok.afterDouble));
+  check('a deliberate tap after the settle window finishes', ok.saves === 1);
+  // CONTROL: without the guard the second tap of the double tap saves.
+  const noGuard = { seen: () => {}, allow: () => true };
+  check('CONTROL: with no tap guard the double tap saves the workout', lastSet(noGuard).afterDouble.saves === 1);
+
+  // Wiring in the real screen.
+  const src = read('src/pages/Workout.tsx');
+  check('the screen reports every change of `primary` to the guard (useLayoutEffect on [primary])',
+    /useLayoutEffect\(\(\) => \{ tapGuard\.current\.seen\(primary\); \}, \[primary\]\);/.test(src));
+  check('`settled` only runs the action when the guard allows it', /const settled = \(fn: \(\) => void\) => \(\) => \{ if \(tapGuard\.current\.allow\(\)\) fn\(\); \};/.test(src));
+  const wired = (s) => s.includes('onClick={settled(doneSet)}') && (s.match(/onClick=\{settled\(nextExercise\)\}/g) || []).length === 2 &&
+    s.includes('onSkip={settled(skipRest)}') && !/onClick=\{doneSet\}|onClick=\{nextExercise\}|onSkip=\{skipRest\}/.test(s);
+  check('Done set, Finish/Next (primary and quiet link) and Skip rest all go through the guard', wired(src));
+  check('CONTROL: an unguarded Skip rest is caught', !wired(src.replace('onSkip={settled(skipRest)}', 'onSkip={skipRest}')));
+  check('CONTROL: an unguarded Done set is caught', !wired(src.replace('onClick={settled(doneSet)}', 'onClick={doneSet}')));
+  // The summary's XP label is translated like every other XP label (League uses t('XP')).
+  const xpLabel = (s) => /<p className="text-eyebrow text-text-dim">\{t\('XP'\)\}<\/p>/.test(s) && !/<p className="text-eyebrow text-text-dim">XP<\/p>/.test(s);
+  check('the summary "XP" label goes through t()', xpLabel(src));
+  check('CONTROL: a literal "XP" label is caught', !xpLabel(src.replace("{t('XP')}</p>", 'XP</p>')));
+}
+
 section('C · form check: review parsing, fallback, capture moment');
 {
   const good = fr.parseFormReview({ score: 8, good: ['Chest tall', 'Even depth'], improve: ['Push knees out'] });

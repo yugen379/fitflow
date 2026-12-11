@@ -234,6 +234,47 @@ for (let i = 0; i < 2000; i++) {
 }
 check('2,000 malformed landmark arrays: the visibility gate never throws', gateThrew === 0, `${gateThrew} throws`);
 
+// ── Part G — the overlay's own lifecycle (src/components/FormCheck.tsx) ─────
+console.log(`\n${C.b}${C.c}Part G — close once, pause, XP shown = XP paid, camera off${C.x}\n`);
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/components/FormCheck.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const { averageReviewScore, formCheckXp } = await import('../src/lib/formReview.ts');
+
+  // 1. Close runs once: Done twice (or Done, then Back) during the exit animation
+  //    appended the summary twice and paid the XP twice.
+  const closesOnce = (s) => /const handleClose = \(\) => \{\s*if \(closedRef\.current\) return;\s*closedRef\.current = true;\s*setStill\(null\); onClose\(buildSummary\(\)\);/.test(s);
+  check('handleClose is guarded: a second Done / Back during the exit animation does nothing', closesOnce(src));
+  check('CONTROL: an unguarded handleClose is caught', !closesOnce(src.replace('if (closedRef.current) return;', '')));
+
+  // 2. Pause is a Live control; carried into Photo it left Snap disabled with no Resume.
+  const checkAgainOf = (s) => s.slice(s.indexOf('const checkAgain = () => {'), s.indexOf('};', s.indexOf('const checkAgain = () => {')));
+  const unpauses = (s) => /setPaused\(false\)/.test(checkAgainOf(s)) && /onClick=\{\(\) => \{ setMode\(m\); if \(m === 'photo'\) checkAgain\(\); \}\}/.test(s);
+  check('switching to Photo (and "Check again") clears a Live pause', unpauses(src));
+  check('CONTROL: a checkAgain that keeps the pause is caught', !unpauses(src.replace(/(const checkAgain = \(\) => \{[\s\S]*?)setPaused\(false\);/, '$1')));
+
+  // 3. The sheet's XP and the saved/paid XP come from the same number.
+  const shots = [{ score: 6 }, { score: 9 }];
+  check('two photos (6 and 9) are saved with their average, 7.5', averageReviewScore(shots) === 7.5);
+  check('so the sheet must show 10 XP, not the 15 XP of the latest photo alone',
+    formCheckXp(averageReviewScore(shots)) === 10 && formCheckXp(shots[1].score) === 15);
+  check('empty photos do not drag the average down', averageReviewScore([{ score: 0 }, { score: 8 }]) === 8 && averageReviewScore([]) === 0);
+  const sameNumber = (s) => /const avgRating = averageReviewScore\(scored\);/.test(s) &&
+    /const reviewXp = [^\n]*formCheckXp\(averageReviewScore\(reviewsRef\.current\)\)/.test(s);
+  check('the sheet XP and the saved summary both use averageReviewScore', sameNumber(src));
+  check('CONTROL: sheet XP from the latest photo is caught',
+    !sameNumber(src.replace('formCheckXp(averageReviewScore(reviewsRef.current))', 'formCheckXp(review.score)')));
+
+  // 4. Closing before getUserMedia resolves: the late stream is stopped, not kept.
+  const startFn = src.slice(src.indexOf('const start = useCallback('), src.indexOf('}, []);', src.indexOf('const start = useCallback(')));
+  const stopsLate = (fnSrc, all) => /const gen = \+\+camGenRef\.current;/.test(fnSrc) &&
+    /if \(gen !== camGenRef\.current\) \{\s*stream\.getTracks\(\)\.forEach\(track => track\.stop\(\)\);\s*return;\s*\}\s*streamRef\.current = stream;/.test(fnSrc) &&
+    /return \(\) => \{\s*camGenRef\.current\+\+;/.test(all);
+  check('a stream that lands after close (or a flip) stops its own tracks', stopsLate(startFn, src));
+  check('CONTROL: keeping a late stream is caught',
+    !stopsLate(startFn.replace(/if \(gen !== camGenRef\.current\) \{[\s\S]*?return;\s*\}\s*/, ''), src));
+}
+
 // ── Summary ──────────────────────────────────────────────────────────────────
 const total = pass + fail;
 console.log(`\n${C.b}Result: ${pass}/${total} checks passed${C.x}`);

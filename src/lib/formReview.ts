@@ -43,6 +43,17 @@ export const sessionFormXp = (checks: ReadonlyArray<{ avgRating: number }>): num
   checks.filter((c) => Number(c.avgRating) > 0).slice(0, FORM_XP.maxPerWorkout)
     .reduce((n, c) => n + formCheckXp(Number(c.avgRating)), 0);
 
+/**
+ * The score one opening of the camera is saved (and paid) with: the average of
+ * its scored photos, to one decimal. The review sheet shows XP from this same
+ * number, so what it promises is what the server pays.
+ */
+export const averageReviewScore = (reviews: ReadonlyArray<{ score: number }>): number => {
+  const scored = reviews.filter((r) => r.score > 0);
+  if (!scored.length) return 0;
+  return Math.round((scored.reduce((a, r) => a + r.score, 0) / scored.length) * 10) / 10;
+};
+
 // ---------------------------------------------------------------------------
 // Which exercises the camera can judge.
 // ---------------------------------------------------------------------------

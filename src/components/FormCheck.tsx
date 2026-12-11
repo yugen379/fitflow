@@ -6,7 +6,7 @@ import { PoseOverlay } from './PoseOverlay';
 import type { FormVerdict } from '../lib/formRules';
 import {
   CAPTURE_FALLBACK_MS, NO_POSE_CAPTURE_MS, REVIEW_PHOTO_PX, REVIEW_PHOTO_QUALITY,
-  createRepCapture, deviceReview, formCheckXp, mergeReviews, poseSummary, type FormReview,
+  averageReviewScore, createRepCapture, deviceReview, formCheckXp, mergeReviews, poseSummary, type FormReview,
 } from '../lib/formReview';
 import { FormReviewSheet } from './session/FormReviewSheet';
 import { FittySlot } from './session/FittySlot';
@@ -103,7 +103,7 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
     const scored = reviewsRef.current.filter((r) => r.score > 0);
     if (!scored.length) return undefined;
     const last = scored[scored.length - 1];
-    const avgRating = Math.round((scored.reduce((a, r) => a + r.score, 0) / scored.length) * 10) / 10;
+    const avgRating = averageReviewScore(scored);
     return {
       exerciseName,
       samples: scored.length,
@@ -149,7 +149,14 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
     };
   };
 
-  const handleClose = () => { setStill(null); onClose(buildSummary()); };
+  // Closes once. During the exit animation the sheet's Done and Android Back
+  // are still live; a second close appended the summary twice (and paid twice).
+  const closedRef = useRef(false);
+  const handleClose = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    setStill(null); onClose(buildSummary());
+  };
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(true, () => { handleClose(); return true; });
 
@@ -199,8 +206,16 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
 
   }, []);
 
+  /**
+   * Bumped by every start and by the effect cleanup (close or camera flip). A
+   * getUserMedia that resolves after its generation ended stops its own tracks:
+   * closing the overlay before the permission prompt was answered used to leave
+   * the camera on.
+   */
+  const camGenRef = useRef(0);
   const start = useCallback(async (mode: 'user' | 'environment') => {
     setError(null);
+    const gen = ++camGenRef.current;
     try {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
@@ -209,6 +224,10 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
         video: { facingMode: mode, width: { ideal: 720 }, height: { ideal: 1280 } },
         audio: false,
       });
+      if (gen !== camGenRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -222,6 +241,7 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
   useEffect(() => {
     start(facingMode);
     return () => {
+      camGenRef.current++; // a stream still on its way is stopped when it lands
       streamRef.current?.getTracks().forEach(track => track.stop());
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
@@ -312,13 +332,18 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
     setReview(null);
     setStill(null);
     measuredRef.current = [];
+    // Pause is a Live-mode control: carried into Photo mode it left Snap
+    // disabled with no Resume button. (Switching to Photo also lands here.)
+    setPaused(false);
     setPhase('armed');
     setCountdown(3);
   };
 
   // One opening of the camera is one form check on the workout, however many
   // photos it took; the server pays the first few checks of each workout.
-  const reviewXp = review && review.score > 0 && xpChecksLeft > 0 ? formCheckXp(review.score) : 0;
+  // Shown from the same average buildReviewSummary saves, so the sheet never
+  // promises more (or less) than the server pays.
+  const reviewXp = review && review.score > 0 && xpChecksLeft > 0 ? formCheckXp(averageReviewScore(reviewsRef.current)) : 0;
 
   // Measured geometry wins whenever it is available: it is objective and it is
   // current, where a Gemini sample can be up to INTERVAL_MS stale. Gemini's

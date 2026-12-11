@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, Suspense } from 'react';
 import {
   Play, Plus, Dumbbell, Bike, Waves, Zap, Loader2, ArrowRight,
   Trophy, X, Camera, Share2, Check, Boxes, Flame, MapPin, MoreHorizontal, ChevronDown, Wand2,
@@ -32,7 +32,7 @@ import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
 import { celebrateTask } from '../components/fitty/fittyVictory';
 import { awardFor, formCheckAwardFor } from '../services/xpService';
 import {
-  createOnceGuard, nextTick, pendingSessionXp, primaryActionFor, secondaryAdvanceFor,
+  createOnceGuard, createTapGuard, nextTick, pendingSessionXp, primaryActionFor, secondaryAdvanceFor,
   sessionStateOf, setProgress, trackFill,
 } from '../lib/sessionFlow';
 import { formCheckXp, isCameraSuitable, sessionFormXp, FORM_XP } from '../lib/formReview';
@@ -483,7 +483,13 @@ export const Workout: React.FC = () => {
   const sessionState = sessionStateOf({ step, restRemaining, isSaving, groupRows, isLastGroup });
   const primary = primaryActionFor(sessionState, isLastGroup);
   const secondary = secondaryAdvanceFor(sessionState, isLastGroup);
-  const fill = trackFill(stack.length, group, groupRows, step === 'summary' || isSaving);
+  // A double tap must not carry into the next state's primary (Done set ->
+  // Skip rest / Finish session, Skip rest -> Done set): taps in the CTA slot
+  // and on Skip rest are ignored for PRIMARY_SETTLE_MS after it changes.
+  const tapGuard = useRef(createTapGuard());
+  useLayoutEffect(() => { tapGuard.current.seen(primary); }, [primary]);
+  const settled = (fn: () => void) => () => { if (tapGuard.current.allow()) fn(); };
+  const fill =trackFill(stack.length, group, groupRows, step === 'summary' || isSaving);
   const prog = setProgress(groupRows);
   const target = nextTick(groupRows);
   const targetIdx = target ? group[target.member] : curIdx;
@@ -919,13 +925,13 @@ export const Workout: React.FC = () => {
                 {/* ONE primary action per state (lib/sessionFlow.ts). */}
                 <div ref={ctaRef} className="border-t border-white/[0.06] px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
                   {primary === 'doneSet' && (
-                    <ChunkyButton onClick={doneSet} data-testid="cta-done-set">
+                    <ChunkyButton onClick={settled(doneSet)} data-testid="cta-done-set">
                       <Check size={18} strokeWidth={3} aria-hidden="true" />
                       {t('Done set')}
                     </ChunkyButton>
                   )}
                   {(primary === 'next' || primary === 'finish') && (
-                    <ChunkyButton onClick={nextExercise} data-testid="cta-advance">
+                    <ChunkyButton onClick={settled(nextExercise)} data-testid="cta-advance">
                       <span>{advanceLabel}</span>
                       <ArrowRight size={16} aria-hidden="true" />
                     </ChunkyButton>
@@ -939,7 +945,7 @@ export const Workout: React.FC = () => {
                   {secondary && (
                     <button
                       type="button"
-                      onClick={nextExercise}
+                      onClick={settled(nextExercise)}
                       disabled={isSaving}
                       data-testid="cta-skip-ahead"
                       className="mt-2 flex h-11 w-full items-center justify-center text-sm font-semibold text-text-dim disabled:opacity-50"
@@ -1004,7 +1010,7 @@ export const Workout: React.FC = () => {
                       nextName={stack[targetIdx]?.name || curName}
                       nextDetail={target ? t('Set {n} of {total}', { n: prog.current, total: prog.total }) : ''}
                       streak={streak}
-                      onSkip={skipRest}
+                      onSkip={settled(skipRest)}
                     />
                   )}
                 </AnimatePresence>
@@ -1044,7 +1050,7 @@ export const Workout: React.FC = () => {
                     <p className="text-xs text-text-dim mt-0.5">{t('total time')}</p>
                   </div>
                   <div className="border-l border-white/[0.08] px-3">
-                    <p className="text-eyebrow text-text-dim">XP</p>
+                    <p className="text-eyebrow text-text-dim">{t('XP')}</p>
                     <p className="num mt-1 text-3xl font-bold text-accent-4 tabular-nums" data-testid="summary-xp">
                       +<AnimatedNumber value={xpLanded ? (xpLanded.workout ?? 0) + (xpLanded.form ?? 0) : pendingXp} duration={1400} />
                     </p>

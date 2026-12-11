@@ -256,6 +256,11 @@ console.log(`\n${C.b}Coach: mic in, Listen out${C.x}`);
   check('Coach has no Listen button', (await listenButtons()) === 0);
 }
 
+// The session's primary slot (and Skip rest) ignores taps for 400 ms after the
+// primary action changes (sessionFlow PRIMARY_SETTLE_MS), so a double tap cannot
+// carry into the next state. A real thumb is slower than that; the proof waits too.
+const settle = () => page.waitForTimeout(450);
+
 console.log(`\n${C.b}Workout session runs without voice${C.x}`);
 {
   // The spoken cues were cut out of the session code (PRs, "session complete").
@@ -268,6 +273,7 @@ console.log(`\n${C.b}Workout session runs without voice${C.x}`);
   const started = await finish.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
   check('a Strength session starts', started);
   check('no voice toggle in the session', (await page.locator('[aria-label="Toggle voice"]').count()) === 0);
+  await settle();
   await finish.click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
   const summary = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
   check('finishing saves the session and shows the summary', summary);
@@ -291,11 +297,26 @@ console.log(`\n${C.b}Session: one primary action per state (Hick's law)${C.x}`);
   let p = await primaries();
   check('set state: exactly one primary action', p.length === 1 && /Done set/.test(p[0]), p.join(' | '));
   check('the whole workout is shown as a progress track', await page.locator('[data-testid="session-track"]').isVisible());
-  await doneSet.click().catch((e) => errors.push('done set: ' + e.message));
+  // A double tap: "Done set", then the second tap lands on "Skip rest" the
+  // moment it appears under the same thumb. That second tap must be ignored.
+  const secondTapMs = await doneSet.evaluate((el) => new Promise((resolve) => {
+    el.click();
+    const t0 = performance.now();
+    const poll = () => {
+      const b = [...document.querySelectorAll('[data-testid="rest-state"] button')].find((x) => /Skip rest/.test(x.textContent || ''));
+      if (b) { b.click(); resolve(Math.round(performance.now() - t0)); }
+      else if (performance.now() - t0 > 3000) resolve(-1);
+      else requestAnimationFrame(poll);
+    };
+    poll();
+  })).catch((e) => { errors.push('done set: ' + e.message); return -1; });
   const skip = page.getByRole('button', { name: /Skip rest/ });
   check('"Done set" starts the rest', await skip.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  await page.waitForTimeout(150);
+  check('a double tap on "Done set" does not also skip the rest', secondTapMs >= 0 && await skip.isVisible().catch(() => false), `second tap ${secondTapMs} ms after the first`);
   p = await primaries();
   check('rest state: exactly one primary action', p.length === 1 && /Skip rest/.test(p[0]), p.join(' | '));
+  await settle();
   await skip.click().catch(() => {});
   check('"Done set" ticked set 1 in the set table', (await page.getByLabel('Set 1 done. Tap to undo.').getAttribute('aria-pressed').catch(() => null)) === 'true');
   // Read the label, not the digits: the number counts up over 500 ms.
@@ -307,7 +328,7 @@ console.log(`\n${C.b}Session: one primary action per state (Hick's law)${C.x}`);
   for (let i = 0; i < 10 && !(await advance.isVisible().catch(() => false)); i++) {
     if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
     else await doneSet.click({ timeout: 3000 }).catch(() => {});
-    await page.waitForTimeout(150);
+    await settle();
   }
   if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
   check('with every set done the one action is "Finish session"', await advance.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
@@ -320,6 +341,7 @@ console.log(`\n${C.b}Session: one primary action per state (Hick's law)${C.x}`);
   await menu.getByRole('button', { name: 'Close' }).click().catch(() => {});
   await menu.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
   // Two clicks in the same tick: the second reaches finishSession before React re-renders.
+  await settle();
   await advance.evaluate((el) => { el.click(); el.click(); }).catch((e) => errors.push('finish: ' + e.message));
   const summary = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
   check('finishing shows the summary', summary);
@@ -367,14 +389,19 @@ console.log(`\n${C.b}Per-set logging, warm-ups, RPE, plate calculator${C.x}`);
   await page.getByLabel('Mark set 1 done').click();
   const rest = page.getByRole('button', { name: /Skip rest/ });
   check('ticking a set starts the rest timer', await rest.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  await settle();
   await rest.click().catch((e) => errors.push('skip: ' + e.message));
   check('"Skip rest" closes it', await rest.waitFor({ state: 'hidden', timeout: 5000 }).then(() => true, () => false));
   check('the ticked set shows as done', (await page.getByLabel('Set 1 done. Tap to undo.').getAttribute('aria-pressed')) === 'true');
   await page.getByLabel('Mark set 2 done').click();
+  await rest.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  await settle();
   await rest.click({ timeout: 5000 }).catch(() => {});
   await page.getByLabel('Mark set 3 done').click();
+  await settle();
   await page.getByRole('button', { name: /Skip rest/ }).click({ timeout: 3000 }).catch(() => {});
 
+  await settle();
   await page.getByRole('button', { name: /Finish session/ }).first().click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
   const saved = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
   check('finishing saves the session', saved);
@@ -416,12 +443,17 @@ console.log(`\n${C.b}Supersets${C.x}`);
   // A1's tick turns its label into "Set 1 done. Tap to undo.", so A2's is now the only "Mark set 1 done".
   await page.getByLabel('Mark set 1 done').first().click();
   check('ticking A2 completes the round and starts the rest', await rest.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
+  await settle();
   await rest.click().catch(() => {});
 
   // Next exercise leaves the whole group at once, to the Squat.
+  await settle();
   await page.getByRole('button', { name: /Next exercise/ }).click({ timeout: 8000 }).catch((e) => errors.push('next: ' + e.message));
+  await rest.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  await settle();
   await page.getByRole('button', { name: /Skip rest/ }).click({ timeout: 3000 }).catch(() => {});
   check('after the group the Squat is next, with no superset badge', await page.getByRole('heading', { name: /Squat/ }).waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false) && (await badge.count()) === 0);
+  await settle();
   await page.getByRole('button', { name: /Finish session/ }).first().click({ timeout: 10000 }).catch((e) => errors.push('finish: ' + e.message));
   const savedSs = await page.waitForFunction(() => document.body.innerText.includes('Saved to your training log.'), null, { timeout: 20000 }).then(() => true, () => false);
   check('finishing saves the session', savedSs);

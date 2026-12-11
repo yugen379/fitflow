@@ -131,6 +131,33 @@ export const pendingSessionXp = (anySetDone: boolean, formCheckXp: number): numb
   (anySetDone ? WORKOUT_XP : 0) + Math.max(0, formCheckXp);
 
 /**
+ * How long the ONE primary button ignores taps after it changed. The session
+ * keeps its primary action under the same thumb, so the second tap of a double
+ * tap used to land on the NEXT state's action: Done set -> Skip rest, Skip
+ * rest -> Done set, and on the last set of the last exercise Done set ->
+ * Finish session (saving before the effort / exercise-done state was seen).
+ */
+export const PRIMARY_SETTLE_MS = 400;
+
+/**
+ * Tap guard for the primary slot: `seen(primary)` on every render's primary
+ * action, `allow()` on every tap. Taps within `ms` of an in-session change are
+ * ignored. The first primary, and a new session opening after the summary
+ * ('close' -> 'doneSet'), stamp nothing: the session's first tap is never eaten.
+ */
+export const createTapGuard = (ms: number = PRIMARY_SETTLE_MS, now: () => number = () => Date.now()) => {
+  let changedAt = -Infinity;
+  let last: PrimaryAction | undefined;
+  return {
+    seen: (p: PrimaryAction, at: number = now()): void => {
+      if (last !== undefined && p !== last && last !== 'close' && p !== 'close') changedAt = at;
+      last = p;
+    },
+    allow: (at: number = now()): boolean => at - changedAt >= ms,
+  };
+};
+
+/**
  * Finish runs once. A fast double tap on the finish button (or the last set's
  * primary action racing a tap on "Finish session") used to be able to call
  * finishSession twice: two workout documents, two win screens.
