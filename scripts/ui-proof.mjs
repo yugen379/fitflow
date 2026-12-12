@@ -163,7 +163,9 @@ const ROUTES = [
 ];
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 412, height: 915 } });
+// Pinned: the expected numbers are metric, and the app picks units from the
+// locale (an en-US laptop otherwise gets lb and mi and fails 6 checks).
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, locale: 'en-MY' });
 await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
 const page = await ctx.newPage();
 const errors = [];
