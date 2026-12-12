@@ -37,7 +37,7 @@ export interface XpResult {
 
 /** Fired after every award that paid XP: what the inline reward shows. */
 export const XP_AWARDED_EVENT = 'fitflow:xp-awarded';
-export interface XpAwardedDetail { reason: XpReason; awarded: number; base: number; multiplier: number }
+export interface XpAwardedDetail { reason: XpReason; awarded: number; base: number; multiplier: number; /** the stored total after this award */ points?: number }
 
 const localDay = (): string => {
   const d = new Date();
@@ -112,7 +112,7 @@ export const awardXp = async (userId: string, reason: XpReason, refId: string): 
     if (result.awarded > 0 && typeof window !== 'undefined') {
       const detail: XpAwardedDetail = {
         reason, awarded: result.awarded,
-        base: result.base ?? result.awarded, multiplier: result.multiplier ?? 1,
+        base: result.base ?? result.awarded, multiplier: result.multiplier ?? 1, points,
       };
       window.dispatchEvent(new CustomEvent<XpAwardedDetail>(XP_AWARDED_EVENT, { detail }));
     }

@@ -1,0 +1,98 @@
+// A full-screen chest for every small log the server paid XP for: meals, water
+// and wellness check-ins (owner, 2026-12-12, on the phone: "when I log, I want a
+// separate screen that unlocks a chest, with animation"; this replaces the small
+// inline chest he had approved earlier the same day). Workouts, steps and runs
+// keep their own win screens, which end in the same chest.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../hooks/useAuth';
+import { useBackHandler } from '../../lib/backButton';
+import { haptic } from '../../lib/haptics';
+import { t } from '../../i18n/i18n';
+import { dayKey } from '../../services/retentionUtils';
+import { XP_AWARDED_EVENT, comboToday, type XpAwardedDetail } from '../../services/xpService';
+import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
+import { setVictoryOpen } from './fittyVictory';
+import { loadWinData } from './winData';
+import { sfx } from './winSfx';
+
+const SMALL = new Set(['meal', 'water', 'wellness']);
+const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
+const readNumber = (key: string): number | null => {
+  try { const raw = localStorage.getItem(key); const n = raw === null ? NaN : Number(raw); return Number.isFinite(n) ? n : null; } catch { return null; }
+};
+
+interface Win { n: number; reason: string; awarded: number; points: number | null; multiplier: number }
+
+const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose }) => {
+  const { profile } = useAuth();
+  const uid = profile?.uid ?? '';
+  const streak = profile?.streak ?? 0;
+  const [taps, setTaps] = useState(0);
+  const tapCount = useRef(0);
+  const open = taps >= CHEST_TAPS;
+  // Today's calories on target lift it to the Good Day chest (meals only can change that).
+  const [earned, setEarned] = useState<ChestLevel>(0);
+  useEffect(() => {
+    if (!profile || win.reason !== 'meal') return;
+    let live = true;
+    void loadWinData(profile).then((d) => {
+      if (live && d.mission?.tasks.find((task) => task.id === 'calories')?.state === 'done') setEarned(1);
+    }).catch(() => { /* offline: the Basic chest */ });
+    return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, win.n]);
+  useBackHandler(true, onClose);
+
+  // "XP earned today": the day's total when this device knows where it started, else this log's XP.
+  const total = win.points ?? profile?.points ?? win.awarded;
+  const baseline = uid ? readNumber(`ff_points_day_${uid}_${dayKey(new Date())}`) : null;
+  const xpToday = baseline === null ? win.awarded : Math.max(win.awarded, total - baseline);
+  const combo = asCombo(Math.max(win.multiplier, uid ? comboToday(uid) : 1));
+
+  const press = () => {
+    if (open) { onClose(); return; }
+    if (tapCount.current >= CHEST_TAPS) return;
+    const next = ++tapCount.current;
+    setTaps(next);
+    sfx.tap(next - 1);
+    if (next < CHEST_TAPS) { void haptic('light'); return; }
+    sfx.shake();
+    void haptic('heavy');
+    window.setTimeout(() => { sfx.open(); }, 150);
+  };
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t('Chest unlocked')} data-testid="log-chest"
+      className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
+      style={{ background: '#000' }}>
+      <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center">
+        <ChestScreen xpToday={xpToday} total={total} taps={taps} open={open} onTap={press} streak={streak} earned={earned} combo={combo} />
+      </div>
+      <button type="button" onClick={press} className="btn-slab h-[52px] w-full max-w-xs shrink-0">
+        {open ? t('Continue') : taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')}
+      </button>
+    </div>
+  );
+};
+
+export const LogChestHost: React.FC = () => {
+  const [queue, setQueue] = useState<Win[]>([]);
+  const seq = useRef(0);
+  useEffect(() => {
+    const onAward = (e: Event) => {
+      const d = (e as CustomEvent<XpAwardedDetail>).detail;
+      if (!d || !SMALL.has(d.reason) || d.awarded <= 0) return;
+      const n = ++seq.current;
+      setQueue((q) => [...q, { n, reason: d.reason, awarded: d.awarded, points: d.points ?? null, multiplier: d.multiplier }]);
+    };
+    window.addEventListener(XP_AWARDED_EVENT, onAward);
+    return () => { window.removeEventListener(XP_AWARDED_EVENT, onAward); setVictoryOpen(false, 'log'); };
+  }, []);
+  const current = queue[0] ?? null;
+  // Other pop-ups (level-up, stickers) wait while the chest is up.
+  const busy = current !== null;
+  useEffect(() => { setVictoryOpen(busy, 'log'); }, [busy]);
+  const close = useCallback(() => setQueue((q) => q.slice(1)), []);
+  if (!current) return null;
+  return <LogChest key={current.n} win={current} onClose={close} />;
+};
