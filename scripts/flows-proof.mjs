@@ -112,6 +112,9 @@ const browser = await chromium.launch();
 // kcal and kg. Playwright's default en-US would show oz / lb.
 const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
 await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
+// Every meal/water/check-in opens the full-screen chest (owner, 2026-12-12). These tracks test
+// the logging, not the chest (proof:victory does): close it the way a user would, 3 taps.
+await ctx.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
 const page = await ctx.newPage();
 // The level-up card (v1.6.10) can appear whenever XP crosses a level; tap it
 // away like a user would, wherever it interrupts.
@@ -214,7 +217,7 @@ await dismissLvl();
 let editErr = '';
 // The logged list is filtered by the search box; the earlier typo search must not hide the meal.
 await page.locator('input[placeholder^="Search foods"]').fill('');
-await page.getByRole('button', { name: 'Edit Nasi Lemak' }).first().click({ timeout: 8000 }).catch((e) => { editErr = String(e.message).slice(0, 300); });
+await page.getByRole('button', { name: 'Edit Nasi Lemak' }).first().click({ timeout: 8000 }).catch((e) => { editErr = String(e.message).slice(0, 2000); });
 await page.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 8000 }).catch(() => {}); // arms the confirm
 await page.getByRole('button', { name: 'Tap to confirm' }).click({ timeout: 8000 }).catch(() => {});
 const stillThere = async () => {
@@ -816,6 +819,9 @@ for (let i = 1; i <= 3; i++) {
   });
   const c2 = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
   await c2.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
+// Every meal/water/check-in opens the full-screen chest (owner, 2026-12-12). These tracks test
+// the logging, not the chest (proof:victory does): close it the way a user would, 3 taps.
+await c2.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
   const p2 = await c2.newPage();
   await p2.goto(BASE, { waitUntil: 'load', timeout: 45000 });
   await p2.waitForFunction(() => typeof window.__e2eSignIn === 'function', { timeout: 30000 });
@@ -838,6 +844,9 @@ section('Settings: deleting the account needs a long hold');
   // and counted, so nothing is really deleted and the main page's session is untouched.
   const cd = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
   await cd.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
+// Every meal/water/check-in opens the full-screen chest (owner, 2026-12-12). These tracks test
+// the logging, not the chest (proof:victory does): close it the way a user would, 3 taps.
+await cd.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
   const pd = await cd.newPage();
   let deleteCalls = 0;
   await pd.route('**/deleteAccount*', (route) => {
