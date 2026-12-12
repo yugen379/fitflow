@@ -10,7 +10,7 @@
 // now, the chest says so and offers a retry instead of showing made-up numbers.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import confetti from 'canvas-confetti';
+import { fireConfetti, warmConfetti } from './confettiWorker';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBackHandler } from '../../../lib/backButton';
@@ -20,7 +20,7 @@ import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
 import { FittyVideo } from '../FittyVideo';
 import { tierForStreak, tierSuitFilter } from '../fittyTier';
-import { SOUND_KEY, sfx, soundWanted } from '../winSfx';
+import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
 import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
 import { GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
@@ -60,12 +60,12 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
 
 const fireworks = (): (() => void) => {
   const ids: number[] = [];
-  const shot = (x: number, y: number) => confetti({ zIndex: 170, particleCount: 46, spread: 360, startVelocity: 26, gravity: 0.7, ticks: 160,
+  const shot = (x: number, y: number) => fireConfetti({ particleCount: 46, spread: 360, startVelocity: 26, gravity: 0.7, ticks: 160,
     colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.8, shapes: ['circle'], disableForReducedMotion: true });
   [[0.25, 0.25, 0], [0.75, 0.2, 350], [0.5, 0.15, 700], [0.2, 0.35, 1100], [0.8, 0.3, 1450]].forEach(([x, y, at]) => {
     ids.push(window.setTimeout(() => shot(x, y), CROWN_MS + at));
   });
-  ids.push(window.setTimeout(() => confetti({ zIndex: 170, particleCount: 140, spread: 100, startVelocity: 48, gravity: 0.9, ticks: 240,
+  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 140, spread: 100, startVelocity: 48, gravity: 0.9, ticks: 240,
     colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.6 }, disableForReducedMotion: true }), CROWN_MS));
   return () => ids.forEach((id) => window.clearTimeout(id));
 };
@@ -150,6 +150,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [claim, setClaim] = useState(false);
   const [sound, setSound] = useState(soundWanted);
   const asked = useRef(false);
+  // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
+  useEffect(() => { warmConfetti(); warmSfx(); }, []);
 
   // Ask the server for the Trifecta as the lockup plays, so the chest is ready.
   const ask = useCallback(() => {
@@ -218,6 +220,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
 
   const toggleSound = () => setSound((on) => {
     try { localStorage.setItem(SOUND_KEY, on ? 'off' : 'on'); } catch { /* private mode */ }
+    soundChanged();
     return !on;
   });
 

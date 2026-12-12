@@ -18,7 +18,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { PanInfo } from 'motion/react';
 import { ChevronUp, Dumbbell, Home, Sparkles, User, Utensils } from 'lucide-react';
 
@@ -112,7 +112,7 @@ const DockNav: React.FC = () => {
                   isActive ? 'text-accent' : 'text-text-dim',
                 )}
               >
-                <item.icon size={21} strokeWidth={isActive ? 2.4 : 1.9} aria-hidden="true" className={isActive ? 'ff-tab-pop' : undefined} />
+                <TabIcon icon={item.icon} active={isActive} />
                 <span className="text-[11px] font-semibold tracking-tight leading-none">{tDyn(item.label)}</span>
               </div>
             </div>
@@ -218,6 +218,31 @@ const FloatingDockImpl: React.FC = () => {
 
 // Memoised: the parent layout re-renders on navigation, and that must not reach
 // the drag wrapper either (see DockNav).
+
+// Duolingo-style tab hit: the icon squashes down, springs up taller than itself,
+// lands, and a small lime burst pops behind it. Only on becoming active; reduced
+// motion keeps it still.
+const TabIcon: React.FC<{ icon: React.ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' }>; active: boolean }> = ({ icon: Icon, active }) => {
+  const still = !!useReducedMotion();
+  const hit = active && !still;
+  return (
+    <motion.span key={active ? 'on' : 'off'} className="relative inline-flex" style={{ originY: 1 }}
+      initial={hit ? { scaleX: 1, scaleY: 1, y: 0 } : false}
+      animate={hit ? { scaleX: [1, 1.25, 0.86, 1.06, 1], scaleY: [1, 0.72, 1.2, 0.95, 1], y: [0, 1, -5, 0, 0] } : { scaleX: 1, scaleY: 1, y: 0 }}
+      transition={hit ? { duration: 0.46, times: [0, 0.2, 0.5, 0.78, 1], ease: 'easeOut' } : { duration: 0 }}>
+      <Icon size={21} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
+      {hit && Array.from({ length: 5 }, (_, i) => {
+        const ang = -Math.PI / 2 + ((i - 2) / 4) * Math.PI * 1.1;
+        return (
+          <motion.span key={i} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full bg-accent"
+            initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: Math.cos(ang) * 17, y: Math.sin(ang) * 17, opacity: [0, 1, 0] }}
+            transition={{ duration: 0.42, delay: 0.12, ease: 'easeOut' }} />
+        );
+      })}
+    </motion.span>
+  );
+};
+
 export const FloatingDock = React.memo(FloatingDockImpl);
 
 export default FloatingDock;

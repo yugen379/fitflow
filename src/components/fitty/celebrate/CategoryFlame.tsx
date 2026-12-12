@@ -40,16 +40,41 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
   const glyph = lit ? c.deep : '#1E2226';
   return (
     <motion.div className="relative" style={{ width: size, height: size, originY: 1 }} data-testid={`cat-flame-${kind}`} data-lit={lit}
-      animate={lit && !calm ? { scaleY: [1, 1.05, 0.98, 1.03, 1], scaleX: [1, 0.98, 1.02, 0.99, 1] } : { scaleX: 1, scaleY: 1 }}
-      transition={lit && !calm ? { duration: 1.6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}>
+      animate={lit && !calm ? { scaleY: [0.82, 1.22, 0.94, 1.05, 1], scaleX: [1.14, 0.86, 1.05, 0.98, 1] } : { scaleX: 1, scaleY: 1 }}
+      transition={lit && !calm ? { duration: 0.7, times: [0, 0.25, 0.5, 0.75, 1], ease: 'easeOut' } : { duration: 0 }}>
+      {/* after the one-shot catch, a steady flicker (stops when the screen moves on) */}
+      <motion.div style={{ originY: 1 }}
+        animate={lit && !calm ? { scaleY: [1, 1.05, 0.98, 1.03, 1], scaleX: [1, 0.98, 1.02, 0.99, 1] } : { scaleX: 1, scaleY: 1 }}
+        transition={lit && !calm ? { duration: 1.6, delay: 0.7, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}>
       <svg viewBox="0 0 200 200" width={size} height={size} aria-hidden="true">
         <motion.path d={FLAME} initial={false} animate={{ fill: outer }} transition={{ duration: calm ? 0 : 0.35 }} />
         <motion.path d={INNER} initial={false} animate={{ fill: inner }} transition={{ duration: calm ? 0 : 0.35, delay: calm ? 0 : 0.1 }} />
         <Glyph kind={kind} color={glyph} />
       </svg>
+      </motion.div>
       {lit && !calm && (
-        <motion.span className="pointer-events-none absolute inset-0 rounded-full" style={{ border: `3px solid ${c.bright}` }}
-          initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+        <>
+          {/* ignition: a ring and a spark burst at the catch, then embers rising while it burns */}
+          <motion.span className="pointer-events-none absolute inset-0 rounded-full" style={{ border: `3px solid ${c.bright}` }}
+            initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+          {Array.from({ length: 10 }, (_, i) => {
+            const ang = -Math.PI / 2 + ((i - 4.5) / 9) * Math.PI * 1.4;
+            const d = size * (0.55 + (i % 3) * 0.12);
+            return (
+              <motion.span key={`s${i}`} className="pointer-events-none absolute rounded-full"
+                style={{ left: '50%', top: '55%', width: size * 0.05, height: size * 0.05, marginLeft: -size * 0.025, background: i % 2 ? c.bright : c.mid }}
+                initial={{ x: 0, y: 0, scale: 0, opacity: 0 }}
+                animate={{ x: Math.cos(ang) * d, y: Math.sin(ang) * d, scale: [0, 1.3, 0], opacity: [0, 1, 0] }}
+                transition={{ duration: 0.7, delay: 0.05 + (i % 4) * 0.03, ease: 'easeOut' }} />
+            );
+          })}
+          {[0, 1, 2].map((i) => (
+            <motion.span key={`e${i}`} className="pointer-events-none absolute rounded-full"
+              style={{ left: `${36 + i * 14}%`, top: '30%', width: size * 0.035, height: size * 0.035, background: c.bright }}
+              animate={{ y: [0, -size * 0.45], x: [0, (i - 1) * size * 0.08], opacity: [0, 0.9, 0], scale: [0.6, 1, 0.3] }}
+              transition={{ duration: 1.4, delay: 0.6 + i * 0.45, repeat: Infinity, repeatDelay: 0.5, ease: 'easeOut' }} />
+          ))}
+        </>
       )}
     </motion.div>
   );

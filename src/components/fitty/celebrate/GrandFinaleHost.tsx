@@ -10,6 +10,8 @@ import { dayKey } from '../../../services/retentionUtils';
 import { setVictoryOpen, useVictoryOpen } from '../fittyVictory';
 import { loadWinData } from '../winData';
 import { GrandFinale } from './GrandFinale';
+import { warmConfetti } from './confettiWorker';
+import { warmSfx } from '../winSfx';
 
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
 const shownKey = (uid: string) => `ff_grand_shown_${uid}`;
@@ -24,6 +26,13 @@ export const GrandFinaleHost: React.FC = () => {
   const openRef = useRef(false);
   openRef.current = open;
   const busy = useVictoryOpen();
+  // The confetti worker and the audio engine are set up at idle, so the lockup's first
+  // firework and chime do not pay for them mid-animation (perf, 2026-12-13).
+  useEffect(() => {
+    if (!uid) return;
+    const id = window.setTimeout(() => { warmConfetti(); warmSfx(); }, 6000);
+    return () => window.clearTimeout(id);
+  }, [uid]);
   useEffect(() => {
     if (!uid) return;
     const onGrand = () => {

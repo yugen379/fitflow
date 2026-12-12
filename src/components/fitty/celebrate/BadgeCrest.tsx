@@ -1,7 +1,7 @@
 // The category crests (owner spec 2026-12-13, screens 3A/3B/3C and G1): hand-drawn SVG,
 // coloured only from the streak tier's own palette (CLAUDE.md s5), so every badge
 // "adapts based on the streak color".
-import React from 'react';
+import React, { useId } from 'react';
 import { motion } from 'motion/react';
 import { tierForStreak, type FittyTier } from '../fittyTier';
 import type { CatKind } from './categoryStreaks';
@@ -80,6 +80,10 @@ export const BadgeCrest: React.FC<{ kind: CrestKind; streak: number; size: numbe
   const c = crestPalette(streak);
   const Glyph = GLYPH[kind];
   const calm = reducedMotion();
+  // Big crests (badge screens, finale) are alive: a light sweep and a slow float. Small
+  // ones (mission rows) stay still and cheap.
+  const alive = !calm && !grey && size >= 48 && state !== 'crack';
+  const clip = `ff-crest-${useId().replace(/:/g, '')}`;
   const motionFor = (): React.ComponentProps<typeof motion.div> => {
     if (calm) return { initial: false, animate: { opacity: 1, y: 0, scale: 1 } };
     switch (state) {
@@ -104,17 +108,28 @@ export const BadgeCrest: React.FC<{ kind: CrestKind; streak: number; size: numbe
   return (
     <motion.div {...motionFor()} className="relative shrink-0" style={{ width: size, height: size, filter: grey ? 'grayscale(1) brightness(0.55)' : undefined }}
       data-testid={`crest-${kind}`} data-state={state}>
+      <motion.div animate={alive ? { y: [0, -size * 0.025, 0] } : { y: 0 }}
+        transition={alive ? { duration: 2.8, repeat: Infinity, ease: 'easeInOut', delay: 0.8 } : { duration: 0 }}>
       <svg viewBox="0 0 200 200" width={size} height={size} aria-hidden="true">
+        <defs><clipPath id={clip}><circle cx="100" cy="100" r="96" /></clipPath></defs>
         <circle cx="100" cy="100" r="96" fill={c.mid} />
         <circle cx="100" cy="100" r="86" fill={c.deep} />
         <circle cx="100" cy="100" r="78" fill="none" stroke={c.bright} strokeWidth="3" strokeDasharray="6 8" opacity="0.6" />
         <Glyph c={c} />
+        {alive && (
+          <g clipPath={`url(#${clip})`}>
+            <motion.rect x="-60" y="-20" width="34" height="240" fill="#FFFFFF" opacity="0.22" style={{ skewX: -18 }}
+              initial={{ x: -60 }} animate={{ x: [-60, 260] }}
+              transition={{ duration: 0.9, delay: 1.1, repeat: Infinity, repeatDelay: 2.8, ease: 'easeInOut' }} />
+          </g>
+        )}
         {state === 'crack' && !calm && (
           <motion.path d="M100 6 L92 60 L112 92 L88 128 L106 194 M92 60 L56 40 M112 92 L160 80 M88 128 L40 150"
             stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round"
             initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, ease: 'easeOut' }} />
         )}
       </svg>
+      </motion.div>
     </motion.div>
   );
 };

@@ -14,7 +14,8 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
-import { claimFullDay, claimQuestChest, comboToday } from '../../services/xpService';
+import { claimFullDay, comboToday } from '../../services/xpService';
+import { questClaim } from './winPrefetch';
 import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
 import { CategoryStreakScreen } from './celebrate/CategoryStreakScreen';
 import { BadgeScreen } from './celebrate/BadgeScreen';
@@ -26,7 +27,7 @@ import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
-import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
+import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 
@@ -203,7 +204,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   useEffect(() => {
     if (!uid || (kind !== 'workout' && kind !== 'steps' && kind !== 'meal')) return;
     let live = true;
-    claimQuestChest(uid, kind).then((r) => { if (live) setQuestReward(r && r.awarded > 0 ? r.awarded : null); }).catch(() => { if (live) setQuestReward(null); });
+    questClaim(uid, kind, true).then((r) => { if (live) setQuestReward(r && r.awarded > 0 ? r.awarded : null); }).catch(() => { if (live) setQuestReward(null); });
     return () => { live = false; };
   }, [uid, kind]);
   const [fly, setFly] = useState(false);
@@ -317,18 +318,21 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // are still loading waits for them, instead of closing before they could show.
   const [waited, setWaited] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setWaited(true), 6500); return () => window.clearTimeout(id); }, []);
-  const loadingMore = !!cat && !!uid && !waited && (catData === undefined || data === null || questReward === undefined);
+  const catLoading = !!cat && !!uid && !waited && (catData === undefined || data === null);
+  const loadingMore = catLoading || (!!cat && !!uid && !waited && questReward === undefined);
   const [wantNext, setWantNext] = useState(false);
   const advance = useCallback(() => {
-    if (last && loadingMore) { setWantNext(true); return; }
+    // also on the summary: this activity's streak screen comes next once its data lands,
+    // so the screens never arrive out of order (perf probe, 2026-12-13)
+    if ((last && loadingMore) || (step === 'summary' && catLoading)) { setWantNext(true); return; }
     if (last) onClose();
     else setPassed((p) => [...p, step]);
-  }, [last, loadingMore, onClose, step]);
+  }, [last, loadingMore, catLoading, onClose, step]);
   useEffect(() => {
-    if (!wantNext || loadingMore) return;
+    if (!wantNext || (last && loadingMore) || (step === 'summary' && catLoading)) return;
     setWantNext(false);
     advance();
-  }, [wantNext, loadingMore, advance]);
+  }, [wantNext, last, loadingMore, step, catLoading, advance]);
 
   useEffect(() => {
     if (step === 'streak' && data) {
@@ -354,6 +358,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const toggleSound = () => {
     setSound((on) => {
       write(SOUND_KEY, on ? 'off' : 'on');
+      soundChanged();
       return !on;
     });
   };

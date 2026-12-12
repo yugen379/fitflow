@@ -1,6 +1,6 @@
 // Reads the real records behind the streak and quest screens.
 
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../lib/firestore';
 import { getDailySummary } from '../../services/dataService';
 import { getFreezeDays } from '../../services/streakFreezeService';
@@ -25,8 +25,11 @@ export interface WinData {
 export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
   const uid = profile.uid;
   const today = new Date();
-  const [daysSnap, freezes, summary, synced] = await Promise.all([
-    getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
+  const keys = Array.from({ length: 7 }, (_, i) => dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i))));
+  const [markers, freezes, summary, synced] = await Promise.all([
+    // Only the 7 day markers the week bar shows, by id (perf, 2026-12-13): this used to read
+    // every marker the user ever had, a read that grows every day and ran on every win.
+    Promise.all(keys.map((k) => getDoc(doc(db, 'activity_days', `${uid}_${k}`)).then((d) => d.data() ?? null).catch(() => null))),
     getFreezeDays(uid).catch(() => [] as string[]),
     // A weak signal after the gym must not cost the quests and chest.
     getDailySummary(uid).catch(() => null),
@@ -34,7 +37,7 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
   ]);
   // Home's live count if it has been open, else today's synced total.
   const steps = Math.max(stepsKnownFor(uid, dayKey(today)) ?? 0, synced) || null;
-  const done = new Set(streakDaysOf(daysSnap.docs.map((d) => d.data())));
+  const done = new Set(streakDaysOf(markers.filter((m): m is Record<string, unknown> => m !== null)));
   const frozen = new Set(freezes);
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));

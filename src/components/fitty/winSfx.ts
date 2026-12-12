@@ -3,11 +3,28 @@
 import { playVoice } from './voiceChannel';
 
 export const SOUND_KEY = 'ff_victory_sound';
+// Read at most every half second: a drumroll asks for it many times in one frame.
+let wanted: { v: boolean; at: number } | null = null;
 export const soundWanted = (): boolean => {
-  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; }
+  const now = Date.now();
+  if (wanted && now - wanted.at < 500) return wanted.v;
+  let v = true;
+  try { v = localStorage.getItem(SOUND_KEY) !== 'off'; } catch { /* private mode */ }
+  wanted = { v, at: now };
+  return v;
 };
 
+/** The sound switch was flipped: read it again on the next sound. */
+export const soundChanged = (): void => { wanted = null; };
+
 let ctx: AudioContext | null = null;
+
+/** Builds the audio engine ahead of time (perf, 2026-12-13): creating it is the slowest part
+ *  of the first sound (100+ ms on a mid phone), and it used to happen mid-animation. */
+export const warmSfx = (): void => {
+  if (ctx || !soundWanted()) return;
+  try { ctx = new AudioContext(); } catch { /* no audio on this device */ }
+};
 
 const tone = (freq: number, at: number, length: number, type: OscillatorType, level: number, to?: number): void => {
   if (!soundWanted()) return;

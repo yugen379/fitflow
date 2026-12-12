@@ -4,10 +4,10 @@
 //   workout  a saved workout on that day (workouts collection)
 //   meal     at least one logged meal on that day (meals collection)
 //   steps    the step goal reached on that day (step_days, today: Home's live count)
-import { collection, getDocs, query, where, type Timestamp } from 'firebase/firestore';
+import { collection, getDocs, limit, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from '../../../lib/firestore';
 import { dayKey } from '../../../services/retentionUtils';
-import { fetchStepHistory } from '../../../services/stepSyncService';
+import { fetchStepDay, fetchStepHistory } from '../../../services/stepSyncService';
 import { readStepGoal } from '../../../services/stepGoal';
 import { stepsKnownFor } from '../winStats';
 import type { UserProfile } from '../../../types';
@@ -99,12 +99,75 @@ const build = (uid: string, kind: CatKind, done: Set<string>): CatStreak => {
   };
 };
 
-const doneDays = (profile: UserProfile, kind: CatKind): Promise<Set<string>> =>
+const fullDoneDays = (profile: UserProfile, kind: CatKind): Promise<Set<string>> =>
   kind === 'steps' ? stepDays(profile) : daysWith(profile.uid, kind === 'meal' ? 'meals' : 'workouts');
 
+// ── Speed (perf, 2026-12-13) ─────────────────────────────────────────────
+// Past days do not change, so the 120-day scan runs at most once a day per kind and
+// is kept on the device; a win then only asks whether TODAY is done (one small read).
+const pastKey = (uid: string, kind: CatKind) => `ff_catdays_${uid}_${kind}`;
+const yesterdayKey = (): string => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)); };
+
+const readPast = (uid: string, kind: CatKind): Set<string> | null => {
+  try {
+    const v = JSON.parse(read(pastKey(uid, kind)) ?? 'null') as { through?: string; days?: string[] } | null;
+    return v && v.through === yesterdayKey() && Array.isArray(v.days) ? new Set(v.days) : null;
+  } catch { return null; }
+};
+
+const keepPast = (uid: string, kind: CatKind, done: Set<string>): void => {
+  const today = dayKey(new Date());
+  write(pastKey(uid, kind), JSON.stringify({ through: yesterdayKey(), days: [...done].filter((k) => k !== today) }));
+};
+
+/** Is today done, from today's records only. */
+const todayDone = async (profile: UserProfile, kind: CatKind): Promise<boolean> => {
+  const uid = profile.uid;
+  const today = dayKey(new Date());
+  if (kind === 'steps') {
+    const live = stepsKnownFor(uid, today);
+    const steps = Math.max(live ?? 0, await fetchStepDay(uid, today));
+    return steps >= readStepGoal(uid, profile.stepGoal);
+  }
+  const snap = await getDocs(query(collection(db, kind === 'meal' ? 'meals' : 'workouts'),
+    where('userId', '==', uid), where('timestamp', '>=', since(0)), limit(1)));
+  return !snap.empty;
+};
+
+const doneDays = async (profile: UserProfile, kind: CatKind): Promise<Set<string>> => {
+  const past = readPast(profile.uid, kind);
+  if (past) {
+    if (await todayDone(profile, kind)) past.add(dayKey(new Date()));
+    return past;
+  }
+  const done = await fullDoneDays(profile, kind);
+  keepPast(profile.uid, kind, done);
+  return done;
+};
+
+// A win asks for its streak as soon as it is known (FittyVictoryWatcher), and the stage
+// asks again when it mounts: the second ask shares the first one's read.
+const inflight = new Map<string, { at: number; p: Promise<Set<string>> }>();
+const sharedDoneDays = (profile: UserProfile, kind: CatKind): Promise<Set<string>> => {
+  const key = `${profile.uid}:${kind}`;
+  const hit = inflight.get(key);
+  if (hit && Date.now() - hit.at < 5000) return hit.p.then((d) => new Set(d));
+  const p = doneDays(profile, kind);
+  inflight.set(key, { at: Date.now(), p });
+  return p.then((d) => new Set(d));
+};
+
 export const loadCatStreak = async (profile: UserProfile, kind: CatKind): Promise<CatStreak> => {
-  const done = await doneDays(profile, kind).catch(() => new Set<string>());
+  const done = await sharedDoneDays(profile, kind).catch(() => new Set<string>());
   return build(profile.uid, kind, done);
+};
+
+/** Fills the past-days cache at idle (Home), so no win ever waits for the 120-day scan. */
+export const warmCatStreaks = (profile: UserProfile): void => {
+  for (const kind of CAT_KINDS) {
+    if (readPast(profile.uid, kind)) continue;
+    void fullDoneDays(profile, kind).then((done) => keepPast(profile.uid, kind, done)).catch(() => { /* offline: the win reads it */ });
+  }
 };
 
 export const loadAllCatStreaks = async (profile: UserProfile): Promise<Record<CatKind, CatStreak>> => {

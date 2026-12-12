@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Flame, Footprints, PieChart, Snowflake, Target, UtensilsCrossed, Zap } from 'lucide-react';
+import { Check, Snowflake } from 'lucide-react';
+import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
@@ -457,17 +458,17 @@ export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; st
       ? (calories?.state === 'done' ? t('Macro Target Hit!') : t('Meal Logged!'))
       : t('Step Goal Smashed!');
   const n = (v: number | undefined) => (v === undefined ? null : v);
-  const cards: Array<{ key: string; icon: React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
-    { key: 'xp', icon: <Zap size={20} aria-hidden="true" />, value: xp, prefix: '+', label: 'XP', gold: true },
+  const cards: Array<{ key: string; icon: (delay: number) => React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
+    { key: 'xp', icon: (d) => <BoltIcon size={22} color={GOLD} delay={d} />, value: xp, prefix: '+', label: 'XP', gold: true },
     ...(kind === 'workout' ? [
-      { key: 'done', icon: <Target size={20} aria-hidden="true" />, value: n(completion), suffix: '%', label: t('Completed') },
-      { key: 'kcal', icon: <Flame size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'done', icon: (d) => <TargetCheckIcon size={22} color={LIME} delay={d} />, value: n(completion), suffix: '%', label: t('Completed') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ] : kind === 'meal' ? [
-      { key: 'kcal', icon: <UtensilsCrossed size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('Meal kcal') },
-      { key: 'protein', icon: <PieChart size={20} aria-hidden="true" />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
+      { key: 'kcal', icon: (d) => <PlateIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('Meal kcal') },
+      { key: 'protein', icon: (d) => <MuscleIcon size={22} color={LIME} delay={d} />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
     ] : [
-      { key: 'steps', icon: <Footprints size={20} aria-hidden="true" />, value: n(stats?.steps), label: t('Steps') },
-      { key: 'kcal', icon: <Flame size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'steps', icon: (d) => <SneakerIcon size={22} color={LIME} delay={d} />, value: n(stats?.steps), label: t('Steps') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ]),
   ];
   useBeats(cards.map((_, i) => [650 + i * 140, () => { sfx.pop(i); void haptic('light'); }] as const));
@@ -488,7 +489,8 @@ export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; st
             transition={{ type: 'spring', stiffness: 520, damping: 14, mass: 0.7, delay: calm ? 0 : 0.55 + i * 0.14 }}
             className="rounded-[10px] px-3 py-3"
             style={{ background: CARD, border: `1px solid ${card.gold && xp ? GOLD : LINE}` }}>
-            <span style={{ color: card.gold ? GOLD : LIME }}>{card.icon}</span>
+            {/* the icon hits just after its card lands */}
+            {card.icon(calm ? 0 : 0.72 + i * 0.14)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
               {card.value === null ? '–' : <>{card.prefix}<AnimatedNumber value={card.value} duration={900} format={(v) => Math.round(v).toLocaleString()} />{card.suffix}</>}
             </p>

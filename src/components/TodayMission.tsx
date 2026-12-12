@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useInView, useReducedMotion } from 'motion/react';
 import { ProgressRing } from './ProgressRing';
 import { AnimatedNumber } from './AnimatedNumber';
 import { Mission, MissionTask } from '../services/missionUtils';
@@ -191,6 +191,10 @@ const MissionRow: React.FC<{
   const isDone = task.state === 'done';
   const isOver = task.state === 'over';
   const TaskIcon = TASK_ICON[task.id];
+  const still = !!useReducedMotion();
+  // the nudge only runs while the row is on screen (kept-alive tabs stay in the DOM)
+  const nudgeRef = useRef<HTMLSpanElement | null>(null);
+  const seen = useInView(nudgeRef);
   // A task that turns done while the user watches gets its moment: a lime ring
   // bursts off the tick and the phone answers (motion board, owner 2026-12-12).
   // Already-done tasks on first paint stay quiet.
@@ -224,8 +228,32 @@ const MissionRow: React.FC<{
           into "C…". The row wraps instead: the numbers drop to a second line. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {isDone || isOver
-          ? <span className="shrink-0 inline-flex" data-testid="mission-badge"><BadgeCrest kind={CREST_OF[task.id]} streak={streak} size={18} /></span>
-          : <TaskIcon size={16} className="shrink-0 text-accent" aria-hidden="true" />}
+          ? (
+            // Completed while watched: the icon pops into its crest (overshoot, a twist back,
+            // a spark ring), then settles. On first paint it just sits there.
+            <motion.span key={burst} className="relative shrink-0 inline-flex" data-testid="mission-badge"
+              initial={burst && !still ? { scale: 0, rotate: -35 } : false}
+              animate={burst && !still ? { scale: [0, 1.55, 0.82, 1.12, 1], rotate: [-35, 14, -5, 0, 0] } : { scale: 1, rotate: 0 }}
+              transition={burst && !still ? { duration: 0.6, times: [0, 0.35, 0.6, 0.8, 1], ease: 'easeOut' } : { duration: 0 }}>
+              <BadgeCrest kind={CREST_OF[task.id]} streak={streak} size={18} />
+              {burst > 0 && !still && Array.from({ length: 6 }, (_, i) => {
+                const ang = (i / 6) * Math.PI * 2;
+                return (
+                  <motion.span key={i} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full bg-accent"
+                    initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: Math.cos(ang) * 16, y: Math.sin(ang) * 16, opacity: [0, 1, 0] }}
+                    transition={{ duration: 0.5, delay: 0.18, ease: 'easeOut' }} />
+                );
+              })}
+            </motion.span>
+          )
+          : (
+            // The next task's icon gives a small nudge now and then: "this one".
+            <motion.span ref={nudgeRef} className="shrink-0 inline-flex text-accent"
+              animate={isNext && !still && seen ? { y: [0, -3, 0, -1.5, 0], rotate: [0, -8, 0, 4, 0] } : { y: 0, rotate: 0 }}
+              transition={isNext && !still && seen ? { duration: 0.7, repeat: Infinity, repeatDelay: 3.2, delay: 1.2, ease: 'easeOut' } : { duration: 0 }}>
+              <TaskIcon size={16} aria-hidden="true" />
+            </motion.span>
+          )}
         <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">

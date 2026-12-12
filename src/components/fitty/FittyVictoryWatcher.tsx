@@ -1,9 +1,12 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { FITTY_VICTORY_EVENT, isFittyTaskKind, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
 import { showSticker } from './stickerBus';
 import { tierForStreak } from './fittyTier';
 import { dayKey } from '../../services/retentionUtils';
+import { useAuth } from '../../hooks/useAuth';
+import { prefetchWin, warmWins } from './winPrefetch';
+import { warmSfx } from './winSfx';
 
 const loadStage = () => import('./FittyVictoryStage');
 const FittyVictoryStage = lazy(() => loadStage().then((m) => ({ default: m.FittyVictoryStage })));
@@ -23,7 +26,13 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
   const [queue, setQueue] = useState<FittyTaskKind[]>([]);
   const current = queue[0] ?? null;
 
+  // The win's reads and its quest-chest claim start now, while the stage's code loads
+  // and the clip plays, not when its screens ask (perf, 2026-12-13).
+  const { profile } = useAuth();
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const push = useCallback((kind: FittyTaskKind) => {
+    prefetchWin(profileRef.current, kind);
     setQueue((q) => {
       if (q.includes(kind)) return q;
       // an activity win already ignites the master streak behind its own streak
@@ -45,7 +54,13 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     takeEarlyWins().forEach(push);
     // Warm the art up so the first jump does not start with missing limbs.
-    const warm = window.setTimeout(() => { void loadStage().then((m) => m.warmVictoryMedia()).catch(() => {}); }, 3000);
+    const warm = window.setTimeout(() => {
+      void loadStage().then((m) => m.warmVictoryMedia()).catch(() => {});
+      // the audio engine and the past-days streak cache, so no win pays for them mid-animation
+      warmSfx();
+      const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) ric(() => warmWins(profileRef.current), { timeout: 8000 }); else warmWins(profileRef.current);
+    }, 3000);
     return () => {
       window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
       stopWatching();

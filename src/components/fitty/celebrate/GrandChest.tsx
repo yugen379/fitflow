@@ -7,7 +7,7 @@
 // Every number on it is what the server paid (claimTrifecta); nothing is invented.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import confetti from 'canvas-confetti';
+import { fireConfetti } from './confettiWorker';
 import { t } from '../../../i18n/i18n';
 import { buzz, haptic } from '../../../lib/haptics';
 import { AnimatedNumber } from '../../AnimatedNumber';
@@ -59,14 +59,18 @@ const HoverThenFly: React.FC<{ from: React.RefObject<HTMLElement | null>; fly: b
     const targets: Array<{ x: number; y: number }> = [];
     let arrived = 0;
     let finished = false;
+    // The chest's position is read every 200 ms, not every frame: a layout read each
+    // frame forced a style recalc while the chest shook (perf, 2026-12-13).
+    let box: DOMRect | undefined;
+    let boxAt = -1;
     const frame = (now: number) => {
       const time = (now - start) / 1000;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(2, window.devicePixelRatio || 1); // a 3x full-screen canvas costs more than it shows
       const w = c.clientWidth, h = c.clientHeight;
       if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
-      const box = from.current?.getBoundingClientRect();
+      if (now - boxAt > 200) { box = from.current?.getBoundingClientRect(); boxAt = now; }
       const cx = box ? box.left + box.width / 2 : w / 2;
       const cy = box ? box.top + box.height / 2 : h / 2;
       if (flyNow.current && flyAt.current === null) flyAt.current = time;
@@ -103,7 +107,9 @@ const HoverThenFly: React.FC<{ from: React.RefObject<HTMLElement | null>; fly: b
       }
       if (!finished && arrived >= FLIGHTS && since >= FLIGHTS * FLY_GAP + FLIGHT + 0.3) {
         finished = true;
+        g.clearRect(0, 0, w, h);
         cbs.current.onDone();
+        return; // nothing left to draw: the loop stops instead of painting an empty canvas
       }
       raf = requestAnimationFrame(frame);
     };
@@ -166,7 +172,7 @@ export const GrandChest: React.FC<{
       setPhase('blast');
       sfx.blast();
       void haptic('success');
-      const burst = (x: number, angle: number) => confetti({ zIndex: 170, particleCount: 80, angle, spread: 70, startVelocity: 58, gravity: 1, ticks: 220,
+      const burst = (x: number, angle: number) => fireConfetti({ particleCount: 80, angle, spread: 70, startVelocity: 58, gravity: 1, ticks: 220,
         colors: GRAND_CONFETTI, origin: { x, y: 0.55 }, scalar: 1.05, disableForReducedMotion: true });
       burst(0.5, 90); window.setTimeout(() => { burst(0.2, 65); burst(0.8, 115); }, 160);
     }, BLAST_MS);
