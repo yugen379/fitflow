@@ -58,8 +58,9 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // punch, a meal or water his point. Logged from another tab, he reacts the
   // moment Home is on screen again (the dock keeps Home mounted but hidden).
   const card = useRef<HTMLElement | null>(null);
-  const pending = useRef<'punch' | 'point' | null>(null);
-  const [react, setReact] = useState<{ clip: 'punch' | 'point'; key: number } | null>(null);
+  type Clip = 'punch' | 'point' | 'rest' | 'power';
+  const pending = useRef<Clip | null>(null);
+  const [react, setReact] = useState<{ clip: Clip; key: number } | null>(null);
   useEffect(() => {
     const play = () => {
       const el = card.current;
@@ -70,7 +71,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     };
     const onWin = (e: Event) => {
       const kind = (e as CustomEvent<FittyTaskKind>).detail;
-      pending.current = kind === 'workout' || kind === 'steps' || kind === 'evolve' ? 'punch' : 'point';
+      // a new tier powers him up; other big wins land a punch
+      pending.current = kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point';
       play();
     };
     const onLog = () => { pending.current ??= 'point'; play(); };
@@ -86,6 +88,22 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       document.removeEventListener('visibilitychange', play);
     };
   }, []);
+  // Low Flow: once a session, a few seconds after Home shows, he plays his tired
+  // rest clip (dim and tired, never dead: CLAUDE.md s5)
+  const lowFlow = snapshot.level === 'exhausted' || snapshot.level === 'low';
+  useEffect(() => {
+    if (!lowFlow) return;
+    let done = false;
+    try { done = sessionStorage.getItem('ff_fitty_rest') === '1'; } catch { /* private mode */ }
+    if (done) return;
+    const id = window.setTimeout(() => {
+      const el = card.current;
+      if (!el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
+      try { sessionStorage.setItem('ff_fitty_rest', '1'); } catch { /* fine */ }
+      setReact((r) => ({ clip: 'rest', key: (r?.key ?? 0) + 1 }));
+    }, 3000);
+    return () => window.clearTimeout(id);
+  }, [lowFlow]);
   const line = talking
     ? replies[(taps - 1) % replies.length]
     : getStreakLine(days) ?? getChargeLine(snapshot.level);

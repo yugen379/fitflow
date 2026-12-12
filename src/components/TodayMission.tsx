@@ -195,6 +195,8 @@ const MissionRow: React.FC<{
   return (
     <motion.button
       whileTap={{ scale: 0.97 }}
+      // rows rise in one after another on first paint (motion board: list stagger)
+      initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut', delay: 0.05 * index }}
       onClick={() => { haptic('light'); onAction(task); }}
       className="w-full text-left py-3 min-h-[48px] border-t border-white/[0.08] first:border-t-0 transition-colors"
       aria-label={`${task.label}: ${task.action.label}`}
