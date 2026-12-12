@@ -109,7 +109,9 @@ export const awardXp = async (userId: string, reason: XpReason, refId: string): 
     const result = await call;
     const { points, level } = result;
     remember(userId, result.multiplier);
-    if (result.awarded > 0 && typeof window !== 'undefined') {
+    // Sent for every saved log, even one past the daily XP cap (awarded 0): the
+    // owner wants the chest screen on every log (2026-12-12).
+    if (!result.duplicate && typeof window !== 'undefined') {
       const detail: XpAwardedDetail = {
         reason, awarded: result.awarded,
         base: result.base ?? result.awarded, multiplier: result.multiplier ?? 1, points,

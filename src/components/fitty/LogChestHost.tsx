@@ -1,5 +1,5 @@
-// A full-screen chest for every small log the server paid XP for: meals, water
-// and wellness check-ins (owner, 2026-12-12, on the phone: "when I log, I want a
+// A full-screen chest for every small log: meals, water, and recovery /
+// wellness check-ins (the Recovery page and Rest Day Recharge both log 'wellness') (owner, 2026-12-12, on the phone: "when I log, I want a
 // separate screen that unlocks a chest, with animation"; this replaces the small
 // inline chest he had approved earlier the same day). Workouts, steps and runs
 // keep their own win screens, which end in the same chest.
@@ -61,6 +61,10 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
     window.setTimeout(() => { sfx.open(); }, 150);
   };
 
+  // nothing earned today at all (a capped log on a device that never saw the day start)
+  useEffect(() => { if (xpToday <= 0) onClose(); }, [xpToday, onClose]);
+  if (xpToday <= 0) return null;
+
   return (
     <div role="dialog" aria-modal="true" aria-label={t('Chest unlocked')} data-testid="log-chest"
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
@@ -81,7 +85,8 @@ export const LogChestHost: React.FC = () => {
   useEffect(() => {
     const onAward = (e: Event) => {
       const d = (e as CustomEvent<XpAwardedDetail>).detail;
-      if (!d || !SMALL.has(d.reason) || d.awarded <= 0) return;
+      // every log, also one past the daily XP cap: the chest then shows the day so far
+      if (!d || !SMALL.has(d.reason)) return;
       const n = ++seq.current;
       setQueue((q) => [...q, { n, reason: d.reason, awarded: d.awarded, points: d.points ?? null, multiplier: d.multiplier }]);
     };
