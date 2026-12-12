@@ -205,3 +205,48 @@ export const SneakerIcon: React.FC<IconProps> = ({ size = 22, color, delay = 0 }
     </Pop>
   );
 };
+
+/**
+ * The 2x XP potion (Grand Chest, owner 2026-12-13): a flat flask silhouette with lime
+ * liquid that sloshes slowly and two small bubbles rising. Idle motion pauses offscreen;
+ * reduced motion shows it still.
+ */
+export const PotionIcon: React.FC<{ size?: number; still?: boolean }> = ({ size = 92, still: stillProp = false }) => {
+  const reduce = useReducedMotion();
+  const still = stillProp || !!reduce;
+  const [ref, on] = useOnScreen();
+  const id = useId().replace(/:/g, '');
+  const live = !still && on;
+  const LIQ = '#CCFF00';
+  return (
+    <span ref={ref} className="relative inline-flex" style={{ width: size, height: size }} data-testid="potion-icon">
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <clipPath id={`flask${id}`}>
+            <path d="M26 8 H38 V24 L51 46 A8 8 0 0 1 44 58 H20 A8 8 0 0 1 13 46 L26 24 Z" />
+          </clipPath>
+        </defs>
+        {/* glass */}
+        <path d="M26 8 H38 V24 L51 46 A8 8 0 0 1 44 58 H20 A8 8 0 0 1 13 46 L26 24 Z" fill="#11161C" />
+        {/* liquid: a wave that slides back and forth */}
+        <g clipPath={`url(#flask${id})`}>
+          <motion.path d="M-8 38 Q4 34 16 38 T40 38 T64 38 T88 38 V64 H-8 Z" fill={LIQ}
+            animate={live ? { x: [-6, 6, -6] } : { x: 0 }}
+            transition={live ? { duration: 3, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }} />
+          <path d="M-8 44 H88 V64 H-8 Z" fill={LIQ} />
+          <path d="M18 46 Q20 52 25 54" fill="none" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="2.5" strokeLinecap="round" />
+          {[{ x: 28, d: 0, r: 2 }, { x: 37, d: 1.1, r: 1.5 }].map((b) => (
+            <motion.circle key={b.x} cx={b.x} cy={52} r={b.r} fill="#0A0D0C" fillOpacity="0.45"
+              animate={live ? { y: [0, -14], opacity: [0, 1, 0] } : { opacity: 0 }}
+              transition={live ? { duration: 2.2, delay: b.d, repeat: Infinity, ease: 'easeOut' } : { duration: 0 }} />
+          ))}
+        </g>
+        {/* outline, neck rim and cork */}
+        <path d="M26 8 H38 V24 L51 46 A8 8 0 0 1 44 58 H20 A8 8 0 0 1 13 46 L26 24 Z" fill="none" stroke="#FFFFFF" strokeOpacity="0.85" strokeWidth="2.5" strokeLinejoin="round" />
+        <rect x="23" y="5" width="18" height="5" rx="2" fill="#FFFFFF" fillOpacity="0.85" />
+        <rect x="27" y="1" width="10" height="5" rx="1.5" fill="#FFB800" />
+        <text x="32" y="51" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0A0D0C" fontFamily="inherit">2x</text>
+      </svg>
+    </span>
+  );
+};

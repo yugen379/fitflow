@@ -2369,7 +2369,6 @@
   "Gold Chest": "Cofre de oro",
   "Grand Chest": "Gran Cofre",
   "Grand Chest +{a} · Trifecta Bonus +{b} land in your weekly total.": "Gran Cofre +{a} · Bono Trifecta +{b} se suman a tu total semanal.",
-  "Grand Chest opened!": "¡Gran Cofre abierto!",
   "Hit your calorie target": "Alcanza tu objetivo de calorías",
   "Loading your league…": "Cargando tu liga…",
   "Macro Target Hit!": "¡Objetivo de macros cumplido!",
@@ -2406,5 +2405,7 @@
   "{n} days to the next badge colour": "{n} días para el siguiente color de insignia",
   "{n}-Day Streak • Badge color evolved based on your streak!": "Racha de {n} días • ¡El color de la insignia evolucionó según tu racha!",
   "{n}-day step streak!": "¡Racha de pasos de {n} días!",
-  "▲ PROMOTION ZONE": "▲ ZONA DE ASCENSO"
+  "▲ PROMOTION ZONE": "▲ ZONA DE ASCENSO",
+  "GRAND CHEST": "GRAN COFRE",
+  "Rewards unlocked": "Recompensas desbloqueadas"
 }

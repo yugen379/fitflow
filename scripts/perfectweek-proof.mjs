@@ -82,7 +82,7 @@ const plugin = {
       if (source === './winData') return '\0pw-windata';
       // owner spec 2026-12-13: the activity flow reads its own streak and pays a quest chest
       if (/categoryStreaks$/.test(source)) return '\0pw-cat';
-      if (/services\/xpService$/.test(source) && /FittyVictoryStage/.test(importer)) return '\0pw-xp';
+      if (/services\/xpService$/.test(source) && /FittyVictoryStage|winPrefetch/.test(importer)) return '\0pw-xp';
     }
     return null;
   },
@@ -90,7 +90,7 @@ const plugin = {
     if (id === '\0pw-harness') return HARNESS;
     if (id === '\0pw-auth') return "const profile = { uid: 'proof', points: 485, streak: 14 }; export const useAuth = () => ({ profile, user: null, loading: false });";
     if (id === '\0pw-windata') return 'export const loadWinData = async () => window.__winData;';
-    if (id === '\0pw-cat') return "export const loadCatStreak = async (_p, kind) => ({ kind, count: 7, prev: 6, week: window.__winData.week, firstToday: true, everBadge: true }); export const loadAllCatStreaks = async () => ({}); export const markCatSeen = () => {}; export const markBadgeOwned = () => {};";
+    if (id === '\0pw-cat') return "export const loadCatStreak = async (_p, kind) => ({ kind, count: 7, prev: 6, week: window.__winData.week, firstToday: true, everBadge: true }); export const loadAllCatStreaks = async () => ({}); export const markCatSeen = () => {}; export const markBadgeOwned = () => {}; export const warmCatStreaks = () => {};";
     if (id === '\0pw-xp') return "export const claimFullDay = async () => null; export const comboToday = () => 1; export const claimQuestChest = async () => ({ awarded: 15, points: 500 });";
     return null;
   },

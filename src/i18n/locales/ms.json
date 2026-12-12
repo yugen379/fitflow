@@ -2369,7 +2369,6 @@
   "Gold Chest": "Peti Emas",
   "Grand Chest": "Peti Agung",
   "Grand Chest +{a} · Trifecta Bonus +{b} land in your weekly total.": "Grand Chest +{a} · Bonus Trifecta +{b} masuk ke jumlah mingguan anda.",
-  "Grand Chest opened!": "Peti Agung dibuka!",
   "Hit your calorie target": "Capai sasaran kalori anda",
   "Loading your league…": "Memuatkan liga anda…",
   "Macro Target Hit!": "Sasaran Makro Tercapai!",
@@ -2406,5 +2405,7 @@
   "{n} days to the next badge colour": "{n} hari lagi ke warna lencana seterusnya",
   "{n}-Day Streak • Badge color evolved based on your streak!": "Streak {n} Hari • Warna lencana berubah mengikut streak anda!",
   "{n}-day step streak!": "Streak langkah {n} hari!",
-  "▲ PROMOTION ZONE": "▲ ZON NAIK TARAF"
+  "▲ PROMOTION ZONE": "▲ ZON NAIK TARAF",
+  "GRAND CHEST": "PETI AGUNG",
+  "Rewards unlocked": "Ganjaran dibuka"
 }

@@ -2369,7 +2369,6 @@
   "Gold Chest": "स्वर्ण संदूक",
   "Grand Chest": "ग्रैंड संदूक",
   "Grand Chest +{a} · Trifecta Bonus +{b} land in your weekly total.": "ग्रैंड चेस्ट +{a} · ट्राइफेक्टा बोनस +{b} आपके साप्ताहिक कुल में जुड़ते हैं।",
-  "Grand Chest opened!": "ग्रैंड संदूक खुल गया!",
   "Hit your calorie target": "अपना कैलोरी लक्ष्य पूरा करें",
   "Loading your league…": "आपकी लीग लोड हो रही है…",
   "Macro Target Hit!": "मैक्रो लक्ष्य पूरा!",
@@ -2406,5 +2405,7 @@
   "{n} days to the next badge colour": "अगले बैज रंग तक {n} दिन",
   "{n}-Day Streak • Badge color evolved based on your streak!": "{n} दिन की स्ट्रीक • आपकी स्ट्रीक के हिसाब से बैज का रंग बदला!",
   "{n}-day step streak!": "{n} दिन की स्टेप स्ट्रीक!",
-  "▲ PROMOTION ZONE": "▲ प्रमोशन ज़ोन"
+  "▲ PROMOTION ZONE": "▲ प्रमोशन ज़ोन",
+  "GRAND CHEST": "ग्रैंड संदूक",
+  "Rewards unlocked": "इनाम अनलॉक"
 }
