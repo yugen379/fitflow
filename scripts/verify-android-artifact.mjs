@@ -15,6 +15,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
 const file = process.argv[2];
@@ -24,8 +25,39 @@ const isAab = file.toLowerCase().endsWith('.aab');
 const root = isAab ? 'base/' : '';
 
 const unzip = (args) => spawnSync('unzip', args, { maxBuffer: 512 * 1024 * 1024 });
-const entry = (path) => { const r = unzip(['-p', file, path]); return r.status === 0 ? r.stdout : Buffer.alloc(0); };
-const listing = unzip(['-Z1', file]).stdout.toString().split(/\r?\n/).filter(Boolean);
+// No unzip on PATH (a fresh Windows laptop): read the zip's central directory
+// with Node itself. Stored and deflated entries, which is all an APK/AAB uses.
+const zipIndex = (() => {
+  if (!unzip(['-v']).error) return null;
+  const buf = readFileSync(file);
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) return new Map();
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const map = new Map();
+  for (let i = 0; i < count && buf.readUInt32LE(p) === 0x02014b50; i++) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    map.set(buf.toString('utf8', p + 46, p + 46 + nameLen), { method, size, local });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return { buf, map };
+})();
+const zipEntry = (path) => {
+  const e = zipIndex.map.get(path);
+  if (!e) return Buffer.alloc(0);
+  const { buf } = zipIndex;
+  const start = e.local + 30 + buf.readUInt16LE(e.local + 26) + buf.readUInt16LE(e.local + 28);
+  const raw = buf.subarray(start, start + e.size);
+  return e.method === 0 ? Buffer.from(raw) : inflateRawSync(raw);
+};
+const entry = (path) => {
+  if (zipIndex) return zipEntry(path);
+  const r = unzip(['-p', file, path]); return r.status === 0 ? r.stdout : Buffer.alloc(0);
+};
+const listing = zipIndex ? [...zipIndex.map.keys()] : unzip(['-Z1', file]).stdout.toString().split(/\r?\n/).filter(Boolean);
 if (!listing.length) { console.error('could not read the archive (is unzip on PATH?)'); process.exit(2); }
 
 let pass = 0, fail = 0;
