@@ -178,6 +178,14 @@ const MissionRow: React.FC<{
   // Already-done tasks on first paint stay quiet.
   const counts = isDone || isOver;
   const was = useRef(counts);
+  // Calories rising while the user watches: a "+N" chip floats up off the number.
+  const lastCurrent = useRef(task.current);
+  const [gain, setGain] = useState<{ n: number; k: number } | null>(null);
+  useEffect(() => {
+    const d = Math.round(task.current - lastCurrent.current);
+    lastCurrent.current = task.current;
+    if (task.id === 'calories' && d > 0) setGain((g) => ({ n: d, k: (g?.k ?? 0) + 1 }));
+  }, [task.current, task.id]);
   const [burst, setBurst] = useState(0);
   useEffect(() => {
     if (counts && !was.current) { setBurst((n) => n + 1); void haptic('success'); }
@@ -199,7 +207,13 @@ const MissionRow: React.FC<{
         <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">
-        <span className={`num text-[11px] font-semibold ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
+        <span className={`relative num text-[11px] font-semibold ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
+          {gain && (
+            <motion.span key={gain.k} aria-hidden="true" className="pointer-events-none absolute -top-1 left-0 text-[11px] font-bold text-accent tabular-nums"
+              initial={{ y: 0, opacity: 0 }} animate={{ y: -18, opacity: [0, 1, 1, 0] }} transition={{ duration: 1.1, ease: 'easeOut', times: [0, 0.15, 0.7, 1] }}>
+              +{shown(gain.n).toLocaleString()}
+            </motion.span>
+          )}
           {task.id === 'calories' || task.id === 'steps' ? (
             <>
               <AnimatedNumber value={shown(task.current)} format={(n) => n.toLocaleString()} />

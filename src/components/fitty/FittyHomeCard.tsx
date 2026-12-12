@@ -3,6 +3,7 @@ import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, type FittyTaskKind } from './fi
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
+import { motion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { FittyVideo } from './FittyVideo';
 import { useFittyCharge } from './FittyChargeBadge';
@@ -23,6 +24,13 @@ export interface FittyHomeCardProps {
  */
 export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '' }) => {
   const days = Math.max(0, Math.floor(Number.isFinite(streak) ? streak : 0));
+  // the streak rose while Home was open: pop the flame once, with a buzz
+  const seenDays = useRef(days);
+  const popDay = days > seenDays.current;
+  useEffect(() => {
+    if (days > seenDays.current) void haptic('medium');
+    seenDays.current = days;
+  }, [days]);
   const snapshot = useFittyCharge({ ...(input || {}), streak: days });
   const tier = tierForStreak(days);
   const vis = TIER_VISUALS[tier];
@@ -98,8 +106,11 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
         <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
-          <Flame size={18} aria-hidden="true" style={{ color: flame }} fill="currentColor" />
-          <span className="text-base font-extrabold" style={{ color: flame }}>{days}</span>
+          {/* The flame flickers; a new streak day pops it and the number (motion board). */}
+          <motion.span key={`f${days}`} className="inline-flex" initial={false} animate={popDay ? { scale: [1, 1.35, 1] } : undefined} transition={{ duration: 0.45, ease: 'easeOut' }}>
+            <Flame size={18} aria-hidden="true" className="ff-flicker" style={{ color: flame }} fill="currentColor" />
+          </motion.span>
+          <motion.span key={`d${days}`} className="text-base font-extrabold tabular-nums" style={{ color: flame }} initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 24 }}>{days}</motion.span>
           <span className="text-xs text-text-dim">{t('day streak')}</span>
         </div>
         <div className="mt-2 h-1.5 rounded-full bg-white/[0.08] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
