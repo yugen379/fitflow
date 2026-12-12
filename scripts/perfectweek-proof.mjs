@@ -33,7 +33,7 @@ const CONTROLS = {
   // the old fixed 250px emblem, which pushed the week and its text under the buttons
   overlap: { file: /components[\\/]fitty[\\/]WinScreens\.tsx$/, from: 'Math.max(EMBLEM_MIN, Math.min(EMBLEM, Math.floor(box.clientHeight - rest)))', to: 'EMBLEM' },
   // "Claim reward" that goes nowhere: the sequence closes instead of moving on
-  claim: { file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'if (!chestClosed) { advance(); return; }', to: 'if (!chestClosed) { onClose(); return; }' },
+  claim: { file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'if (!chestClosed) { advance(); return; }', to: 'if (!chestClosed) { if (claim) { onClose(); return; } advance(); return; }' },
 };
 let control = null;
 let controlHit = false;
@@ -50,7 +50,7 @@ const today = dayKey(new Date());
 const mission = buildMission({ hour: 18, goal: 'fat_loss', weightKg: 72, calorieTarget: 2000, caloriesConsumed: 1900, mealsLogged: 3, workoutsToday: 1, steps: 11200, streak: 14 });
 let root = null;
 window.__harness = {
-  open: ({ streak, missed, revived }) => {
+  open: ({ streak, missed, revived, kind = 'workout' }) => {
     const week = Array.from({ length: 7 }, (_, i) => ({ key: 'd' + i, date: new Date(2026, 11, 6 + i), state: i === missed ? 'missed' : 'done' }));
     window.__winData = { week, mission };
     localStorage.clear();
@@ -61,7 +61,7 @@ window.__harness = {
     window.__closed = false;
     root?.unmount();
     root = createRoot(document.getElementById('root'));
-    root.render(h(React.StrictMode, null, h(FittyVictoryStage, { kind: 'workout', streak, onClose: () => { window.__closed = true; } })));
+    root.render(h(React.StrictMode, null, h(FittyVictoryStage, { kind, streak, onClose: () => { window.__closed = true; } })));
   },
   missionComplete: mission.complete,
 };
@@ -80,6 +80,9 @@ const plugin = {
     if (importer && /components[\\/]fitty/.test(importer)) {
       if (/\/hooks\/useAuth(\.tsx?)?$/.test(source)) return '\0pw-auth';
       if (source === './winData') return '\0pw-windata';
+      // owner spec 2026-12-13: the activity flow reads its own streak and pays a quest chest
+      if (/categoryStreaks$/.test(source)) return '\0pw-cat';
+      if (/services\/xpService$/.test(source) && /FittyVictoryStage/.test(importer)) return '\0pw-xp';
     }
     return null;
   },
@@ -87,6 +90,8 @@ const plugin = {
     if (id === '\0pw-harness') return HARNESS;
     if (id === '\0pw-auth') return "const profile = { uid: 'proof', points: 485, streak: 14 }; export const useAuth = () => ({ profile, user: null, loading: false });";
     if (id === '\0pw-windata') return 'export const loadWinData = async () => window.__winData;';
+    if (id === '\0pw-cat') return "export const loadCatStreak = async (_p, kind) => ({ kind, count: 7, prev: 6, week: window.__winData.week, firstToday: true, everBadge: true }); export const loadAllCatStreaks = async () => ({}); export const markCatSeen = () => {}; export const markBadgeOwned = () => {};";
+    if (id === '\0pw-xp') return "export const claimFullDay = async () => null; export const comboToday = () => 1; export const claimQuestChest = async () => ({ awarded: 15, points: 500 });";
     return null;
   },
   transform(code, id) {
@@ -121,7 +126,7 @@ const browser = await launch();
 const setControl = (name) => { control = name; controlHit = false; vite.moduleGraph.invalidateAll(); };
 
 /** Opens the win sequence and waits for its streak screen. */
-const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revived = false, reduce = false } = {}) => {
+const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revived = false, reduce = false, kind = 'workout' } = {}) => {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: reduce ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
   const errors = [];
@@ -136,7 +141,15 @@ const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revive
     new MutationObserver(() => { window.__segments = Math.max(window.__segments, document.querySelectorAll('[data-testid="perfect-week-segment"]').length); })
       .observe(document.body, { childList: true, subtree: true });
   });
-  await page.evaluate((o) => window.__harness.open(o), { streak, missed, revived });
+  await page.evaluate((o) => window.__harness.open(o), { streak, missed, revived, kind });
+  // The activity flow (owner spec 2026-12-13) puts its summary and own streak first: tap through to the master streak screen.
+  for (let i = 0; i < 20; i += 1) {
+    const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step').catch(() => null);
+    if (step === 'streak') break;
+    if (process.env.PW_DEBUG) console.log('step', step, await page.evaluate(() => String(window.__closed) + ' ' + document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-steps') + ' ' + document.querySelector('[data-testid="fitty-victory-cta"]')?.textContent));
+    if (step === 'summary' || step === 'catStreak') await page.click('[data-testid="fitty-victory-cta"]', { timeout: 3000 }).catch((e) => { if (process.env.PW_DEBUG) console.log('step clickerr', e.message.split('\n').slice(0, 6).join(' / ')); });
+    await page.waitForTimeout(600);
+  }
   await page.waitForSelector('[data-testid="fitty-victory"][data-step="streak"] [data-testid="win-streak"]', { timeout: 20000 });
   return { ctx, page, errors };
 };
@@ -203,7 +216,8 @@ setControl(null);
 
 // ── 2. a week with a missed day keeps 7 discs ──
 {
-  const { ctx, page, errors } = await open({ streak: 5, missed: 1 });
+  // not a Perfect Week: an activity flow has no master streak screen then; the streak win shows it
+  const { ctx, page, errors } = await open({ streak: 5, missed: 1, kind: 'streak' });
   await page.waitForTimeout(4600); // past the time a perfect week would have merged
   const c = await counts(page);
   check('a 6/7 week keeps its 7 separate discs', c.circles === 7, `circles ${c.circles}`);
@@ -234,7 +248,7 @@ const claimCase = async () => {
     if (closed) { seen.push('closed'); break; }
     const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step');
     seen.push(step);
-    if (step === 'chest') break;
+    if (step === 'quest') break;
     await page.click('[data-testid="fitty-victory-cta"]');
     await page.waitForTimeout(700);
   }
@@ -243,13 +257,13 @@ const claimCase = async () => {
 };
 {
   const seen = await claimCase();
-  check('Claim reward leads on to the existing chest step', seen.at(-1) === 'chest', seen.join(' > '));
-  check('... through the existing quest screen, nothing new in between', seen.join(' > ') === 'streak > quests > chest', seen.join(' > '));
+  check('Claim reward leads on to the quest chest step', seen.at(-1) === 'quest', seen.join(' > '));
+  check('... through the activity badge, as the owner spec orders it', seen.join(' > ') === 'streak > badge > quest', seen.join(' > '));
 }
 setControl('claim');
 {
   const seen = await claimCase();
-  check('CONTROL (Claim reward closes instead): the chest check FAILS', controlHit && seen.at(-1) !== 'chest', seen.join(' > '));
+  check('CONTROL (Claim reward closes instead): the chest check FAILS', controlHit && seen.at(-1) !== 'quest', seen.join(' > '));
 }
 setControl(null);
 

@@ -251,7 +251,7 @@ try {
     await page.evaluate(() => { window.__harness.watcher(); });
     const t0 = Date.now();
     await page.evaluate(() => { window.__harness.win('workout'); window.__harness.win('workout'); });
-    const onStats = await stepIs(page, 'stats', 20000);
+    const onStats = await stepIs(page, 'summary', 20000);
     const clipMs = Date.now() - t0;
     await page.waitForTimeout(2500); // his shout would land 1.05 s in
     const m = await media(page);
@@ -314,7 +314,7 @@ try {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     await page.evaluate((day) => { localStorage.setItem('ff_win_clip_', day); window.__harness.watcher(); window.__harness.win('workout'); }, today);
     const quick = await page.waitForSelector('[data-quick="true"]', { timeout: 5000 }).then(() => true, () => false);
-    const onStats = await stepIs(page, 'stats', 6000);
+    const onStats = await stepIs(page, 'summary', 6000);
     await page.waitForTimeout(2500);
     const m = await media(page);
     check('B4 a later win is the quick hit (no full clip)', quick && !m.plays['fitty-victory-v3'] && heardCount(m, 'fitty-victory-v3') === 0, `quick=${quick}`);

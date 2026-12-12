@@ -132,10 +132,18 @@ export const XpFountain: React.FC<{
   floor: React.RefObject<HTMLElement | null>;
   counter: React.RefObject<HTMLElement | null>;
   onArrive: (n: number) => void;
-}> = ({ floor, counter, onArrive }) => {
+  /** Owner (2026-12-13): the balls hover over the chest until Continue; while true none fly. */
+  hold?: boolean;
+}> = ({ floor, counter, onArrive, hold = false }) => {
   const arrived = useRef(0);
+  const holding = useRef(hold);
+  holding.current = hold;
+  // When the flights start, in the canvas clock: the old fixed beat, or the moment hold lifts.
+  const flyAt = useRef(hold ? Infinity : FLY_AT);
   const targets = useRef<Array<{ x: number; y: number }>>([]);
   const ref = useCanvas((ctx, time, w, h, canvas) => {
+    if (!holding.current && flyAt.current === Infinity) flyAt.current = time + 0.05;
+    const FLY = flyAt.current;
     const box = canvas.getBoundingClientRect();
     const ground = floor.current?.getBoundingClientRect();
     const fx = ground ? ground.left - box.left : w / 2;
@@ -173,7 +181,7 @@ export const XpFountain: React.FC<{
     for (let i = 0; i < SWARM; i += 1) {
       const t = time - (FIRST_LAUNCH + i * LAUNCH_GAP);
       if (t < 0) continue;
-      const leaves = FLY_AT + i * FLY_GAP;
+      const leaves = FLY + i * FLY_GAP;
       const gone = time - leaves;
       if (i < XP_FLIGHTS && gone >= 0) {
         kick = Math.max(kick, Math.exp(-18 * gone));
@@ -222,7 +230,7 @@ export const XpFountain: React.FC<{
 
     ctx.lineWidth = 2;
     for (let i = 0; i < XP_FLIGHTS; i += 1) {
-      const q = (time - (FLY_AT + i * FLY_GAP + FLIGHT)) / 0.24;
+      const q = (time - (FLY + i * FLY_GAP + FLIGHT)) / 0.24;
       const to = targets.current[i];
       if (!to || q < 0 || q >= 1) continue;
       ctx.strokeStyle = `rgba(204,255,0,${1 - q})`;
@@ -231,7 +239,7 @@ export const XpFountain: React.FC<{
       ctx.stroke();
     }
 
-    while (arrived.current < XP_FLIGHTS && time >= FLY_AT + arrived.current * FLY_GAP + FLIGHT) {
+    while (arrived.current < XP_FLIGHTS && time >= FLY + arrived.current * FLY_GAP + FLIGHT) {
       onArrive(arrived.current);
       arrived.current += 1;
     }

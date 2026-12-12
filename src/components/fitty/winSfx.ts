@@ -63,6 +63,16 @@ export const sfx = {
   ignite: () => { tone(90, 0, 0.5, 'sawtooth', 0.1, 520); tone(520, 0.18, 0.45, 'triangle', 0.12, 1040); },
   stickerIn: () => { tone(360, 0, 0.14, 'sine', 0.12, 760); },
   stickerOut: () => { tone(620, 0, 0.12, 'sine', 0.07, 300); },
+  /** The Grand Chest's drumroll: one burst of fast hits per rattle, each higher (n = 0, 1, 2). */
+  drumroll: (n: number) => {
+    for (let k = 0; k < 6; k += 1) tone(110 * 1.18 ** n + k * 6, k * 0.045, 0.05, 'square', 0.05 + n * 0.02, 70 * 1.18 ** n);
+  },
+  /** The Grand Chest's lid blasting off: a deep thump under a rising sparkle. */
+  blast: () => {
+    tone(70, 0, 0.6, 'sawtooth', 0.14, 30);
+    tone(240, 0.02, 0.5, 'triangle', 0.1, 960);
+    [2, 3, 4, 5, 6].forEach((n, i) => tone(SCALE[n], 0.12 + i * 0.05, 0.45, 'triangle', 0.12));
+  },
   open: () => {
     tone(220, 0, 0.35, 'sawtooth', 0.08, 880);
     [3, 4, 5, 6].forEach((n, i) => tone(SCALE[n], 0.16 + i * 0.06, 0.5, 'triangle', 0.14));

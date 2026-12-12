@@ -13,6 +13,10 @@ import { celebrateTask } from './fitty/fittyVictory';
 import { rememberSteps } from './fitty/winStats';
 import { checkAndUpdateStreak } from '../services/dataService';
 import { caloriesFor, distanceKmFor } from '../lib/stepFormulas';
+import { BadgeCrest } from './fitty/celebrate/BadgeCrest';
+
+/** Each mission row's activity badge (owner spec 2026-12-13: a finished row wears it). */
+const CREST_OF = { workout: 'workout', calories: 'meal', steps: 'steps' } as const;
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
 const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } as const;
@@ -33,10 +37,12 @@ interface Props {
   caloriesBurned: number;
   activeMinutes: number;
   onAction: (task: MissionTask) => void;
+  /** The master streak: the badges take its tier colour. */
+  streak?: number;
 }
 
 export const TodayMission: React.FC<Props> = ({
-  mission, loading, uid, caloriesBurned, activeMinutes, onAction,
+  mission, loading, uid, caloriesBurned, activeMinutes, onAction, streak = 0,
 }) => {
   const units = useUnits();
   const risk = mission.urgency === 'streak-risk';
@@ -134,10 +140,20 @@ export const TodayMission: React.FC<Props> = ({
 
             <div className="flex-1 min-w-0">
               {mission.tasks.map((task, i) => (
-                <MissionRow key={task.id} task={task} index={i} onAction={onAction} />
+                <MissionRow key={task.id} task={task} index={i} onAction={onAction} streak={streak} />
               ))}
             </div>
           </div>
+
+          {/* A perfect day: the banner settles under the rings (owner spec, Grand Screen 5). */}
+          {mission.complete && (
+            <motion.p data-testid="perfect-trifecta" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.3 }}
+              className="text-sm leading-snug text-text-dim">
+              <span className="font-display font-bold text-accent">{t('Perfect Trifecta Day!')}</span>{' '}
+              {t('Come back tomorrow to keep your streak alive and evolve your badges.')}
+            </motion.p>
+          )}
 
           <div className="flex items-center gap-4 pt-4 border-t border-white/[0.08]">
             <p className="text-xs text-text-dim">
@@ -166,13 +182,15 @@ const MissionRow: React.FC<{
   task: MissionTask;
   index: number;
   onAction: (task: MissionTask) => void;
-}> = ({ task, index, onAction }) => {
+  streak: number;
+}> = ({ task, index, onAction, streak }) => {
   // The calories task is built in kcal (missionUtils); kJ users read kJ.
   const units = useUnits();
   const shown = (n: number) => (task.unit === 'kcal' ? Math.round(units.energyValue(n)) : n);
   const isNext = task.state === 'next';
   const isDone = task.state === 'done';
   const isOver = task.state === 'over';
+  const TaskIcon = TASK_ICON[task.id];
   // A task that turns done while the user watches gets its moment: a lime ring
   // bursts off the tick and the phone answers (motion board, owner 2026-12-12).
   // Already-done tasks on first paint stay quiet.
@@ -205,7 +223,9 @@ const MissionRow: React.FC<{
           "1341/1,800" does not fit this column, and truncating turned the label
           into "C…". The row wraps instead: the numbers drop to a second line. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        {React.createElement(TASK_ICON[task.id], { size: 16, className: "shrink-0 text-accent", "aria-hidden": true })}
+        {isDone || isOver
+          ? <span className="shrink-0 inline-flex" data-testid="mission-badge"><BadgeCrest kind={CREST_OF[task.id]} streak={streak} size={18} /></span>
+          : <TaskIcon size={16} className="shrink-0 text-accent" aria-hidden="true" />}
         <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">

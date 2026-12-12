@@ -1,0 +1,113 @@
+// Per-category streaks (owner spec 2026-12-13, screens 2A/2B/2C): workout, meal and
+// steps each count their own days in a row, next to the master streak (profile.streak,
+// still the one master number). Counted from the real records only:
+//   workout  a saved workout on that day (workouts collection)
+//   meal     at least one logged meal on that day (meals collection)
+//   steps    the step goal reached on that day (step_days, today: Home's live count)
+import { collection, getDocs, query, where, type Timestamp } from 'firebase/firestore';
+import { db } from '../../../lib/firestore';
+import { dayKey } from '../../../services/retentionUtils';
+import { fetchStepHistory } from '../../../services/stepSyncService';
+import { readStepGoal } from '../../../services/stepGoal';
+import { stepsKnownFor } from '../winStats';
+import type { UserProfile } from '../../../types';
+import type { WeekDay } from '../winData';
+
+export type CatKind = 'workout' | 'meal' | 'steps';
+export interface CatStreak { kind: CatKind; count: number; prev: number; week: WeekDay[]; firstToday: boolean; everBadge: boolean }
+
+export const CAT_KINDS: readonly CatKind[] = ['workout', 'meal', 'steps'];
+/** How far back a run is counted. A longer run shows as this many days. */
+const LOOKBACK_DAYS = 120;
+
+const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
+
+const since = (days: number): Date => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - days);
+  return d;
+};
+
+const toDate = (v: unknown): Date | null => {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  const ts = v as Partial<Timestamp>;
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  if (typeof v === 'number' || typeof v === 'string') { const d = new Date(v); return Number.isNaN(d.getTime()) ? null : d; }
+  return null;
+};
+
+/** Days (dayKey) holding at least one record of this collection. */
+const daysWith = async (uid: string, coll: 'meals' | 'workouts'): Promise<Set<string>> => {
+  const snap = await getDocs(query(collection(db, coll), where('userId', '==', uid), where('timestamp', '>=', since(LOOKBACK_DAYS))));
+  const out = new Set<string>();
+  snap.forEach((d) => {
+    // a write still pending has no server time yet: it is today's
+    const at = toDate(d.data().timestamp) ?? new Date();
+    out.add(dayKey(at));
+  });
+  return out;
+};
+
+const stepDays = async (profile: UserProfile): Promise<Set<string>> => {
+  const uid = profile.uid;
+  const history = await fetchStepHistory(uid, LOOKBACK_DAYS + 1);
+  const goal = readStepGoal(uid, profile.stepGoal);
+  const today = dayKey(new Date());
+  const live = stepsKnownFor(uid, today);
+  if (live !== null && live !== undefined) history[today] = Math.max(history[today] ?? 0, live);
+  return new Set(Object.entries(history).filter(([, n]) => n >= goal).map(([k]) => k));
+};
+
+/** Days in a row ending today (today counted when done), and the run before today. */
+export const runOf = (done: Set<string>, now = new Date()): { count: number; prev: number } => {
+  const back = (n: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  let prev = 0;
+  while (prev < LOOKBACK_DAYS && done.has(back(prev + 1))) prev += 1;
+  const count = done.has(back(0)) ? prev + 1 : prev;
+  return { count, prev };
+};
+
+const weekOf = (done: Set<string>, now = new Date()): WeekDay[] =>
+  Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+    const key = dayKey(date);
+    return { key, date, state: done.has(key) ? 'done' : 'missed' };
+  });
+
+const seenKey = (uid: string, kind: CatKind) => `ff_cat_seen_${uid}_${kind}`;
+const badgeKey = (uid: string, kind: CatKind) => `ff_cat_badge_${uid}_${kind}`;
+
+/** Marks today's category streak screen as shown (the next win of this kind today skips it). */
+export const markCatSeen = (uid: string, kind: CatKind): void => write(seenKey(uid, kind), dayKey(new Date()));
+/** Marks the badge as owned: later badge screens say "Powered Up!" instead of "Unlocked!". */
+export const markBadgeOwned = (uid: string, kind: CatKind): void => write(badgeKey(uid, kind), '1');
+export const badgeOwned = (uid: string, kind: CatKind): boolean => read(badgeKey(uid, kind)) === '1';
+
+const build = (uid: string, kind: CatKind, done: Set<string>): CatStreak => {
+  const { count, prev } = runOf(done);
+  const today = dayKey(new Date());
+  return {
+    kind,
+    count,
+    prev,
+    week: weekOf(done),
+    firstToday: done.has(today) && read(seenKey(uid, kind)) !== today,
+    everBadge: badgeOwned(uid, kind),
+  };
+};
+
+const doneDays = (profile: UserProfile, kind: CatKind): Promise<Set<string>> =>
+  kind === 'steps' ? stepDays(profile) : daysWith(profile.uid, kind === 'meal' ? 'meals' : 'workouts');
+
+export const loadCatStreak = async (profile: UserProfile, kind: CatKind): Promise<CatStreak> => {
+  const done = await doneDays(profile, kind).catch(() => new Set<string>());
+  return build(profile.uid, kind, done);
+};
+
+export const loadAllCatStreaks = async (profile: UserProfile): Promise<Record<CatKind, CatStreak>> => {
+  const [workout, meal, steps] = await Promise.all(CAT_KINDS.map((k) => loadCatStreak(profile, k)));
+  return { workout, meal, steps };
+};

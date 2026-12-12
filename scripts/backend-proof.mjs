@@ -938,5 +938,73 @@ section('15 · Streak combo x5 and full-day x10 (owner, 2026-12-12)');
   check('a signed-out caller cannot claim a bonus', (await callErr('claimDayBonus', {})) === 'functions/unauthenticated');
 }
 
+// =============================================================================
+section('16 · Quest chests, Trifecta and the 2x XP boost (owner, 2026-12-13)');
+{
+  const eve = await newUser('eve');
+  await seedUser(eve, {});
+  const tz = 8;
+  const day = new Date(Date.now() + tz * 3_600_000).toISOString().slice(0, 10);
+  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const now = ts.now();
+
+  const q0 = await call('claimQuestChest', { kind: 'meal' });
+  check('CONTROL: no meals yet, the meal chest pays nothing', q0.awarded === 0 && q0.notDone === true, JSON.stringify(q0));
+  await adb.doc('meals/eveMeal1').set({ userId: eve, calories: 900, timestamp: now });
+  const q1 = await call('claimQuestChest', { kind: 'meal' });
+  check('CONTROL: one 900 kcal meal is not the meal mission yet, no Silver chest', q1.awarded === 0 && q1.notDone === true, JSON.stringify(q1));
+  for (let i = 2; i <= 3; i++) await adb.doc(`meals/eveMeal${i}`).set({ userId: eve, calories: 900, timestamp: now });
+  const qm = await call('claimQuestChest', { kind: 'meal' });
+  check('calories on target completes the meal mission: the Silver chest pays exactly 20', qm.awarded === 20, JSON.stringify(qm));
+  const q2 = await call('claimQuestChest', { kind: 'meal' });
+  check('later meals get no chest: it pays once a day', q2.awarded === 0 && q2.duplicate === true, JSON.stringify(q2));
+  check('an unknown quest kind is refused', (await callErr('claimQuestChest', { kind: 'gems' })) === 'functions/invalid-argument');
+
+  const t0 = await call('claimTrifecta', {});
+  check('CONTROL: no workout or steps yet, no Trifecta', t0.chest === 0 && t0.bonus === 0 && t0.missing?.includes('workout'), JSON.stringify(t0));
+  await adb.doc('workouts/eveWorkout').set({ userId: eve, duration: 30, timestamp: now });
+  const qw = await call('claimQuestChest', { kind: 'workout' });
+  check('a workout: the Bronze chest pays exactly 15', qw.awarded === 15, JSON.stringify(qw));
+  await adb.doc(`step_days/${eve}_${day}`).set({ userId: eve, day, steps: 10000 });
+  const qs = await call('claimQuestChest', { kind: 'steps' });
+  check('step goal: the Gold chest pays exactly 25', qs.awarded === 25, JSON.stringify(qs));
+
+  const before = (await adb.doc(`users/${eve}`).get()).data().points;
+  const t1 = await call('claimTrifecta', {});
+  check('all 3 missions: Grand Chest 100 + Trifecta bonus 100', t1.chest === 100 && t1.bonus === 100 && t1.points === before + 200, JSON.stringify(t1));
+  check('the boost runs about 30 minutes', t1.boostUntil > Date.now() + 29 * 60_000 && t1.boostUntil < Date.now() + 31 * 60_000, String(t1.boostUntil));
+  const u1 = (await adb.doc(`users/${eve}`).get()).data();
+  check('the boost is stored server-side, with tomorrow\'s first award', u1.xpBoostUntil === t1.boostUntil && u1.xpBoostNextDay === next, JSON.stringify({ a: u1.xpBoostUntil, b: u1.xpBoostNextDay }));
+  const t2 = await call('claimTrifecta', {});
+  check('the Trifecta pays once a day', t2.chest === 0 && t2.duplicate === true, JSON.stringify(t2));
+
+  await adb.doc('water_logs/eveWater').set({ userId: eve, amount: 500 });
+  const w = await call('awardXp', { reason: 'water', refId: 'eveWater' });
+  check('while boosted an award doubles on top of the multiplier', w.boost === 2 && w.awarded === w.base * w.multiplier * 2, JSON.stringify(w));
+  const dayDoc = (await adb.doc(`users/${eve}/xp_days/${day}`).get()).data();
+  check('the boost extra stays out of the day\'s paid (x10 top-up intact)', dayDoc.boostExtra === w.awarded / 2, JSON.stringify(dayDoc));
+
+  await adb.doc(`users/${eve}`).update({ xpBoostUntil: Date.now() - 1000 });
+  await adb.doc('water_logs/eveWater2').set({ userId: eve, amount: 500 });
+  const w2 = await call('awardXp', { reason: 'water', refId: 'eveWater2' });
+  check('CONTROL: once the boost ends, no doubling', !w2.boost && w2.awarded === w2.base * w2.multiplier, JSON.stringify(w2));
+
+  const { updateDoc: cupdate } = await import('firebase/firestore');
+  const forged = await cupdate(cdoc(cdb, 'users', eve), { xpBoostUntil: Date.now() + 9e9 }).then(() => 'ok').catch((e) => e?.code);
+  check('the app cannot give itself a boost', forged === 'permission-denied', String(forged));
+
+  let leaguePts = null;
+  const want = (await adb.doc(`users/${eve}`).get()).data().points;
+  for (let i = 0; i < 40 && leaguePts !== want; i++) {
+    const st = (await adb.doc(`league_status/${eve}`).get()).data();
+    if (st?.groupId) leaguePts = (await adb.doc(`league_groups/${st.groupId}/members/${eve}`).get()).data()?.points ?? null;
+    if (leaguePts !== want) await new Promise((r) => setTimeout(r, 500));
+  }
+  check('the league got the chests and the Trifecta bonus too', leaguePts === want, `league=${leaguePts} points=${want}`);
+  await signOut(auth);
+  check('a signed-out caller cannot claim a chest', (await callErr('claimQuestChest', { kind: 'meal' })) === 'functions/unauthenticated');
+  check('a signed-out caller cannot claim the Trifecta', (await callErr('claimTrifecta', {})) === 'functions/unauthenticated');
+}
+
 console.log(`\n${C.b}Result: ${fail ? C.r : C.g}${pass}/${pass + fail}${C.x}${C.b} checks passed${C.x}`);
 process.exit(fail ? 1 : 0);

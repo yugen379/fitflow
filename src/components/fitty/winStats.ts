@@ -7,6 +7,10 @@ export interface WinStats {
   sets?: number;
   steps?: number;
   km?: number;
+  /** A meal: its protein in grams (owner spec 2026-12-13, the third summary card). */
+  protein?: number;
+  /** A workout: share of the planned exercises that were logged, 0-100. */
+  completion?: number;
   /** Server-awarded XP for this record; null when it could not be awarded now. */
   xp?: Promise<{ awarded: number; capped?: boolean; duplicate?: boolean } | null>;
 }

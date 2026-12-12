@@ -423,6 +423,8 @@ export const Workout: React.FC = () => {
         minutes: Math.max(1, Math.round(timer / 60)),
         kcal: Math.max(1, cals),
         sets: finalLogs.reduce((n, log) => n + (Number(log.sets) || 0), 0),
+        // the summary's Completion % ("Perfect Workout!" at 100)
+        ...(stack.length ? { completion: Math.min(100, Math.round((new Set(finalLogs.map((l) => l.exerciseId)).size / stack.length) * 100)) } : {}),
         xp: awardFor(String(savedId)),
       });
       if (savedId && savedId !== 'queued' && savedId !== 'offline-queued') setSavedId(String(savedId));

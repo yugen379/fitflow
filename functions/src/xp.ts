@@ -24,7 +24,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
 import {
-  FULL_DAY_MULT, calorieTargetFor, comboWindow, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
+  FULL_DAY_MULT, caloriesReached, calorieTargetFor, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
   type FullDayMissing,
 } from "./comboCore";
 import { formCheckXpForRecord } from "./formCheckXp";
@@ -183,6 +183,8 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
     let base = 0;
     let mult = 1;
     let capped = false;
+    let boost = 1;
+    let usedNextDayBoost = false;
     let badge: string | null = null;
     const day = localDay(u.tzOffsetHours);
     const dayRef = userRef.collection("xp_days").doc(day);
@@ -214,12 +216,21 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
       base = Math.min(earned, room);
       capped = earned > room;
       mult = multiplierFor(today?.fullDay === true, before.map((s) => s.exists));
-      xp = base * mult;
+      // Order: daily cap on the base -> combo/full-day multiplier -> 2x boost.
+      // The boost's extra is kept OUT of the day's `paid`, so the full-day x10
+      // top-up (base x10 - paid) is never eaten by a boost.
+      if (base > 0) {
+        if (boostActiveAt(u, Date.now())) boost = 2;
+        else if (u.xpBoostNextDay === day) { boost = 2; usedNextDayBoost = true; }
+      }
+      const paidNow = base * mult;
+      xp = paidNow * boost;
       if (base > 0) {
         tx.set(dayRef, {
           [reason]: used + base,
           base: baseOfDay(today) + base,
-          paid: paidOfDay(today) + xp,
+          paid: paidOfDay(today) + paidNow,
+          ...(boost > 1 ? { boostExtra: (Number(today?.boostExtra) || 0) + (xp - paidNow) } : {}),
         }, { merge: true });
       }
     }
@@ -228,12 +239,15 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
     tx.set(ledgerRef, {
       reason, refId, xp, day,
       ...(reason === "onboarding" || reason === "badge" ? {} : { base, mult }),
+      ...(boost > 1 ? { boost } : {}),
       at: FieldValue.serverTimestamp(),
     });
 
     const nextPoints = points + xp;
     const update: Record<string, any> = { points: nextPoints, level: levelFor(nextPoints) };
     if (badge) update.badges = FieldValue.arrayUnion(badge);
+    // "Tomorrow's first session" is one award: spent once used.
+    if (usedNextDayBoost) update.xpBoostNextDay = FieldValue.delete();
     tx.update(userRef, update);
 
     return {
@@ -243,6 +257,7 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
       ...(capped ? { capped: true } : {}),
       ...(badge ? { badgeGranted: true } : {}),
       ...(reason === "onboarding" || reason === "badge" ? {} : { base, multiplier: mult }),
+      ...(boost > 1 ? { boost } : {}),
     };
   });
 };
@@ -287,23 +302,8 @@ export const claimDayBonusFor = async (uid: string): Promise<DayBonusResult> => 
       return { awarded: 0, points, level: levelFor(points), duplicate: true, multiplier: FULL_DAY_MULT };
     }
 
-    const start = localDayStartMs(day, off);
-    const range = (col: string) => db.collection(col).where("userId", "==", uid)
-      .where("timestamp", ">=", new Date(start)).where("timestamp", "<", new Date(start + 86_400_000));
-    const [meals, workouts, steps] = await Promise.all([
-      tx.get(range("meals")),
-      tx.get(range("workouts")),
-      tx.get(db.doc(`step_days/${uid}_${day}`)),
-    ]);
-    const consumed = meals.docs.reduce((s, d) => s + (Number(d.data().calories) || 0), 0);
-    const weekday = new Date(start + off * 3_600_000).getUTCDay();
-    const missing = missingForFullDay({
-      workouts: workouts.size,
-      consumed,
-      target: calorieTargetFor(u, weekday),
-      steps: Number(steps.data()?.steps) || 0,
-      stepGoal: u.stepGoal,
-    });
+    const f = await dayFacts(tx, uid, u, day, off);
+    const missing = missingForFullDay(f);
     if (missing.length) return { awarded: 0, points, level: levelFor(points), missing };
 
     const today = daySnap.data();
@@ -346,4 +346,144 @@ export const awardXp = onCall(INTERACTIVE, async (request): Promise<XpResult> =>
     try { await markFriendStreaksActed(uid); } catch (e) { console.error("friend streak mark failed", uid, e); }
   }
   return result;
+});
+
+// ── Celebration rewards (owner spec, 2026-12-13) ───────────────────────────
+// Energy on screen is this XP. The client never names an amount.
+
+export const BOOST_MS = 30 * 60_000;
+export const QUEST_CHEST_XP = { workout: 15, meal: 20, steps: 25 } as const;
+export const TRIFECTA_CHEST_XP = 100;
+export const TRIFECTA_BONUS_XP = 100;
+export type QuestKind = keyof typeof QUEST_CHEST_XP;
+const QUEST_KINDS = Object.keys(QUEST_CHEST_XP) as QuestKind[];
+/** The meal quest is the meal MISSION: today's calories on target, the same check as the full day.
+ * Owner, 2026-12-13: the first meal of the day opens only the common log chest (no extra XP);
+ * later meals open nothing; the meal flow and its chest come when the meal mission completes. */
+
+const boostActiveAt = (u: Record<string, any>, now: number): boolean =>
+  typeof u.xpBoostUntil === "number" && now < u.xpBoostUntil;
+
+interface DayFacts { workouts: number; meals: number; consumed: number; target: number; steps: number; stepGoal: unknown }
+
+/** Today's real activity, read inside the transaction (shared by the full-day, quest and trifecta claims). */
+const dayFacts = async (tx: FirebaseFirestore.Transaction, uid: string, u: Record<string, any>, day: string, off: number): Promise<DayFacts> => {
+  const start = localDayStartMs(day, off);
+  const range = (col: string) => db.collection(col).where("userId", "==", uid)
+    .where("timestamp", ">=", new Date(start)).where("timestamp", "<", new Date(start + 86_400_000));
+  const [meals, workouts, steps] = await Promise.all([
+    tx.get(range("meals")),
+    tx.get(range("workouts")),
+    tx.get(db.doc(`step_days/${uid}_${day}`)),
+  ]);
+  const consumed = meals.docs.reduce((s, d) => s + (Number(d.data().calories) || 0), 0);
+  const weekday = new Date(start + off * 3_600_000).getUTCDay();
+  return {
+    workouts: workouts.size, meals: meals.size, consumed,
+    target: calorieTargetFor(u, weekday),
+    steps: Number(steps.data()?.steps) || 0,
+    stepGoal: u.stepGoal,
+  };
+};
+
+export const questDone = (kind: QuestKind, f: DayFacts): boolean =>
+  kind === "workout" ? f.workouts >= 1
+    : kind === "meal" ? caloriesReached(f.consumed, f.target)
+      : f.steps >= clampStepGoal(f.stepGoal);
+
+const clampedOffset = (u: Record<string, any>): number =>
+  Math.min(14, Math.max(-12, typeof u.tzOffsetHours === "number" && Number.isFinite(u.tzOffsetHours) ? u.tzOffsetHours : 0));
+
+export interface QuestChestResult { awarded: number; points: number; level: number; duplicate?: boolean; notDone?: boolean }
+
+/**
+ * A category's daily quest chest: workout 15, meal 20 (when the meal mission, calories on target, completes; owner 2026-12-13), steps 25 XP, once per
+ * kind per local day, only when that quest is really done today. Ledger
+ * `quest_<kind>_<day>`, so the league trigger counts it like any award.
+ * Not multiplied: a fixed chest amount is what the screen promises.
+ */
+export const claimQuestChestFor = async (uid: string, kind: QuestKind): Promise<QuestChestResult> => {
+  const userRef = db.doc(`users/${uid}`);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) throw new HttpsError("not-found", "Profile not found");
+    const u = userSnap.data() as Record<string, any>;
+    const points = Number(u.points) || 0;
+    const off = clampedOffset(u);
+    const day = localDay(off);
+    const ledgerRef = userRef.collection("xp_awards").doc(`quest_${kind}_${day}`);
+    const ledger = await tx.get(ledgerRef);
+    if (ledger.exists) return { awarded: 0, points, level: levelFor(points), duplicate: true };
+    const f = await dayFacts(tx, uid, u, day, off);
+    if (!questDone(kind, f)) return { awarded: 0, points, level: levelFor(points), notDone: true };
+    const xp = QUEST_CHEST_XP[kind];
+    tx.set(ledgerRef, { reason: "quest", refId: `${kind}_${day}`, xp, day, at: FieldValue.serverTimestamp() });
+    const nextPoints = points + xp;
+    tx.update(userRef, { points: nextPoints, level: levelFor(nextPoints) });
+    return { awarded: xp, points: nextPoints, level: levelFor(nextPoints) };
+  });
+};
+
+export interface TrifectaResult {
+  chest: number; bonus: number; points: number; level: number;
+  /** ms epoch the 2x boost runs until (0 when nothing was paid now). */
+  boostUntil: number;
+  duplicate?: boolean; missing?: FullDayMissing[];
+}
+
+/**
+ * All three daily missions complete (the same check as the full-day x10):
+ * the Grand Chest (+100) and the Trifecta bonus (+100), once per local day,
+ * as one ledger entry `trifecta_<day>` (xp 200) for the league trigger.
+ * Starts the 2x XP boost: 30 minutes from now, and tomorrow's first award.
+ */
+export const claimTrifectaFor = async (uid: string): Promise<TrifectaResult> => {
+  const userRef = db.doc(`users/${uid}`);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) throw new HttpsError("not-found", "Profile not found");
+    const u = userSnap.data() as Record<string, any>;
+    const points = Number(u.points) || 0;
+    const off = clampedOffset(u);
+    const day = localDay(off);
+    const ledgerRef = userRef.collection("xp_awards").doc(`trifecta_${day}`);
+    const ledger = await tx.get(ledgerRef);
+    const nothing = { chest: 0, bonus: 0, points, level: levelFor(points) };
+    if (ledger.exists) {
+      return { ...nothing, duplicate: true, boostUntil: typeof u.xpBoostUntil === "number" ? u.xpBoostUntil : 0 };
+    }
+    const f = await dayFacts(tx, uid, u, day, off);
+    const missing = missingForFullDay(f);
+    if (missing.length) return { ...nothing, boostUntil: 0, missing };
+    const xp = TRIFECTA_CHEST_XP + TRIFECTA_BONUS_XP;
+    const boostUntil = Date.now() + BOOST_MS;
+    tx.set(ledgerRef, {
+      reason: "trifecta", refId: day, xp, day,
+      chest: TRIFECTA_CHEST_XP, bonus: TRIFECTA_BONUS_XP,
+      at: FieldValue.serverTimestamp(),
+    });
+    const nextPoints = points + xp;
+    tx.update(userRef, {
+      points: nextPoints, level: levelFor(nextPoints),
+      xpBoostUntil: boostUntil,
+      xpBoostNextDay: dayBefore(day, -1),
+    });
+    return { chest: TRIFECTA_CHEST_XP, bonus: TRIFECTA_BONUS_XP, points: nextPoints, level: levelFor(nextPoints), boostUntil };
+  });
+};
+
+export const claimQuestChest = onCall(INTERACTIVE, async (request): Promise<QuestChestResult> => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
+  const kind = (request.data || {}).kind;
+  if (typeof kind !== "string" || !QUEST_KINDS.includes(kind as QuestKind)) {
+    throw new HttpsError("invalid-argument", "Unknown quest");
+  }
+  return claimQuestChestFor(uid, kind as QuestKind);
+});
+
+export const claimTrifecta = onCall(INTERACTIVE, async (request): Promise<TrifectaResult> => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
+  return claimTrifectaFor(uid);
 });

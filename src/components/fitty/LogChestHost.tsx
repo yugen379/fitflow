@@ -12,12 +12,23 @@ import { t } from '../../i18n/i18n';
 import { dayKey } from '../../services/retentionUtils';
 import { XP_AWARDED_EVENT, comboToday, type XpAwardedDetail } from '../../services/xpService';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
-import { setVictoryOpen } from './fittyVictory';
+import { celebrateTask, setVictoryOpen } from './fittyVictory';
+import { winStatsFor } from './winStats';
 import { loadWinData } from './winData';
 import { sfx } from './winSfx';
 import { showSticker } from './stickerBus';
 
-const SMALL = new Set(['meal', 'water', 'wellness']);
+// Meals (owner, 2026-12-13, final rule):
+//   1. the FIRST meal of the day opens only the common chest here (today's XP, nothing extra);
+//   2. later meals open nothing;
+//   3. the meal that COMPLETES the meal mission (calories on target) plays the full meal
+//      flow in the victory stage (summary, streak, badge, mission chest), then the Grand
+//      Finale when all three missions are done. If the first meal also completes the
+//      mission, only the full flow plays (its chest replaces the common one).
+const SMALL = new Set(['water', 'wellness']);
+const readKey = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const writeKey = (key: string, v: string): void => { try { localStorage.setItem(key, v); } catch { /* private mode */ } };
+const missionMealDone = (state: string | undefined): boolean => state === 'done' || state === 'over';
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 const readNumber = (key: string): number | null => {
   try { const raw = localStorage.getItem(key); const n = raw === null ? NaN : Number(raw); return Number.isFinite(n) ? n : null; } catch { return null; }
@@ -62,8 +73,10 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
   // one-tap chest used to open AND close it at once (owner, 2026-12-12: "the
   // chest came and it didn't even open, the page closed").
   const openedAt = useRef(0);
+  // Owner (2026-12-13): the Energy comes out and hovers; Continue sends it to the counter, then the page closes.
+  const [fly, setFly] = useState(false);
   const press = () => {
-    if (open) { if (Date.now() - openedAt.current >= CHEST_CLOSE_MS) onClose(); return; }
+    if (open) { if (Date.now() - openedAt.current >= CHEST_CLOSE_MS) setFly(true); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     if (repeat) tapCount.current = CHEST_TAPS - 1;
     const next = ++tapCount.current;
@@ -85,7 +98,7 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
       style={{ background: '#000' }}>
       <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center">
-        <ChestScreen xpToday={xpToday} total={total} taps={taps} open={open} onTap={press} streak={streak} earned={earned} combo={combo} />
+        <ChestScreen xpToday={xpToday} total={total} taps={taps} open={open} onTap={press} streak={streak} earned={earned} combo={combo} flyNow={open ? fly : false} onFlown={onClose} />
       </div>
       {/* Continue rises in only once the reveal has played (a tap before it did nothing) */}
       <motion.button key={open ? 'go' : 'tap'} type="button" onClick={press} className="btn-slab h-[52px] w-full max-w-xs shrink-0"
@@ -100,11 +113,48 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
 export const LogChestHost: React.FC = () => {
   const [queue, setQueue] = useState<Win[]>([]);
   const seq = useRef(0);
+  const { profile } = useAuth();
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   useEffect(() => {
     const onAward = (e: Event) => {
       const d = (e as CustomEvent<XpAwardedDetail>).detail;
       // every log, also one past the daily XP cap: the chest then shows the day so far
-      if (!d || !SMALL.has(d.reason)) return;
+      if (!d) return;
+      if (d.reason === 'meal') {
+        const prof = profileRef.current;
+        const uid = prof?.uid ?? '';
+        if (!uid || !prof) return;
+        const today = dayKey(new Date());
+        // the meal's numbers (dataService) join the XP the server just paid
+        const stats = { ...(winStatsFor('meal') ?? {}), xp: Promise.resolve({ awarded: d.awarded, capped: d.awarded <= 0 }) };
+        const firstChest = readKey(`ff_meal_chest_${uid}`) !== today;
+        const missionShown = readKey(`ff_meal_mission_${uid}`) === today;
+        const commonChest = () => {
+          if (!firstChest || readKey(`ff_meal_chest_${uid}`) === today) return;
+          writeKey(`ff_meal_chest_${uid}`, today);
+          const n = ++seq.current;
+          setQueue((q) => [...q, { n, reason: d.reason, awarded: d.awarded, points: d.points ?? null, multiplier: d.multiplier }]);
+        };
+        if (missionShown) return; // later meals after the mission: nothing
+        // Did this meal complete the meal mission? Read today once the meal has landed
+        // (once more 1.5 s later if the total had not caught up yet).
+        const check = (retry: boolean): void => {
+          void loadWinData(prof).then((w) => {
+            if (readKey(`ff_meal_mission_${uid}`) === today) return;
+            const cal = w.mission?.tasks.find((task) => task.id === 'calories');
+            if (missionMealDone(cal?.state)) {
+              writeKey(`ff_meal_mission_${uid}`, today);
+              writeKey(`ff_meal_chest_${uid}`, today);
+              celebrateTask('meal', stats);
+            } else if (retry) window.setTimeout(() => check(false), 1500);
+            else commonChest();
+          }).catch(() => { if (retry) window.setTimeout(() => check(false), 1500); else commonChest(); });
+        };
+        check(true);
+        return;
+      }
+      if (!SMALL.has(d.reason)) return;
       const n = ++seq.current;
       setQueue((q) => [...q, { n, reason: d.reason, awarded: d.awarded, points: d.points ?? null, multiplier: d.multiplier }]);
     };

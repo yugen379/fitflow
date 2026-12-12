@@ -1,0 +1,64 @@
+You're on a {n}-day workout streak!
+{n} days of healthy tracking!
+{n}-day step streak!
+Daily streak
+WORKOUT BADGE UNLOCKED!
+NUTRITION BADGE UNLOCKED!
+STEPS BADGE UNLOCKED!
+Workout Badge Powered Up!
+Nutrition Badge Powered Up!
+Steps Badge Powered Up!
+{n} days to the next badge colour
+Top badge colour reached
+{n}-Day Streak • Badge color evolved based on your streak!
+2x XP BOOST ACTIVATED!
+Earn double XP on all workouts, meals, and steps for the next 30 minutes (or tomorrow's first session).
+Active until {time}
+Grand Chest opened!
+Grand Chest
+Open the Grand Chest
+Energy
+XP Boost
+Getting your rewards…
+Tap the chest!
+Weekly League
++{n} XP
+Trifecta Bonus lands in your weekly total.
+Loading your league…
+Your league opens as soon as the server counts this XP.
+You
+▲ PROMOTION ZONE
+Up {n} places to #{rank}!
+Super Streak
+ALL DAILY MISSIONS COMPLETE!
+Trifecta Lockup & Super Streak Ignited!
+OPEN GRAND CHEST
+Try again
+CLAIM REWARDS
+CONTINUE
+Couldn't reach the server. Your Grand Chest is saved for today: try again when you're online.
+Skip for now
+Sound on
+Sound off
+Bronze Chest
+Silver Chest
+Gold Chest
+Grand Chest
+Energy earned
+Equip & continue
+Perfect Workout!
+Workout Complete!
+Macro Target Hit!
+Meal Logged!
+Step Goal Smashed!
+Completed
+kcal burned
+Meal kcal
+Protein
+Complete 1 workout
+Log 3 meals
+Walk {n} steps
+Daily Quest
+Perfect Trifecta Day!
+Come back tomorrow to keep your streak alive and evolve your badges.
+Super

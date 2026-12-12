@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Snowflake } from 'lucide-react';
+import { Check, Flame, Footprints, PieChart, Snowflake, Target, UtensilsCrossed, Zap } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
@@ -420,6 +420,109 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
           );
         })}
       </ul>
+    </div>
+  );
+};
+
+// ── Owner spec (2026-12-13): the per-activity summary and quest card ───────────
+type CatKind = 'workout' | 'meal' | 'steps';
+const CARD = '#12161B';
+
+/**
+ * Screen 1 of every activity flow: Fitty celebrates centre screen, a bold header,
+ * then three stat cards pop in from left to right with a small bounce. The three
+ * cards are the owner's spec (XP / Completion / kcal; XP / meal kcal / protein;
+ * XP / steps / kcal); missing numbers show as a dash, never a made-up value.
+ */
+export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = ({ kind, stats, streak, mission, cheer = false }) => {
+  useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
+  const [calm] = useState(reducedMotion);
+  const [xp, setXp] = useState<number | null>(null);
+  const [xpNote, setXpNote] = useState('');
+  useEffect(() => {
+    let live = true;
+    stats?.xp?.then((r) => {
+      if (!live) return;
+      if (!r) setXpNote(t('XP syncs when you are online'));
+      else if (r.capped && !r.awarded) setXpNote(t('Daily XP limit reached'));
+      setXp(r?.awarded ?? 0);
+    }).catch(() => { if (live) setXp(0); });
+    return () => { live = false; };
+  }, [stats]);
+  const calories = mission?.tasks.find((task) => task.id === 'calories');
+  const completion = stats?.completion ?? (kind === 'workout' ? 100 : undefined);
+  const title = kind === 'workout'
+    ? (completion === 100 ? t('Perfect Workout!') : t('Workout Complete!'))
+    : kind === 'meal'
+      ? (calories?.state === 'done' ? t('Macro Target Hit!') : t('Meal Logged!'))
+      : t('Step Goal Smashed!');
+  const n = (v: number | undefined) => (v === undefined ? null : v);
+  const cards: Array<{ key: string; icon: React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
+    { key: 'xp', icon: <Zap size={20} aria-hidden="true" />, value: xp, prefix: '+', label: 'XP', gold: true },
+    ...(kind === 'workout' ? [
+      { key: 'done', icon: <Target size={20} aria-hidden="true" />, value: n(completion), suffix: '%', label: t('Completed') },
+      { key: 'kcal', icon: <Flame size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('kcal burned') },
+    ] : kind === 'meal' ? [
+      { key: 'kcal', icon: <UtensilsCrossed size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('Meal kcal') },
+      { key: 'protein', icon: <PieChart size={20} aria-hidden="true" />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
+    ] : [
+      { key: 'steps', icon: <Footprints size={20} aria-hidden="true" />, value: n(stats?.steps), label: t('Steps') },
+      { key: 'kcal', icon: <Flame size={20} aria-hidden="true" />, value: n(stats?.kcal), label: t('kcal burned') },
+    ]),
+  ];
+  useBeats(cards.map((_, i) => [650 + i * 140, () => { sfx.pop(i); void haptic('light'); }] as const));
+  useEffect(() => { if (xp) { sfx.chime(); void haptic('medium'); } }, [xp]);
+
+  return (
+    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={kind}>
+      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
+        <div style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
+          <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react={kind === 'meal' ? 'point' : 'punch'} reactKey={1} interactive={false} className="w-full h-full" />
+        </div>
+      </motion.div>
+      <motion.h2 {...squash(calm, 0.14)} className="font-display text-4xl font-bold leading-none text-center" style={{ color: WHITE, originY: 1 }}>{title}</motion.h2>
+      <div className="mt-6 grid grid-cols-3 gap-2" data-testid="win-summary-cards">
+        {cards.map((card, i) => (
+          <motion.div key={card.key}
+            initial={calm ? false : { opacity: 0, x: -24, scale: 0.6 }} animate={{ opacity: 1, x: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 14, mass: 0.7, delay: calm ? 0 : 0.55 + i * 0.14 }}
+            className="rounded-[10px] px-3 py-3"
+            style={{ background: CARD, border: `1px solid ${card.gold && xp ? GOLD : LINE}` }}>
+            <span style={{ color: card.gold ? GOLD : LIME }}>{card.icon}</span>
+            <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
+              {card.value === null ? '–' : <>{card.prefix}<AnimatedNumber value={card.value} duration={900} format={(v) => Math.round(v).toLocaleString()} />{card.suffix}</>}
+            </p>
+            <p className="mt-1 text-xs font-semibold" style={{ color: DIM }}>{card.label}</p>
+          </motion.div>
+        ))}
+      </div>
+      {xpNote && <p className="mt-3 text-xs text-center" style={{ color: DIM }}>{xpNote}</p>}
+    </div>
+  );
+};
+
+/** Screen 4's quest card: the day's quest for this activity, its bar filling to where it now is. */
+export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, meals = 0, still }) => {
+  const task = mission?.tasks.find((x) => x.id === (kind === 'meal' ? 'calories' : kind));
+  // The meal quest is the meal mission: today's calories on target (done from 85%, over counts).
+  const target = task?.target ?? 1;
+  const met = task?.state === 'done' || task?.state === 'over';
+  const current = met ? target : Math.min(task?.current ?? 0, target);
+  void meals;
+  const pct = target ? Math.round((current / target) * 100) : 0;
+  const label = kind === 'workout' ? t('Complete 1 workout') : kind === 'meal' ? t('Hit your calorie target') : t('Walk {n} steps', { n: target.toLocaleString() });
+  return (
+    <div className="w-full max-w-sm pt-14" data-testid="win-quest-strip">
+      <p className="text-xs font-bold uppercase tracking-wide" style={{ color: DIM }}>{t('Daily Quest')}</p>
+      <div className="mt-1 flex items-baseline justify-between gap-3">
+        <p className="font-display text-xl font-bold" style={{ color: WHITE }}>{label}</p>
+        <p className="text-sm tabular-nums" style={{ color: DIM }}>{current.toLocaleString()} / {target.toLocaleString()}</p>
+      </div>
+      <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
+        <motion.div className="h-full w-full" style={{ background: pct >= 100 ? LIME : WHITE, clipPath: BAR }}
+          initial={{ x: still ? `${pct - 100}%` : '-100%' }} animate={{ x: `${pct - 100}%` }}
+          transition={still ? { duration: 0 } : { duration: 0.8, delay: 0.2, ease: [0.22, 1, 0.36, 1] }} />
+      </div>
     </div>
   );
 };

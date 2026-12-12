@@ -59,7 +59,7 @@ export const AnimatedNumber: React.FC<Props> = ({
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / scaled);
+      const p = Math.min(1, Math.max(0, (now - t0) / scaled));
       const next = from + (to - from) * easeOutCubic(p);
       displayRef.current = next;
       setDisplay(next);

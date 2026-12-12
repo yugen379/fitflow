@@ -14,7 +14,12 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
-import { claimFullDay, comboToday } from '../../services/xpService';
+import { claimFullDay, claimQuestChest, comboToday } from '../../services/xpService';
+import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
+import { CategoryStreakScreen } from './celebrate/CategoryStreakScreen';
+import { BadgeScreen } from './celebrate/BadgeScreen';
+import { QuestStrip, SummaryScreen } from './WinScreens';
+import type { ChestTier } from './ChestScreen';
 
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 import { XpCharge } from './XpCharge';
@@ -48,7 +53,14 @@ const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
   [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
 ];
 
-type Step = 'clip' | 'stats' | 'charge' | 'streak' | 'quests' | 'chest';
+// Owner spec (2026-12-13), per activity: summary, that activity's streak (first of
+// the day), its badge, its quest chest. The older charge / master-streak / quests /
+// daily-chest steps stay for the streak and evolve wins.
+type Step = 'clip' | 'stats' | 'charge' | 'streak' | 'quests' | 'chest' | 'summary' | 'catStreak' | 'badge' | 'quest';
+const QUEST_TIER: Record<CatKind, ChestTier> = { workout: 'bronze', meal: 'silver', steps: 'gold' };
+const asCat = (k: FittyTaskKind): CatKind | null => (k === 'workout' || k === 'meal' || k === 'steps' ? k : null);
+/** Opened by GrandFinaleHost: today's mission is complete. */
+export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
 const readNumber = (key: string): number | null => {
   try { const v = localStorage.getItem(key); return v === null ? null : Number(v); } catch { return null; }
 };
@@ -160,10 +172,11 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
  * when the whole mission is done, a chest. Each screen only appears when there
  * is something true to show on it.
  */
-export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose }) => {
+export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: leave }) => {
   const { profile } = useAuth();
   const uid = profile?.uid ?? '';
   const today = dayKey(new Date());
+  const cat = asCat(kind);
   const [still, setStill] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [ended, setEnded] = useState(false);
   const showStill = useCallback(() => setStill(true), []);
@@ -171,7 +184,29 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // evolution); after that, the win is a quick hit so it never feels like waiting.
   const [quick] = useState(() => kind !== 'evolve' && read(`ff_win_clip_${uid}`) === today);
   const [data, setData] = useState<WinData | null>(null);
-  const [stats] = useState(() => (kind === 'workout' || kind === 'steps' ? winStatsFor(kind) : null));
+  const [stats] = useState(() => (cat ? winStatsFor(kind) : null));
+  // This activity's own streak and badge (owner spec 2026-12-13).
+  // undefined while loading, null when there is none (or it gave up after 6 s)
+  const [catData, setCatData] = useState<CatStreak | null | undefined>(undefined);
+  useEffect(() => {
+    if (!profile || !cat) return;
+    let live = true;
+    const giveUp = window.setTimeout(() => { if (live) setCatData((d) => d ?? null); }, 6000);
+    loadCatStreak(profile, cat).then((d) => { if (live) setCatData(d); }).catch(() => {});
+    return () => { live = false; window.clearTimeout(giveUp); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, cat]);
+  // The quest chest: the server pays it once per activity a day, only when that quest is done.
+  // Meals (owner, 2026-12-13): this flow only runs for the meal that completed the meal
+  // mission (LogChestHost decides); its Silver chest is the server's meal-mission chest.
+  const [questReward, setQuestReward] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (!uid || (kind !== 'workout' && kind !== 'steps' && kind !== 'meal')) return;
+    let live = true;
+    claimQuestChest(uid, kind).then((r) => { if (live) setQuestReward(r && r.awarded > 0 ? r.awarded : null); }).catch(() => { if (live) setQuestReward(null); });
+    return () => { live = false; };
+  }, [uid, kind]);
+  const [fly, setFly] = useState(false);
   // Steps already shown, by name: a step that appears late (XP arriving after a
   // slow award) is shown next, and nothing already seen is ever shown again.
   const [passed, setPassed] = useState<Step[]>([]);
@@ -240,6 +275,16 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const xpToday = baseline === null ? 0 : Math.max(0, (profile?.points ?? 0) - baseline);
   const steps = useMemo<Step[]>(() => {
     if (kind === 'streak') return ['streak'];
+    if (cat) {
+      const flow: Step[] = cat === 'meal' ? [] : ['clip'];
+      flow.push('summary');
+      if (catData?.firstToday) flow.push('catStreak');
+      // A Perfect Week keeps its own screen (and its "Claim reward") the first time today.
+      if (streak > 0 && !seen.streak && !!data && isPerfectWeek(data.week)) flow.push('streak');
+      if (catData) flow.push('badge');
+      if ((questReward ?? 0) > 0) flow.push('quest');
+      return flow;
+    }
     const list: Step[] = ['clip'];
     if (stats) list.push('stats');
     if (gained > 0) list.push('charge');
@@ -250,25 +295,54 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       if (chestLevel >= 0 && chestLevel > seen.chest && xpToday > 0) list.push('chest');
     }
     return list;
-  }, [kind, stats, streak, seen, data, xpToday, gained, chestLevel]);
+  }, [kind, cat, catData, questReward, stats, streak, seen, data, xpToday, gained, chestLevel]);
   const remaining = steps.filter((s) => !passed.includes(s));
   const step = remaining[0] ?? steps[steps.length - 1];
   const last = remaining.length <= 1;
+  // Leaving with the whole mission done opens the Grand Finale, once a day.
+  const onClose = useCallback(() => {
+    leave();
+    if (!uid || read(`ff_grand_${uid}`) === today) return;
+    // The log that finished the last mission (a meal included) goes straight into the
+    // Grand Finale. If today's numbers had not loaded yet, they are read once more.
+    const grand = () => {
+      if (read(`ff_grand_${uid}`) === today) return;
+      write(`ff_grand_${uid}`, today);
+      window.setTimeout(() => window.dispatchEvent(new Event(GRAND_FINALE_EVENT)), 350);
+    };
+    if (data?.mission) { if (data.mission.complete) grand(); return; }
+    if (profile) void loadWinData(profile).then((d) => { if (d.mission?.complete) grand(); }).catch(() => {});
+  }, [leave, uid, data, today, profile]);
+  // A tap on what looks like the last screen while this activity's streak, badge or chest
+  // are still loading waits for them, instead of closing before they could show.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const id = window.setTimeout(() => setWaited(true), 6500); return () => window.clearTimeout(id); }, []);
+  const loadingMore = !!cat && !!uid && !waited && (catData === undefined || data === null || questReward === undefined);
+  const [wantNext, setWantNext] = useState(false);
   const advance = useCallback(() => {
+    if (last && loadingMore) { setWantNext(true); return; }
     if (last) onClose();
     else setPassed((p) => [...p, step]);
-  }, [last, onClose, step]);
+  }, [last, loadingMore, onClose, step]);
+  useEffect(() => {
+    if (!wantNext || loadingMore) return;
+    setWantNext(false);
+    advance();
+  }, [wantNext, loadingMore, advance]);
 
   useEffect(() => {
     if (step === 'streak' && data) {
       write(`ff_streak_screen_${uid}`, today);
       write(`ff_streak_revived_${uid}`, '');
     }
+    // the activity streak carries the master flame in its background: the master
+    // streak screen is not shown again today
+    if (step === 'catStreak') write(`ff_streak_screen_${uid}`, today);
     if (step === 'quests' && data?.mission) {
       const pct = Object.fromEntries(data.mission.tasks.map((task) => [task.id, task.pct]));
       write(`ff_quest_seen_${uid}`, JSON.stringify({ day: today, pct }));
     }
-  }, [step, data, uid, today]);
+  }, [step, data, uid, today, kind]);
 
   useBackHandler(true, onClose);
   const button = useRef<HTMLButtonElement | null>(null);
@@ -319,15 +393,34 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // Owner (2026-12-12): a perfect week ends on Duolingo's "Claim reward", but only when
   // a real reward (today's chest) is still ahead in this sequence. No chest, no promise.
   const perfectWeek = !!data && isPerfectWeek(data.week);
-  const rewardAhead = steps.includes('chest') && steps.indexOf('chest') > steps.indexOf(step);
+  const prize = steps.includes('quest') ? 'quest' : 'chest';
+  const rewardAhead = steps.includes(prize) && steps.indexOf(prize) > steps.indexOf(step);
   const claim = step === 'streak' && perfectWeek && rewardAhead;
   const chestClosed = step === 'chest' && !chestOpen;
   // The charge screen moves on by itself. A tap meant for it, arriving just
   // after, must not also skip the screen that replaced it.
   const movedAt = useRef(0);
   const chargeDone = () => { movedAt.current = Date.now(); advance(); };
+  // The quest chest opens by itself once the quest bar has filled (spec: bar fills,
+  // chest grows, shakes, lid pops), then its Energy hovers until Continue.
+  const [questOpenAt, setQuestOpenAt] = useState(0);
+  useEffect(() => {
+    if (step !== 'quest') return;
+    const id = window.setTimeout(() => {
+      setQuestOpenAt(Date.now());
+      sfx.shake(); void haptic('heavy');
+      window.setTimeout(() => { sfx.open(); }, 150);
+    }, still ? 0 : 1100);
+    return () => window.clearTimeout(id);
+  }, [step, still]);
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
+    if (step === 'quest') {
+      // Continue: the hovering balls fly to the counter; the next page follows when they land.
+      if (!questOpenAt || Date.now() - questOpenAt < CHEST_CLOSE_MS || fly) return;
+      setFly(true);
+      return;
+    }
     // an opened chest finishes its reveal before a tap can leave it
     if (step === 'chest' && chestOpen && Date.now() - movedAt.current < CHEST_CLOSE_MS) return;
     if (!chestClosed) { advance(); return; }
@@ -348,7 +441,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     window.setTimeout(() => { sfx.open(); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
-  const canShare = (step === 'stats' || step === 'streak') && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
+  const canShare = (step === 'stats' || step === 'streak' || step === 'summary' || step === 'catStreak') && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
 
   return (
     <div
@@ -358,6 +451,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       data-testid="fitty-victory"
       data-kind={kind}
       data-step={step}
+      data-steps={steps.join(",")}
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
       style={{ background: '#000' }}
     >
@@ -387,6 +481,18 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
         </>
       )}
+      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={kind === 'workout' && sound && !clipVoiced} />}
+      {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} />}
+      {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} />}
+      {step === 'quest' && cat && (
+        <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat}>
+          <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still} />
+          <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
+            streak={streak} earned={0} combo={1}
+            reward={questReward ?? 0} tier={QUEST_TIER[cat]}
+            flyNow={fly} onFlown={advance} />
+        </div>
+      )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced} />}
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
@@ -394,9 +500,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </motion.div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
-      <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
-        initial={chestOpen ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 3.4 : 0 }}>
+      <motion.div key={chestOpen ? 'claim' : questOpenAt ? 'quest' : step === 'quest' ? 'wait' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
+        initial={chestOpen || questOpenAt ? { y: 90, opacity: 0 } : step === 'quest' ? { opacity: 0 } : false} animate={{ y: 0, opacity: step === 'quest' && !questOpenAt ? 0 : 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen || questOpenAt ? CHEST_CLOSE_MS / 1000 : 0 }}>
         {canShare && (
           <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
             className="flex h-[52px] w-14 shrink-0 items-center justify-center rounded-[10px]"
@@ -404,8 +510,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             <Share2 size={20} aria-hidden="true" />
           </button>
         )}
-        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1" data-testid="fitty-victory-cta">
-          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : t('Continue')}
+        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1 uppercase tracking-wide" data-testid="fitty-victory-cta">
+          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
         </button>
       </motion.div>
     </div>

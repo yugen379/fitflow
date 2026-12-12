@@ -19,17 +19,17 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       if (localStorage.getItem(key) === null) localStorage.setItem(key, String(points));
     } catch { /* private mode */ }
   }, [uid, points]);
-  // Full-screen wins wait in line. Meals get no Fitty card (owner, 2026-12-10).
+  // Full-screen wins wait in line. Meals now play their own flow too (owner spec, 2026-12-13).
   const [queue, setQueue] = useState<FittyTaskKind[]>([]);
   const current = queue[0] ?? null;
 
   const push = useCallback((kind: FittyTaskKind) => {
-    if (kind === 'meal') return;
     setQueue((q) => {
       if (q.includes(kind)) return q;
-      // a workout or step win already carries its own streak screen (the evolve
-      // colour change included), so neither plays twice
-      if ((kind === 'streak' || kind === 'evolve') && q.some((k) => k === 'workout' || k === 'steps')) return q;
+      // an activity win already ignites the master streak behind its own streak
+      // screen, so the plain streak screen does not play twice. An evolution still
+      // gets its own screen: the activity flows show their own streak, not Fitty's new colour.
+      if (kind === 'streak' && q.some((k) => k === 'workout' || k === 'steps' || k === 'meal')) return q;
       return [...q, kind];
     });
     // He flexes once the win screens are gone (StickerHost waits for them).

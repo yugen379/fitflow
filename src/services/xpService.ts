@@ -29,6 +29,8 @@ export interface XpResult {
   base?: number;
   /** 1, 5 (5-day streak combo) or 10 (full day). */
   multiplier?: number;
+  /** 2 while the Trifecta 2x XP boost paid this award (on top of the multiplier). */
+  boost?: number;
 }
 
 // ── Streak combo (owner, 2026-12-12) ─────────────────────────────────────────
@@ -132,4 +134,67 @@ export const awardXp = async (userId: string, reason: XpReason, refId: string): 
   } catch (err) {
     reportSwallowed('xpService.awardXp', err, { userId, reason });
   }
+};
+
+// ── Celebration rewards (owner spec, 2026-12-13) ─────────────────────────────
+// The green Energy balls on the chests are this XP. The server checks the day
+// and pays; the app only shows what came back. No XP_AWARDED_EVENT here: these
+// are paid inside a celebration screen, which shows them itself.
+
+export type CatKind = 'workout' | 'meal' | 'steps';
+interface QuestChestServer { awarded: number; points: number; level: number; duplicate?: boolean; notDone?: boolean }
+interface TrifectaServer { chest: number; bonus: number; points: number; level: number; boostUntil: number; duplicate?: boolean; missing?: string[] }
+
+const callable = async <I, O>(name: string, data: I): Promise<O> => {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  return (await httpsCallable<I, O>(getFunctions(app), name)(data)).data;
+};
+
+/**
+ * A category's daily quest chest: workout 15, meal 20 (paid for the FIRST meal of
+ * the day; later meals get none, owner 2026-12-13), steps 25 XP, once per
+ * kind per day, only when the server sees that quest done today. awarded is 0
+ * when already claimed today or not done yet; null when the call failed.
+ */
+export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awarded: number; points: number } | null> => {
+  if (!uid) return null;
+  try {
+    const r = await callable<{ kind: CatKind }, QuestChestServer>('claimQuestChest', { kind });
+    return { awarded: r.awarded, points: r.points };
+  } catch (err) {
+    reportSwallowed('xpService.claimQuestChest', err, { uid, kind });
+    return null;
+  }
+};
+
+const BOOST_KEY = (uid: string) => `ff_xp_boost_${uid}`;
+/**
+ * All three missions done: the Grand Chest (+100) and the Trifecta bonus
+ * (+100), once a day, plus the 2x XP boost (30 minutes, and tomorrow's first
+ * award). chest/bonus are 0 when already paid today or the day is not complete
+ * on the server; null when the call failed.
+ */
+export const claimTrifecta = async (uid: string): Promise<{ chest: number; bonus: number; points: number; boostUntil: number } | null> => {
+  if (!uid) return null;
+  try {
+    const r = await callable<Record<string, never>, TrifectaServer>('claimTrifecta', {});
+    if (r.boostUntil > 0) { try { localStorage.setItem(BOOST_KEY(uid), String(r.boostUntil)); } catch { /* private mode */ } }
+    return { chest: r.chest, bonus: r.bonus, points: r.points, boostUntil: r.boostUntil };
+  } catch (err) {
+    reportSwallowed('xpService.claimTrifecta', err, { uid });
+    return null;
+  }
+};
+
+/**
+ * When the 2x XP boost ends (ms epoch), 0 if none. Read from the profile the
+ * server wrote (xpBoostUntil), else what this device was told by claimTrifecta.
+ */
+export const boostActiveUntil = (profile: { uid?: string } | null | undefined): number => {
+  if (!profile) return 0;
+  const fromServer = Number((profile as { xpBoostUntil?: unknown }).xpBoostUntil) || 0;
+  let local = 0;
+  if (profile.uid) { try { local = Number(localStorage.getItem(BOOST_KEY(profile.uid))) || 0; } catch { /* private mode */ } }
+  const until = Math.max(fromServer, local);
+  return until > Date.now() ? until : 0;
 };

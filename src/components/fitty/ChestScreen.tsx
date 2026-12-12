@@ -28,10 +28,14 @@ const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-mot
 // No Epic chest any more: the full day is the x10 combo instead.
 export type ChestLevel = 0 | 1;
 export type Combo = 1 | 5 | 10;
+export type ChestTier = 'bronze' | 'silver' | 'gold' | 'grand';
+const TIER_ART: Record<ChestTier, 0 | 1 | 2> = { bronze: 0, silver: 1, gold: 2, grand: 2 };
 const RARITY = ['common', 'rare'] as const;
 /** Flat backdrops for each rarity, and the colour of its name. */
 const BACKDROP = ['#141920', '#05281F'];
 const INK = ['#C9D1DD', '#5CF2C0'];
+/** A quest chest's name in its own metal. */
+const METAL = { bronze: '#CD7F32', silver: '#C9D1DD', gold: '#FFB800', grand: '#FFB800' } as const;
 /** The combo stamp: x5 in the app lime, x10 in chest gold. */
 const STAMP: Record<Combo, string> = { 1: LIME, 5: LIME, 10: '#FFB800' };
 
@@ -56,7 +60,16 @@ export const ChestScreen: React.FC<{
   streak?: number; earned?: ChestLevel;
   /** The multiplier the server paid today. */
   combo?: Combo;
-}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1 }) => {
+  /** A quest chest (owner spec 2026-12-13): the Energy this chest itself paid, shown as "+N". */
+  reward?: number;
+  /** A quest chest: its metal, which also names it. */
+  tier?: ChestTier;
+  /** Given: the balls hover after the lid until this turns true, then fly to the counter. */
+  flyNow?: boolean;
+  /** Every ball has reached the counter (after flyNow). */
+  onFlown?: () => void;
+}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown }) => {
+  const hold = flyNow === false;
   // The burst and the energy orb wear the streak tier colour, like Fitty.
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const [still] = useState(reducedMotion);
@@ -109,7 +122,7 @@ export const ChestScreen: React.FC<{
       ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfx.upgrade(1); })] : []),
       ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfx.upgrade(2); })] : []),
       at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_MS) + (combo > 1 ? 160 : 0), () => setRolled(true)),
-      at(SETTLED_MS, () => setArrived(XP_FLIGHTS)),
+      ...(hold ? [] : [at(SETTLED_MS, () => setArrived(XP_FLIGHTS))]),
     ];
     // The vibration score, on the same clock as the motion above.
     const stop = buzz([
@@ -120,7 +133,21 @@ export const ChestScreen: React.FC<{
       ...(combo === 10 ? [[X10_MS, 'heavy'] as const, [X10_MS + 90, 'heavy'] as const] : []),
     ]);
     return () => { ids.forEach((id) => window.clearTimeout(id)); stop(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, still, combo]);
+  // Continue pressed: the balls go now; the counter is right shortly after even with no frames.
+  const flownOnce = useRef(false);
+  const flown = useRef(onFlown);
+  flown.current = onFlown;
+  useEffect(() => {
+    if (!open || flyNow !== true) return;
+    if (still) { setArrived(XP_FLIGHTS); if (!flownOnce.current) { flownOnce.current = true; flown.current?.(); } return; }
+    const id = window.setTimeout(() => setArrived(XP_FLIGHTS), 1600);
+    return () => window.clearTimeout(id);
+  }, [open, flyNow, still]);
+  useEffect(() => {
+    if (flyNow === true && arrived >= XP_FLIGHTS && !flownOnce.current) { flownOnce.current = true; flown.current?.(); }
+  }, [arrived, flyNow]);
 
   const onArrive = (n: number) => {
     setArrived((a) => Math.max(a, n + 1));
@@ -131,11 +158,15 @@ export const ChestScreen: React.FC<{
 
   const floor = useRef<HTMLDivElement | null>(null);
   const counter = useRef<HTMLDivElement | null>(null);
-  const before = Math.max(0, total - xpToday);
+  const gain = paid ?? xpToday;
+  const before = Math.max(0, total - gain);
   const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
-  const label = rolled ? xpToday : base;
+  const label = paid !== undefined ? paid : rolled ? xpToday : base;
 
   const names = [t('Basic chest'), t('Good Day chest')];
+  const tierName: Record<ChestTier, string> = { bronze: t('Bronze Chest'), silver: t('Silver Chest'), gold: t('Gold Chest'), grand: t('Grand Chest') };
+  const art = tier ? TIER_ART[tier] : level;
+  const artOpen = tier ? TIER_ART[tier] : final;
   const hint = taps <= 0 ? t('Tap to power it up!') : t('One more!');
 
   return (
@@ -168,8 +199,8 @@ export const ChestScreen: React.FC<{
         {t('Chest unlocked')}
       </motion.h2>
       <motion.p key={level} initial={still || !level ? false : { scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
-        className="mt-1 font-display text-3xl font-bold leading-none text-center" style={{ color: INK[level] }}>
-        {names[level]}
+        className="mt-1 font-display text-3xl font-bold leading-none text-center" style={{ color: tier ? METAL[tier] : INK[level] }}>
+        {tier ? tierName[tier] : names[level]}
       </motion.p>
 
       <div className="relative mt-2" style={{ width: 'min(92vw, 360px, 46dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : onTap}>
@@ -189,7 +220,7 @@ export const ChestScreen: React.FC<{
                         : { y: 0, scaleX: 1, scaleY: 1 }
               }
               transition={popped ? { duration: 0.35 } : open ? { duration: LID_MS / 1000 } : taps ? { duration: 0.55, ease: 'easeOut' } : POP}>
-              <ChestArt size={250} open={popped} tier={level} fling={!still} still={still} />
+              <ChestArt size={250} open={popped} tier={art} fling={!still} still={still} />
             </motion.div>
           </motion.div>
         )}
@@ -231,19 +262,19 @@ export const ChestScreen: React.FC<{
             {still && (
               <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[28%] flex flex-col items-center justify-center">
                 <EnergyOrb size={180} filter={tierLook} />
-                <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
+                <div className="-mt-9"><ChestArt size={130} open tier={artOpen} still /></div>
               </div>
             )}
             {/* the open chest the energy bursts out of; its mouth sits on `floor` */}
             {!still && (
               <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">
-                <ChestArt size={112} open tier={final} still />
+                <ChestArt size={112} open tier={artOpen} still />
               </div>
             )}
             <div ref={floor} className="absolute left-1/2 top-[74%] h-0 w-0" aria-hidden="true" />
             <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: (AMOUNT_MS - REWARD_MS) / 1000 }}
               className="pointer-events-none absolute inset-x-0 top-[86%] text-center text-sm font-bold" style={{ color: WHITE }}>
-              {t('XP earned today')}
+              {paid !== undefined ? t('Energy earned') : t('XP earned today')}
             </motion.p>
           </>
         )}
@@ -274,7 +305,7 @@ export const ChestScreen: React.FC<{
             initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2, duration: (REWARD_MS - 200) / 1000, ease: 'easeIn' }} />
         </motion.div>
       )}
-      {reward && !still && <XpFountain floor={floor} counter={counter} onArrive={onArrive} />}
+      {reward && !still && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} />}
     </div>
   );
 };

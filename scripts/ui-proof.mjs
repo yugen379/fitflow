@@ -167,6 +167,9 @@ const browser = await chromium.launch();
 // locale (an en-US laptop otherwise gets lb and mi and fails 6 checks).
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, locale: 'en-MY' });
 await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
+// The weekly recap opens by itself Sunday to Tuesday and would cover click targets on those days.
+const skipRecap = () => { try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : get.call(this, k); }; } catch { /* no storage */ } };
+await ctx.addInitScript(skipRecap);
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -605,11 +608,31 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
 
   // Home: the whole Community card opens the feed, not only the "Open feed" link.
   await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  // The run saved above now plays the full workout celebration (owner spec 2026-12-13),
+  // which waits for taps: close it (and a Grand Finale or log chest) like a user would.
+  for (let i = 0; i < 8; i++) {
+    const open = await page.locator('[data-testid="fitty-victory"], [data-testid="grand-finale"], [data-testid="grand-chest"], [data-testid="log-chest"]').count();
+    if (!open) break;
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.goBack().catch(() => {});
+    await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+    await page.waitForTimeout(800);
+  }
+  // The permissions prompt waits for Fitty's moments, so it opens once the celebration closes.
+  await page.waitForTimeout(1500);
+  // ...and so does the weekly recap: close each queued pop-up in turn.
+  for (let i = 0; i < 4; i++) {
+    const shut = page.locator('button[aria-label="Close"]:visible, button:has-text("Maybe later"):visible').first();
+    if (!(await shut.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) break;
+    await shut.click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(700);
+  }
+  await page.waitForTimeout(500);
   const commCard = page.locator('[data-testid="community-card"]');
   await commCard.waitFor({ state: 'attached', timeout: 15000 }).catch((e) => errors.push('card: ' + e.message));
   await commCard.scrollIntoViewIfNeeded().catch(() => {});
   await commCard.click({ position: { x: 20, y: 20 }, timeout: 8000 }).catch((e) => errors.push('card click: ' + e.message));
-  check('tapping the Community card opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false));
+  check('tapping the Community card opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false), await page.evaluate(() => { const c = document.querySelector('[data-testid="community-card"]'); if (!c) return 'no card'; const r = c.getBoundingClientRect(); const e = document.elementFromPoint(r.left + 20, r.top + 20); return 'url ' + location.pathname + ' card ' + Math.round(r.top) + 'x' + Math.round(r.width) + ' hit ' + (e ? e.tagName + '|' + (e.getAttribute('data-testid') || '') + '|' + String(e.className).slice(0, 60) + '|' + (e.textContent || '').slice(0, 50) : 'none') + ' dialogs ' + [...document.querySelectorAll('[role=dialog]')].map((d) => d.getAttribute('data-testid') || d.getAttribute('aria-label')).join(','); }).catch((e) => 'eval ' + e.message));
   await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
   await page.getByRole('button', { name: 'Open feed', exact: true }).first().click({ timeout: 8000 }).catch((e) => errors.push('open feed: ' + e.message));
   check('the "Open feed" link still opens the feed', await page.waitForURL(/\/community$/, { timeout: 8000 }).then(() => true, () => false));
@@ -673,6 +696,7 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   console.log(`\n${C.b}Fuel rolls over at midnight${C.x}`);
   const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'UTC' });
   await ctx2.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
+  await ctx2.addInitScript(skipRecap);
   const p2 = await ctx2.newPage();
   const fake = new Date(); fake.setUTCHours(23, 59, 20, 0);
   await p2.clock.install({ time: fake });

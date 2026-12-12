@@ -18,6 +18,8 @@ export interface WeekDay { key: string; date: Date; state: 'done' | 'freeze' | '
 export interface WinData {
   week: WeekDay[];
   mission: Mission | null;
+  /** Meals logged today (the meal quest: Log 3 meals). */
+  meals?: number;
 }
 
 export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
@@ -53,5 +55,5 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
       stepGoal: readStepGoal(uid, profile.stepGoal),
     })
     : null;
-  return { week, mission };
+  return { week, mission, meals: summary?.mealCount ?? 0 };
 };

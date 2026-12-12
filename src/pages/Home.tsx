@@ -466,10 +466,12 @@ export const Home: React.FC = () => {
 
       <FittyHomeCard
         streak={profile?.streak || 0}
+        perfectDay={!loading && mission.complete}
         input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0, stepGoal }}
       />
 
       <TodayMission
+        streak={profile?.streak || 0}
         mission={mission}
         loading={loading}
         uid={profile?.uid}

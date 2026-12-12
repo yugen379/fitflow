@@ -11,10 +11,15 @@ import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
 import type { HomeRecoveryInput } from './fittyCharge';
 
+/** The Super Streak flame: the app gold token. */
+const SUPER = '#FFB800';
+
 export interface FittyHomeCardProps {
   streak: number;
   input?: HomeRecoveryInput | null;
   className?: string;
+  /** All three missions done today: the flame burns in its Super Streak state (owner spec 2026-12-13). */
+  perfectDay?: boolean;
 }
 
 /**
@@ -22,7 +27,7 @@ export interface FittyHomeCardProps {
  * Colour follows the streak (green -> red d7 -> cyan d14 -> purple d30); a drained
  * Fitty keeps his tired look. One flat surface, no nested cards.
  */
-export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '' }) => {
+export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '', perfectDay = false }) => {
   const days = Math.max(0, Math.floor(Number.isFinite(streak) ? streak : 0));
   // the streak rose while Home was open: pop the flame once, with a buzz
   const seenDays = useRef(days);
@@ -126,8 +131,14 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
         <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
           <motion.span key={`f${days}`} className="inline-flex" initial={false} animate={popDay ? { scale: [1, 1.35, 1] } : undefined} transition={{ duration: 0.45, ease: 'easeOut' }}>
-            <Flame size={18} aria-hidden="true" className="ff-flicker" style={{ color: flame }} fill="currentColor" />
+            <Flame size={perfectDay ? 22 : 18} aria-hidden="true" className="ff-flicker" style={{ color: perfectDay ? SUPER : flame }} fill="currentColor" />
           </motion.span>
+          {perfectDay && (
+            <motion.span data-testid="super-streak" className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: SUPER }}
+              initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 16 }}>
+              {t('Super')}
+            </motion.span>
+          )}
           <motion.span key={`d${days}`} className="text-base font-extrabold tabular-nums" style={{ color: flame }} initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 24 }}>{days}</motion.span>
           <span className="text-xs text-text-dim">{t('day streak')}</span>
         </div>

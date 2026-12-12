@@ -30,8 +30,9 @@ const FittyVictoryWatcher = lazy(() => import('./components/fitty/FittyVictoryWa
 const WelcomeVideo = lazy(() => import('./components/fitty/WelcomeVideo').then(m => ({ default: m.WelcomeVideo })));
 const StreakReentry = lazy(() => import('./components/fitty/StreakReentry').then(m => ({ default: m.StreakReentry })));
 const StickerHost = lazy(() => import('./components/fitty/StickerHost').then(m => ({ default: m.StickerHost })));
-// Small logs (meal, water, check-in) open a full-screen chest (owner, 2026-12-12).
+// Small logs (water, check-in) open a full-screen chest; meals play the full activity flow (owner, 2026-12-13).
 const LogChestHost = lazy(() => import('./components/fitty/LogChestHost').then(m => ({ default: m.LogChestHost })));
+const GrandFinaleHost = lazy(() => import('./components/fitty/celebrate/GrandFinaleHost').then(m => ({ default: m.GrandFinaleHost })));
 const SquadSyncWatcher = lazy(() => import('./components/SquadSyncWatcher').then(m => ({ default: m.SquadSyncWatcher })));
 const FloatingDock = lazy(() => import('./components/layout/FloatingDock').then(m => ({ default: m.FloatingDock })));
 const FittyIntro = lazy(() => import('./components/fitty/FittyIntro').then(m => ({ default: m.FittyIntro })));
@@ -259,6 +260,8 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
       {!isProfileIncomplete && <Suspense fallback={null}><StreakReentry uid={profile?.uid} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><StickerHost uid={profile?.uid} streak={profile?.streak} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><LogChestHost /></Suspense>}
+      {/* all 3 missions done: the Grand Finale (owner spec 2026-12-13) */}
+      {!isProfileIncomplete && <Suspense fallback={null}><GrandFinaleHost /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><SquadSyncWatcher /></Suspense>}
       {!DOCK_PATHS.has(pathname) && <SpatialPageTransition>{children}</SpatialPageTransition>}
       {!isProfileIncomplete && pathname !== '/onboarding' && (

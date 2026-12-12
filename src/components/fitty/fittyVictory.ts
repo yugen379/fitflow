@@ -24,6 +24,9 @@ let watching = false;
 let early: FittyTaskKind[] = [];
 
 export const celebrateTask = (kind: FittyTaskKind, stats?: WinStats): void => {
+  // A meal plays its flow once the server has paid it: LogChestHost sends it with
+  // its XP. The bare calls from the log screens (no stats) only mark the moment.
+  if (kind === 'meal' && !stats) return;
   if (stats) setWinStats(kind, stats);
   if (!watching) { early.push(kind); return; }
   window.dispatchEvent(new CustomEvent<FittyTaskKind>(FITTY_VICTORY_EVENT, { detail: kind }));

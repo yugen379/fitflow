@@ -6,6 +6,7 @@ import { addToOfflineQueue } from './offlineService';
 import { reportSwallowed } from '../lib/telemetry';
 import { saveToCatalog } from './foodCatalogService';
 import { awardXp } from './xpService';
+import { setWinStats } from '../components/fitty/winStats';
 import { checkMacroBadge, checkSocialBadge, checkWeeklyWorkoutBadge } from './badgeService';
 
 /**
@@ -101,6 +102,8 @@ export const logMeal = async (
     try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ }
     // XP only on the confirmed write — the offline-queued path earns it on replay.
     // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
+    // The meal summary card reads these (dependency-free hand-off; the XP joins it later).
+    setWinStats('meal', { kcal: Math.round(Number((meal as any).calories) || 0), protein: Math.round(Number((meal as any).protein) || 0) });
     void awardXp(userId, 'meal', docRef.id);
     // Grow the shared food catalog (#3) — best-effort, never blocks the log.
     saveToCatalog({
