@@ -4,13 +4,14 @@
 // inline chest he had approved earlier the same day). Workouts, steps and runs
 // keep their own win screens, which end in the same chest.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { useAuth } from '../../hooks/useAuth';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { dayKey } from '../../services/retentionUtils';
 import { XP_AWARDED_EVENT, comboToday, type XpAwardedDetail } from '../../services/xpService';
-import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
+import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
 import { setVictoryOpen } from './fittyVictory';
 import { loadWinData } from './winData';
 import { sfx } from './winSfx';
@@ -57,14 +58,19 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
     const key = `ff_logchest_${uid}_${dayKey(new Date())}`;
     try { const n = Number(localStorage.getItem(key)) || 0; localStorage.setItem(key, String(n + 1)); return n > 0; } catch { return false; }
   });
+  // The reveal must finish before a tap can close it: a quick double tap on a
+  // one-tap chest used to open AND close it at once (owner, 2026-12-12: "the
+  // chest came and it didn't even open, the page closed").
+  const openedAt = useRef(0);
   const press = () => {
-    if (open) { onClose(); return; }
+    if (open) { if (Date.now() - openedAt.current >= CHEST_CLOSE_MS) onClose(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     if (repeat) tapCount.current = CHEST_TAPS - 1;
     const next = ++tapCount.current;
     setTaps(next);
     sfx.tap(next - 1);
     if (next < CHEST_TAPS) { void haptic('light'); return; }
+    openedAt.current = Date.now();
     sfx.shake();
     void haptic('heavy');
     window.setTimeout(() => { sfx.open(); }, 150);
@@ -81,9 +87,12 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
       <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center">
         <ChestScreen xpToday={xpToday} total={total} taps={taps} open={open} onTap={press} streak={streak} earned={earned} combo={combo} />
       </div>
-      <button type="button" onClick={press} className="btn-slab h-[52px] w-full max-w-xs shrink-0">
+      {/* Continue rises in only once the reveal has played (a tap before it did nothing) */}
+      <motion.button key={open ? 'go' : 'tap'} type="button" onClick={press} className="btn-slab h-[52px] w-full max-w-xs shrink-0"
+        initial={open ? { y: 90, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: open ? CHEST_CLOSE_MS / 1000 : 0 }}>
         {open ? t('Continue') : !repeat && taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')}
-      </button>
+      </motion.button>
     </div>
   );
 };

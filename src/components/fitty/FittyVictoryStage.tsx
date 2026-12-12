@@ -13,7 +13,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
-import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
+import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
 import { claimFullDay, comboToday } from '../../services/xpService';
 
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
@@ -328,6 +328,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const chargeDone = () => { movedAt.current = Date.now(); advance(); };
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
+    // an opened chest finishes its reveal before a tap can leave it
+    if (step === 'chest' && chestOpen && Date.now() - movedAt.current < CHEST_CLOSE_MS) return;
     if (!chestClosed) { advance(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     const next = ++tapCount.current;
@@ -337,6 +339,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       void haptic('light');
       return;
     }
+    movedAt.current = Date.now();
     write(`ff_chest_${uid}`, `${today}:${chestLevel}`);
     sfx.tap(next - 1);
     sfx.shake();

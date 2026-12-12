@@ -46,7 +46,9 @@ const AMOUNT_MS = 1450;   // "+N" pops over the energy orb
 const X5_MS = AMOUNT_MS + 450;  // the x5 stamp slams onto "+N" while the orbs hover
 const X10_MS = X5_MS + 500;     // "Full day!" cracks it to x10
 const ROLL_MS = 520;      // "+N" rolls up to the multiplied amount
-const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
+export const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
+/** A tap on an opened chest leaves only once its reveal (x10 stamp and roll included) has played. */
+export const CHEST_CLOSE_MS = 3400;
 
 export const ChestScreen: React.FC<{
   /** XP paid today, the combo included: exactly what the counter gains. */
