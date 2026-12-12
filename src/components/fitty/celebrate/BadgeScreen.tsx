@@ -28,22 +28,21 @@ export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
   return kind === 'workout' ? t('Workout Badge Powered Up!') : kind === 'meal' ? t('Nutrition Badge Powered Up!') : t('Steps Badge Powered Up!');
 };
 
-/** Slow rotating light rays behind the crest, in the tier colour. */
+/** One soft light behind the crest in the tier colour, breathing slowly (no sunburst). */
 const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => (
-  <motion.svg viewBox="-100 -100 200 200" className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true"
-    style={{ width: CREST * 1.5, height: CREST * 1.5, x: '-50%', y: '-50%', zIndex: 0 }}
-    animate={calm ? undefined : { rotate: 360 }} transition={{ duration: 14, repeat: Infinity, ease: 'linear' }}>
-    {Array.from({ length: 12 }, (_, i) => (
-      <path key={i} d="M0 0 L-7 -98 L7 -98 Z" fill={color} opacity={0.16} transform={`rotate(${i * 30})`} />
-    ))}
-  </motion.svg>
+  <motion.span className="pointer-events-none absolute left-1/2 top-1/2 block rounded-full" aria-hidden="true"
+    style={{ width: CREST * 1.5, height: CREST * 1.5, x: '-50%', y: '-50%', zIndex: 0,
+      background: `radial-gradient(circle, ${color} 0%, transparent 62%)` }}
+    initial={calm ? false : { opacity: 0, scale: 0.7 }}
+    animate={calm ? { opacity: 0.28 } : { opacity: [0.22, 0.32, 0.22], scale: 1 }}
+    transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }, scale: { duration: 0.3, ease: 'easeOut' } }} />
 );
 
 /** Rising particles: sparks for workouts, leaves and sparkles for meals, wind streaks for steps. */
 const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors }) => {
-  const bits = useMemo(() => Array.from({ length: 16 }, (_, i) => ({
+  const bits = useMemo(() => Array.from({ length: 8 }, (_, i) => ({
     x: (Math.sin(i * 12.9898) * 0.5 + 0.5) * 100,
-    delay: (i % 8) * 0.22,
+    delay: i * 0.35,
     dur: 1.6 + (i % 5) * 0.25,
     color: colors[i % colors.length],
     i,
@@ -51,7 +50,7 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
   if (kind === 'steps') {
     return (
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        {bits.slice(0, 8).map((b) => (
+        {bits.slice(0, 5).map((b) => (
           <motion.span key={b.i} className="absolute h-[3px] rounded-full" style={{ top: `${20 + b.i * 8}%`, width: 46, background: b.color, opacity: 0.7 }}
             initial={{ left: '-20%', opacity: 0 }} animate={{ left: ['-20%', '110%'], opacity: [0, 0.8, 0] }}
             transition={{ duration: 1.1, delay: b.delay, repeat: Infinity, repeatDelay: 0.6, ease: 'easeIn' }} />
@@ -63,7 +62,7 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">
       {bits.map((b) => (
         <motion.span key={b.i} className="absolute" style={{ left: `${b.x}%`, bottom: '10%' }}
-          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 1.2, opacity: [0, 1, 0], rotate: kind === 'meal' ? 180 : 0 }}
+          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 0.9, opacity: [0, 0.8, 0], rotate: kind === 'meal' ? 180 : 0 }}
           transition={{ duration: b.dur, delay: b.delay, repeat: Infinity, ease: 'easeOut' }}>
           {kind === 'meal' && b.i % 2 === 0 ? (
             <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 0 C10 3 10 9 6 12 C2 9 2 3 6 0 Z" fill={b.color} /></svg>
@@ -81,7 +80,7 @@ const TierPill: React.FC<{ streak: number; calm: boolean }> = ({ streak, calm })
   const c = crestPalette(streak);
   const next = nextEvolution(streak);
   const floor = TIER_MIN_DAYS[tierForStreak(streak)];
-  const pct = next ? Math.min(1, (streak - floor) / Math.max(1, TIER_MIN_DAYS[next.tier] - floor)) : 1;
+  const pct = next ? Math.max(0.04, Math.min(1, (streak - floor) / Math.max(1, TIER_MIN_DAYS[next.tier] - floor))) : 1;
   return (
     <div className="mt-5 w-full max-w-[260px]" data-testid="tier-pill">
       <div className="h-2.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.10)' }}>
@@ -143,7 +142,7 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
           <BadgeCrest kind={kind} streak={showStreak} size={CREST} state={crestState} />
         </motion.div>
       </div>
-      <motion.h2 className="relative z-10 mt-2 max-w-sm px-2 text-center font-display text-[26px] font-extrabold leading-tight" style={{ color: WHITE }}
+      <motion.h2 className="relative z-10 mt-2 max-w-sm px-2 text-center font-display text-2xl font-extrabold leading-tight tracking-tight" style={{ color: WHITE }}
         initial={calm ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 17, delay: calm ? 0 : milestone ? 1.4 : 0.6 }}>
         {badgeTitle(kind, unlocked)}

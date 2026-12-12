@@ -82,18 +82,19 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
   }, [settled, uid, gain]);
 
   const [climbed, setClimbed] = useState(still);
+  const crossed = !!table && table.beforeRank > PROMOTE_COUNT && table.afterRank <= PROMOTE_COUNT;
   useEffect(() => {
     if (!table || still) return;
     const id = window.setTimeout(() => {
       setClimbed(true);
       void haptic('medium');
       sfx.fill();
-      if (table.beforeRank > PROMOTE_COUNT && table.afterRank <= PROMOTE_COUNT) {
+      if (crossed) {
         window.setTimeout(() => { sfx.chime(); void haptic('success'); }, 700);
       }
     }, CLIMB_AT);
     return () => window.clearTimeout(id);
-  }, [table, still]);
+  }, [table, still, crossed]);
 
   const list = table ? (climbed ? table.afterRows : table.beforeRows) : [];
   const loading = groupId === undefined || (groupId !== null && !settled);
@@ -102,9 +103,9 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
     <div className="flex w-full flex-1 min-h-0 flex-col justify-center" data-testid="grand-league">
       <motion.p initial={still ? false : { opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
         className="text-[13px] font-bold uppercase tracking-[0.14em]" style={{ color: DIM }}>{t('Weekly League')}</motion.p>
-      <motion.h2 initial={still ? false : { opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 17 }}
+      <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut' }}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
-        {t('+{n} XP', { n: gain })}
+        {still ? t('+{n} XP', { n: gain }) : <>+<AnimatedNumber value={gain} duration={700} format={(n: number) => n.toLocaleString()} /> XP</>}
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>
         {0 < chest && 0 < bonus
@@ -117,31 +118,43 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
         <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Your league opens as soon as the server counts this XP.')}</p>
       )}
       {table && (
-        <motion.ol className="relative mt-6" initial={still ? false : { x: 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
+        <motion.ol className="relative mt-6">
           {list.map((r, i) => {
             const rank = r.rank;
             const next = list[i + 1];
             const promoteLine = rank <= PROMOTE_COUNT && !!next && next.rank > PROMOTE_COUNT;
+            // the rows the user passes slide down one after another, the user's row glides up over them
+            const passed = !r.me && climbed && table.afterRows.find((x) => x.uid === r.uid)!.rank > table.afterRank;
             return (
-              <motion.li key={r.uid} layout={!still} transition={{ type: 'spring', stiffness: 170, damping: 22, mass: 1.1 }}
+              <motion.li key={r.uid} layout={!still}
+                initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                transition={{ layout: { type: 'spring', stiffness: 190, damping: 26, mass: 1, delay: passed ? 0.06 * i : 0 }, opacity: { duration: 0.25, delay: still ? 0 : 0.06 * i }, y: { duration: 0.25, delay: still ? 0 : 0.06 * i } }}
                 className="relative" style={{ zIndex: r.me ? 2 : 1 }}>
-                <motion.div className="flex h-14 items-center gap-3 rounded-[10px] px-3"
-                  animate={r.me && climbed && !still ? { scale: [1, 1.05, 1.05, 1], boxShadow: ['0 0 0 rgba(0,0,0,0)', '0 12px 28px rgba(0,0,0,0.7)', '0 12px 28px rgba(0,0,0,0.7)', '0 0 0 rgba(0,0,0,0)'] } : { scale: 1 }}
-                  transition={{ duration: 1.3, times: [0, 0.2, 0.75, 1] }}
-                  style={{ background: r.me ? '#12161B' : 'transparent', border: r.me ? `1px solid ${LIME}` : undefined }}>
-                  <span className="w-7 text-right text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>{rank}</span>
+                <motion.div className="relative flex h-14 items-center gap-3 rounded-[8px] px-3"
+                  animate={r.me && climbed && !still ? { scale: [1, 1.02, 1.02, 1], boxShadow: ['0 0 0 rgba(0,0,0,0)', '0 10px 24px rgba(0,0,0,0.6)', '0 10px 24px rgba(0,0,0,0.6)', '0 0 0 rgba(0,0,0,0)'] } : { scale: 1 }}
+                  transition={{ duration: 1.2, times: [0, 0.2, 0.75, 1], ease: 'easeInOut' }}
+                  style={{ background: r.me ? '#101418' : 'transparent' }}>
+                  {r.me && <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full" style={{ background: LIME }} />}
+                  <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>
+                    {rank}
+                    {r.me && crossed && climbed && !still && (
+                      <motion.span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -ml-3 -mt-3 block h-6 w-6 rounded-full"
+                        style={{ border: `1.5px solid ${LIME}` }}
+                        initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.6, delay: 0.75, ease: 'easeOut' }} />
+                    )}
+                  </span>
                   <span className="min-w-0 flex-1 truncate text-base" style={{ color: r.me ? LIME : WHITE, fontWeight: r.me ? 800 : 500 }}>
                     {r.me ? t('You') : r.name}
                   </span>
                   <span className="text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
-                    {r.me && !still ? <AnimatedNumber value={r.points} duration={700} fromZero={false} /> : r.points.toLocaleString()} XP
+                    {r.me && !still ? <AnimatedNumber value={r.points} duration={700} fromZero={false} format={(n: number) => n.toLocaleString()} /> : r.points.toLocaleString()} XP
                   </span>
                 </motion.div>
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}
                 {promoteLine && (
                   <div className="flex items-center gap-2 py-1" data-testid="grand-promotion-line">
-                    <span className="text-[12px] font-bold uppercase tracking-[0.12em]" style={{ color: LIME }}>{t('▲ PROMOTION ZONE')}</span>
-                    <span className="h-px flex-1" style={{ background: LIME, opacity: 0.5 }} />
+                    <span className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: LIME }}>{t('▲ PROMOTION ZONE')}</span>
+                    <span className="h-px flex-1" style={{ background: LIME, opacity: 0.45 }} />
                   </div>
                 )}
               </motion.li>

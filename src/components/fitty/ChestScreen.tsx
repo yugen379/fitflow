@@ -6,7 +6,6 @@ import { buzz, haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
-import { BurstClip } from './BurstClip';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
@@ -32,7 +31,9 @@ export type ChestTier = 'bronze' | 'silver' | 'gold' | 'grand';
 const TIER_ART: Record<ChestTier, 0 | 1 | 2> = { bronze: 0, silver: 1, gold: 2, grand: 2 };
 const RARITY = ['common', 'rare'] as const;
 /** Flat backdrops for each rarity, and the colour of its name. */
-const BACKDROP = ['#141920', '#05281F'];
+const BACKDROP = ['#000000', '#000000'];
+/** One soft light behind the chest, in the rarity colour (no flat colour wash). */
+const GLOW = ['rgba(201,209,221,0.10)', 'rgba(92,242,192,0.16)'];
 const INK = ['#C9D1DD', '#5CF2C0'];
 /** A quest chest's name in its own metal. */
 const METAL = { bronze: '#CD7F32', silver: '#C9D1DD', gold: '#FFB800', grand: '#FFB800' } as const;
@@ -177,8 +178,8 @@ export const ChestScreen: React.FC<{
         style={{ zIndex: -1, background: reward ? '#000' : BACKDROP[0] }}>
         {!reward && level >= 1 && (
           <motion.span className="absolute block rounded-full"
-            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: BACKDROP[1] }}
-            initial={still ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: 'easeOut' }} />
+            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: `radial-gradient(circle at 50% 50%, ${GLOW[1]} 0%, transparent 14%)` }}
+            initial={still ? false : { scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.3, ease: 'easeOut' }} />
         )}
       </div>
 
@@ -195,7 +196,7 @@ export const ChestScreen: React.FC<{
       )}
 
       <motion.h2 initial={still ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={POP}
-        className="font-display text-base font-bold text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>
+        className="text-[13px] font-semibold uppercase tracking-[0.14em] text-center" style={{ color: 'rgba(255,255,255,0.6)' }}>
         {t('Chest unlocked')}
       </motion.h2>
       <motion.p key={level} initial={still || !level ? false : { scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
@@ -227,7 +228,24 @@ export const ChestScreen: React.FC<{
         {!open && !still && <ChestTwinkles level={level} />}
 
         {/* mounted from the start, hidden, so it is decoded before the energy bursts out */}
-        {!still && <BurstClip play={reward} left="50%" top="52%" size="135%" filter={tierLook} />}
+        {/* the pop: one ring and twelve sparks from the chest mouth, once */}
+        {reward && !still && (
+          <div className="pointer-events-none absolute left-1/2 top-[66%] h-0 w-0" aria-hidden="true">
+            <motion.span className="absolute block rounded-full" style={{ left: -40, top: -40, width: 80, height: 80, border: `3px solid ${LIME}` }}
+              initial={{ scale: 0.3, opacity: 0.9 }} animate={{ scale: 3.2, opacity: 0 }} transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }} />
+            {Array.from({ length: 12 }, (_, i) => {
+              const a = (i / 12) * Math.PI * 2 + 0.26;
+              const d = 96 + (i % 3) * 22;
+              return (
+                <motion.span key={i} className="absolute block rounded-full"
+                  style={{ left: -3, top: -3, width: 6, height: 6, background: i % 4 === 0 ? (tier ? METAL[tier] : WHITE) : LIME }}
+                  initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                  animate={{ x: Math.cos(a) * d, y: Math.sin(a) * d, opacity: 0, scale: 0.4 }}
+                  transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
+              );
+            })}
+          </div>
+        )}
 
         {reward && (
           <>
@@ -298,11 +316,13 @@ export const ChestScreen: React.FC<{
 
       {/* the lid goes and white light floods the screen, then clears */}
       {open && !still && (
+        // a soft warm light swells from the chest, peaks for ~100ms while the scene swaps, then clears
         <motion.div className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: 30 }} aria-hidden="true"
-          initial={{ opacity: 1 }} animate={{ opacity: [1, 1, 0] }} transition={{ duration: 0.95, times: [0, 0.62, 1] }}>
-          <motion.span className="absolute block rounded-full"
-            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: WHITE }}
-            initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2, duration: (REWARD_MS - 200) / 1000, ease: 'easeIn' }} />
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }}
+          transition={{ duration: (REWARD_MS + 260) / 1000, times: [0, (REWARD_MS - 60) / (REWARD_MS + 260), (REWARD_MS + 40) / (REWARD_MS + 260), 1], ease: 'easeOut' }}>
+          <span className="absolute block"
+            style={{ left: '50%', top: '52%', width: '150vmin', height: '150vmin', marginLeft: '-75vmin', marginTop: '-75vmin',
+              background: 'radial-gradient(circle, #FFFFFF 0%, rgba(255,250,225,0.96) 34%, rgba(255,240,190,0.4) 52%, transparent 70%)' }} />
         </motion.div>
       )}
       {reward && !still && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} />}

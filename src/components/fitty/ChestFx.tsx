@@ -114,7 +114,7 @@ export const ChestTwinkles: React.FC<{ level: number }> = ({ level }) => {
 };
 
 /** Small energy balls that burst out; the first XP_FLIGHTS fly on into the counter. */
-const SWARM = 14;
+const SWARM = 8; // one ball per flight: none are left orbiting after the counter fills
 export const XP_FLIGHTS = 8;
 const FIRST_LAUNCH = 0.05;
 const LAUNCH_GAP = 0.025;
@@ -148,7 +148,7 @@ export const XpFountain: React.FC<{
     const ground = floor.current?.getBoundingClientRect();
     const fx = ground ? ground.left - box.left : w / 2;
     const fy = ground ? ground.top - box.top : h * 0.62;
-    const big = Math.max(40, Math.min(64, w * 0.15));
+    const big = Math.max(36, Math.min(52, w * 0.13));
     const r = Math.max(9, Math.min(15, w * 0.034));
     const jump = Math.min(200, h * 0.22);
     const rest = fy - big * 1.45; // where the hero hovers
@@ -164,13 +164,14 @@ export const XpFountain: React.FC<{
     ctx.ellipse(fx, fy + r * 0.2, big * 1.3 * eased, big * 0.2 * eased, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // the balls hover in a calm, shallow arc round the hero, each bobbing on its own beat
     const swirl = (i: number, at: number) => {
-      const a = (i / SWARM) * Math.PI * 2 + at * 2.3;
-      const orbit = big * (1.85 + (i % 3) * 0.22);
+      const a = Math.PI * (1.08 + (0.84 * i) / (SWARM - 1));
+      const reach = big * 2.9;
       return {
-        x: fx + Math.cos(a) * orbit,
-        y: rest + Math.sin(a) * orbit * 0.36 + ((i % 3) - 1) * big * 0.18,
-        depth: Math.sin(a),
+        x: fx + Math.cos(a) * reach,
+        y: rest - big * 0.1 + Math.sin(a) * reach * 0.5 + Math.sin(at * 2 + i * 0.9) * big * 0.06,
+        depth: 1,
       };
     };
 
