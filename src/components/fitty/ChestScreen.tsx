@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUp } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
-import { haptic } from '../../lib/haptics';
+import { buzz, haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
@@ -18,103 +18,136 @@ import { XP_ANCHOR } from './xpAnchor';
 const LIME = '#CCFF00';
 const WHITE = '#FFFFFF';
 const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
+const SLAM = { type: 'spring', stiffness: 700, damping: 22, mass: 0.7 } as const;
 
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// ── Rarity ─────────────────────────────────────────────────────────────────
-// Not luck: it is how much of today's mission is done (owner, 2026-12-11).
-//   Basic     one task done
-//   Good Day  two tasks done
-//   Epic      the whole mission: the ultimate opening
-type Level = 0 | 1 | 2;
-const EPIC_RINGS = ['#FFD700', '#A855F7', '#FFD700'];
-const RARITY = ['common', 'rare', 'epic'] as const;
+// ── Rarity (owner, 2026-12-12; replaces 1 task Basic / 2 Good Day / all Epic) ──
+//   Basic     any log today
+//   Good Day  today's calories on target
+// No Epic chest any more: the full day is the x10 combo instead.
+export type ChestLevel = 0 | 1;
+export type Combo = 1 | 5 | 10;
+const RARITY = ['common', 'rare'] as const;
 /** Flat backdrops for each rarity, and the colour of its name. */
-const BACKDROP = ['#141920', '#05281F', '#142E06'];
-const INK = ['#C9D1DD', '#5CF2C0', '#FFB800'];
+const BACKDROP = ['#141920', '#05281F'];
+const INK = ['#C9D1DD', '#5CF2C0'];
+/** The combo stamp: x5 in the app lime, x10 in chest gold. */
+const STAMP: Record<Combo, string> = { 1: LIME, 5: LIME, 10: '#FFB800' };
 
 // ── Chest ──────────────────────────────────────────────────────────────────
-/** Taps it takes to open. The first two power it up, the last one bursts it. */
-export const CHEST_TAPS = 3;
-// Milliseconds after the opening tap.
+/** Taps it takes to open: the first powers it up, the second bursts it. */
+export const CHEST_TAPS = 2;
+// Milliseconds after the opening tap. The motion AND the vibration read these,
+// so every buzz lands on the frame it belongs to.
 const LID_MS = 150;       // after the shake; the parent plays the opening sound here
 const REWARD_MS = 560;    // the screen is all white: swap the scene behind it
 const AMOUNT_MS = 1450;   // "+N" pops over the energy orb
+const X5_MS = AMOUNT_MS + 450;  // the x5 stamp slams onto "+N" while the orbs hover
+const X10_MS = X5_MS + 500;     // "Full day!" cracks it to x10
+const ROLL_MS = 520;      // "+N" rolls up to the multiplied amount
 const SETTLED_MS = 3900;  // the counter is right even if no frames were drawn
 
-export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void; streak?: number; earned?: Level }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 2 }) => {
+export const ChestScreen: React.FC<{
+  /** XP paid today, the combo included: exactly what the counter gains. */
+  xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void;
+  streak?: number; earned?: ChestLevel;
+  /** The multiplier the server paid today. */
+  combo?: Combo;
+}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1 }) => {
   // The burst and the energy orb wear the streak tier colour, like Fitty.
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const [still] = useState(reducedMotion);
   const final = earned;
-  // Each tap before the last may lift it one rarity, never past what today earned.
-  const level = (open ? final : Math.min(final, taps)) as Level;
+  // The first tap may lift it to Good Day, never past what today earned.
+  const level = (open ? final : Math.min(final, taps)) as ChestLevel;
+  // The server pays one multiplier for the whole day, so today's XP over it is today's base.
+  const base = Math.max(0, Math.round(xpToday / combo));
 
   useEffect(() => {
-    const id = window.setTimeout(() => { sfx.pop(2); void haptic('medium'); }, 150);
-    return () => window.clearTimeout(id);
+    const id = window.setTimeout(() => sfx.pop(2), 150);
+    const stop = buzz([[150, 'medium']]);
+    return () => { window.clearTimeout(id); stop(); };
   }, []);
 
+  // A tap that lifts the rarity hits harder than one that does not.
   const heard = useRef<number>(0);
   useEffect(() => {
-    if (level > heard.current && !open) {
-      sfx.upgrade(level);
-      void haptic(level === 2 ? 'heavy' : 'medium');
+    if (!open && taps > 0) {
+      if (level > heard.current) { sfx.upgrade(level); void haptic('heavy'); }
+      else void haptic('medium');
     }
     heard.current = level;
-  }, [level, open]);
+  }, [taps, level, open]);
+
+  const root = useRef<HTMLDivElement | null>(null);
+  // A screen kick on each stamp, on the root via Web Animations: nothing
+  // remounts, so the orbs and the burst keep flying.
+  const kick = () => {
+    root.current?.animate?.([
+      { transform: 'translate(0,0)' }, { transform: 'translate(-7px,3px)' }, { transform: 'translate(6px,-2px)' },
+      { transform: 'translate(-4px,1px)' }, { transform: 'translate(0,0)' },
+    ], { duration: 280, easing: 'ease-out' });
+  };
 
   const [popped, setPopped] = useState(false);   // the lid is off
   const [reward, setReward] = useState(false);   // the clean scene with the energy
   const [amount, setAmount] = useState(false);   // "+N" is up
+  const [stamp, setStamp] = useState<Combo>(1);  // the combo stamp showing
+  const [rolled, setRolled] = useState(false);   // "+N" shows the multiplied amount
   const [arrived, setArrived] = useState(0);     // energy balls that reached the counter
   useEffect(() => {
     if (!open) return;
+    if (still) { setPopped(true); setReward(true); setAmount(true); setStamp(combo); setRolled(true); setArrived(XP_FLIGHTS); return; }
+    const at = (ms: number, f: () => void) => window.setTimeout(f, ms);
     const ids = [
-      window.setTimeout(() => setPopped(true), still ? 0 : LID_MS),
-      // Epic: the lid goes with a second, bigger burst and a rising fanfare.
-      ...(final === 2 && !still ? [window.setTimeout(() => { sfx.upgrade(2); void haptic('heavy'); }, LID_MS + 260)] : []),
-      window.setTimeout(() => setReward(true), still ? 0 : REWARD_MS),
-      window.setTimeout(() => { setAmount(true); sfx.chime(); void haptic('medium'); }, still ? 0 : AMOUNT_MS),
-      window.setTimeout(() => setArrived(XP_FLIGHTS), still ? 0 : SETTLED_MS),
+      at(LID_MS, () => setPopped(true)),
+      at(REWARD_MS, () => setReward(true)),
+      at(AMOUNT_MS, () => { setAmount(true); sfx.chime(); }),
+      ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfx.upgrade(1); })] : []),
+      ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfx.upgrade(2); })] : []),
+      at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_MS) + (combo > 1 ? 160 : 0), () => setRolled(true)),
+      at(SETTLED_MS, () => setArrived(XP_FLIGHTS)),
     ];
-    return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [open, still]);
+    // The vibration score, on the same clock as the motion above.
+    const stop = buzz([
+      [LID_MS, 'heavy'],              // the lid flies (the shake's buzz comes from the tap)
+      [REWARD_MS - 80, 'success'],    // the white flash peaks
+      [AMOUNT_MS, 'medium'],          // "+N" pops
+      ...(combo >= 5 ? [[X5_MS, 'heavy'] as const] : []),
+      ...(combo === 10 ? [[X10_MS, 'heavy'] as const, [X10_MS + 90, 'heavy'] as const] : []),
+    ]);
+    return () => { ids.forEach((id) => window.clearTimeout(id)); stop(); };
+  }, [open, still, combo]);
 
   const onArrive = (n: number) => {
     setArrived((a) => Math.max(a, n + 1));
     sfx.orb(n);
-    void haptic('light');
+    // each orb landing ticks; the last one lands with a clean double tap
+    void haptic(n === XP_FLIGHTS - 1 ? 'success' : 'selection');
   };
 
   const floor = useRef<HTMLDivElement | null>(null);
   const counter = useRef<HTMLDivElement | null>(null);
   const before = Math.max(0, total - xpToday);
   const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
+  const label = rolled ? xpToday : base;
 
-  const names = [t('Basic chest'), t('Good Day chest'), t('Epic chest')];
-  const hint = taps <= 0 ? t('Tap to power it up!') : taps === 1 ? t('Tap! Tap!') : t('One more!');
+  const names = [t('Basic chest'), t('Good Day chest')];
+  const hint = taps <= 0 ? t('Tap to power it up!') : t('One more!');
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center"
-      data-testid="win-chest" data-open={open} data-rarity={RARITY[level]}>
+    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center"
+      data-testid="win-chest" data-open={open} data-rarity={RARITY[level]} data-combo={stamp}>
       {/* the whole screen takes the rarity's colour, spreading out from the chest */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true"
         style={{ zIndex: -1, background: reward ? '#000' : BACKDROP[0] }}>
-        {!reward && [1, 2].map((n) => level >= n && (
-          <motion.span key={n} className="absolute block rounded-full"
-            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: BACKDROP[n] }}
+        {!reward && level >= 1 && (
+          <motion.span className="absolute block rounded-full"
+            style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: BACKDROP[1] }}
             initial={still ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: 'easeOut' }} />
-        ))}
+        )}
       </div>
-
-      {/* Epic only: gold and violet shock rings rolling out of the chest as it opens */}
-      {open && final === 2 && !still && !reward && EPIC_RINGS.map((color, i) => (
-        <motion.span key={i} aria-hidden="true" className="pointer-events-none fixed block rounded-full"
-          style={{ left: '50%', top: '46%', width: 80, height: 80, marginLeft: -40, marginTop: -40, border: `6px solid ${color}`, zIndex: 5 }}
-          initial={{ scale: 0.2, opacity: 1 }} animate={{ scale: 14, opacity: 0 }}
-          transition={{ duration: 0.9, delay: LID_MS / 1000 + i * 0.12, ease: [0.16, 1, 0.3, 1] }} />
-      ))}
 
       {/* top right, left of the sound button */}
       {reward && (
@@ -150,7 +183,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
                 still ? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0 }
                   : popped ? { y: [0, -26, 0], scaleX: [1.2, 0.9, 1], scaleY: [0.7, 1.15, 1] }
                     : open ? { x: [0, -8, 8, -8, 8, 0], scaleX: 1.22, scaleY: 0.7 }
-                      : taps ? { y: [0, -52, 0, 0], scaleX: [1.35, 0.86, 1.1, 1], scaleY: [0.6, 1.16, 0.9, 1], rotate: [0, taps % 2 ? 7 : -7, 0, 0] }
+                      : taps ? { y: [0, -52, 0, 0], scaleX: [1.35, 0.86, 1.1, 1], scaleY: [0.6, 1.16, 0.9, 1], rotate: [0, 7, 0, 0] }
                         : { y: 0, scaleX: 1, scaleY: 1 }
               }
               transition={popped ? { duration: 0.35 } : open ? { duration: LID_MS / 1000 } : taps ? { duration: 0.55, ease: 'easeOut' } : POP}>
@@ -165,16 +198,36 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
 
         {reward && (
           <>
-            <div className="pointer-events-none absolute inset-x-0 top-[8%] text-center">
+            <div className="pointer-events-none absolute inset-x-0 top-[6%] flex flex-col items-center">
               {amount && (
                 <motion.p initial={still ? false : { scale: 0.2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
-                  className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
-                  +{xpToday} XP
+                  className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
+                  +{still ? label : <AnimatedNumber value={label} duration={ROLL_MS} fromZero={false} />} XP
                 </motion.p>
+              )}
+              {/* the combo stamp: drops from above, slams, the screen kicks */}
+              {stamp > 1 && (
+                <motion.div key={stamp} className="mt-2 flex items-center gap-2" data-testid="chest-combo"
+                  initial={still ? false : { scale: 3.2, opacity: 0, rotate: -14, y: -40 }}
+                  animate={{ scale: 1, opacity: 1, rotate: -6, y: 0 }} transition={SLAM}>
+                  <span className="rounded-[10px] px-3 py-1 font-display text-3xl font-extrabold leading-none tabular-nums"
+                    style={{ background: STAMP[stamp], color: '#000' }}>
+                    ×{stamp}
+                  </span>
+                  <span className="font-display text-sm font-bold uppercase tracking-wide" style={{ color: WHITE }}>
+                    {stamp === 10 ? t('Full day!') : t('{n}-day combo', { n: Math.max(5, streak) })}
+                  </span>
+                </motion.div>
+              )}
+              {/* a ring snaps out of the stamp as it lands */}
+              {stamp > 1 && !still && (
+                <motion.span key={`ring${stamp}`} aria-hidden="true" className="pointer-events-none absolute block rounded-full"
+                  style={{ top: 70, width: 60, height: 60, border: `5px solid ${STAMP[stamp]}` }}
+                  initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 5, opacity: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} />
               )}
             </div>
             {still && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[20%] flex flex-col items-center justify-center">
+              <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[28%] flex flex-col items-center justify-center">
                 <EnergyOrb size={180} filter={tierLook} />
                 <div className="-mt-9"><ChestArt size={130} open tier={final} still /></div>
               </div>
@@ -194,7 +247,7 @@ export const ChestScreen: React.FC<{ xpToday: number; total?: number; taps: numb
         )}
       </div>
 
-      {/* three arrow pips and the hint; their space stays after opening */}
+      {/* the tap pips and the hint; their space stays after opening */}
       <div className="mt-2 flex h-7 items-center gap-4" aria-hidden="true">
         {!open && Array.from({ length: CHEST_TAPS }, (_, n) => (
           <motion.span key={`${n}-${n === taps}`} className="flex items-center justify-center rounded-full"

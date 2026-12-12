@@ -86,7 +86,8 @@
     "proof:tier": "tsx scripts/tier-proof.mjs",
     "live:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-live.mjs\"",
     "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\"",
-    "voice:lines": "node scripts/voice-lines.mjs"
+    "voice:lines": "node scripts/voice-lines.mjs",
+    "proof:combo": "tsx scripts/combo-proof.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",

@@ -842,5 +842,69 @@ check('the app cannot read or tamper with the search memory directly', cacheRead
 await signOut(auth);
 check('a signed-out caller cannot search', (await callErr('searchFoods', { query: 'milo' })) === 'functions/unauthenticated');
 
+// =============================================================================
+section('15 · Streak combo x5 and full-day x10 (owner, 2026-12-12)');
+{
+  const dana = await newUser('dana');
+  // The profile streak is computed on the device and client-writable: a forged 999 must change nothing.
+  await seedUser(dana, { streak: 999, currentStreak: 999 });
+  const tz = 8;
+  const day = new Date(Date.now() + tz * 3_600_000).toISOString().slice(0, 10);
+  const back = (n) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  const now = ts.now();
+  for (let i = 1; i <= 10; i++) await adb.doc(`meals/danaMeal${i}`).set({ userId: dana, calories: 250, timestamp: now });
+  await adb.doc('water_logs/danaWater').set({ userId: dana, amount: 500 });
+
+  const seeded = (await adb.doc(`users/${dana}`).get()).data();
+  check('setup: the profile really claims a 999-day streak', seeded.streak === 999);
+  const m1 = await call('awardXp', { reason: 'meal', refId: 'danaMeal1' });
+  check('a forged profile streak of 999 earns x1, not x5', m1.awarded === 15 && m1.multiplier === 1 && m1.base === 15, JSON.stringify(m1));
+
+  // Four real days before today, as only the server writes them.
+  for (let n = 1; n <= 4; n++) await adb.doc(`users/${dana}/xp_days/${back(n)}`).set({ meal: 15 });
+  const m2 = await call('awardXp', { reason: 'meal', refId: 'danaMeal2' });
+  check('a real 5-day streak pays x5 (15 -> 75)', m2.awarded === 75 && m2.multiplier === 5 && m2.base === 15, JSON.stringify(m2));
+  const led = (await adb.doc(`users/${dana}/xp_awards/meal_danaMeal2`).get()).data();
+  check('the ledger keeps base and multiplier next to the paid XP', led.xp === 75 && led.base === 15 && led.mult === 5, JSON.stringify(led));
+
+  let paidMeals = m1.awarded + m2.awarded, lastMeal;
+  for (let i = 3; i <= 9; i++) { lastMeal = await call('awardXp', { reason: 'meal', refId: `danaMeal${i}` }); paidMeals += lastMeal.awarded; }
+  check('the daily cap is on the base: 120 base XP of meals, 9th meal earns 0', lastMeal.awarded === 0 && lastMeal.capped === true && paidMeals === 15 + 105 * 5,
+    `paid=${paidMeals} last=${JSON.stringify(lastMeal)}`);
+
+  const early = await call('claimDayBonus', {});
+  check('no full day yet: no bonus, and it says what is missing', early.awarded === 0 && early.missing?.includes('workout') && early.missing?.includes('steps'), JSON.stringify(early));
+  await adb.doc('workouts/danaWorkout').set({ userId: dana, duration: 30, timestamp: now });
+  const w = await call('awardXp', { reason: 'workout', refId: 'danaWorkout' });
+  check('the workout pays x5 (40 -> 200)', w.awarded === 200, JSON.stringify(w));
+  const noSteps = await call('claimDayBonus', {});
+  check('workout + calories but 9,999 steps short: still no bonus', noSteps.awarded === 0 && noSteps.missing?.join() === 'steps', JSON.stringify(noSteps));
+
+  await adb.doc(`step_days/${dana}_${day}`).set({ userId: dana, day, steps: 10000 });
+  const before = (await adb.doc(`users/${dana}`).get()).data().points;
+  const bonus = await call('claimDayBonus', {});
+  // base today = 120 meals + 40 workout = 160; paid so far = 15 + 525 + 200 = 740; x10 = 1,600.
+  check('full day: the top-up lifts the day to exactly x10 (1,600 - 740 = 860)', bonus.awarded === 860 && bonus.multiplier === 10, JSON.stringify(bonus));
+  check('points rose by exactly the top-up', (await adb.doc(`users/${dana}`).get()).data().points === before + 860);
+  const again = await call('claimDayBonus', {});
+  check('the bonus is paid once a day', again.awarded === 0 && again.duplicate === true, JSON.stringify(again));
+  const wt = await call('awardXp', { reason: 'water', refId: 'danaWater' });
+  check('after a full day, later logs pay x10 (500 ml: 20 -> 200)', wt.awarded === 200 && wt.multiplier === 10, JSON.stringify(wt));
+
+  const total = (await adb.doc(`users/${dana}`).get()).data().points;
+  check('stored points = every paid award (15 + 525 + 200 + 860 + 200 = 1,800)', total === 1800, `points=${total}`);
+
+  // Leagues count the multiplied XP and the bonus (owner's choice), via the ledger trigger.
+  let leaguePts = null;
+  for (let i = 0; i < 40 && leaguePts !== 1800; i++) {
+    const st = (await adb.doc(`league_status/${dana}`).get()).data();
+    if (st?.groupId) leaguePts = (await adb.doc(`league_groups/${st.groupId}/members/${dana}`).get()).data()?.points ?? null;
+    if (leaguePts !== 1800) await new Promise((r) => setTimeout(r, 500));
+  }
+  check('the league group received all of it, bonus included (1,800)', leaguePts === 1800, `league points=${leaguePts}`);
+  await signOut(auth);
+  check('a signed-out caller cannot claim a bonus', (await callErr('claimDayBonus', {})) === 'functions/unauthenticated');
+}
+
 console.log(`\n${C.b}Result: ${fail ? C.r : C.g}${pass}/${pass + fail}${C.x}${C.b} checks passed${C.x}`);
 process.exit(fail ? 1 : 0);

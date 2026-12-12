@@ -12,7 +12,10 @@ import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
-import { CHEST_TAPS, ChestScreen } from './ChestScreen';
+import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
+import { claimFullDay, comboToday } from '../../services/xpService';
+
+const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
@@ -159,7 +162,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     return () => { live = false; };
   }, [stats]);
   const [taps, setTaps] = useState(0);
+  // Counted in a ref too: two taps landing before React re-renders both count.
+  const tapCount = useRef(0);
   const chestOpen = taps >= CHEST_TAPS;
+  // The multiplier the server paid today (x5 streak combo, x10 full day).
+  const [combo, setCombo] = useState<Combo>(() => asCombo(comboToday(uid)));
   // This win is the one that brought a paused streak back.
   const [revived] = useState(() => read(`ff_streak_revived_${uid}`) === today);
   // Decided once, when the screen opens, so marking them seen cannot remove them.
@@ -195,8 +202,19 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
-  const done = data?.mission?.done ?? 0;
-  const chestLevel = !data?.mission || done < 1 ? -1 : data.mission.complete || done >= data.mission.total ? 2 : done >= 2 ? 1 : 0;
+  // The whole mission done: ask the server for the full-day x10. It checks the
+  // day itself; the chest shows x10 only once the server has paid it.
+  useEffect(() => {
+    if (!uid || !data?.mission?.complete) return;
+    let live = true;
+    void claimFullDay(uid).then((r) => { if (live && r?.multiplier) setCombo(asCombo(Math.max(r.multiplier, comboToday(uid)))); });
+    return () => { live = false; };
+  }, [uid, data?.mission?.complete]);
+
+  // Owner (2026-12-12): any log today opens the Basic chest, today's calories on
+  // target the Good Day chest. No Epic. Each one once a day.
+  const calories = data?.mission?.tasks.find((task) => task.id === 'calories');
+  const chestLevel = !data?.mission ? -1 : calories?.state === 'done' ? 1 : 0;
   const baseline = readNumber(`ff_points_day_${uid}_${today}`);
   const xpToday = baseline === null ? 0 : Math.max(0, (profile?.points ?? 0) - baseline);
   const steps = useMemo<Step[]>(() => {
@@ -207,8 +225,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (streak > 0 && (kind === 'evolve' || !seen.streak)) list.push('streak');
     if (kind !== 'evolve' && data?.mission) {
       list.push('quests');
-      // Owner (2026-12-11): one task done opens the Basic chest, two the Good Day
-      // chest, the whole mission the Epic chest. Each one once a day.
+      // A chest that today has not opened yet (Basic, then Good Day once calories land).
       if (chestLevel >= 0 && chestLevel > seen.chest && xpToday > 0) list.push('chest');
     }
     return list;
@@ -286,7 +303,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
     if (!chestClosed) { advance(); return; }
-    const next = taps + 1;
+    if (tapCount.current >= CHEST_TAPS) return;
+    const next = ++tapCount.current;
     setTaps(next);
     if (next < CHEST_TAPS) {
       sfx.tap(next - 1);
@@ -297,8 +315,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
-    // the lid goes 150ms in, after the shake
-    window.setTimeout(() => { sfx.open(); void haptic('success'); }, 150);
+    // the lid goes 150ms in, after the shake (its buzz is on the chest's own clock)
+    window.setTimeout(() => { sfx.open(); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   const canShare = (step === 'stats' || step === 'streak') && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
@@ -344,7 +362,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
-      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as 0 | 1 | 2} />}
+      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </motion.div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       <motion.div key={chestOpen ? 'claim' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"

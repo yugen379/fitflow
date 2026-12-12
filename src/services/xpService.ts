@@ -24,7 +24,63 @@ export interface XpResult {
   duplicate?: boolean;
   capped?: boolean;
   badgeGranted?: boolean;
+  /** XP before the combo. The server decides the combo, never the app. */
+  base?: number;
+  /** 1, 5 (5-day streak combo) or 10 (full day). */
+  multiplier?: number;
 }
+
+// ── Streak combo (owner, 2026-12-12) ─────────────────────────────────────────
+// x5 from a 5-day streak, x10 on a full day. The server applies it and says
+// which one it used; the app only remembers the highest it was told today, to
+// show it on the chest and the inline reward.
+
+/** Fired after every award that paid XP: what the inline reward shows. */
+export const XP_AWARDED_EVENT = 'fitflow:xp-awarded';
+export interface XpAwardedDetail { reason: XpReason; awarded: number; base: number; multiplier: number }
+
+const localDay = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const multKey = (uid: string) => `ff_combo_${uid}_${localDay()}`;
+const remember = (uid: string, m: number | undefined) => {
+  if (!m || m <= 1) return;
+  try { if (m > comboToday(uid)) localStorage.setItem(multKey(uid), String(m)); } catch { /* private mode */ }
+};
+/** The highest multiplier the server paid today: 1, 5 or 10. */
+export const comboToday = (uid: string): number => {
+  try { return Number(localStorage.getItem(multKey(uid))) || 1; } catch { return 1; }
+};
+
+export interface DayBonusResult { awarded: number; points: number; level: number; duplicate?: boolean; missing?: string[]; multiplier?: number }
+const bonusAsked = new Map<string, Promise<DayBonusResult | null>>();
+/**
+ * Ask the server for today's full-day bonus. Call it when the app sees the
+ * mission complete; the server checks the day again itself. Once per app run
+ * per day unless the server said something is still missing.
+ */
+export const claimFullDay = (uid: string): Promise<DayBonusResult | null> => {
+  const key = `${uid}_${localDay()}`;
+  const known = bonusAsked.get(key);
+  if (known) return known;
+  const ask = (async () => {
+    try {
+      const { getFunctions, httpsCallable } = await import('firebase/functions');
+      const res = await httpsCallable<Record<string, never>, DayBonusResult>(getFunctions(app), 'claimDayBonus')({});
+      remember(uid, res.data.multiplier);
+      // Not a full day on the server yet (steps not synced, say): let a later call retry.
+      if (res.data.missing?.length) bonusAsked.delete(key);
+      return res.data;
+    } catch (err) {
+      bonusAsked.delete(key);
+      reportSwallowed('xpService.claimFullDay', err, { uid });
+      return null;
+    }
+  })();
+  bonusAsked.set(key, ask);
+  return ask;
+};
 
 /** The callable, loaded on first use so firebase/functions stays off the boot path. */
 export const callAwardXp = async (reason: XpReason, refId = ''): Promise<XpResult> => {
@@ -50,7 +106,16 @@ export const awardXp = async (userId: string, reason: XpReason, refId: string): 
   const call = callAwardXp(reason, refId);
   awards.set(refId, call.catch(() => null));
   try {
-    const { points, level } = await call;
+    const result = await call;
+    const { points, level } = result;
+    remember(userId, result.multiplier);
+    if (result.awarded > 0 && typeof window !== 'undefined') {
+      const detail: XpAwardedDetail = {
+        reason, awarded: result.awarded,
+        base: result.base ?? result.awarded, multiplier: result.multiplier ?? 1,
+      };
+      window.dispatchEvent(new CustomEvent<XpAwardedDetail>(XP_AWARDED_EVENT, { detail }));
+    }
     try {
       await checkProgressionBadges(userId, points, level);
     } catch (err) {

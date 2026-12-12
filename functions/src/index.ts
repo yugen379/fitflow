@@ -25,7 +25,7 @@ import Stripe from "stripe";
 // The named-database client and app init live in db.ts (shared with xp.ts and
 // account.ts). Read the note there before touching it.
 import { db, DATABASE_ID } from "./db";
-export { awardXp } from "./xp";
+export { awardXp, claimDayBonus } from "./xp";
 export { deleteAccount } from "./account";
 export { onPostLikeWritten, onPostCommentWritten, onPostCountersChanged } from "./postCounters";
 export { searchFoods } from "./foodSearch";

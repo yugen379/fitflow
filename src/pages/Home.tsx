@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { Footprints, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Users } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
-import { awardXp } from '../services/xpService';
+import { awardXp, claimFullDay } from '../services/xpService';
 import { useTodayActivity } from '../hooks/useTodayActivity';
 import { scheduleReminders, getDaysSinceLastWorkout } from '../services/notificationService';
 import { CoachBriefingCard } from '../components/CoachBriefingCard';
@@ -344,6 +344,14 @@ export const Home: React.FC = () => {
     steps: liveSteps.source !== 'none' && !liveSteps.needsPermission ? liveSteps.steps : null,
     streak: profile?.streak || 0,
   });
+
+  // The whole mission done: the server pays the full-day x10 (it checks the day
+  // itself; a step count that has not synced yet makes it answer "missing", and
+  // the next step tick asks again).
+  const stepBucket = Math.floor((liveSteps.steps || 0) / 1000);
+  useEffect(() => {
+    if (profile?.uid && mission.complete) void claimFullDay(profile.uid);
+  }, [profile?.uid, mission.complete, stepBucket, summary?.mealCount, summary?.workoutCount]);
 
   // Fitty's pop-ups: a waiting mission, or a dry afternoon, after the user has
   // been on Home for a while. StickerHost decides whether he really appears.

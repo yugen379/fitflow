@@ -23,6 +23,10 @@ import { INTERACTIVE } from "./capacity";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
+import {
+  FULL_DAY_MULT, calorieTargetFor, comboWindow, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
+  type FullDayMissing,
+} from "./comboCore";
 
 // --- Level curve. MUST match src/services/missionUtils.ts (proof:backend
 // asserts the two agree for every total from 0 to 500,000). ----------------
@@ -83,7 +87,24 @@ export interface XpResult {
   duplicate?: boolean;
   capped?: boolean;
   badgeGranted?: boolean;
+  /** XP before the combo (after the daily cap). Equal to `awarded` at x1. */
+  base?: number;
+  /** 1, 5 (streak combo) or 10 (full day). */
+  multiplier?: number;
 }
+
+/**
+ * XP the day's activity earned before any multiplier. Days written before the
+ * combo existed have no `base` field: their per-reason totals are that base.
+ */
+const baseOfDay = (d: Record<string, any> | undefined): number => {
+  if (!d) return 0;
+  if (typeof d.base === "number") return d.base;
+  return ACTED_REASONS.reduce((s, r) => s + (Number(d[r]) || 0), 0);
+};
+/** XP actually paid out for the day so far (x1 for days before the combo). */
+const paidOfDay = (d: Record<string, any> | undefined): number =>
+  d && typeof d.paid === "number" ? d.paid : baseOfDay(d);
 
 /** 'YYYY-MM-DD' on the user's own clock, matching how the app keys its days. */
 const localDay = (tzOffsetHours: unknown): string => {
@@ -150,6 +171,8 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
     if (ledger.exists) return { awarded: 0, points, level: levelFor(points), duplicate: true };
 
     let xp = 0;
+    let base = 0;
+    let mult = 1;
     let capped = false;
     let badge: string | null = null;
     const day = localDay(u.tzOffsetHours);
@@ -172,16 +195,30 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
       }
       const earned = xpForRecord(reason, recSnap.data() as Record<string, any>);
       const daySnap = await tx.get(dayRef);
-      const used = Number(daySnap.data()?.[reason]) || 0;
+      // The combo streak: the four days before today each hold an award.
+      // xp_days is server-written only, unlike the profile's `streak`.
+      const before = await Promise.all(comboWindow(day).map((d) => tx.get(userRef.collection("xp_days").doc(d))));
+      const today = daySnap.data();
+      const used = Number(today?.[reason]) || 0;
       const room = Math.max(0, DAILY_CAP[reason] - used);
-      xp = Math.min(earned, room);
+      // The cap is on the base, before the combo: x10 cannot raise what a day can earn ten-fold twice.
+      base = Math.min(earned, room);
       capped = earned > room;
-      if (xp > 0) tx.set(dayRef, { [reason]: used + xp }, { merge: true });
+      mult = multiplierFor(today?.fullDay === true, before.map((s) => s.exists));
+      xp = base * mult;
+      if (base > 0) {
+        tx.set(dayRef, {
+          [reason]: used + base,
+          base: baseOfDay(today) + base,
+          paid: paidOfDay(today) + xp,
+        }, { merge: true });
+      }
     }
 
     // Written even when xp is 0, so a capped or forged record is not retried.
     tx.set(ledgerRef, {
       reason, refId, xp, day,
+      ...(reason === "onboarding" || reason === "badge" ? {} : { base, mult }),
       at: FieldValue.serverTimestamp(),
     });
 
@@ -196,9 +233,87 @@ export const awardXpFor = async (uid: string, reason: Reason, refId: string): Pr
       level: levelFor(nextPoints),
       ...(capped ? { capped: true } : {}),
       ...(badge ? { badgeGranted: true } : {}),
+      ...(reason === "onboarding" || reason === "badge" ? {} : { base, multiplier: mult }),
     };
   });
 };
+
+export interface DayBonusResult {
+  /** The top-up paid now (0 if already paid or not a full day). */
+  awarded: number;
+  points: number;
+  level: number;
+  /** Already paid earlier today. */
+  duplicate?: boolean;
+  /** What is still missing for a full day, when it is not one yet. */
+  missing?: FullDayMissing[];
+  multiplier?: number;
+}
+
+/**
+ * The full-day bonus: once the day's mission is complete (workout, calories on
+ * target, step goal), everything earned today becomes x10. Paid once, as one
+ * ledger entry `fullday_<day>`, so the league trigger counts it like any award.
+ * Its own callable because the last task done may be steps, which never pass
+ * through awardXp.
+ *
+ * What the server checks: workouts and meals from their own collections, the
+ * calorie target from the profile with the app's formula. Steps come from
+ * step_days, which the device writes: a known, once-a-day-bounded weakness.
+ */
+export const claimDayBonusFor = async (uid: string): Promise<DayBonusResult> => {
+  const userRef = db.doc(`users/${uid}`);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) throw new HttpsError("not-found", "Profile not found");
+    const u = userSnap.data() as Record<string, any>;
+    const points = Number(u.points) || 0;
+    const off = typeof u.tzOffsetHours === "number" && Number.isFinite(u.tzOffsetHours) ? u.tzOffsetHours : 0;
+    const day = localDay(off);
+    const dayRef = userRef.collection("xp_days").doc(day);
+    const ledgerRef = userRef.collection("xp_awards").doc(`fullday_${day}`);
+    const [daySnap, ledger] = await Promise.all([tx.get(dayRef), tx.get(ledgerRef)]);
+    if (ledger.exists || daySnap.data()?.fullDay === true) {
+      return { awarded: 0, points, level: levelFor(points), duplicate: true, multiplier: FULL_DAY_MULT };
+    }
+
+    const start = localDayStartMs(day, off);
+    const range = (col: string) => db.collection(col).where("userId", "==", uid)
+      .where("timestamp", ">=", new Date(start)).where("timestamp", "<", new Date(start + 86_400_000));
+    const [meals, workouts, steps] = await Promise.all([
+      tx.get(range("meals")),
+      tx.get(range("workouts")),
+      tx.get(db.doc(`step_days/${uid}_${day}`)),
+    ]);
+    const consumed = meals.docs.reduce((s, d) => s + (Number(d.data().calories) || 0), 0);
+    const weekday = new Date(start + off * 3_600_000).getUTCDay();
+    const missing = missingForFullDay({
+      workouts: workouts.size,
+      consumed,
+      target: calorieTargetFor(u, weekday),
+      steps: Number(steps.data()?.steps) || 0,
+    });
+    if (missing.length) return { awarded: 0, points, level: levelFor(points), missing };
+
+    const today = daySnap.data();
+    const base = baseOfDay(today);
+    const bonus = fullDayBonus(base, paidOfDay(today));
+    tx.set(dayRef, { fullDay: true, base, paid: base * FULL_DAY_MULT }, { merge: true });
+    tx.set(ledgerRef, {
+      reason: "fullday", refId: day, xp: bonus, day, base, mult: FULL_DAY_MULT,
+      at: FieldValue.serverTimestamp(),
+    });
+    const nextPoints = points + bonus;
+    tx.update(userRef, { points: nextPoints, level: levelFor(nextPoints) });
+    return { awarded: bonus, points: nextPoints, level: levelFor(nextPoints), multiplier: FULL_DAY_MULT };
+  });
+};
+
+export const claimDayBonus = onCall(INTERACTIVE, async (request): Promise<DayBonusResult> => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
+  return claimDayBonusFor(uid);
+});
 
 export const awardXp = onCall(INTERACTIVE, async (request): Promise<XpResult> => {
   const uid = request.auth?.uid;

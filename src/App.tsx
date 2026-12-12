@@ -30,6 +30,8 @@ const FittyVictoryWatcher = lazy(() => import('./components/fitty/FittyVictoryWa
 const WelcomeVideo = lazy(() => import('./components/fitty/WelcomeVideo').then(m => ({ default: m.WelcomeVideo })));
 const StreakReentry = lazy(() => import('./components/fitty/StreakReentry').then(m => ({ default: m.StreakReentry })));
 const StickerHost = lazy(() => import('./components/fitty/StickerHost').then(m => ({ default: m.StickerHost })));
+// Small logs (meal, water, check-in) earn an inline Basic chest (owner, 2026-12-12).
+const MiniChestHost = lazy(() => import('./components/fitty/MiniChestHost').then(m => ({ default: m.MiniChestHost })));
 const SquadSyncWatcher = lazy(() => import('./components/SquadSyncWatcher').then(m => ({ default: m.SquadSyncWatcher })));
 const FloatingDock = lazy(() => import('./components/layout/FloatingDock').then(m => ({ default: m.FloatingDock })));
 const FittyIntro = lazy(() => import('./components/fitty/FittyIntro').then(m => ({ default: m.FittyIntro })));
@@ -256,6 +258,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
       {!isProfileIncomplete && <Suspense fallback={null}><WelcomeVideo uid={profile?.uid} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><StreakReentry uid={profile?.uid} /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><StickerHost uid={profile?.uid} streak={profile?.streak} /></Suspense>}
+      {!isProfileIncomplete && <Suspense fallback={null}><MiniChestHost /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><SquadSyncWatcher /></Suspense>}
       {!DOCK_PATHS.has(pathname) && <SpatialPageTransition>{children}</SpatialPageTransition>}
       {!isProfileIncomplete && pathname !== '/onboarding' && (
