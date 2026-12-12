@@ -194,6 +194,11 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
       awake.current = onScreen && document.visibilityState === 'visible';
       if (!awake.current) {
         vids().forEach((v) => v.pause());
+        // a half-played move is dropped, not frozen: coming back shows the idle,
+        // never a stale last frame of a punch
+        queued.current = null;
+        stopBeats.current();
+        setShowing(null);
         if (raf.current) { cancelAnimationFrame(raf.current); raf.current = 0; }
       } else {
         idle.current?.play().catch(() => {});
@@ -206,7 +211,15 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
       ? new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; apply(); })
       : null;
     if (frame.current) io?.observe(frame.current);
-    return () => { document.removeEventListener('visibilitychange', apply); io?.disconnect(); };
+    return () => {
+      document.removeEventListener('visibilitychange', apply);
+      io?.disconnect();
+      // The dock hides Home with <Activity>, which runs this cleanup instead of
+      // firing the observer: stop here too (videos in a hidden tab keep playing
+      // otherwise), and return to the idle when Home shows again.
+      onScreen = false;
+      apply();
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
