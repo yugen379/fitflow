@@ -12,6 +12,7 @@ import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { setVictoryOpen } from './fittyVictory';
 import { soundWanted } from './winSfx';
+import { speakThrough } from './voiceChannel';
 
 import { welcomeKey, welcomePending } from './welcomeQueue';
 
@@ -42,12 +43,13 @@ export const WelcomeVideo: React.FC<{ uid?: string }> = ({ uid }) => {
     const v = video.current;
     if (!open || !v || reduced) return;
     v.muted = !soundWanted();
+    const detach = speakThrough(v);
     v.play().catch(() => {
       v.muted = true;
       v.play().catch(() => setFailed(true));
     });
     const failsafe = window.setTimeout(() => { if (v.currentTime === 0) setFailed(true); }, FAILSAFE_MS);
-    return () => window.clearTimeout(failsafe);
+    return () => { window.clearTimeout(failsafe); detach(); };
   }, [open, reduced]);
 
   const showButton = ready || failed || reduced;

@@ -27,6 +27,7 @@ import {
   FULL_DAY_MULT, calorieTargetFor, comboWindow, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
   type FullDayMissing,
 } from "./comboCore";
+import { formCheckXpForRecord } from "./formCheckXp";
 
 // --- Level curve. MUST match src/services/missionUtils.ts (proof:backend
 // asserts the two agree for every total from 0 to 500,000). ----------------
@@ -53,6 +54,7 @@ export const DAILY_CAP: Record<string, number> = {
   water: 160,     // 4 litres
   wellness: 60,   // 2 check-ins
   run: 5000,      // 50 km
+  formcheck: 90,  // 2 sessions' worth of form checks (45 max each)
 };
 
 /** Fastest believable average speed per route type, km/h. */
@@ -73,10 +75,12 @@ const RECORD_COLLECTION: Record<string, string> = {
   water: "water_logs",
   wellness: "wellness_logs",
   run: "activity_routes",
+  // Form checks are read from the workout they were done in (its formChecks).
+  formcheck: "workouts",
 };
 
-type Reason = "meal" | "workout" | "water" | "wellness" | "run" | "badge" | "onboarding";
-const REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run", "badge", "onboarding"];
+type Reason = "meal" | "workout" | "water" | "wellness" | "run" | "badge" | "onboarding" | "formcheck";
+const REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run", "badge", "onboarding", "formcheck"];
 /** Reasons that are something the user DID today (badges and onboarding are not). */
 const ACTED_REASONS: Reason[] = ["meal", "workout", "water", "wellness", "run"];
 
@@ -108,7 +112,11 @@ const paidOfDay = (d: Record<string, any> | undefined): number =>
 
 /** 'YYYY-MM-DD' on the user's own clock, matching how the app keys its days. */
 const localDay = (tzOffsetHours: unknown): string => {
-  const off = typeof tzOffsetHours === "number" && Number.isFinite(tzOffsetHours) ? tzOffsetHours : 0;
+  // Clamped to the real UTC-12..UTC+14 range: tzOffsetHours is client-written,
+  // and an arbitrary offset would let a client jump to a fresh day key and
+  // reset every daily cap (formcheck included). firestore.rules checks it too.
+  const raw = typeof tzOffsetHours === "number" && Number.isFinite(tzOffsetHours) ? tzOffsetHours : 0;
+  const off = Math.min(14, Math.max(-12, raw));
   return new Date(Date.now() + off * 3_600_000).toISOString().slice(0, 10);
 };
 
@@ -133,6 +141,7 @@ const xpForRecord = (reason: Reason, rec: Record<string, any>): number => {
       if (kmh > max) return 0;
       return Math.floor(km * 100);
     }
+    case "formcheck": return formCheckXpForRecord(rec);
     default: return 0;
   }
 };
@@ -268,7 +277,8 @@ export const claimDayBonusFor = async (uid: string): Promise<DayBonusResult> => 
     if (!userSnap.exists) throw new HttpsError("not-found", "Profile not found");
     const u = userSnap.data() as Record<string, any>;
     const points = Number(u.points) || 0;
-    const off = typeof u.tzOffsetHours === "number" && Number.isFinite(u.tzOffsetHours) ? u.tzOffsetHours : 0;
+    // clamped like localDay(): the offset is client-written
+    const off = Math.min(14, Math.max(-12, typeof u.tzOffsetHours === "number" && Number.isFinite(u.tzOffsetHours) ? u.tzOffsetHours : 0));
     const day = localDay(off);
     const dayRef = userRef.collection("xp_days").doc(day);
     const ledgerRef = userRef.collection("xp_awards").doc(`fullday_${day}`);
@@ -292,6 +302,7 @@ export const claimDayBonusFor = async (uid: string): Promise<DayBonusResult> => 
       consumed,
       target: calorieTargetFor(u, weekday),
       steps: Number(steps.data()?.steps) || 0,
+      stepGoal: u.stepGoal,
     });
     if (missing.length) return { awarded: 0, points, level: levelFor(points), missing };
 

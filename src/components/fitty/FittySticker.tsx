@@ -10,6 +10,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { buzz } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
 import { sfx, soundWanted } from './winSfx';
+import { playVoice } from './voiceChannel';
 import type { VoiceLine } from './voiceLines';
 import { TIER_VISUALS, tierForStreak, tierSuitFilter } from './fittyTier';
 import { STICKERS, type StickerKind } from './stickerMeta';
@@ -105,7 +106,7 @@ export const FittySticker: React.FC<FittyStickerProps> = ({ kind, line, streak, 
         audio = new Audio(voice.src);
         audio.preload = 'auto';
         audio.addEventListener('playing', () => setTalkFrom((v) => v ?? 0), { once: true });
-        cue = window.setTimeout(() => { audio?.play().catch(silent); }, TALK * 1000);
+        cue = window.setTimeout(() => { if (audio) playVoice(audio).catch(silent); }, TALK * 1000);
       } else cue = window.setTimeout(silent, TALK * 1000);
     }
     return () => { window.clearTimeout(hello); window.clearTimeout(bye); window.clearTimeout(cue); stop(); audio?.pause(); };

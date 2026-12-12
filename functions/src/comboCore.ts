@@ -95,11 +95,24 @@ export const caloriesOnTarget = (consumed: number, target: number): boolean =>
 export const localDayStartMs = (day: string, tzOffsetHours: number): number =>
   Date.parse(`${day}T00:00:00Z`) - tzOffsetHours * 3_600_000;
 
+/**
+ * A personal step goal, exactly as clampStepGoal in src/services/missionUtils.ts:
+ * a multiple of 500 inside 1,000..50,000; anything else is the 10,000 default.
+ */
+export const clampStepGoal = (v: unknown): number => {
+  if (typeof v !== "number" || !Number.isFinite(v)) return STEPS_GOAL;
+  return Math.min(50000, Math.max(1000, Math.round(v / 500) * 500));
+};
+
+/** The mission counts calories from 85% of target, over target included (owner, 2026-12-12). */
+export const caloriesReached = (consumed: number, target: number): boolean =>
+  target > 0 && consumed >= target * 0.85;
+
 export type FullDayMissing = "workout" | "calories" | "steps";
-export const missingForFullDay = (o: { workouts: number; consumed: number; target: number; steps: number }): FullDayMissing[] => {
+export const missingForFullDay = (o: { workouts: number; consumed: number; target: number; steps: number; stepGoal?: unknown }): FullDayMissing[] => {
   const out: FullDayMissing[] = [];
   if (!(o.workouts >= 1)) out.push("workout");
-  if (!caloriesOnTarget(o.consumed, o.target)) out.push("calories");
-  if (!(o.steps >= STEPS_GOAL)) out.push("steps");
+  if (!caloriesReached(o.consumed, o.target)) out.push("calories");
+  if (!(o.steps >= clampStepGoal(o.stepGoal))) out.push("steps");
   return out;
 };

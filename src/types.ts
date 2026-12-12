@@ -125,6 +125,8 @@ export interface UserProfile {
   /** App language (src/i18n/i18n.ts). The device's localStorage choice is what the UI uses; this copy lets server-written text (recaps, pushes) follow it. */
   language?: 'en' | 'ms' | 'id' | 'es' | 'pt' | 'hi';
   goalWeight?: number;
+  /** Personal daily step goal, 1,000..50,000 (src/services/stepGoal.ts). Absent → 10,000. */
+  stepGoal?: number;
 }
 
 export interface Exercise {
@@ -273,6 +275,10 @@ export interface WorkoutRecord {
     worstStatus: 'good' | 'fix' | 'danger';
     topCues: string[];
     durationSec: number;
+    /** Photo review (text only; the photo itself is never stored). */
+    good?: string[];
+    improve?: string[];
+    source?: 'ai' | 'device';
   }[];
 }
 

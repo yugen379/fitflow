@@ -11,6 +11,7 @@ import { streakDaysOf } from '../../services/analyticsService';
 import { computeDailyTargets } from '../../lib/nutritionTargets';
 import type { UserProfile } from '../../types';
 import { stepsKnownFor } from './winStats';
+import { readStepGoal } from '../../services/stepGoal';
 
 export interface WeekDay { key: string; date: Date; state: 'done' | 'freeze' | 'missed' }
 
@@ -49,6 +50,7 @@ export const loadWinData = async (profile: UserProfile): Promise<WinData> => {
       workoutsToday: summary.workoutCount,
       steps,
       streak: profile.streak,
+      stepGoal: readStepGoal(uid, profile.stepGoal),
     })
     : null;
   return { week, mission };

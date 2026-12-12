@@ -12,6 +12,7 @@ import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
+import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
 import { claimFullDay, comboToday } from '../../services/xpService';
 
@@ -21,6 +22,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
 import { say, SOUND_KEY, sfx, soundWanted } from './winSfx';
+import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 
 export interface FittyVictoryStageProps {
@@ -32,14 +34,18 @@ export interface FittyVictoryStageProps {
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
 const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
-const MAX_OPEN_MS = 14000; // the clip is under 7s
+const MAX_OPEN_MS = 14000; // the clip is 10s, at its real speed
 /** Later wins the same day: a 1.4s hit instead of the full clip (Duolingo keeps every win short). */
 const QUICK_MS = 1400;
 
-/** Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist. */
+/**
+ * Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist.
+ * The clip is the owner's own video, untouched and played at 1x (owner, 2026-12-12: "I want
+ * it to be the normal speed"); these are its own timings.
+ */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [0.5, 'light'], [0.7, 'light'], [0.95, 'heavy'], [1.15, 'medium'], [1.75, 'heavy'], [1.9, 'heavy'],
-  [2.25, 'medium'], [3.7, 'heavy'], [3.85, 'heavy'], [4.15, 'medium'], [5.55, 'light'],
+  [0.6, 'light'], [0.85, 'light'], [1.2, 'heavy'], [1.45, 'medium'], [2.2, 'heavy'], [2.4, 'heavy'],
+  [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
 ];
 
 type Step = 'clip' | 'stats' | 'charge' | 'streak' | 'quests' | 'chest';
@@ -88,9 +94,24 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
   const video = useRef<HTMLVideoElement | null>(null);
+  const soundOn = useRef(sound);
+  soundOn.current = sound;
+  const voiced = useRef(onVoiced);
+  voiced.current = onVoiced;
   useEffect(() => {
     const v = video.current;
     if (!v) return;
+    // A cleanup that ran before (React's dev double-run) unloaded the element:
+    // put the clip back instead of falling to the still.
+    if (!v.getAttribute('src')) {
+      v.muted = !soundOn.current;
+      v.src = victorySrc;
+    }
+    // Always the real speed: the owner's video, frame for frame and word for word.
+    v.defaultPlaybackRate = 1;
+    v.playbackRate = 1;
+    // His voice is the one voice while it plays: anything else speaking stops.
+    const detach = speakThrough(v, () => voiced.current());
     // AbortError only means the screen closed first. If sound is refused, play muted.
     v.play().catch((e: unknown) => {
       const name = (e as { name?: string })?.name;
@@ -101,8 +122,8 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     });
     // Leaving the clip silences it at once: a WebView can keep a removed video's
     // sound going, which was heard as an echo under the next screen's shout.
-    return () => { v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
-  }, [onFail]);
+    return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
+  }, [onFail, still]);
   // Follow the footage frame by frame, so each buzz lands with the picture.
   useEffect(() => {
     if (still) return;
@@ -125,7 +146,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
         <img src={victoryStill} alt="" style={style} data-testid="fitty-victory-still" />
       ) : (
         <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-          onEnded={onEnded} onError={onFail} onPlaying={(e) => { if (!e.currentTarget.muted) onVoiced(); }}
+          onEnded={onEnded} onError={onFail}
           style={style} data-testid="fitty-victory-video" />
       )}
       {/* melts the footage's edges into the black screen */}
@@ -295,6 +316,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [onClose]);
 
   const { title, line } = copyFor(kind, streak);
+  // Owner (2026-12-12): a perfect week ends on Duolingo's "Claim reward", but only when
+  // a real reward (today's chest) is still ahead in this sequence. No chest, no promise.
+  const perfectWeek = !!data && isPerfectWeek(data.week);
+  const rewardAhead = steps.includes('chest') && steps.indexOf('chest') > steps.indexOf(step);
+  const claim = step === 'streak' && perfectWeek && rewardAhead;
   const chestClosed = step === 'chest' && !chestOpen;
   // The charge screen moves on by itself. A tap meant for it, arriving just
   // after, must not also skip the screen that replaced it.
@@ -360,7 +386,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced} />}
       {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
-      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} /> : <div className="flex-1" />)}
+      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </motion.div>
@@ -370,13 +396,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen ? 3.4 : 0 }}>
         {canShare && (
           <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
-            className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px]"
+            className="flex h-[52px] w-14 shrink-0 items-center justify-center rounded-[10px]"
             style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.24)' }}>
             <Share2 size={20} aria-hidden="true" />
           </button>
         )}
-        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1">
-          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : t('Continue')}
+        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1" data-testid="fitty-victory-cta">
+          {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : t('Continue')}
         </button>
       </motion.div>
     </div>

@@ -197,6 +197,11 @@ for (let i = 1; i <= 9; i++) await adb.doc(`meals/carolMeal${i}`).set({ userId: 
 await adb.doc('meals/bobMeal').set({ userId: bob, calories: 500 });
 await adb.doc('water_logs/carolWater').set({ userId: carol, amount: 500 });
 await adb.doc('workouts/carolWorkout').set({ userId: carol, duration: 45 });
+// Form checks are read from the workout they were done in: 9/10 (+15), 6/10 (+10), an empty check (0).
+await adb.doc('workouts/carolFormWorkout').set({ userId: carol, duration: 30,
+  formChecks: [{ avgRating: 9 }, { avgRating: 6 }, { avgRating: 0 }] });
+await adb.doc('workouts/carolPlainWorkout').set({ userId: carol, duration: 20 });
+await adb.doc('workouts/bobFormWorkout').set({ userId: bob, duration: 20, formChecks: [{ avgRating: 10 }] });
 await adb.doc('wellness_logs/carolWell').set({ userId: carol, mood: 4 });
 await adb.doc('activity_routes/realRun').set({ userId: carol, type: 'run', distance: 5, duration: 1800 });
 await adb.doc('activity_routes/fakeRun').set({ userId: carol, type: 'run', distance: 40, duration: 600 });
@@ -219,6 +224,14 @@ const rw = await award('water', 'carolWater'); expected += rw.awarded;
 check('500 ml water earns 20 XP (read from the log, not the app)', rw.awarded === 20, JSON.stringify(rw));
 const rk = await award('workout', 'carolWorkout'); expected += rk.awarded;
 check('a workout earns 40 XP', rk.awarded === 40);
+const rfc = await award('formcheck', 'carolFormWorkout'); expected += rfc.awarded;
+check('form checks earn XP read from the workout (9/10 = 15, 6/10 = 10, empty = 0)', rfc.awarded === 25, JSON.stringify(rfc));
+check('the same workout\'s form checks cannot be claimed twice', (await award('formcheck', 'carolFormWorkout')).duplicate === true);
+const rfcw = await award('workout', 'carolFormWorkout'); expected += rfcw.awarded;
+check('the form-check award does not use up that workout\'s own 40 XP', rfcw.awarded === 40, JSON.stringify(rfcw));
+const rfp = await award('formcheck', 'carolPlainWorkout'); expected += rfp.awarded;
+check('a workout with no form checks earns 0 form XP', rfp.awarded === 0, JSON.stringify(rfp));
+check('another user\'s workout cannot pay form XP', (await awardErr('formcheck', 'bobFormWorkout')) === 'functions/permission-denied');
 const rl = await award('wellness', 'carolWell'); expected += rl.awarded;
 check('a wellness check-in earns 30 XP', rl.awarded === 30);
 const rr = await award('run', 'realRun'); expected += rr.awarded;
@@ -235,6 +248,20 @@ check('a badge the user has not earned is refused (Centurion < 1000 XP)',
 const rb = await award('badge', 'iron_will'); expected += rb.awarded;
 check('a badge grants 150 XP once', rb.awarded === 150 && rb.badgeGranted === true);
 check('the same badge cannot be granted twice', (await award('badge', 'iron_will')).duplicate === true);
+// The daily caps are keyed by the user's local day. tzOffsetHours is written by
+// the client, so a forged offset must not reach a fresh day key (clamped to -12..+14).
+{
+  const dayAt = (h) => new Date(Date.now() + h * 3_600_000).toISOString().slice(0, 10);
+  for (const [tz, clamp, id] of [[9999, 14, 'carolTzMealHi'], [-9999, -12, 'carolTzMealLo']]) {
+    await adb.doc(`users/${carol}`).update({ tzOffsetHours: tz });
+    await adb.doc(`meals/${id}`).set({ userId: carol, calories: 500 });
+    const r = await award('meal', id); expected += r.awarded;
+    const day = (await adb.doc(`users/${carol}/xp_awards/meal_${id}`).get()).data()?.day;
+    check(`a forged ${tz}-hour offset is clamped to ${clamp > 0 ? '+' : ''}${clamp} (no fresh day to reset the caps)`,
+      day === dayAt(clamp), `day=${day} want=${dayAt(clamp)}`);
+  }
+  await adb.doc(`users/${carol}`).update({ tzOffsetHours: 8 });
+}
 
 const carolDoc = (await adb.doc(`users/${carol}`).get()).data();
 check('stored points equal exactly what was awarded', carolDoc.points === expected, `points=${carolDoc.points} expected=${expected}`);
@@ -548,6 +575,11 @@ check('unknown action: refused, and costs no allowance',
   (await hit({ action: 'nope' })).status === 400 && !(await usageOf(hitUid)));
 check('oversized image: refused, and costs no allowance',
   (await hit({ action: 'analyzeMealImage', payload: { base64Image: 'a'.repeat(10_000_001) } })).status === 413 && !(await usageOf(hitUid)));
+// Form-check images: JPEG / PNG / WebP only; anything else never reaches the model.
+const htmlFrame = await hit({ action: 'analyzeFormFrame', payload: { base64Image: 'x', mimeType: 'text/html', exerciseName: 'squat' } });
+check('form frame with a non-image type: 400, and costs no allowance', htmlFrame.status === 400 && !(await usageOf(hitUid)), JSON.stringify(htmlFrame));
+const pdfPhoto = await hit({ action: 'reviewFormPhoto', payload: { base64Image: 'x', mimeType: 'application/pdf', exerciseName: 'squat' } });
+check('form photo with a non-image type: 400, and costs no allowance', pdfPhoto.status === 400 && !(await usageOf(hitUid)), JSON.stringify(pdfPhoto));
 // Free users get 3 coach messages a day (counted server-side), then 402.
 await adb.doc(`users/${hitUid}/private/ai_usage`).set({ day: dayKey(Date.now()), calls: 0, frames: 0, coach: 3 });
 const coachUsedUp = await hit({ action: 'askCoach', payload: { message: 'hi' } });

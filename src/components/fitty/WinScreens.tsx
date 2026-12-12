@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
-import type { Mission } from '../../services/missionUtils';
+import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
@@ -16,6 +16,7 @@ import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
+import { isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -152,8 +153,28 @@ const FILL_AT = 2000;
 const FILL_GAP = 90;
 const STAMP_AT = 2700;
 const PERFECT_AT = 3150;
+// A perfect week: the discs merge (PERFECT_AT), the bar is whole (BAR_AT), its ticks
+// pop one by one, then the Perfect Week line lands (LINE_AT).
+const BAR_AT = PERFECT_AT + MERGE_MS + 6 * MERGE_STAGGER_MS;
+const LINE_AT = BAR_AT + 7 * POP_GAP_MS + 80;
+/** The emblem shrinks to fit short screens (never below this), so text never runs under the buttons. */
+const EMBLEM = 250;
+const EMBLEM_MIN = 120;
 
-export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean }> = ({ streak, week, revived = false }) => {
+/** "You reached a Perfect Week!" with the two words in the tier colour. */
+const PerfectLine: React.FC<{ reward: boolean; ink: string }> = ({ reward, ink }) => {
+  const [before, after = ''] = (reward ? t('You reached a {perfect}! Here’s your reward…') : t('You reached a {perfect}!')).split('{perfect}');
+  return (
+    <>
+      {before}
+      {/* 20px bold is large text: ruby #C4122F (3.47:1 on black) passes the 3:1 large-text bar */}
+      <span className="font-bold" style={{ color: ink }}>{t('Perfect Week')}</span>
+      {after}
+    </>
+  );
+};
+
+export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean; reward?: boolean }> = ({ streak, week, revived = false, reward = false }) => {
   const [calm] = useState(reducedMotion);
   const [lit, setLit] = useState(calm);
   const yesterday = Math.max(0, streak - 1);
@@ -161,7 +182,10 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   const from = tierForStreak(yesterday);
   const to = tierForStreak(streak);
   const tier = lit ? to : from;
-  const perfect = week.length === 7 && week.every((d) => d.state === 'done');
+  const perfect = isPerfectWeek(week);
+  // Owner (2026-12-12): a perfect week's seven discs become one bar (Duolingo's Perfect
+  // Week). Reduced motion shows the bar at once.
+  const [phase, setPhase] = useState<WeekPhase>(perfect && calm ? 'bar' : 'circles');
   const today = week.length - 1;
   // Owner (2026-12-11): the row counts the streak's own days (Day 1, Day 2...),
   // not weekday names. Days before the streak began show a dash.
@@ -179,70 +203,106 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
       ...week.map((d, i) => [i === today ? STAMP_AT : FILL_AT + i * FILL_GAP, () => {
         if (d.state !== 'missed') { sfx.pop(i); void haptic(i === today ? 'medium' : 'light'); }
       }] as const),
-      [PERFECT_AT, () => { if (perfect) celebrate(); }],
+      ...(perfect ? [
+        [PERFECT_AT, () => { setPhase('merging'); void haptic('medium'); }] as const,
+        [BAR_AT, () => setPhase('bar')] as const,
+        ...week.map((_, i) => [BAR_AT + i * POP_GAP_MS, () => { sfx.pop(i); void haptic('light'); }] as const),
+        [BAR_AT + 7 * POP_GAP_MS, celebrate] as const,
+      ] : []),
     ]);
 
+  // Fit the emblem to the room left over: on a short screen the old fixed 250px emblem
+  // pushed the week and its text down under the buttons.
+  const root = useRef<HTMLDivElement | null>(null);
+  const column = useRef<HTMLDivElement | null>(null);
+  const [emblem, setEmblem] = useState(EMBLEM);
+  useLayoutEffect(() => {
+    const box = root.current;
+    const col = column.current;
+    if (!box || !col) return;
+    const fit = () => setEmblem((e) => {
+      const rest = col.offsetHeight - e;
+      const next = Math.max(EMBLEM_MIN, Math.min(EMBLEM, Math.floor(box.clientHeight - rest)));
+      return Math.abs(next - e) < 1 ? e : next;
+    });
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    ro.observe(col);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier}>
+    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect}>
       <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={{ duration: 0.4 }}>
         <Embers colors={TIER_SPARK[to]} count={30} />
       </motion.div>
-      {revived && <Title color={TIER_INK[to]}>{t('Streak back!')}</Title>}
-      <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} />
-      <motion.p
-        initial={calm ? false : { opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.28, 0.95, 1] : 1 }}
-        transition={{ duration: 0.45, delay: lit ? 0 : 0.2 }}
-        className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
-        <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
-      </motion.p>
-      <motion.p {...squash(calm, LABEL_AT / 1000)} className="relative mt-1 font-display text-2xl font-bold" style={{ color: TIER_INK[to] }}>
-        {t('day streak')}
-      </motion.p>
-      <div className="relative mt-7 flex w-full max-w-sm gap-1 px-1">
-        {week.map((d, i) => (
-          <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
-            initial={calm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ ...POP, delay: WEEK_AT / 1000 + i * 0.035 }}>
-            <motion.span className="relative mx-auto flex h-10 w-10"
-              animate={perfect && !calm ? { y: [0, -12, 0] } : { y: 0 }}
-              transition={{ duration: 0.34, delay: PERFECT_AT / 1000 + i * 0.05 }}>
-              <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
-              {d.state !== 'missed' && (
-                <motion.span
-                  {...(calm ? { initial: false as const }
-                    : i === today
-                      ? {
-                        initial: { scale: 2.4, opacity: 0 },
-                        animate: { scale: [2.4, 0.82, 1.14, 1], opacity: [0, 1, 1, 1] },
-                        transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], delay: STAMP_AT / 1000 - 0.12 },
-                      }
-                      : {
-                        initial: { scale: 0 },
-                        animate: { scale: 1 },
-                        transition: { ...POP, delay: (FILL_AT + i * FILL_GAP) / 1000 },
-                      })}
-                  className="absolute inset-0 flex items-center justify-center rounded-full"
-                  style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0' }}
-                >
-                  {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color={TIER_CHECK[to]} /> : <Snowflake size={16} color={WHITE} />}
-                </motion.span>
-              )}
-              {i === today && d.state !== 'missed' && !calm && (
-                <motion.span className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full"
-                  style={{ border: `3px solid ${TIER_INK[to]}`, x: '-50%', y: '-50%' }}
-                  initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: [0.5, 1.9], opacity: [1, 0] }}
-                  transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
-              )}
-            </motion.span>
-            <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{dayLabel(i)}</span>
-          </motion.div>
-        ))}
+      <div ref={column} className="relative flex w-full flex-col items-center">
+        {revived && <Title color={TIER_INK[to]}>{t('Streak back!')}</Title>}
+        <div className="relative shrink-0" style={{ width: emblem, height: emblem }} data-testid="win-streak-emblem">
+          <div className="absolute left-1/2 top-0" style={{ width: EMBLEM, height: EMBLEM, transform: `translateX(-50%) scale(${emblem / EMBLEM})`, transformOrigin: '50% 0' }}>
+            <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} />
+          </div>
+        </div>
+        <motion.p
+          initial={calm ? false : { opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.28, 0.95, 1] : 1 }}
+          transition={{ duration: 0.45, delay: lit ? 0 : 0.2 }}
+          className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
+          <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
+        </motion.p>
+        <motion.p {...squash(calm, LABEL_AT / 1000)} className="relative mt-1 font-display text-2xl font-bold" style={{ color: TIER_INK[to] }}>
+          {t('day streak')}
+        </motion.p>
+        {phase === 'circles' ? (
+          <div className="relative mt-7 flex w-full max-w-sm gap-1 px-1" data-testid="week-row">
+            {week.map((d, i) => (
+              <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
+                initial={calm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
+                transition={{ ...POP, delay: WEEK_AT / 1000 + i * 0.035 }}>
+                <span className="relative mx-auto flex h-10 w-10" data-testid="week-circle">
+                  <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
+                  {d.state !== 'missed' && (
+                    <motion.span
+                      {...(calm ? { initial: false as const }
+                        : i === today
+                          ? {
+                            initial: { scale: 2.4, opacity: 0 },
+                            animate: { scale: [2.4, 0.82, 1.14, 1], opacity: [0, 1, 1, 1] },
+                            transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], delay: STAMP_AT / 1000 - 0.12 },
+                          }
+                          : {
+                            initial: { scale: 0 },
+                            animate: { scale: 1 },
+                            transition: { ...POP, delay: (FILL_AT + i * FILL_GAP) / 1000 },
+                          })}
+                      className="absolute inset-0 flex items-center justify-center rounded-full"
+                      style={{ background: d.state === 'done' ? TIER_INK[to] : '#2B6CB0' }}
+                    >
+                      {d.state === 'done' ? <Check size={18} strokeWidth={3.5} color={TIER_CHECK[to]} /> : <Snowflake size={16} color={WHITE} />}
+                    </motion.span>
+                  )}
+                  {i === today && d.state !== 'missed' && !calm && (
+                    <motion.span className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full"
+                      style={{ border: `3px solid ${TIER_INK[to]}`, x: '-50%', y: '-50%' }}
+                      initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: [0.5, 1.9], opacity: [1, 0] }}
+                      transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
+                  )}
+                </span>
+                <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{dayLabel(i)}</span>
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <PerfectWeekBar labels={week.map((_, i) => dayLabel(i))} today={today} tier={to} labelColor={TIER_LABEL[tier]} phase={phase} calm={calm} />
+        )}
+        {perfect && (
+          <motion.p {...squash(calm, LINE_AT / 1000)} data-testid="perfect-week-line"
+            className="relative mt-5 max-w-sm px-2 text-center font-semibold leading-snug" style={{ color: 'rgba(255,255,255,0.86)', fontSize: 20 }}>
+            <PerfectLine reward={reward} ink={TIER_INK[to]} />
+          </motion.p>
+        )}
       </div>
-      {perfect && (
-        <motion.p {...squash(calm, PERFECT_AT / 1000)}
-          className="relative mt-5 font-display text-xl font-bold" style={{ color: TIER_INK[to] }}>{t('Perfect week!')}</motion.p>
-      )}
     </div>
   );
 };
@@ -257,7 +317,8 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
   const [calm] = useState(reducedMotion);
   const moved = mission.tasks.filter((task) => task.pct > (before[task.id] ?? 0));
   // Finished since this screen was last shown today: only these get the flash.
-  const fresh = moved.filter((task) => task.state === 'done' && !wasDone(task.id, before[task.id] ?? 0)).map((task) => task.id);
+  // 'over' counts as finished too (taskCounts), so doneShown matches the ticks.
+  const fresh = moved.filter((task) => taskCounts(task.state) && !wasDone(task.id, before[task.id] ?? 0)).map((task) => task.id);
   const [filled, setFilled] = useState<string[]>(() => (calm ? moved.map((task) => task.id) : []));
   const [flashed, setFlashed] = useState<string[]>(() => (calm ? fresh : []));
   const [finished, setFinished] = useState(false);
@@ -310,7 +371,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
         {mission.tasks.map((task, i) => {
           const isFresh = fresh.includes(task.id);
           const flash = flashed.includes(task.id);
-          const done = task.state === 'done' && (!isFresh || flash);
+          const done = taskCounts(task.state) && (!isFresh || flash);
           const moving = moved.some((m) => m.id === task.id);
           const pct = !moving || filled.includes(task.id) ? task.pct : Math.min(task.pct, before[task.id] ?? 0);
           return (
@@ -333,7 +394,8 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: task.state === 'over' ? OVER : done ? LIME : WHITE }}>
                       {task.label}
-                      {/* Eating past the band is not a finished quest: say so, no tick */}
+                      {/* Eating past the band still finishes the quest (tick, counted),
+                          but the row stays coral and says it is over target. */}
                       {task.state === 'over' && <span className="text-xs font-semibold">{t('Over target')}</span>}
                       {done && (
                         <motion.span initial={calm || !isFresh ? false : { scale: 0 }} animate={{ scale: 1 }} transition={POP} className="inline-flex">

@@ -33,7 +33,8 @@ import { NotificationCenter } from '../components/ui/NotificationCenter';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useSteps } from '../hooks/useSteps';
 import { computeDailyTargets } from '../lib/nutritionTargets';
-import { buildMission, MissionTask, STEPS_GOAL } from '../services/missionUtils';
+import { buildMission, MissionTask } from '../services/missionUtils';
+import { useStepGoal } from '../hooks/useStepGoal';
 import { goalWords } from '../services/coachBriefing';
 import { t } from '../i18n/i18n';
 import { useDayKey } from '../hooks/useDayKey';
@@ -43,8 +44,6 @@ import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
 import { setSheetScene } from '../components/fitty/stickerScenes';
 import { fittyReact } from '../components/fitty/fittyVictory';
 import { syncWidget } from '../services/widgetService';
-/** Daily step goal. Matches the target the /steps page and the nudge engine use. */
-const STEP_GOAL = STEPS_GOAL;
 
 /** Daily hydration target. Was hard-coded as 3000 in three separate places. */
 const WATER_GOAL_ML = 3000;
@@ -322,6 +321,8 @@ export const Home: React.FC = () => {
 
   // One step number for the page: Health Connect wins when connected, the
   // device sensor fills in for PWA users who have no wearable at all.
+  // The user's own daily step goal (set on /steps); 10,000 until they pick one.
+  const stepGoal = useStepGoal();
   const liveSteps = useSteps({
     deviceSteps: activityStatus === 'connected' && activity ? activity.steps : null,
     uid: profile?.uid,
@@ -343,6 +344,7 @@ export const Home: React.FC = () => {
     // No permission = not counting: show "Set up", not a misleading 0/10,000.
     steps: liveSteps.source !== 'none' && !liveSteps.needsPermission ? liveSteps.steps : null,
     streak: profile?.streak || 0,
+    stepGoal,
   });
 
   // The whole mission done: the server pays the full-day x10 (it checks the day
@@ -445,7 +447,7 @@ export const Home: React.FC = () => {
               name: profile?.displayName?.split(' ')[0],
               hour: new Date().getHours(),
               steps: liveSteps.steps,
-              stepGoal: STEP_GOAL,
+              stepGoal,
               caloriesConsumed: summary?.caloriesConsumed || 0,
               calorieTarget: nutritionTargets.calories,
               proteinG: summary?.proteinG || 0,
@@ -464,7 +466,7 @@ export const Home: React.FC = () => {
 
       <FittyHomeCard
         streak={profile?.streak || 0}
-        input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0 }}
+        input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0, stepGoal }}
       />
 
       <TodayMission
@@ -528,7 +530,7 @@ export const Home: React.FC = () => {
         <StepHubWidget
           className="col-span-2"
           steps={liveSteps.steps}
-          goal={STEP_GOAL}
+          goal={stepGoal}
           distanceKm={liveSteps.distanceKm}
           calories={liveSteps.calories}
           activeMs={liveSteps.activeMs}

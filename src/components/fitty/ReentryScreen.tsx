@@ -12,6 +12,7 @@ import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
 import { TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { sfx, soundWanted } from './winSfx';
+import { playVoice } from './voiceChannel';
 import beforeSound from '../../assets/fitty/voice/reentry-before.m4a';
 import chargeSound from '../../assets/fitty/voice/reentry-charge.m4a';
 
@@ -50,7 +51,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     const charge = new Audio(chargeSound);
     charge.preload = 'auto';
     sounds.current = { before, charge };
-    void before.play().catch(() => { /* sound refused: the picture carries on */ });
+    void playVoice(before).catch(() => { /* sound refused: the picture carries on */ });
     return () => { before.pause(); charge.pause(); sounds.current = null; };
   }, []);
 
@@ -78,7 +79,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     setWaking(() => go);
     if (sounds.current) {
       sounds.current.before.pause();
-      void sounds.current.charge.play().catch(() => {});
+      void playVoice(sounds.current.charge).catch(() => {});
     }
     sfx.open();
     void haptic('success');

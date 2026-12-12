@@ -22,7 +22,8 @@ const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } a
 // Renders the deterministic Mission from missionUtils.buildMission: three rows
 // (workout / calories / steps), each a DIRECT action — tap goes straight to the
 // thing, never to a menu. The engine's `next` row is visually promoted with its
-// action label; 'over' calories flips the row to coral with corrective copy;
+// action label; 'over' calories flips the row to coral with corrective copy
+// but still counts toward the mission (coral tick);
 // streak-risk tints the whole card. Completing all three fires one celebration
 // per day (localStorage-guarded so re-opening the app doesn't re-confetti).
 interface Props {
@@ -211,13 +212,17 @@ const MissionRow: React.FC<{
                 ✓
               </motion.span>
             ) : isOver ? (
+              // Over target still COUNTS toward the mission (owner, 2026-12-12):
+              // a tick like 'done', in coral so the review-meals warning stays.
               <motion.span
                 key="over"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="w-[18px] h-[18px] rounded-full bg-accent-2/15 border border-accent-2/40 text-accent-2 text-[10px] font-bold flex items-center justify-center"
+                initial={{ scale: 0.3, opacity: 0 }}
+                animate={{ scale: [0.3, 1.25, 1], opacity: 1 }}
+                transition={{ duration: 0.35, ease: 'easeOut' }}
+                className="w-[18px] h-[18px] rounded-full bg-accent-2 text-bg text-[10px] font-bold flex items-center justify-center"
+                data-testid="mission-over-counted"
               >
-                !
+                ✓
               </motion.span>
             ) : (
               <motion.span key="chev" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={`text-xs ${isNext ? 'text-accent' : 'text-text-dim'}`}>
@@ -246,7 +251,9 @@ const MissionRow: React.FC<{
 
       {(isNext || isOver) && (
         <p className={`mt-1 text-[10px] font-semibold ${isOver ? 'text-accent-2' : 'text-accent'}`}>
-          {isOver ? t('Over target — {action}', { action: task.action.label.toLowerCase() }) : `${task.action.label} →`}
+          {isOver
+            ? <>{t('Over target — {action}', { action: task.action.label.toLowerCase() })}<span className="text-text-dim font-medium"> · {t('counted')}</span></>
+            : `${task.action.label} →`}
         </p>
       )}
     </motion.button>

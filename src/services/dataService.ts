@@ -162,6 +162,12 @@ export const logWorkout = async (
     // XP only on the confirmed write — the offline-queued path earns it on replay.
     // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
     void awardXp(userId, 'workout', docRef.id);
+    // Form checks done in the session earn their own XP, which the server reads
+    // from this workout's formChecks. Here rather than in the screen so an
+    // offline-queued session earns it on replay too.
+    if (workout.formChecks?.length) {
+      void awardXp(userId, 'formcheck', docRef.id);
+    }
     // "Week Warrior" — 5 workouts inside 7 days. Every completed session goes
     // through here, so this is the one place the count is always right.
     void checkWeeklyWorkoutBadge(userId);

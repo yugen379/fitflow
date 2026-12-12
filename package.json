@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.19",
+  "version": "1.6.20",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -58,6 +58,7 @@
     "proof:csp": "vite build --mode e2e --outDir dist-e2e --emptyOutDir && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/csp-proof.mjs\"",
     "proof:flows": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/flows-proof.mjs\"",
     "proof:formcheck": "tsx scripts/formcheck-proof.mjs",
+    "proof:session": "tsx scripts/session-proof.mjs",
     "proof:regressions": "tsx scripts/regressions-proof.mjs",
     "proof:auth": "firebase emulators:exec --only auth \"tsx scripts/auth-proof.mjs\"",
     "proof:backend": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-fitflow \"tsx scripts/backend-proof.mjs\"",
@@ -83,6 +84,8 @@
     "proof:superset": "tsx scripts/superset-proof.mjs",
     "proof:touch": "node scripts/touch-proof.mjs",
     "proof:character": "tsx scripts/character-proof.mjs",
+    "proof:victory": "node scripts/victory-proof.mjs",
+    "proof:perfectweek": "node scripts/perfectweek-proof.mjs",
     "proof:tier": "tsx scripts/tier-proof.mjs",
     "live:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-live.mjs\"",
     "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\"",
