@@ -14,6 +14,7 @@ import { CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScr
 import { setVictoryOpen } from './fittyVictory';
 import { loadWinData } from './winData';
 import { sfx } from './winSfx';
+import { showSticker } from './stickerBus';
 
 const SMALL = new Set(['meal', 'water', 'wellness']);
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
@@ -49,9 +50,17 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
   const xpToday = baseline === null ? win.awarded : Math.max(win.awarded, total - baseline);
   const combo = asCombo(Math.max(win.multiplier, uid ? comboToday(uid) : 1));
 
+  // The first chest of the day takes the full two taps; later ones open in one,
+  // so the eighth glass of water stays quick (motion board, owner 2026-12-12).
+  const [repeat] = useState(() => {
+    if (!uid) return false;
+    const key = `ff_logchest_${uid}_${dayKey(new Date())}`;
+    try { const n = Number(localStorage.getItem(key)) || 0; localStorage.setItem(key, String(n + 1)); return n > 0; } catch { return false; }
+  });
   const press = () => {
     if (open) { onClose(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
+    if (repeat) tapCount.current = CHEST_TAPS - 1;
     const next = ++tapCount.current;
     setTaps(next);
     sfx.tap(next - 1);
@@ -73,7 +82,7 @@ const LogChest: React.FC<{ win: Win; onClose: () => void }> = ({ win, onClose })
         <ChestScreen xpToday={xpToday} total={total} taps={taps} open={open} onTap={press} streak={streak} earned={earned} combo={combo} />
       </div>
       <button type="button" onClick={press} className="btn-slab h-[52px] w-full max-w-xs shrink-0">
-        {open ? t('Continue') : taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')}
+        {open ? t('Continue') : !repeat && taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')}
       </button>
     </div>
   );
@@ -97,7 +106,13 @@ export const LogChestHost: React.FC = () => {
   // Other pop-ups (level-up, stickers) wait while the chest is up.
   const busy = current !== null;
   useEffect(() => { setVictoryOpen(busy, 'log'); }, [busy]);
-  const close = useCallback(() => setQueue((q) => q.slice(1)), []);
+  const close = useCallback(() => setQueue((q) => {
+    // A meal or a recovery check-in: Fitty gives a thumbs-up once the chest is
+    // gone (water already gets his thumbs-up from Home).
+    const done = q[0];
+    if (done && done.reason !== 'water' && q.length === 1) showSticker('thumbs');
+    return q.slice(1);
+  }), []);
   if (!current) return null;
   return <LogChest key={current.n} win={current} onClose={close} />;
 };

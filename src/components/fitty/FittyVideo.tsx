@@ -264,6 +264,8 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
       }}
     >
       <div ref={rig} style={{ position: 'absolute', inset: 0, transformOrigin: '50% 85%', willChange: reduced ? undefined : 'transform', opacity: dim, transition: 'opacity 400ms ease-out' }}>
+        {/* idle life: a slow breath (scale 1 -> 1.012, 3.4 s), so he is never a still picture */}
+        <div className={reduced ? undefined : 'ff-breathe'} style={{ position: 'absolute', inset: 0, transformOrigin: '50% 90%' }}>
         <video
           ref={idle}
           src={idleSrc}
@@ -289,6 +291,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
             style={{ ...layer, opacity: showing === m ? 1 : 0, transition: `opacity ${FADE_MS}ms ease-out, filter 400ms ease-out` }}
           />
         ))}
+        </div>
       </div>
     </button>
   );

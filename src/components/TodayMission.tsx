@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ProgressRing } from './ProgressRing';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -173,6 +173,16 @@ const MissionRow: React.FC<{
   const isNext = task.state === 'next';
   const isDone = task.state === 'done';
   const isOver = task.state === 'over';
+  // A task that turns done while the user watches gets its moment: a lime ring
+  // bursts off the tick and the phone answers (motion board, owner 2026-12-12).
+  // Already-done tasks on first paint stay quiet.
+  const counts = isDone || isOver;
+  const was = useRef(counts);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => {
+    if (counts && !was.current) { setBurst((n) => n + 1); void haptic('success'); }
+    was.current = counts;
+  }, [counts]);
 
   return (
     <motion.button
@@ -199,7 +209,11 @@ const MissionRow: React.FC<{
             `${task.current}/${task.target}`
           )}
         </span>
-        <span className="w-5 h-5 flex items-center justify-center shrink-0">
+        <span className="relative w-5 h-5 flex items-center justify-center shrink-0">
+          {burst > 0 && (
+            <motion.span key={burst} aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-full border-2 ${isOver ? 'border-accent-2' : 'border-accent'}`}
+              initial={{ scale: 1, opacity: 0.9 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut', delay: 0.12 }} />
+          )}
           <AnimatePresence mode="wait" initial={false}>
             {isDone ? (
               <motion.span
@@ -238,7 +252,8 @@ const MissionRow: React.FC<{
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${task.pct}%` }}
-          transition={{ duration: 0.4, ease: 'easeOut', delay: 0.08 * index }}
+          // a spring with a little overshoot, so the bar lands instead of stopping
+          transition={{ type: 'spring', stiffness: 300, damping: 22, delay: 0.08 * index }}
           className={`h-full rounded-full ${
             isOver
               ? 'bg-accent-2'
