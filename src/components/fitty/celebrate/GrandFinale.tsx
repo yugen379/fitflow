@@ -72,8 +72,8 @@ const fireworks = (): (() => void) => {
   // is above the screen, so anything that fell further crossed the headline (phone review, 2026-12-13).
   const shot = (x: number, y: number) => fireConfetti({ particleCount: 30, spread: 360, startVelocity: 18, gravity: 0.5, ticks: 90,
     colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.75, shapes: ['circle'], disableForReducedMotion: true });
-  [[0.25, 0.24, 250], [0.75, 0.2, 520], [0.5, 0.14, 800]].forEach(([x, y, at]) => {
-    ids.push(window.setTimeout(() => shot(x, y), CROWN_MS + at));
+  [[0.25, 0.24, 250], [0.75, 0.2, 520], [0.5, 0.14, 800]].forEach(([x, y, at], i) => {
+    ids.push(window.setTimeout(() => { shot(x, y); sfxOr('fireworkPop', () => {}, i); }, CROWN_MS + at));
   });
   ids.push(window.setTimeout(() => fireConfetti({ particleCount: 60, spread: 80, startVelocity: 40, gravity: 0.6, ticks: 110,
     colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.5 }, scalar: 0.85, disableForReducedMotion: true }), CROWN_MS + 120));

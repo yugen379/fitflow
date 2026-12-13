@@ -197,7 +197,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
     return n >= 1 ? t('Day {n}', { n }) : '–';
   };
   const ignite = () => { setLit(true); sfx.ignite(); void haptic('heavy'); };
-  const celebrate = () => { sfx.open(); void haptic('success'); };
+  const celebrate = () => { sfxOr('perfectDay', () => sfx.open()); void haptic('success'); };
   useBeats(calm
     ? [[0, () => { ignite(); if (perfect) celebrate(); }]]
     : [
@@ -440,12 +440,15 @@ const CARD_AT = 0.55;
 const MASCOT_JUMP_MS = 380;
 const MASCOT_LAND_MS = 1015;
 const MASCOT_HERO_MS = 1365;
+// the rebound hop leaves the floor at f66 of celebrate (1100 ms), 85 ms after the landing
+const MASCOT_HOP_MS = MASCOT_LAND_MS + 85;
 
 /**
- * Fitty on the summary: the mascot_celebrate rig (his own sliced layers, the mask sealed)
- * plays `celebrate` once as it appears, with one small confetti burst. He wears the
- * streak tier colour like every other Fitty. The rig is drawn by the app (the same scene
- * as mascot_celebrate.riv, no splash); the .riv plays it when RIVE_SCREENS.summary is on.
+ * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
+ * own sliced layers, the mask sealed) plays `celebrate` once as it appears, with one small
+ * confetti burst. He wears the streak tier colour like every other Fitty. With
+ * RIVE_SCREENS.summary off, under reduced motion, or when the file cannot load in time,
+ * the app-drawn mascot (the mascot_celebrate scene, same beats) plays instead.
  * Reduced motion shows him standing still.
  */
 const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, streak }) => {
@@ -468,7 +471,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
         ids = [
           window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
             colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
+          window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS),
           window.setTimeout(() => { sfx.land(); void haptic('medium'); }, MASCOT_LAND_MS),
+          window.setTimeout(() => sfxOr('hop', () => {}), MASCOT_HOP_MS),
           window.setTimeout(() => { sfx.land(true); void haptic('light'); }, MASCOT_HERO_MS),
         ];
       });
@@ -490,7 +495,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
     // top third free for the jump, so the whole arc (crouch, launch, hero V) plays inside the
     // screen at any height, and he stands as large as that arc allows (phone review, 2026-12-13).
     <div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
-      <RiveAsset ref={fitty} name="mascot_celebrate" fallback={null} placeholder={null} {...art.props}
+      <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={null} {...art.props}
         className="pointer-events-none absolute bottom-0 left-1/2"
         style={{ position: 'absolute', height: 'min(100%, 135vw)', aspectRatio: '480 / 720', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
     </div>

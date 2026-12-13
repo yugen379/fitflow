@@ -570,9 +570,11 @@ const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
         }
         if (frames) res.frames = frameStats(await stopFrames());
         res.odometer.summary = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="win-summary"]');
-        // Fitty is the drawn mascot_celebrate rig: stay on the summary until he is on screen, so
-        // the run proves he plays. CONTINUE itself never waits for him.
-        res.fitty = await page.waitForSelector('[data-drawn-name="mascot_celebrate"][data-drawn="playing"]', { timeout: 9000 }).then(() => 'drawn').catch(() => 'not seen');
+        // Fitty is the bendable rig (fitty_rig.riv); the drawn mascot_celebrate scene is his fallback.
+        // Stay on the summary until one of them is on screen, so the run proves which one plays.
+        // CONTINUE itself never waits for him.
+        res.fitty = await page.waitForSelector('[data-rive-name="fitty_rig"][data-rive="playing"] canvas, [data-drawn-name="mascot_celebrate"][data-drawn="playing"]', { timeout: 9000 })
+          .then(() => page.getAttribute('[data-testid="win-summary-fitty"]', 'data-art-kind')).catch(() => 'not seen');
         await sleep(900); // his celebrate jump
       }
       if (step === 'catStreak') {
@@ -850,21 +852,23 @@ for (const n of SOUNDS) {
 const preloaded = SOUNDS.filter((n) => decoded.some((u) => u.includes(`/sounds/${n}.mp3`)));
 check('all six are decoded before the first celebration ends (preloaded)', preloaded.length === 6, `${preloaded.length}/6`);
 
-section('Drawn celebration art (the Rive scenes, drawn by the app: no splash)');
-// Owner 2026-12-13: Rive is off on every screen (the free-plan splash). The same scenes are
-// drawn by the app (src/components/fitty/celebrate/drawn), so these checks require the drawn art.
+section('Celebration art (Fitty: the bendable rig .riv; crest and chests: drawn by the app, no splash)');
+// Owner 2026-12-13: the crest and the chests are drawn by the app (src/components/fitty/celebrate/drawn;
+// their free-plan .riv files open with the RIVE splash). Fitty on the summary is fitty_rig.riv, published
+// on the paid plan (no splash); the drawn mascot scene stays as his fallback.
 const DRAWN_FILES = { mascot_celebrate: 'mascot', badge_crest: 'badge', reward_chest: 'chest' };
 const drawnPlayed = await page.evaluate(() => window.__drawnPlayed ?? []).catch(() => []);
 const rivePlayed = await page.evaluate(() => window.__rivePlayed ?? []).catch(() => []);
 for (const n of RIVS) {
   const file = `src/components/fitty/celebrate/drawn/scenes/${DRAWN_FILES[n]}.ts`;
   check(`${n}: the drawn scene is built from rive/${n}/scene.rml`, existsSync(file) && existsSync(`rive/${n}/scene.rml`), file);
+  if (n === 'mascot_celebrate') continue; // the fallback only: the rig plays (checked below)
   const hits = drawnPlayed.filter((x) => x.name === n);
   check(`${n}: the drawn art plays on screen`, hits.length > 0 && hits.every((x) => x.layers > 0), `${hits.length} mount(s), ${hits[0]?.layers ?? 0} leaves`);
 }
-check('no Rive canvas was shown (no splash)', rivePlayed.length === 0, `${rivePlayed.length} Rive mount(s)`);
-check('no .riv file or Rive wasm was downloaded', !responses.some((r) => /\/animations\/[a-z_]+\.riv|rive\.wasm/.test(r.url)), responses.filter((r) => /\.riv|rive\.wasm/.test(r.url)).map((r) => r.url.split('/').pop()).join(' ') || 'none');
-check('Fitty on the summary is the drawn mascot', [w, m, s].every((r) => r.fitty === 'drawn'), [w, m, s].map((r) => `${r.kind}:${r.fitty}`).join(' '));
+check('the only Rive canvas shown is the rig (fitty_rig, no splash file)', rivePlayed.length > 0 && rivePlayed.every((x) => x.name === 'fitty_rig'), `${rivePlayed.length} Rive mount(s): ${[...new Set(rivePlayed.map((x) => x.name))].join(' ')}`);
+check('the only .riv file downloaded is fitty_rig.riv', responses.some((r) => /\/animations\/fitty_rig\.riv/.test(r.url) && r.status < 400) && !responses.some((r) => /\/animations\/(?!fitty_rig\.)[a-z_]+\.riv/.test(r.url)), responses.filter((r) => /\.riv|rive\.wasm/.test(r.url)).map((r) => r.url.split('/').pop()).join(' ') || 'none');
+check('Fitty on the summary is the bendable rig (fitty_rig.riv, not the drawn fallback)', [w, m, s].every((r) => r.fitty === 'rive'), [w, m, s].map((r) => `${r.kind}:${r.fitty}`).join(' '));
 check('the badge screens ran on the drawn crest', [w, m, s].every((r) => r.badge?.art === 'rive' && r.badge?.kind === 'drawn'), [w, m, s].map((r) => `${r.kind}:${r.badge?.kind}`).join(' '));
 check('the Grand Chest ran on the drawn chest', grand.art === 'rive' && grand.kind === 'drawn', `${grand.art}/${grand.kind}`);
 const rivErrors = consoleErrors.filter((e) => /rive|\.riv|wasm/i.test(e));

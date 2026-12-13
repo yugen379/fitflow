@@ -5,7 +5,7 @@
 // ring. No lightning arcs, no stacked aura rings, no gradients on the glass.
 import React, { useEffect } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import { ambient, physOut, revealBeats, SPRING, springAt } from './motionKit';
+import { ambient, physOut, revealBeats, sfxOr, SPRING, springAt } from './motionKit';
 import { t } from '../../../i18n/i18n';
 import { buzz } from '../../../lib/haptics';
 import { sfx } from '../winSfx';
@@ -55,7 +55,7 @@ export const BoostScreen: React.FC<{ boostUntil: number; still: boolean }> = ({ 
     if (still) return;
     const id = window.setTimeout(() => { void revealBeats(beat); }, 380);
     // the sound and the strong tap land on the burst frame (380 ms + the 220 ms squash)
-    const snd = window.setTimeout(() => sfx.charge(3), 600);
+    const snd = window.setTimeout(() => sfxOr('boost', () => sfx.charge(3)), 600);
     const stop = buzz([[380, 'light'], [600, 'heavy'], [900, 'success']]);
     return () => { window.clearTimeout(id); window.clearTimeout(snd); stop(); };
   }, [still, beat]);

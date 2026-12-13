@@ -6,7 +6,7 @@
 // Real league data only (league_status + league_groups, read like the League page).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import { physOut, revealBeats, SPRING, springAt, STAGGER } from './motionKit';
+import { physOut, revealBeats, sfxOr, SPRING, springAt, STAGGER } from './motionKit';
 import { Odometer } from './Odometer';
 import { t } from '../../../i18n/i18n';
 import { haptic } from '../../../lib/haptics';
@@ -99,7 +99,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       setClimbed(true);
       void haptic('medium');
       sfx.fill();
-      if (crossed) ids.push(window.setTimeout(() => { sfx.chime(); void haptic('success'); }, 700));
+      if (crossed) ids.push(window.setTimeout(() => { sfxOr('leagueSurge', () => sfx.chime()); void haptic('success'); }, 700));
     }, CLIMB_AT));
     ids.push(window.setTimeout(() => setLifted(false), CLIMB_AT + 1400));
     return () => ids.forEach((id) => window.clearTimeout(id));

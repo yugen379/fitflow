@@ -8,6 +8,7 @@ import { motion } from 'motion/react';
 import { buzz } from '../../lib/haptics';
 import { sfx } from './winSfx';
 import { ChestArt } from './ChestArt';
+import { sfxOr } from './celebrate/motionKit';
 
 const LIME = '#CCFF00';
 const GOLD = '#FFB800';
@@ -37,7 +38,7 @@ export const MiniChest: React.FC<{
       at(LAND, () => sfx.pop(1)),
       at(LID, () => { setLid(true); sfx.open(); }),
       at(CHIP, () => setChip(true)),
-      ...(combo ? [at(STAMP, () => { setStamp(true); sfx.chime(); })] : []),
+      ...(combo ? [at(STAMP, () => { setStamp(true); sfxOr('comboStamp', () => sfx.chime(), multiplier >= 10 ? 2 : 1); })] : []),
       at(MINI_CHEST_MS, () => finish.current()),
     ];
     const stop = buzz([

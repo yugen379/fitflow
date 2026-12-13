@@ -3,7 +3,7 @@
 // left to right a beat apart, then the whole number finishes with a 1.2 -> 1.0 pop.
 import React, { useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import { physOut, SPRING } from './motionKit';
+import { physOut, sfxOr, SPRING } from './motionKit';
 
 const H = 1.1; // one digit cell, in em
 const STRIP = Array.from({ length: 20 }, (_, i) => i % 10);
@@ -59,6 +59,21 @@ export const Odometer: React.FC<{
     }, (delay + 0.55) * 1000);
     return () => window.clearTimeout(at);
   }, [to, was, calm, pop, delay, scale]);
+
+  // one tick per column that rolls, as that column starts (the sound pack limits them to one per 40 ms)
+  useEffect(() => {
+    if (to === null || calm || to === was) return;
+    const digits = Math.max(String(Math.abs(to)).length, 1);
+    const ids: number[] = [];
+    let c = 0;
+    for (let k = digits - 1; k >= 0; k -= 1) {
+      if (Math.floor(Math.abs(to) / 10 ** k) === Math.floor(Math.abs(was) / 10 ** k)) { c += 1; continue; }
+      const n = c;
+      ids.push(window.setTimeout(() => sfxOr('tick', () => {}, n), (delay + n * 0.045) * 1000));
+      c += 1;
+    }
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [to, was, calm, delay]);
 
   if (to === null) return <span className={className} style={style}>–</span>;
   const text = fmt(to / p, decimals);

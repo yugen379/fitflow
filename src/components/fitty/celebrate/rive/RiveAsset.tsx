@@ -42,13 +42,14 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { DrawnAsset, warmDrawn } from '../drawn/DrawnAsset';
+import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 
-export type RiveAssetName = 'mascot_celebrate' | 'badge_crest' | 'reward_chest';
+export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'badge_crest' | 'reward_chest';
 
 /** The state machine each file plays, as authored in rive/<name>/scene.rml. */
 export const RIVE_STATE_MACHINE: Record<RiveAssetName, string> = {
   mascot_celebrate: 'MascotSM',
+  fitty_rig: 'MascotSM',
   badge_crest: 'BadgeSM',
   reward_chest: 'ChestSM',
 };
@@ -56,6 +57,8 @@ export const RIVE_STATE_MACHINE: Record<RiveAssetName, string> = {
 /**
  * The view-model properties each file exposes (exact names):
  * - mascot_celebrate (MascotVM): trigger `celebrate`
+ * - fitty_rig (MascotVM): trigger `celebrate`. The bendable Fitty (bones + skinned image meshes + leg IK,
+ *   rive/fitty_rig); the same handle and beats as mascot_celebrate, whose drawn scene is its fallback.
  * - badge_crest (BadgeVM): trigger `evolve`, number `tierColorIndex` 0 bronze, 1 silver, 2 gold, 3 emerald, 4 diamond
  * - reward_chest (ChestVM): triggers `shake`, `open`; boolean `isLegendary`
  */
@@ -164,6 +167,22 @@ class RiveBoundary extends Component<{ fallback: ReactNode; onError: (reason: st
   }
 }
 
+/** The app-drawn scene that stands in for each file (fitty_rig has no drawn copy of its own: the drawn mascot plays). */
+const DRAWN_OF: Record<RiveAssetName, DrawnName> = {
+  mascot_celebrate: 'mascot_celebrate',
+  fitty_rig: 'mascot_celebrate',
+  badge_crest: 'badge_crest',
+  reward_chest: 'reward_chest',
+};
+
+/** The file each screen plays when its RIVE_SCREENS flag is on (only these are fetched ahead). */
+const SCREEN_FILE: Record<keyof typeof RIVE_SCREENS, RiveAssetName> = {
+  summary: 'fitty_rig',
+  badge: 'badge_crest',
+  questChest: 'reward_chest',
+  grandChest: 'reward_chest',
+};
+
 const urlOf = (name: RiveAssetName): string => `${import.meta.env.BASE_URL}animations/${name}.riv`;
 
 /**
@@ -176,7 +195,7 @@ export const warmRive = (): void => {
   warmDrawn();
   // no screen uses Rive: download nothing (no wasm, no files)
   if (!Object.values(RIVE_SCREENS).some(Boolean)) return;
-  (Object.keys(RIVE_STATE_MACHINE) as RiveAssetName[]).forEach((n) => { void loadRiv(urlOf(n)); });
+  (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).forEach((k) => { if (RIVE_SCREENS[k]) void loadRiv(urlOf(SCREEN_FILE[k])); });
   void loadPlayer().then((m) => m.warmRuntime()).catch(() => {});
 };
 
@@ -189,8 +208,8 @@ export const warmRive = (): void => {
 // celebration (Codex phone test 4/10), so the art is drawn by the app, exactly like the
 // Rive scenes. Turn a screen back on with a paid plan.
 export const RIVE_SCREENS = {
-  /** Screen 1, the summary: Fitty (mascot_celebrate.riv). */
-  summary: false,
+  /** Screen 1, the summary: the bendable Fitty (fitty_rig.riv, published on the paid Cadet plan: no splash). */
+  summary: true,
   /** Screen 3, the badge: the big crest (badge_crest.riv). */
   badge: false,
   /** Screen 4, the quest chests (reward_chest.riv). */
@@ -275,7 +294,7 @@ const RiveAssetImpl = (
 
   // The app's own drawn art: the same scene and handle, nothing to load, no splash.
   if (drawn && !disabled) {
-    return <DrawnAsset ref={ref} name={name} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} />;
+    return <DrawnAsset ref={ref} name={DRAWN_OF[name]} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} />;
   }
   if (disabled || status === 'failed') return <>{fallback}</>;
 

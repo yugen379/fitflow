@@ -9,7 +9,7 @@ import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
-import { ambient, energyLanded, physOut, popT, reducedMotion, SPRING, springAt, useCalmNow } from './celebrate/motionKit';
+import { ambient, energyLanded, physOut, popT, reducedMotion, sfxOr, SPRING, springAt, useCalmNow } from './celebrate/motionKit';
 import { Odometer } from './celebrate/Odometer';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 
@@ -187,8 +187,8 @@ export const ChestScreen: React.FC<{
       at(LID_MS, () => setPopped(true)),
       at(REWARD_MS, () => setReward(true)),
       at(AMOUNT_MS, () => { setAmount(true); sfx.chime(); }),
-      ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfx.upgrade(1); })] : []),
-      ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfx.upgrade(2); })] : []),
+      ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfxOr('comboStamp', () => sfx.upgrade(1), 1); })] : []),
+      ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfxOr('comboStamp', () => sfx.upgrade(2), 2); })] : []),
       at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_MS) + (combo > 1 ? 160 : 0), () => setRolled(true)),
       ...(hold ? [] : [at(SETTLED_MS, () => setArrived(XP_FLIGHTS))]),
     ];
