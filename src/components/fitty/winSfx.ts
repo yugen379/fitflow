@@ -35,13 +35,18 @@ export const warmSfx = (): void => {
 // short fade) so a long tail never runs into the next screen.
 // The ten added 2026-12-13 were trimmed to their onset, peak-normalised to -3 dBFS and saved as
 // mono 96 kbps, so their gain alone puts them at the level of the first six (about -21 dB).
+// 2026-12-14 (scripts/sfx-master.mjs, npm run proof:sfxsync): every file peaks at or under -3 dBFS
+// and its tail (its hit to -50 dBFS; perfect_day, a fanfare, from its last note) is under 500 ms;
+// card_pop was re-normalised from 0 dBFS (x0.695), so its gain went 0.42 -> 0.6 to keep its level.
+// flame_ignite's whoosh peaks 434 ms in: its offset skips to 34 ms before that peak, so the catch
+// lands on the flame's stretch; boost_power and badge_clang skip a little more of their lead-in.
 type SampleName = 'card_pop' | 'flame_ignite' | 'badge_clang' | 'chest_shake' | 'chest_open' | 'energy_collect'
   | 'fitty_launch' | 'fitty_land' | 'fitty_hop' | 'hero_sparkle' | 'league_surge' | 'boost_power'
   | 'firework_pop' | 'odometer_tick' | 'combo_stamp' | 'perfect_day';
 const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> = {
-  card_pop: { gain: 0.42, offset: 0.015, max: 0.45 },
-  flame_ignite: { gain: 0.5, offset: 0.12, max: 0.85 },
-  badge_clang: { gain: 0.95, offset: 0.015, max: 1.35 },
+  card_pop: { gain: 0.6, offset: 0.015, max: 0.45 },
+  flame_ignite: { gain: 0.5, offset: 0.4, max: 0.85 },
+  badge_clang: { gain: 0.95, offset: 0.03, max: 1.35 },
   chest_shake: { gain: 0.62, offset: 0.03, max: 1.0 },
   chest_open: { gain: 0.8, offset: 0.015, max: 2.0 },
   energy_collect: { gain: 0.42, offset: 0.02, max: 0.85 },
@@ -50,7 +55,7 @@ const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> 
   fitty_hop: { gain: 0.5, offset: 0, max: 0.5 },
   hero_sparkle: { gain: 0.6, offset: 0, max: 0.9 },
   league_surge: { gain: 0.55, offset: 0, max: 1.25 },
-  boost_power: { gain: 0.55, offset: 0, max: 0.75 },
+  boost_power: { gain: 0.55, offset: 0.025, max: 0.75 },
   firework_pop: { gain: 0.45, offset: 0, max: 0.45 },
   odometer_tick: { gain: 0.45, offset: 0, max: 0.07 },
   combo_stamp: { gain: 0.85, offset: 0.02, max: 0.32 },
@@ -86,7 +91,8 @@ const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean =>
     const g = ctx.createGain();
     const now = ctx.currentTime;
     const len = Math.min(cut ?? max, max, buf.duration - offset) / rate;
-    g.gain.setValueAtTime(gain * level, now);
+    // a slice that starts well inside its sound fades in over 4 ms, so it never clicks
+    if (offset >= 0.05) { g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(gain * level, now + 0.004); } else g.gain.setValueAtTime(gain * level, now);
     g.gain.setValueAtTime(gain * level, now + Math.max(0, len - Math.min(0.12, len * 0.4)));
     g.gain.linearRampToValueAtTime(0.0001, now + len);
     src.connect(g).connect(ctx.destination);
@@ -138,6 +144,8 @@ export const sfx = {
   },
   /** Fitty lands: a short low thud. soft is the small second landing into his hero pose, so it
    *  also carries the hero sparkle (it is only called at that frame). */
+  /** A heavy prop (a chest) touching down: a low thump under the bright pop that is played with it. */
+  thump: () => { if (!sample('fitty_land', 0.9, 0.7)) tone(120, 0, 0.14, 'sine', 0.12, 50); },
   land: (soft = false) => {
     if (soft) {
       if (!sample('fitty_land', 1.12, 0.6)) tone(190, 0, 0.1, 'sine', 0.09, 90);

@@ -49,4 +49,6 @@ All sixteen files come from Pixabay Sound Effects and are used under the **Pixab
 | combo_stamp.mp3 | traditional stamp | freesound_community | https://pixabay.com/sound-effects/film-special-effects-traditional-stamp-44189/ | 1.66 s | 0.34 s |
 | perfect_day.mp3 | Level Up Fanfare | Universfield | https://pixabay.com/sound-effects/musical-level-up-fanfare-151765/ | 2.95 s | 1.80 s |
 
+2026-12-14: badge_clang, boost_power, chest_open, chest_shake, energy_collect, fitty_hop, hero_sparkle, league_surge and perfect_day were faded out (raised cosine, 0.2-0.44 s after their hit; perfect_day after its last note) and card_pop lowered to -3 dBFS by `scripts/sfx-master.mjs`, so every tail is under 500 ms and nothing clips. Their lengths now are in `docs/SFX_SYNC.md`.
+
 These sounds are played by `src/components/fitty/winSfx.ts`.

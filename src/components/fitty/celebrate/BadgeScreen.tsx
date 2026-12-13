@@ -246,8 +246,10 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
     // the evolve burst lands with the clang
     evolve(CLANG_MS);
     if (milestone) {
+      // the rattle's sound starts its hit (~50 ms into chest_shake) before the shell's first swing (proof:sfxsync)
+      at(30, () => sfx.shake());
       at(60, () => {
-        setPhase('crack'); sfx.shake(); void haptic('medium');
+        setPhase('crack'); void haptic('medium');
         // the old medal rattles as it starts to turn (the SVG crest has its own crack)
         if (rive) void safeStart(rattle, { rotate: [0, -5, 5, -7, 7, 0], transition: { duration: 0.26, ease: physOut } });
       });

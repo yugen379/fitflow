@@ -51,6 +51,13 @@ const COUNT_AT = 450;
 const CLIMB_AT = COUNT_AT + COUNT_MS + COUNT_HOLD_MS;
 /** The rise (~0.9 s) is over: the row locks in and the result shows. */
 const LOCK_AT = CLIMB_AT + 900;
+/** fitty_launch.mp3 (the climb's whoosh, less the frame the row takes to move) and league_surge.mp3 peak this far into their files: each starts that much early (proof:sfxsync). */
+const LAUNCH_HIT_MS = 20;
+/** The row leaves its place about a frame after the climb is set (the reorder, then its glide): its tap waits for that. */
+const CLIMB_TAP_MS = 25;
+/** The lock squash shows a frame or two after it is started: its tap waits for it. */
+const LOCK_TAP_MS = 30;
+const SURGE_HIT_MS = 60;
 /** The settle (~0.6 s) is over: the beat has landed. */
 export const LEAGUE_LANDED_MS = LOCK_AT + 600;
 /** The rise itself: a slow, damped glide (about 0.9 s to rest). */
@@ -157,14 +164,19 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
     at(COUNT_AT, () => { setCounted(true); sfx.fill(); void haptic('light'); });
     // rise: anticipation squash, then the row lifts and glides up (or, with no rank gained, just pulses in place)
     at(CLIMB_AT - 200, () => { if (rose) setLifted(true); void revealBeats(meBeat, { squash: 0.9, peak: rose ? 1.14 : 1.06 }); });
-    at(CLIMB_AT, () => { setClimbed(true); void haptic('medium'); });
+    at(CLIMB_AT, () => setClimbed(true));
+    at(CLIMB_AT + CLIMB_TAP_MS, () => { void haptic('medium'); });
+    // the row leaves its place: a soft whoosh under the climb
+    if (rose) at(CLIMB_AT - LAUNCH_HIT_MS, () => sfxOr('launch', () => {}));
+    if (crossed) at(LOCK_AT - SURGE_HIT_MS, () => sfxOr('leagueSurge', () => sfx.chime()));
     // settle: it locks in, the result pops; the promotion zone chimes when it was crossed
     at(LOCK_AT, () => {
       setLifted(false); setLocked(true);
-      void haptic(rose ? 'success' : 'light');
-      if (crossed) sfxOr('leagueSurge', () => sfx.chime()); else if (rose) sfx.chime(); else sfx.pop(2);
+      // (the promotion zone's surge started SURGE_HIT_MS ago, so its peak lands here)
+      if (!crossed) { if (rose) sfx.chime(); else sfx.pop(2); }
       if (rose) void safeStart(meBeat, { scaleX: [1, 1.05, 1], scaleY: [1, 0.94, 1], transition: { duration: 0.3, ease: physOut } });
     });
+    at(LOCK_AT + LOCK_TAP_MS, () => { void haptic(rose ? 'success' : 'light'); });
     at(LEAGUE_LANDED_MS, () => { setIdle(true); landed.current?.(); });
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [table, still, loading, crossed, rose, meBeat]);
@@ -209,7 +221,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                 transition={{ layout: r.me ? RISE : { ...SPRING, stiffness: 160, damping: 22, delay: passed ? 0.12 + STAGGER * i : 0 }, opacity: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i), y: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i) }}
                 className="relative" style={{ zIndex: r.me ? 2 : 1 }}>
                 <motion.div className="relative flex h-12 items-center gap-3 rounded-[8px] px-3"
-                  animate={r.me ? meBeat : undefined}
+                  animate={r.me ? meBeat : undefined} data-testid={r.me ? 'grand-league-me' : undefined}
                   style={{ background: r.me ? '#101418' : 'transparent' }}>
                   {/* the lift's drop shadow: a fixed shadow faded in and out (opacity only, never an animated box-shadow) */}
                   {r.me && !still && (
