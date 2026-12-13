@@ -55,6 +55,8 @@ const RIVE_RATTLE_GAP_MS = 660;
 const RIVE_OPEN_AT_MS = RIVE_RATTLE_GAP_MS * 2 + 400;
 const RIVE_LID_MS = 150;
 const RIVE_POP_MS = RIVE_OPEN_AT_MS + RIVE_LID_MS;
+/** The drawn chest is asked to open a second time this long after the first (see fireLid). */
+const OPEN_AGAIN_MS = 120;
 /** `open` is 60 frames; a little after it the chest is held still. */
 const RIVE_OPEN_DONE_MS = 1600;
 // The chest body sits 65.6% down the artboard; the legendary one is 46% of its width.
@@ -182,7 +184,8 @@ export const GrandChest: React.FC<{
   /** The balls reached the counter: the parent moves on. */
   onClaimed: () => void;
 }> = ({ reward, still, claim, onOpened, onClaimed }) => {
-  // reward_chest.riv, legendary: the drawn gold chest is its fallback (and reduced motion's still art)
+  // the reward_chest scene, legendary: drawn by the app (no splash), or the .riv when
+  // RIVE_SCREENS.grandChest is on. Reduced motion shows it still.
   const art = useRiveArt(!RIVE_SCREENS.grandChest);
   const rive = art.mode === 'rive';
   const riveOn = art.mode !== 'fallback';
@@ -194,6 +197,10 @@ export const GrandChest: React.FC<{
     if (lidFired.current) return;
     lidFired.current = true;
     riveChest.current?.fire('open');
+    // A trigger that lands while the state machine blends in or out of a rattle is lost (a
+    // tap-to-skip can open at any moment). The drawn chest is asked once more, past the
+    // longest blend (80 ms): by then it is in `open` and ignores it, or it opens now.
+    if (art.kind === 'drawn') timers.current.push(window.setTimeout(() => riveChest.current?.fire('open'), OPEN_AGAIN_MS));
   };
   const [riveBox] = useState(() => {
     const w = Math.round(Math.min(RIVE_BODY_PX / RIVE_BODY_X, window.innerWidth * 1.2));
@@ -205,7 +212,7 @@ export const GrandChest: React.FC<{
   const openOn = rive && (phase === 'open' || phase === 'hover' || phase === 'flying' || phase === 'done');
   useEffect(() => {
     if (!openOn) return;
-    const id = window.setTimeout(() => riveChest.current?.hold(), RIVE_OPEN_DONE_MS);
+    const id = window.setTimeout(() => riveChest.current?.hold(), RIVE_OPEN_DONE_MS + OPEN_AGAIN_MS);
     return () => window.clearTimeout(id);
   }, [openOn]);
   const [arrived, setArrived] = useState(0);
@@ -319,7 +326,7 @@ export const GrandChest: React.FC<{
         : still ? { duration: 0 } : phase === 'open' && !burstDone ? { ...SPRING, stiffness: 520 } : SPRING;
 
   return (
-    <motion.div animate={nudge} className="relative flex w-full flex-1 min-h-0 flex-col items-center" data-testid="grand-chest" data-phase={phase} data-art={art.mode}>
+    <motion.div animate={nudge} className="relative flex w-full flex-1 min-h-0 flex-col items-center" data-testid="grand-chest" data-phase={phase} data-art={art.mode} data-art-kind={art.kind}>
       {/* the Energy counter, top right: untouched until CLAIM REWARDS */}
       {reward && (
         <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>

@@ -138,7 +138,8 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
   // medal day: old shell rattles + cracks (~0.5s in), new medal drops in at ~1.35s
   const [phase, setPhase] = useState<'old' | 'crack' | 'new'>(milestone && !calm ? 'old' : 'new');
   const m = medalPalette(streak);
-  // badge_crest.riv on the big crest; the SVG crest is its fallback (and reduced motion's still art)
+  // the badge_crest scene on the big crest: drawn by the app (no splash), or the .riv when
+  // RIVE_SCREENS.badge is on. Reduced motion shows it still, in today's medal.
   const art = useRiveArt(!RIVE_SCREENS.badge);
   const started = art.mode !== 'wait';
   const rive = art.mode === 'rive';
@@ -193,7 +194,7 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
   const textDelay = settled ? 0 : milestone ? 1.55 : 0.55;
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode}>
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode} data-art-kind={art.kind}>
       <div className="relative flex items-center justify-center" style={{ width: CREST * 1.5, height: CREST * 1.5 }}>
         {started && <Rays key={shown.name} color={shown.bright} calm={settled} />}
         {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.bright, m.hi, ...(m.spark ? [m.spark] : [])]} />}

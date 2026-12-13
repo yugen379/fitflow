@@ -279,6 +279,20 @@ const INSTRUMENTS = () => {
       if (m.target.getAttribute('data-rive') === 'playing') W.__rivePlayed.push({ t: performance.now(), name: m.target.getAttribute('data-rive-name') });
     }
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rive'] });
+  // every drawn celebration scene (drawn/DrawnAsset) whose artwork reached the screen
+  W.__drawnPlayed = [];
+  const drawnSeen = new WeakSet();
+  const noteDrawn = (el) => {
+    if (el.getAttribute('data-drawn') !== 'playing' || drawnSeen.has(el)) return;
+    drawnSeen.add(el);
+    W.__drawnPlayed.push({ t: performance.now(), name: el.getAttribute('data-drawn-name'), layers: el.querySelectorAll('svg, img').length });
+  };
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'attributes') noteDrawn(m.target);
+      else m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('[data-drawn]')) noteDrawn(n); n.querySelectorAll('[data-drawn]').forEach(noteDrawn); } });
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-drawn'] });
 };
 
 // ── colour helpers ──
@@ -349,6 +363,23 @@ const canvasColorsIn = (page, sel) => page.evaluate((s) => {
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) out.push(`rgb(${d[i]}, ${d[i + 1]}, ${d[i + 2]})`);
   return out;
 }, sel).then((list) => list.map(toHex).filter(Boolean));
+/**
+ * Colours of the drawn crest inside `sel` (drawn/DrawnAsset): the fills, strokes and
+ * gradient stops of the SVG leaves that are showing (opacity above 0.5), so the four
+ * medal poses that are faded out do not count.
+ */
+const drawnColorsIn = (page, sel) => page.evaluate((s) => {
+  const out = [];
+  document.querySelectorAll(`${s} [data-drawn="playing"] svg`).forEach((leaf) => {
+    if (Number(getComputedStyle(leaf).opacity) <= 0.5) return;
+    leaf.querySelectorAll('*').forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (el.tagName.toLowerCase() === 'stop') { if (Number(cs.stopOpacity) > 0.5) out.push(cs.stopColor); return; }
+      for (const p of ['fill', 'stroke']) { const v = cs[p]; if (v && !v.startsWith('url') && v !== 'none') out.push(v); }
+    });
+  });
+  return out;
+}, sel).then((list) => list.map(toHex).filter(Boolean));
 /** Waits until the screen matched by `sel` has its art: the Rive artwork is playing, or it runs on its fallback. */
 const artReady = (page, sel, timeout = 12000) => page.waitForFunction((s) => {
   const el = document.querySelector(s);
@@ -356,6 +387,8 @@ const artReady = (page, sel, timeout = 12000) => page.waitForFunction((s) => {
   const art = el.getAttribute('data-art');
   return art === 'rive' || art === 'fallback';
 }, sel, { timeout }).then(() => page.getAttribute(sel, 'data-art')).catch(() => null);
+/** 'drawn' (the app's own art), 'rive' (the .riv) or 'fallback', once the art is on screen. */
+const artKind = (page, sel) => page.getAttribute(sel, 'data-art-kind').catch(() => null);
 
 // ── server + browser ──
 const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
@@ -488,7 +521,6 @@ const noRewardOnScreen = async (ms) => {
 const flameSamples = [];
 const flameFrom = new Map();
 const sampleFlames = async () => { for (const sel of ['[data-testid^="cat-flame-"]', '[data-testid="master-ignite"]', '[data-testid="grand-super-flame"]']) for (const c of await colorsIn(page, sel)) { flameSamples.push(c); flameFrom.set(c, sel); } };
-const rivOnDisk = Object.fromEntries(RIVS.map((n) => [n, existsSync(`public/animations/${n}.riv`)]));
 const soundsOnDisk = Object.fromEntries(SOUNDS.map((n) => [n, existsSync(`public/sounds/${n}.mp3`) ? statSync(`public/sounds/${n}.mp3`).size : 0]));
 
 /**
@@ -524,12 +556,10 @@ const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
         }
         if (frames) res.frames = frameStats(await stopFrames());
         res.odometer.summary = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="win-summary"]');
-        // Fitty is the Rive mascot: stay on the summary until his artwork is on screen (Rive's splash
-        // runs first), so the run proves he plays. CONTINUE itself never waits for him.
-        if (rivOnDisk.mascot_celebrate) {
-          res.fitty = await page.waitForSelector('[data-rive-name="mascot_celebrate"][data-rive="playing"]', { timeout: 9000 }).then(() => 'rive').catch(() => 'not seen');
-          await sleep(900); // his celebrate jump
-        }
+        // Fitty is the drawn mascot_celebrate rig: stay on the summary until he is on screen, so
+        // the run proves he plays. CONTINUE itself never waits for him.
+        res.fitty = await page.waitForSelector('[data-drawn-name="mascot_celebrate"][data-drawn="playing"]', { timeout: 9000 }).then(() => 'drawn').catch(() => 'not seen');
+        await sleep(900); // his celebrate jump
       }
       if (step === 'catStreak') {
         await sleep(1400);
@@ -546,12 +576,15 @@ const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
         // the beats start when the crest is on screen (after Rive's splash); a milestone cracks the old shell first
         const art = await artReady(page, '[data-testid="badge-screen"]');
         await sleep(2200);
-        const colors = art === 'rive'
-          ? await canvasColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
-          : await colorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]');
+        const kind = await artKind(page, '[data-testid="badge-screen"]');
+        const colors = kind === 'drawn'
+          ? await drawnColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
+          : art === 'rive'
+            ? await canvasColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
+            : await colorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]');
         const classes = {}; for (const c of colors) { const k = classOf(c); classes[k] = (classes[k] || 0) + 1; }
         const cta = await ctaState(false);
-        res.badge = { art, colors: [...new Set(colors)], classes, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
+        res.badge = { art, kind, colors: [...new Set(colors)], classes, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
       }
       if (step === 'quest') {
         res.meter.push({ at: 'quest-start', m: await meterValue() });
@@ -695,6 +728,7 @@ if (await page.$('[data-testid="grand-finale"]')) {
   const meterG0 = await meterValue();
   // the chest drops (after Rive's splash), then is tapped open (or opens by itself)
   grand.art = await artReady(page, '[data-testid="grand-chest"]');
+  grand.kind = await artKind(page, '[data-testid="grand-chest"]');
   await page.waitForSelector('[data-testid="grand-chest"][data-phase="ready"]', { timeout: 6000 }).catch(() => {});
   await sleep(300);
   await page.locator('[data-testid="grand-chest"]').click({ timeout: 2000 }).catch(() => {});
@@ -791,25 +825,25 @@ for (const n of SOUNDS) {
 const preloaded = SOUNDS.filter((n) => decoded.some((u) => u.includes(`/sounds/${n}.mp3`)));
 check('all six are decoded before the first celebration ends (preloaded)', preloaded.length === 6, `${preloaded.length}/6`);
 
-section('Rive state machines (public/animations)');
-for (const n of RIVS) {
-  if (!rivOnDisk[n]) { skip(`${n}.riv loads and runs its state machine`, 'no published .riv yet (needs rive login + --publish)'); continue; }
-  const req = responses.find((r) => r.url.includes(`/animations/${n}.riv`));
-  check(`${n}.riv is requested`, !!req && req.status < 400, req ? `HTTP ${req.status}` : 'not requested');
-}
+section('Drawn celebration art (the Rive scenes, drawn by the app: no splash)');
+// Owner 2026-12-13: Rive is off on every screen (the free-plan splash). The same scenes are
+// drawn by the app (src/components/fitty/celebrate/drawn), so these checks require the drawn art.
+const DRAWN_FILES = { mascot_celebrate: 'mascot', badge_crest: 'badge', reward_chest: 'chest' };
+const drawnPlayed = await page.evaluate(() => window.__drawnPlayed ?? []).catch(() => []);
 const rivePlayed = await page.evaluate(() => window.__rivePlayed ?? []).catch(() => []);
 for (const n of RIVS) {
-  if (!rivOnDisk[n]) continue;
-  const hits = rivePlayed.filter((x) => x.name === n);
-  check(`${n}.riv artwork plays on screen (past the splash, not the fallback)`, hits.length > 0, `${hits.length} mount(s)`);
+  const file = `src/components/fitty/celebrate/drawn/scenes/${DRAWN_FILES[n]}.ts`;
+  check(`${n}: the drawn scene is built from rive/${n}/scene.rml`, existsSync(file) && existsSync(`rive/${n}/scene.rml`), file);
+  const hits = drawnPlayed.filter((x) => x.name === n);
+  check(`${n}: the drawn art plays on screen`, hits.length > 0 && hits.every((x) => x.layers > 0), `${hits.length} mount(s), ${hits[0]?.layers ?? 0} leaves`);
 }
-if (rivOnDisk.badge_crest) check('the badge screens ran on the Rive crest', [w, m, s].every((r) => r.badge?.art === 'rive'), [w, m, s].map((r) => `${r.kind}:${r.badge?.art}`).join(' '));
-if (rivOnDisk.reward_chest) check('the Grand Chest ran on the Rive chest', grand.art === 'rive', String(grand.art));
+check('no Rive canvas was shown (no splash)', rivePlayed.length === 0, `${rivePlayed.length} Rive mount(s)`);
+check('no .riv file or Rive wasm was downloaded', !responses.some((r) => /\/animations\/[a-z_]+\.riv|rive\.wasm/.test(r.url)), responses.filter((r) => /\.riv|rive\.wasm/.test(r.url)).map((r) => r.url.split('/').pop()).join(' ') || 'none');
+check('Fitty on the summary is the drawn mascot', [w, m, s].every((r) => r.fitty === 'drawn'), [w, m, s].map((r) => `${r.kind}:${r.fitty}`).join(' '));
+check('the badge screens ran on the drawn crest', [w, m, s].every((r) => r.badge?.art === 'rive' && r.badge?.kind === 'drawn'), [w, m, s].map((r) => `${r.kind}:${r.badge?.kind}`).join(' '));
+check('the Grand Chest ran on the drawn chest', grand.art === 'rive' && grand.kind === 'drawn', `${grand.art}/${grand.kind}`);
 const rivErrors = consoleErrors.filter((e) => /rive|\.riv|wasm/i.test(e));
 check('no Rive/wasm errors in the console', rivErrors.length === 0, rivErrors[0]);
-if (RIVS.some((n) => !rivOnDisk[n])) {
-  check('fallback art rendered where a .riv is missing (badge crest, chest drawn)', w.badge?.colors?.length > 0 && grand.seen.includes('chest'), `badge colours ${w.badge?.colors?.length ?? 0}`);
-}
 
 section('Flame colours (unchanged since ' + BASE_REV + ')');
 {

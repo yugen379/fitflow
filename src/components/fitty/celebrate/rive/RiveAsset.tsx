@@ -26,6 +26,9 @@
  * - Inputs are view-model properties (Rive's data binding), not the deprecated
  *   state-machine inputs. fire / setNumber / setBool calls made before the artwork
  *   plays are queued and run on its first frame.
+ * - `drawn`: the same art drawn by the app (drawn/DrawnAsset: the same scenes, moves and
+ *   handle, no runtime and no splash). A screen whose RIVE_SCREENS flag is off plays the
+ *   drawn art; so does reduced motion (its settled pose) and a Rive file that cannot load.
  */
 import {
   Component,
@@ -39,6 +42,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { DrawnAsset, warmDrawn } from '../drawn/DrawnAsset';
 
 export type RiveAssetName = 'mascot_celebrate' | 'badge_crest' | 'reward_chest';
 
@@ -86,8 +90,12 @@ export interface RiveAssetProps {
   style?: CSSProperties;
   /** Accessible label; the canvas is decorative (aria-hidden) when omitted. */
   ariaLabel?: string;
-  /** True: nothing is loaded and `fallback` is rendered as it is (reduced motion). */
+  /** True: nothing is loaded and `fallback` is rendered as it is. */
   disabled?: boolean;
+  /** True: the app's own drawn art plays instead of the .riv (same handle, no Rive runtime). */
+  drawn?: boolean;
+  /** With `drawn`: reduced motion, the settled pose with no clock. */
+  calm?: boolean;
   /** Not playing this long after mount: give up and show `fallback` (onFail is called). */
   timeoutMs?: number;
   /** The file is loaded and its canvas shows (a free-plan file plays Rive's splash first). */
@@ -164,48 +172,64 @@ const urlOf = (name: RiveAssetName): string => `${import.meta.env.BASE_URL}anima
  * every part is fetched once per session.
  */
 export const warmRive = (): void => {
+  // the drawn scenes (small lazy chunks): every screen can fall back on them
+  warmDrawn();
+  // no screen uses Rive: download nothing (no wasm, no files)
+  if (!Object.values(RIVE_SCREENS).some(Boolean)) return;
   (Object.keys(RIVE_STATE_MACHINE) as RiveAssetName[]).forEach((n) => { void loadRiv(urlOf(n)); });
   void loadPlayer().then((m) => m.warmRuntime()).catch(() => {});
 };
 
 /**
- * Which celebration screens use their Rive art. Set one to false and that screen plays
- * with its drawn / clip art again, exactly as before (one line per screen, so the owner
- * can judge each against the free-plan splash it brings).
+ * Which celebration screens play their .riv file. A screen set to false plays the same
+ * art drawn by the app (drawn/DrawnAsset), with the same moves and timing and no splash
+ * (one line per screen, so the owner can judge each).
  */
+// Owner 2026-12-13: Rive off on every screen. The free-plan RIVE logo splash broke each
+// celebration (Codex phone test 4/10), so the art is drawn by the app, exactly like the
+// Rive scenes. Turn a screen back on with a paid plan.
 export const RIVE_SCREENS = {
   /** Screen 1, the summary: Fitty (mascot_celebrate.riv). */
-  summary: true,
+  summary: false,
   /** Screen 3, the badge: the big crest (badge_crest.riv). */
-  badge: true,
+  badge: false,
   /** Screen 4, the quest chests (reward_chest.riv). */
-  questChest: true,
+  questChest: false,
   /** Grand Screen 2, the Grand Chest (reward_chest.riv, legendary). */
-  grandChest: true,
+  grandChest: false,
 };
 
 export type RiveArtMode = 'wait' | 'rive' | 'fallback';
-/** How long a screen waits for the Rive file to load before it plays with its fallback art instead. */
+/** What is on screen once the mode has left 'wait': the .riv, the app's drawn art, or the screen's old fallback art. */
+export type RiveArtKind = 'rive' | 'drawn' | 'fallback';
+/** How long a screen waits for the Rive file to load before it plays with the drawn art instead. */
 export const RIVE_WAIT_MS = 1500;
 
 /**
- * Which art a screen has, decided once per mount: 'wait' until the Rive artwork is on
- * screen ('rive') or cannot be ('fallback': a load failure, the file not loaded within
- * RIVE_WAIT_MS, or reduced motion, which keeps the still fallback art). Screens start
+ * Which art a screen has, decided once per mount. `mode` is 'wait' until the art is on
+ * screen, then 'rive': the screen runs its Rive-timed beats, whether the .riv or the
+ * drawn art plays them (`kind` says which; both answer the same handle). Screens start
  * their beats when the mode leaves 'wait'. Spread `props` on the RiveAsset.
+ *
+ * - `off` (the screen's RIVE_SCREENS flag is false), reduced motion, or a .riv that fails
+ *   or is not loaded within RIVE_WAIT_MS: the drawn art (reduced motion: its settled pose).
+ * - `drawn` false (a screen with no drawn art, the daily chest): those cases give
+ *   'fallback' instead, and the screen shows its own fallback art.
  */
-export const useRiveArt = (off = false): { mode: RiveArtMode; props: Pick<RiveAssetProps, 'disabled' | 'timeoutMs' | 'onPlaying' | 'onFail'> } => {
-  const [disabled] = useState(() => off || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+export const useRiveArt = (off = false, drawn = true): { mode: RiveArtMode; kind: RiveArtKind; props: Pick<RiveAssetProps, 'disabled' | 'drawn' | 'calm' | 'timeoutMs' | 'onPlaying' | 'onFail'> } => {
+  const [calm] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const [useDrawn, setUseDrawn] = useState(drawn && (off || calm));
+  const disabled = !drawn && (off || calm);
   const [mode, setMode] = useState<RiveArtMode>(disabled ? 'fallback' : 'wait');
   const onPlaying = useCallback(() => setMode('rive'), []);
-  const onFail = useCallback(() => setMode('fallback'), []);
-  return { mode, props: { disabled, timeoutMs: RIVE_WAIT_MS, onPlaying, onFail } };
+  const onFail = useCallback(() => { if (drawn) setUseDrawn(true); else setMode('fallback'); }, [drawn]);
+  return { mode, kind: mode === 'fallback' ? 'fallback' : useDrawn ? 'drawn' : 'rive', props: { disabled, drawn: useDrawn, calm, timeoutMs: RIVE_WAIT_MS, onPlaying, onFail } };
 };
 
 type Status = 'loading' | 'splash' | 'playing' | 'failed';
 
 const RiveAssetImpl = (
-  { name, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, disabled = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
+  { name, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const url = src ?? urlOf(name);
@@ -218,13 +242,13 @@ const RiveAssetImpl = (
 
   // A file or runtime that has not loaded in time: the screen goes on with its fallback.
   useEffect(() => {
-    if (disabled || !timeoutMs || status !== 'loading') return;
+    if (disabled || drawn || !timeoutMs || status !== 'loading') return;
     const id = window.setTimeout(() => { setStatus('failed'); failCb.current?.('rive not ready in time'); }, timeoutMs);
     return () => window.clearTimeout(id);
-  }, [disabled, timeoutMs, status, url]);
+  }, [disabled, drawn, timeoutMs, status, url]);
 
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || drawn) return;
     let alive = true;
     setStatus('loading');
     setBuffer(null);
@@ -242,13 +266,17 @@ const RiveAssetImpl = (
     };
     // onFail is a notification only; re-running the fetch for a new callback identity is wasteful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, disabled]);
+  }, [url, disabled, drawn]);
 
   const fail = (reason: string) => {
     setStatus('failed');
     onFail?.(reason);
   };
 
+  // The app's own drawn art: the same scene and handle, nothing to load, no splash.
+  if (drawn && !disabled) {
+    return <DrawnAsset ref={ref} name={name} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} />;
+  }
   if (disabled || status === 'failed') return <>{fallback}</>;
 
   // One wrapper for loading and playing: the box is reserved, so nothing shifts when the canvas appears.

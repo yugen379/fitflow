@@ -67,6 +67,8 @@ const RIVE_LAND_MS = 267;
 export const QUEST_RATTLE_MS = 400;
 /** The `open` animation is 60 frames; after it the chest is held on its open pose, so the Energy and its flight get every frame. */
 const RIVE_OPEN_DONE_MS = 1600;
+/** The drawn chest is asked to open a second time this long after the first (see the open effect). */
+const OPEN_AGAIN_MS = 120;
 /** After the chest is on screen (`onArt`), it settles this long before the rattle. */
 export const QUEST_SETTLE_MS = 650;
 // The chest body is 41% of the artboard's width and sits 65.6% down it.
@@ -101,9 +103,10 @@ export const ChestScreen: React.FC<{
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   // Live: a tap-to-skip settles this screen in place (it is not remounted, so the Rive chest keeps playing).
   const still = useCalmNow();
-  // Quest chests (bronze / silver / gold) play reward_chest.riv; the drawn chest is the
-  // fallback, and stays the art of the daily Basic / Good Day chest.
-  const riveArt = useRiveArt(tier === undefined || !RIVE_SCREENS.questChest);
+  // Quest chests (bronze / silver / gold) play the reward_chest scene: drawn by the app (no
+  // splash), or the .riv when RIVE_SCREENS.questChest is on. The daily Basic / Good Day
+  // chest keeps its own ChestArt.
+  const riveArt = useRiveArt(tier === undefined || !RIVE_SCREENS.questChest, tier !== undefined);
   const riveOn = riveArt.mode !== 'fallback';
   const chest = useRef<RiveAssetHandle | null>(null);
   const artCb = useRef(onArt);
@@ -120,9 +123,13 @@ export const ChestScreen: React.FC<{
     if (riveArt.mode !== 'rive' || !open || fired.current.open) return;
     fired.current.open = true;
     chest.current?.fire('open');
+    // A trigger that lands while the state machine blends in or out of a rattle is lost (a
+    // tap-to-skip can open at any moment). The drawn chest is asked once more, past the
+    // longest blend (80 ms): by then it is in `open` and ignores it, or it opens now.
+    if (riveArt.kind === 'drawn') window.setTimeout(() => chest.current?.fire('open'), OPEN_AGAIN_MS);
     // deliberately not cleared: the hold must land even if this effect re-runs
-    window.setTimeout(() => chest.current?.hold(), RIVE_OPEN_DONE_MS);
-  }, [riveArt.mode, open]);
+    window.setTimeout(() => chest.current?.hold(), RIVE_OPEN_DONE_MS + (riveArt.kind === 'drawn' ? OPEN_AGAIN_MS : 0));
+  }, [riveArt.mode, riveArt.kind, open]);
   // the Rive canvas: sized so the chest body matches the drawn chest, centred in the chest box
   const [stage] = useState(() => {
     const boxW = Math.min(window.innerWidth * 0.92, 360, window.innerHeight * 0.46);
@@ -231,7 +238,7 @@ export const ChestScreen: React.FC<{
 
   return (
     <motion.div animate={shake} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center"
-      data-testid="win-chest" data-open={open} data-rarity={RARITY[level]} data-combo={stamp} data-art={riveArt.mode}>
+      data-testid="win-chest" data-open={open} data-rarity={RARITY[level]} data-combo={stamp} data-art={riveArt.mode} data-art-kind={riveArt.kind}>
       {/* the whole screen takes the rarity's colour, spreading out from the chest */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true"
         style={{ zIndex: -1, background: reward ? '#000' : BACKDROP[0] }}>
@@ -353,7 +360,8 @@ export const ChestScreen: React.FC<{
             {staticScene && (
               <div className="pointer-events-none absolute inset-x-0 bottom-[16%] top-[28%] flex flex-col items-center justify-center">
                 <EnergyOrb size={180} filter={tierLook} />
-                <div className="-mt-9"><ChestArt size={130} open tier={artOpen} still /></div>
+                {/* the quest chest's own art is already on screen, open, under the orb */}
+                {!riveOn && <div className="-mt-9"><ChestArt size={130} open tier={artOpen} still /></div>}
               </div>
             )}
             {/* the open chest the energy bursts out of; its mouth sits on `floor` */}

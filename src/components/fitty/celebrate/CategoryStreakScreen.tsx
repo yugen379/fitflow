@@ -22,9 +22,9 @@ const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
 const POP = SPRING;
-const IGNITE_MS = 900;
-const MASTER_MS = 1150;
-const STAMP_MS = 1500;
+const IGNITE_MS = 550;
+const MASTER_MS = 800;
+const STAMP_MS = 1150;
 
 
 export const catStreakLine = (kind: CatKind, n: number): string => (
@@ -37,7 +37,7 @@ export const catStreakLine = (kind: CatKind, n: number): string => (
 const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }> = ({ from, to, lit, ink }) => {
   const next = String(to);
   const prev = String(from).padStart(next.length, ' ');
-  const grey = '#6E6E73';
+  const grey = '#A1A1A6';
   return (
     <>
       <span className="sr-only">{lit ? to : from}</span>

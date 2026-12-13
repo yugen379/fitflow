@@ -439,10 +439,11 @@ const MASCOT_JUMP_MS = 300;
 const MASCOT_LAND_MS = 790;
 
 /**
- * Fitty on the summary: the Rive rig (mascot_celebrate.riv, his own sliced layers, the
- * mask sealed) plays `celebrate` once as it appears, with one small confetti burst. He
- * wears the streak tier colour like every other Fitty. Reduced motion, or a file that
- * cannot load, shows the clip Fitty instead: never both.
+ * Fitty on the summary: the mascot_celebrate rig (his own sliced layers, the mask sealed)
+ * plays `celebrate` once as it appears, with one small confetti burst. He wears the
+ * streak tier colour like every other Fitty. The rig is drawn by the app (the same scene
+ * as mascot_celebrate.riv, no splash); the .riv plays it when RIVE_SCREENS.summary is on.
+ * Reduced motion shows him standing still.
  */
 const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, streak }) => {
   const calm = useCalm();
@@ -453,7 +454,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
   const look = tierSuitFilter(tier, 'full', 'dark');
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
-    if (art.mode !== 'rive' || skipped) return;
+    if (art.mode !== 'rive' || skipped || calm) return;
     fitty.current?.fire('celebrate');
     const ids = [
       window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
@@ -461,7 +462,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
       window.setTimeout(() => { void haptic('medium'); }, MASCOT_LAND_MS),
     ];
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [art.mode, skipped]);
+  }, [art.mode, skipped, calm]);
 
   if (art.mode === 'fallback') {
     return (
@@ -473,7 +474,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
     );
   }
   return (
-    <div className="mx-auto min-h-0 flex-1 flex items-center justify-center" data-testid="win-summary-fitty">
+    <div className="mx-auto min-h-0 flex-1 flex items-center justify-center" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
       {/* the same box as the clip Fitty; the taller canvas hangs above it so the jump has headroom */}
       <div className="relative" style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
         <RiveAsset ref={fitty} name="mascot_celebrate" fallback={null} placeholder={null} {...art.props}

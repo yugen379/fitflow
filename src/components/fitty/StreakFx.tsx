@@ -8,7 +8,7 @@ import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { LivingEmblem } from './TierFx';
 
 /** When the emblem lights up, in ms from the screen opening. */
-export const IGNITE_AT = 1150;
+export const IGNITE_AT = 600;
 const RIBBON_AT = 620;
 
 const SIZE = 250;
@@ -137,7 +137,7 @@ export const IgnitionEmblem: React.FC<{ from: FittyTier; to: FittyTier; lit: boo
         transition={{ duration: BEAT_MS / 1000, times: TIMES, ease: 'easeInOut' }}>
         {!calm && (
           <motion.img src={TIER_EMBLEM[from]} alt="" className="absolute object-contain"
-            style={{ left: '4%', top: '2%', width: '92%', height: '96%', filter: 'grayscale(1) brightness(0.6)' }}
+            style={{ left: '4%', top: '2%', width: '92%', height: '96%', filter: 'grayscale(0.55) brightness(0.95)' }}
             animate={{ opacity: lit ? 0 : 1 }} transition={{ delay: lit ? 0.22 : 0, duration: 0.12 }} />
         )}
         <motion.div className="absolute inset-0 overflow-hidden"
@@ -156,7 +156,7 @@ export const IgnitionEmblem: React.FC<{ from: FittyTier; to: FittyTier; lit: boo
 export const RollingNumber: React.FC<{ value: number; lit: boolean; ink: string }> = ({ value, lit, ink }) => {
   const next = String(value);
   const prev = String(Math.max(0, value - 1)).padStart(next.length, ' ');
-  const grey = '#6E6E73';
+  const grey = '#A1A1A6';
   return (
     <>
       <span className="sr-only">{lit ? value : Math.max(0, value - 1)}</span>
