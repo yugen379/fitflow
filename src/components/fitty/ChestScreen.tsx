@@ -169,7 +169,8 @@ export const ChestScreen: React.FC<{
   useEffect(() => {
     if (riveArt.mode === 'wait') return;
     const land = riveArt.mode === 'rive' ? RIVE_LAND_MS : 150;
-    const id = window.setTimeout(() => sfx.pop(2), land);
+    // a bright pop with a low thump under it (proof:sfxsync: the drop's touchdown)
+    const id = window.setTimeout(() => { sfx.pop(2); sfx.thump(); }, land);
     const stop = buzz([[land, 'medium']]);
     return () => { window.clearTimeout(id); stop(); };
   }, [riveArt.mode]);

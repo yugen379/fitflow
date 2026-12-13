@@ -89,6 +89,12 @@ const BEAT_HOLD_MS: Partial<Record<Step, number>> = { summary: 200, catStreak: 2
 const BEAT_OVERLAP_S = 0.32;
 /** The quest bar fills, then the chest rattles. */
 const QUEST_BAR_MS = 380;
+/** The quest chest's `shake` kicks its lid off its seat this long after the rattle starts (drawn frame 8.4):
+ *  the rattle's tap lands there and its sound starts its hit (SHAKE_HIT_MS into the slice) before it. */
+const QUEST_KNOCK_MS = 140;
+const SHAKE_HIT_MS = 50;
+/** The lid snaps off ~170 ms after `open`; chest_open.mp3 hits 62 ms into its slice (proof:sfxsync). */
+const QUEST_LID_SFX_MS = 120;
 /** The jump's still pose is a filtered full-screen picture: it only fades (no scale), and a little faster, while the rig starts. */
 const CLIP_OVERLAP_S = 0.22;
 const BEAT_LAYER = {
@@ -580,7 +586,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
       setQuestOpenAt(Date.now());
-      window.setTimeout(() => { sfx.open(); }, 150);
+      window.setTimeout(() => { sfx.open(); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
     if (still || skipped) {
@@ -594,9 +600,15 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (!questArt) return;
     // the quest bar fills first, and never before the chest has landed and settled
     const wait = Math.max(QUEST_BAR_MS - (Date.now() - questStart.current), QUEST_SETTLE_MS);
-    const id = window.setTimeout(() => { setQuestRattle(true); sfx.shake(); void haptic('heavy'); }, wait);
+    const id = window.setTimeout(() => setQuestRattle(true), wait);
     return () => window.clearTimeout(id);
   }, [step, still, skipped, questOpenAt, questArt, questRattle]);
+  // the rattle's sound and tap land on the lid's first knock, not on the trigger (proof:sfxsync)
+  useEffect(() => {
+    if (!questRattle || still || skipped) return;
+    const ids = [window.setTimeout(() => sfx.shake(), QUEST_KNOCK_MS - SHAKE_HIT_MS), window.setTimeout(() => { void haptic('heavy'); }, QUEST_KNOCK_MS)];
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [questRattle, still, skipped]);
   // The chest's Energy flies into the pill by itself once "+N" has been seen (a skip or
   // reduced motion: at once). The server paid it before the chest ever showed.
   useEffect(() => {

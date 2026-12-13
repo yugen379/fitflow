@@ -20,7 +20,7 @@ import { fireConfetti, warmConfetti } from './confettiWorker';
 import { Flame, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBackHandler } from '../../../lib/backButton';
-import { buzz } from '../../../lib/haptics';
+import { buzz, haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
@@ -119,16 +119,25 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   const crown = useAnimationControls();
   useEffect(() => {
     if (still) return;
-    const id = window.setTimeout(() => { setSnapped(true); sfx.upgrade(2); }, SNAP_MS);
+    const id = window.setTimeout(() => setSnapped(true), SNAP_MS);
     const beat = window.setTimeout(() => {
       void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown));
     }, CROWN_MS - 120);
-    const chime = window.setTimeout(() => { sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); }, CROWN_MS);
+
     const stopFw = fireworks();
-    // a light tap as each badge lands (90 ms apart), the heavy one on the snap, success on the burst
-    const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [SNAP_MS, 'heavy'], [CROWN_MS + 120, 'success']]);
-    return () => { window.clearTimeout(id); window.clearTimeout(beat); window.clearTimeout(chime); stopFw(); stop(); };
+    // a light tap as each badge lands (90 ms apart), success on the burst (the heavy one comes with the crown, below)
+    const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [CROWN_MS + 120, 'success']]);
+    return () => { window.clearTimeout(id); window.clearTimeout(beat); stopFw(); stop(); };
   }, [still, crown]);
+  // The badges' snap ends where they meet and the crown flashes in there: the stamp, the chime, the
+  // catch and the heavy tap are one hit, on the frame the crown shows (driven by its own motion, so
+  // the slow frame the fireworks start on cannot leave the sound ahead of it; proof:sfxsync).
+  const met = useRef(still);
+  const onCrown = (v: Record<string, unknown>) => {
+    if (met.current || !(Number(v.opacity) >= 0.1)) return;
+    met.current = true;
+    sfx.upgrade(2); sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); void haptic('heavy');
+  };
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center" data-testid="grand-lockup">
@@ -143,7 +152,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         {/* the three category badges */}
         {ORDER.map((k, i) => (
           // each flies in on a spring arc (x and y on different springs bend its path), 90 ms apart
-          <motion.div key={k} className="absolute" style={{ left: '50%', top: '50%', marginLeft: -40, marginTop: -40 }}
+          <motion.div key={k} className="absolute" data-testid={`grand-lockup-${k}`} style={{ left: '50%', top: '50%', marginLeft: -40, marginTop: -40 }}
             initial={still ? false : { x: FROM[k].x, y: FROM[k].y, scale: 1.2, opacity: 0 }}
             animate={snapped ? { x: SEAT[k].x * 0.35, y: SEAT[k].y * 0.35 - 10, scale: 0.55, opacity: 0 }
               : { x: SEAT[k].x, y: SEAT[k].y, scale: 1, opacity: 1 }}
@@ -160,7 +169,8 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
                 style={{ width: 80, height: 80, border: `6px solid ${GOLD}` }}
                 initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 4.5, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
             )}
-            <motion.div className="relative" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}>
+            <motion.div className="relative" data-testid="grand-crown" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}
+              onUpdate={still ? undefined : onCrown}>
               <BadgeCrest kind="trifecta" streak={master} size={170} state={still ? 'idle' : 'pulse'} />
             </motion.div>
           </>

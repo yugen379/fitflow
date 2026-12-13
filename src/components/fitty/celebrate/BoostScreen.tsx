@@ -73,7 +73,7 @@ export const BoostScreen: React.FC<{ boostUntil: number; still: boolean }> = ({ 
         <motion.div initial={still ? false : { scale: 0.4, y: 90, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }}
           transition={SPRING}>
           <motion.div animate={still ? undefined : { y: [0, -4, 0] }} transition={still ? undefined : ambient(2.4, 1.1)}>
-            <motion.div animate={beat} style={{ originY: 0.9 }}>
+            <motion.div animate={beat} style={{ originY: 0.9 }} data-testid="grand-boost-potion">
               <Potion size={150} still={still} />
             </motion.div>
           </motion.div>

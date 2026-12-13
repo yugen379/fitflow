@@ -6,6 +6,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Alignment, Fit, Layout, RuntimeLoader, useRive, type ViewModelInstance } from '@rive-app/react-canvas';
 import type { RiveAssetHandle, RivePlayerProps } from './RiveAsset';
+import { traceImpact } from '../impactTrace';
 
 // Self-hosted runtime: no CDN fetch (works offline in the APK and under a strict CSP).
 // The fallback build would come from jsDelivr, so it is switched off.
@@ -181,7 +182,11 @@ const RivePlayerImpl = (
       fire(trigger) {
         const vm = vmRef.current;
         if (vm && !vm.trigger(trigger)) return false;
-        run((v) => v.trigger(trigger)?.trigger());
+        run((v) => {
+          v.trigger(trigger)?.trigger();
+          // dev only: the frame the trigger really reached the file, for the sound-sync proof
+          traceImpact('rive-fire', stateMachine, trigger);
+        });
         return true;
       },
       setNumber(path, value) {

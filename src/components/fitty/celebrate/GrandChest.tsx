@@ -61,6 +61,13 @@ const HOVER_AFTER_MS = 800;
 //                  trigger is lost); the lid snaps up at frame 9
 const RIVE_LAND_MS = 300;
 const RIVE_TICK_GAP_MS = 150;
+/** The drawn `shake`'s three lid knocks, from the trigger (frames 8.6, 14.4 and 20.3: kicked off its seat,
+ *  then slammed back onto it twice). Each rattle's tap lands on its knock, and its sound starts its
+ *  hit (SHAKE_HIT_MS into the slice, a little less as the drumroll climbs in pitch) before it. */
+const RIVE_KNOCK_MS = [143, 240, 338];
+const SHAKE_HIT_MS = 50;
+/** chest_open.mp3 hits 62 ms into its slice: it starts that much before the lid snaps off (less a frame). */
+const OPEN_HIT_MS = 45;
 const RIVE_OPEN_AT_MS = 400;
 const RIVE_LID_MS = 150;
 const RIVE_POP_MS = RIVE_OPEN_AT_MS + RIVE_LID_MS;
@@ -262,7 +269,7 @@ export const GrandChest: React.FC<{
     const land = window.setTimeout(() => {
       // the heavy drop: a short screen shake as it touches down
       void safeStart(nudge, { x: [0, -5, 4, -2, 0], y: [0, 6, -2, 1, 0], transition: { duration: 0.3, ease: physOut } });
-      sfx.pop(2);
+      sfx.pop(2); sfx.thump();
       setPhase('ready');
     }, landAt);
     const stop = buzz([[landAt, 'heavy']]);
@@ -294,14 +301,20 @@ export const GrandChest: React.FC<{
     // the Rive chest: three real rattles, each fired with its sound and tap, then the lid
     const rattleAt = (n: number) => (rive ? n * RIVE_TICK_GAP_MS : SQUASH_MS + n * RATTLE_MS);
     const popAt = rive ? RIVE_POP_MS : POP_MS;
-    [0, 1, 2].forEach((n) => later(rattleAt(n), () => {
-      if (rive && n === 0) riveChest.current?.fire('shake');
-      sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]);
-    }));
-    if (rive) later(RIVE_OPEN_AT_MS, fireLid);
+    if (rive) {
+      later(0, () => riveChest.current?.fire('shake'));
+      RIVE_KNOCK_MS.forEach((k, n) => {
+        later(Math.max(0, k - Math.round(SHAKE_HIT_MS / (1 + 0.1 * n))), () => sfxOr('chestShake', () => sfx.drumroll(n), n));
+        later(k, () => { void haptic(feel[n]); });
+      });
+      later(RIVE_OPEN_AT_MS, fireLid);
+      later(popAt - OPEN_HIT_MS, () => sfxOr('chestOpen', () => sfx.blast()));
+    } else {
+      [0, 1, 2].forEach((n) => later(rattleAt(n), () => { sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]); }));
+    }
     later(popAt, () => {
       setPhase('open');
-      sfxOr('chestOpen', () => sfx.blast());
+      if (!rive) sfxOr('chestOpen', () => sfx.blast());
       void haptic('success');
       // the Rive chest throws its own confetti: still one burst, not two
       if (!rive) fireConfetti({ particleCount: 40, angle: 90, spread: 62, startVelocity: 34, gravity: 1.1, ticks: 72, decay: 0.9,
