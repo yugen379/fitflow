@@ -112,7 +112,8 @@ const browser = await chromium.launch();
 // kcal and kg. Playwright's default en-US would show oz / lb.
 const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
 await ctx.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
-// Every water/check-in opens the full-screen chest; the day's first meal the common chest, and the meal that completes the meal mission its activity flow (owner, 2026-12-13);
+await ctx.addInitScript(() => { try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : get.call(this, k); }; } catch { /* no storage */ } }); // the weekly recap auto-opens Sun-Tue and covers the page (same stub as ui-proof)
+// No reward screen on partial progress (owner file 2026-12-13): only the 3rd meal (Meals 3/3) opens its activity flow;
 // a perfect day adds the Grand Finale. These tracks test the logging, not the rewards (proof:victory does): tap through as a user would.
 await ctx.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab, [data-testid="fitty-victory-cta"], [data-testid="grand-cta"]'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
 const page = await ctx.newPage();
@@ -819,7 +820,8 @@ for (let i = 1; i <= 3; i++) {
   });
   const c2 = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
   await c2.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
-// Every meal/water/check-in opens the full-screen chest (owner, 2026-12-12). These tracks test
+  await c2.addInitScript(() => { try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : get.call(this, k); }; } catch { /* no storage */ } }); // the weekly recap auto-opens Sun-Tue and covers the page (same stub as ui-proof)
+// Only a completed mission opens a full-screen flow (owner file 2026-12-13). These tracks test
 // the logging, not the chest (proof:victory does): close it the way a user would, 3 taps.
 await c2.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab, [data-testid="fitty-victory-cta"], [data-testid="grand-cta"]'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
   const p2 = await c2.newPage();
@@ -844,7 +846,8 @@ section('Settings: deleting the account needs a long hold');
   // and counted, so nothing is really deleted and the main page's session is untouched.
   const cd = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'en-GB' });
   await cd.addInitScript(() => { try { localStorage.setItem('ff_stickers', 'off'); } catch { /* no storage */ } }); // mascot pop-ups would cover click targets
-// Every meal/water/check-in opens the full-screen chest (owner, 2026-12-12). These tracks test
+  await cd.addInitScript(() => { try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : get.call(this, k); }; } catch { /* no storage */ } }); // the weekly recap auto-opens Sun-Tue and covers the page (same stub as ui-proof)
+// Only a completed mission opens a full-screen flow (owner file 2026-12-13). These tracks test
 // the logging, not the chest (proof:victory does): close it the way a user would, 3 taps.
 await cd.addInitScript(() => { new MutationObserver(() => { const b = document.querySelector('[data-testid="log-chest"] button.btn-slab, [data-testid="fitty-victory-cta"], [data-testid="grand-cta"]'); if (b && !b.dataset.ffAuto) { b.dataset.ffAuto = '1'; const go = () => { if (b.isConnected) { b.click(); setTimeout(go, 120); } }; go(); } }).observe(document, { childList: true, subtree: true }); });
   const pd = await cd.newPage();

@@ -115,6 +115,18 @@ export default defineConfig(({mode}) => {
               }
             },
             {
+              // Reward system (2026-12-13): Rive scenes, the Rive runtime wasm and the six
+              // reward SFX. Cached on first use, so celebrations work offline after that.
+              // StaleWhileRevalidate because the .riv files are republished without renaming.
+              urlPattern: /\/(animations\/[^/]+\.riv|rive\/rive\.wasm|sounds\/[^/]+\.mp3)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'reward-assets',
+                expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                cacheableResponse: { statuses: [200] }
+              }
+            },
+            {
               // Pose model + wasm: immutable, versioned by filename, and huge.
               // CacheFirst means Form Check pays the download once per device
               // and works offline every time after that.
@@ -221,6 +233,9 @@ export default defineConfig(({mode}) => {
         },
       },
     },
+    // Pre-bundle the lazily loaded Rive runtime, so the dev server doesn't re-optimise
+    // mid-session and answer "504 Outdated Optimize Dep" (broke perfectweek, 2026-12-13).
+    optimizeDeps: { include: ['@rive-app/react-canvas'] },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.

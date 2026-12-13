@@ -32,6 +32,18 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const push = useCallback((kind: FittyTaskKind) => {
+    // Workout 1/1 (owner file 2026-12-13): the flow plays when the mission reaches 100%,
+    // once a day. A second workout the same day is not new progress: no reward screen.
+    // (Steps and meals keep their own once-a-day keys where they are detected.)
+    const uid = profileRef.current?.uid;
+    if (kind === 'workout' && uid) {
+      const key = `ff_workout_victory_${uid}`;
+      const today = dayKey(new Date());
+      try {
+        if (localStorage.getItem(key) === today) return;
+        localStorage.setItem(key, today);
+      } catch { /* private mode: play it */ }
+    }
     prefetchWin(profileRef.current, kind);
     setQueue((q) => {
       if (q.includes(kind)) return q;

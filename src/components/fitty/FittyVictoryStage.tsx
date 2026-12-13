@@ -13,7 +13,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
-import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, type ChestLevel, type Combo } from './ChestScreen';
+import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
+import { warmRive } from './celebrate/rive/RiveAsset';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
 import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
@@ -27,6 +28,7 @@ import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { motion } from 'motion/react';
+import { isSkipTap, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
@@ -43,6 +45,8 @@ const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is 10s, at its real speed
 /** Later wins the same day: a 1.4s hit instead of the full clip (Duolingo keeps every win short). */
 const QUICK_MS = 1400;
+/** The summary's last counter lands and pops by then (cards 0.55 s + 2 x 90 ms, roll, 1.2 pop). */
+const SUMMARY_SETTLE_MS = 1900;
 
 /**
  * Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist.
@@ -58,6 +62,12 @@ const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
 // the day), its badge, its quest chest. The older charge / master-streak / quests /
 // daily-chest steps stay for the streak and evolve wins.
 type Step = 'clip' | 'stats' | 'charge' | 'streak' | 'quests' | 'chest' | 'summary' | 'catStreak' | 'badge' | 'quest';
+/**
+ * Steps that settle in place when the user taps to skip, instead of remounting: they hold
+ * a Rive canvas (Fitty, the badge, the chest), and a new canvas would start over, Rive's
+ * splash included. The summary remounts its own header and cards around Fitty.
+ */
+const LIVE_SKIP: ReadonlySet<Step> = new Set<Step>(['summary', 'badge', 'quest', 'chest']);
 const QUEST_TIER: Record<CatKind, ChestTier> = { workout: 'bronze', meal: 'silver', steps: 'gold' };
 const asCat = (k: FittyTaskKind): CatKind | null => (k === 'workout' || k === 'meal' || k === 'steps' ? k : null);
 /** Opened by GrandFinaleHost: today's mission is complete. */
@@ -268,8 +278,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     return () => { live = false; };
   }, [uid, data?.mission?.complete]);
 
-  // Owner (2026-12-12): any log today opens the Basic chest, today's calories on
-  // target the Good Day chest. No Epic. Each one once a day.
+  // Owner (2026-12-12): any log today opens the Basic chest, the meal mission done
+  // (3 of 3 meals since 2026-12-13) the Good Day chest. No Epic. Each one once a day;
+  // the meal flow's quest chest counts as the Good Day one (see the step writes).
   const calories = data?.mission?.tasks.find((task) => task.id === 'calories');
   const chestLevel = !data?.mission ? -1 : calories?.state === 'done' ? 1 : 0;
   const baseline = readNumber(`ff_points_day_${uid}_${today}`);
@@ -292,7 +303,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (streak > 0 && (kind === 'evolve' || !seen.streak)) list.push('streak');
     if (kind !== 'evolve' && data?.mission) {
       list.push('quests');
-      // A chest that today has not opened yet (Basic, then Good Day once calories land).
+      // A chest that today has not opened yet (Basic, then Good Day once the meals are in).
       if (chestLevel >= 0 && chestLevel > seen.chest && xpToday > 0) list.push('chest');
     }
     return list;
@@ -342,13 +353,18 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     // the activity streak carries the master flame in its background: the master
     // streak screen is not shown again today
     if (step === 'catStreak') write(`ff_streak_screen_${uid}`, today);
+    // The meal row done is 3 of 3 meals now: the meal flow's own quest chest is that
+    // celebration, so a later win today does not offer the Good Day chest for it again.
+    if (step === 'quest' && cat === 'meal' && chestLevel === 1) write(`ff_chest_${uid}`, `${today}:1`);
     if (step === 'quests' && data?.mission) {
       const pct = Object.fromEntries(data.mission.tasks.map((task) => [task.id, task.pct]));
       write(`ff_quest_seen_${uid}`, JSON.stringify({ day: today, pct }));
     }
-  }, [step, data, uid, today, kind]);
+  }, [step, data, uid, today, kind, cat, chestLevel]);
 
   useBackHandler(true, onClose);
+  // the three Rive files and the runtime, while the jump plays (the idle warm-up may not have run yet)
+  useEffect(() => { if (cat) warmRive(); }, [cat]);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);
@@ -406,28 +422,69 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // after, must not also skip the screen that replaced it.
   const movedAt = useRef(0);
   const chargeDone = () => { movedAt.current = Date.now(); advance(); };
-  // The quest chest opens by itself once the quest bar has filled (spec: bar fills,
-  // chest grows, shakes, lid pops), then its Energy hovers until Continue.
-  const [questOpenAt, setQuestOpenAt] = useState(0);
+  // Tap anywhere to skip (owner benchmark): a tap on the background fast-forwards the
+  // screen that is up to its settled pose and unlocks the button at once. Each screen
+  // starts unskipped. Never a server claim: those live here and do not remount.
+  const [skippedStep, setSkippedStep] = useState<Step | null>(null);
+  const skipped = skippedStep === step;
+  // The summary button stays locked (dimmed, not tappable) until its cards, counters and
+  // pops have settled; a tap anywhere settles them and unlocks it at once.
+  const [settledStep, setSettledStep] = useState<Step | null>(null);
   useEffect(() => {
-    if (step !== 'quest') return;
-    const id = window.setTimeout(() => {
-      setQuestOpenAt(Date.now());
-      sfx.shake(); void haptic('heavy');
-      window.setTimeout(() => { sfx.open(); }, 150);
-    }, still ? 0 : 1100);
+    if (step !== 'summary' || still) return;
+    const id = window.setTimeout(() => setSettledStep('summary'), SUMMARY_SETTLE_MS);
     return () => window.clearTimeout(id);
   }, [step, still]);
+  const locked = step === 'summary' && !still && !skipped && settledStep !== 'summary';
+  // The quest chest opens by itself once the quest bar has filled and the chest is on
+  // screen (spec: bar fills, chest drops in, rattles, lid pops), then its Energy hovers
+  // until Continue. The rattle's sound and tap land with the chest's `shake`; the lid's
+  // sound lands 150 ms after `open`, on the frame the lid snaps up.
+  const [questOpenAt, setQuestOpenAt] = useState(0);
+  const [questArt, setQuestArt] = useState(false);
+  const [questRattle, setQuestRattle] = useState(false);
+  const questStart = useRef(0);
+  useEffect(() => { if (step === 'quest' && !questStart.current) questStart.current = Date.now(); }, [step]);
+  const onQuestArt = useCallback(() => setQuestArt(true), []);
+  useEffect(() => {
+    if (step !== 'quest' || questOpenAt) return;
+    const openNow = () => {
+      setQuestOpenAt(Date.now());
+      window.setTimeout(() => { sfx.open(); }, 150);
+    };
+    // reduced motion or a skip: straight to the open chest
+    if (still || skipped) {
+      const id = window.setTimeout(() => { if (!questRattle) { sfx.shake(); void haptic('heavy'); } openNow(); }, 0);
+      return () => window.clearTimeout(id);
+    }
+    if (questRattle) {
+      const id = window.setTimeout(openNow, QUEST_RATTLE_MS);
+      return () => window.clearTimeout(id);
+    }
+    if (!questArt) return;
+    // 1.1 s for the quest bar, and never before the chest has landed and settled
+    const wait = Math.max(1100 - (Date.now() - questStart.current), QUEST_SETTLE_MS);
+    const id = window.setTimeout(() => { setQuestRattle(true); sfx.shake(); void haptic('heavy'); }, wait);
+    return () => window.clearTimeout(id);
+  }, [step, still, skipped, questOpenAt, questArt, questRattle]);
+  const onBackgroundTap = (e: React.MouseEvent) => {
+    if (skipped || !isSkipTap(e.target)) return;
+    // the jump has no settled pose of its own: skipping it moves on
+    if (step === 'clip') { advance(); return; }
+    // a closed chest waits for its own taps
+    if (chestClosed) return;
+    setSkippedStep(step);
+  };
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
     if (step === 'quest') {
       // Continue: the hovering balls fly to the counter; the next page follows when they land.
-      if (!questOpenAt || Date.now() - questOpenAt < CHEST_CLOSE_MS || fly) return;
+      if (!questOpenAt || (!skipped && Date.now() - questOpenAt < CHEST_CLOSE_MS) || fly) return;
       setFly(true);
       return;
     }
     // an opened chest finishes its reveal before a tap can leave it
-    if (step === 'chest' && chestOpen && Date.now() - movedAt.current < CHEST_CLOSE_MS) return;
+    if (step === 'chest' && chestOpen && !skipped && Date.now() - movedAt.current < CHEST_CLOSE_MS) return;
     if (!chestClosed) { advance(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     const next = ++tapCount.current;
@@ -457,8 +514,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       data-kind={kind}
       data-step={step}
       data-steps={steps.join(",")}
+      data-skipped={skipped}
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
       style={{ background: '#000' }}
+      onClick={onBackgroundTap}
     >
       <button
         ref={soundButton}
@@ -472,9 +531,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       >
         {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
       </button>
-      {/* each screen fades in (0.25s) instead of cutting hard */}
-      <motion.div key={step} className="flex w-full flex-1 min-h-0 flex-col items-center justify-center"
-        initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+      {/* each screen slides in on the spring and its parts cascade in themselves (no
+          whole-screen fade); a skip remounts it in its settled pose */}
+      <SkipContext.Provider value={skipped}>
+      <motion.div key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="flex w-full flex-1 min-h-0 flex-col items-center justify-center"
+        initial={still || skipped ? false : { x: 28 }} animate={{ x: 0 }} transition={SPRING}>
       {step === 'clip' && (
         <>
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
@@ -482,8 +543,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             {quick && !still && <BurstClip left="50%" top="55%" size="120%" filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
-          <p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}>{title}</p>
-          <p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}>{line}</p>
+          <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}
+            initial={still ? false : { opacity: 0, y: 14, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={springAt(0.15)}>{title}</motion.p>
+          <motion.p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}
+            initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
         </>
       )}
       {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={kind === 'workout' && sound && !clipVoiced} />}
@@ -491,10 +554,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} />}
       {step === 'quest' && cat && (
         <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat}>
-          <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still} />
+          <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || skipped} />
           <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
             streak={streak} earned={0} combo={1}
             reward={questReward ?? 0} tier={QUEST_TIER[cat]}
+            rattle={questRattle} onArt={onQuestArt}
             flyNow={fly} onFlown={advance} />
         </div>
       )}
@@ -504,20 +568,24 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </motion.div>
+      </SkipContext.Provider>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
-      <motion.div key={chestOpen ? 'claim' : questOpenAt ? 'quest' : step === 'quest' ? 'wait' : 'bar'} className="flex w-full max-w-xs shrink-0 gap-3"
-        initial={chestOpen || questOpenAt ? { y: 90, opacity: 0 } : step === 'quest' ? { opacity: 0 } : false} animate={{ y: 0, opacity: step === 'quest' && !questOpenAt ? 0 : 1 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 20, delay: chestOpen || questOpenAt ? CHEST_CLOSE_MS / 1000 : 0 }}>
+      {/* a skip shows it at once: it is never stuck waiting on an animation */}
+      <motion.div key={`${chestOpen ? 'claim' : questOpenAt ? 'quest' : step === 'quest' ? 'wait' : 'bar'}${skipped ? ':now' : ''}`} className="flex w-full max-w-xs shrink-0 gap-3"
+        initial={skipped ? false : chestOpen || questOpenAt ? { y: 90, opacity: 0 } : step === 'quest' ? { opacity: 0 } : false} animate={{ y: 0, opacity: step === 'quest' && !questOpenAt ? 0 : 1 }}
+        transition={springAt(!skipped && (chestOpen || questOpenAt) ? CHEST_CLOSE_MS / 1000 : 0)}>
         {canShare && (
-          <button ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
+          <motion.button {...PRESS} ref={shareButton} type="button" onClick={() => void shareWin(shareText)} aria-label={t('Share')}
             className="flex h-[52px] w-14 shrink-0 items-center justify-center rounded-[10px]"
             style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.24)' }}>
             <Share2 size={20} aria-hidden="true" />
-          </button>
+          </motion.button>
         )}
-        <button ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1 uppercase tracking-wide" data-testid="fitty-victory-cta">
+        <motion.button {...PRESS} ref={button} type="button" onClick={press} className="btn-slab h-[52px] flex-1 uppercase tracking-wide" data-testid="fitty-victory-cta"
+          disabled={locked} aria-disabled={locked} data-locked={locked ? 'true' : 'false'}
+          style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked ? 'none' : undefined }}>
           {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
-        </button>
+        </motion.button>
       </motion.div>
     </div>
   );

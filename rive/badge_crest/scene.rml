@@ -1,0 +1,1277 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="5:1" viewModelId="2:1" viewModelInstanceId="2:4" styleId="0:3" width="400" height="400" name="Badge" id="0:1">
+        <LayoutComponentStyle name="Artboard Style" id="0:3"/>
+        <Node x="200" y="200" name="Root" id="1:1">
+            <Node opacity="0" name="Burst" id="1:6">
+                <Shape x="0" y="190" name="circle">
+                    <Ellipse originX="0.5" originY="0.5" width="8" height="8" name="Path"/>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFF3B0" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="-180" y="70" name="circle">
+                    <Ellipse originX="0.5" originY="0.5" width="8" height="8" name="Path"/>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="180" y="70" name="circle">
+                    <Ellipse originX="0.5" originY="0.5" width="8" height="8" name="Path"/>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="-70" y="-180" name="circle">
+                    <Ellipse originX="0.5" originY="0.5" width="8" height="8" name="Path"/>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFF3B0" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="70" y="-180" name="circle">
+                    <Ellipse originX="0.5" originY="0.5" width="8" height="8" name="Path"/>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="-140" y="-128" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="-190" y="12" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFF3B0" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="-134" y="152" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="134" y="152" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFF3B0" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="190" y="12" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="140" y="-128" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-12"/>
+                        <StraightVertex x="3" y="-3"/>
+                        <StraightVertex x="12" y="0"/>
+                        <StraightVertex x="3" y="3"/>
+                        <StraightVertex x="0" y="12"/>
+                        <StraightVertex x="-3" y="3"/>
+                        <StraightVertex x="-12" y="0"/>
+                        <StraightVertex x="-3" y="-3"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFF3B0" name="Color"/>
+                    </Fill>
+                </Shape>
+                <Shape x="0" y="-180" name="path">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="0" y="-16"/>
+                        <StraightVertex x="4" y="-4"/>
+                        <StraightVertex x="16" y="0"/>
+                        <StraightVertex x="4" y="4"/>
+                        <StraightVertex x="0" y="16"/>
+                        <StraightVertex x="-4" y="4"/>
+                        <StraightVertex x="-16" y="0"/>
+                        <StraightVertex x="-4" y="-4"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+            </Node>
+            <Node name="Float" id="1:2">
+                <Node name="Squash" id="1:3">
+                    <Node name="Spin" id="1:4">
+        <Node x="0" y="0" name="clip-disc" id="0:2">
+            <Shape x="0" y="0" name="circle">
+                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+            </Shape>
+        </Node>
+
+                        <Node name="Group">
+                            <Node x="-260" y="0" name="Sheen" id="1:5">
+                                <Node rotation="0.418879" name="Transform">
+                                    <Shape x="52" y="0" name="sheenTrail">
+                                        <Rectangle originX="0.5" originY="0.5" width="12" height="400" name="Path"/>
+                                        <Fill name="Fill">
+                                            <LinearGradient startX="-6" startY="-200" endX="6" endY="-200" name="Gradient">
+                                                <GradientStop colorValue="00FFFFFF" position="0"/>
+                                                <GradientStop colorValue="66FFFFFF" position="0.5"/>
+                                                <GradientStop colorValue="00FFFFFF" position="1"/>
+                                            </LinearGradient>
+                                        </Fill>
+                                    </Shape>
+                                    <Shape x="0" y="0" name="sheenBand">
+                                        <Rectangle originX="0.5" originY="0.5" width="64" height="400" name="Path"/>
+                                        <Fill name="Fill">
+                                            <LinearGradient startX="-32" startY="-200" endX="32" endY="-200" name="Gradient">
+                                                <GradientStop colorValue="00FFFFFF" position="0"/>
+                                                <GradientStop colorValue="40FFFFFF" position="0.3"/>
+                                                <GradientStop colorValue="A6FFFFFF" position="0.55"/>
+                                                <GradientStop colorValue="00FFFFFF" position="1"/>
+                                            </LinearGradient>
+                                        </Fill>
+                                    </Shape>
+                                </Node>
+                            </Node>
+                            <ClippingShape sourceId="0:2" name="Clip"/>
+                        </Node>
+                        <!--
+                          MetalFX: tier-agnostic light and shadow laid over whichever tier is showing, so every
+                          tier reads as struck metal lit from the top left. The tier poses key its opacity
+                          (emerald runs it low so its highlights stay inside the teal palette).
+                        -->
+                        <Node name="MetalFX" id="7:61">
+                            <!-- specular glint on the rim, top left -->
+                            <Node x="-101" y="-101" name="Glint" id="7:60">
+                                <Shape x="0" y="0" name="glintStar">
+                                    <PointsPath isClosed="true" name="Path">
+                                        <StraightVertex x="0" y="-24"/>
+                                        <StraightVertex x="2.6" y="-2.6"/>
+                                        <StraightVertex x="24" y="0"/>
+                                        <StraightVertex x="2.6" y="2.6"/>
+                                        <StraightVertex x="0" y="24"/>
+                                        <StraightVertex x="-2.6" y="2.6"/>
+                                        <StraightVertex x="-24" y="0"/>
+                                        <StraightVertex x="-2.6" y="-2.6"/>
+                                    </PointsPath>
+                                    <Fill name="Fill">
+                                        <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                    </Fill>
+                                </Shape>
+                                <Shape x="0" y="0" name="glintGlow">
+                                    <Ellipse originX="0.5" originY="0.5" width="34" height="34" name="Path"/>
+                                    <Fill fillRule="clockwise" name="Fill">
+                                        <Feather strength="12" name="Soft"/>
+                                        <SolidColor colorValue="B3FFFFFF" name="Color"/>
+                                    </Fill>
+                                </Shape>
+                            </Node>
+                            <!-- crisp outer edge: lit top left, in shadow bottom right -->
+                            <Shape x="0" y="0" name="edgeLight">
+                                <Ellipse originX="0.5" originY="0.5" width="298.5" height="298.5" name="Path"/>
+                                <Stroke thickness="1.5" name="Stroke">
+                                    <LinearGradient startX="-105" startY="-105" endX="105" endY="105" name="Gradient">
+                                        <GradientStop colorValue="CCFFFFFF" position="0"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.45"/>
+                                        <GradientStop colorValue="00000000" position="0.6"/>
+                                        <GradientStop colorValue="66000000" position="1"/>
+                                    </LinearGradient>
+                                </Stroke>
+                            </Shape>
+                            <!-- broad specular along the crown of the rim, with a bounce light opposite -->
+                            <Shape x="0" y="0" name="rimSpecular">
+                                <Ellipse originX="0.5" originY="0.5" width="287" height="287" name="Path"/>
+                                <Stroke thickness="5" name="Stroke">
+                                    <LinearGradient startX="-102" startY="-102" endX="102" endY="102" name="Gradient">
+                                        <GradientStop colorValue="D9FFFFFF" position="0"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.3"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.82"/>
+                                        <GradientStop colorValue="4DFFFFFF" position="1"/>
+                                    </LinearGradient>
+                                </Stroke>
+                            </Shape>
+                            <!-- faceted star: lit and shaded halves of each point -->
+                            <Shape x="0" y="-4.2" name="starFacetsLight">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                    <StraightVertex x="0" y="-39.8"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="38FFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="-4.2" name="starFacetsShade">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                </PointsPath>
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="3"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="2E000000" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <!-- lower lip of the face catches light where it meets the rim wall -->
+                            <Shape x="0" y="0" name="faceLip">
+                                <Ellipse originX="0.5" originY="0.5" width="255" height="255" name="Path"/>
+                                <Stroke thickness="1.5" name="Stroke">
+                                    <LinearGradient startX="-90" startY="-90" endX="90" endY="90" name="Gradient">
+                                        <GradientStop colorValue="59000000" position="0"/>
+                                        <GradientStop colorValue="00000000" position="0.45"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.6"/>
+                                        <GradientStop colorValue="8CFFFFFF" position="1"/>
+                                    </LinearGradient>
+                                </Stroke>
+                            </Shape>
+                            <!-- reflection bands across the face: metal mirrors its surroundings in stripes, not a glass dome -->
+                            <Shape x="0" y="0" name="faceBands">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-92" startY="-92" endX="92" endY="92" name="Gradient">
+                                        <GradientStop colorValue="00FFFFFF" position="0"/>
+                                        <GradientStop colorValue="3DFFFFFF" position="0.2"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.36"/>
+                                        <GradientStop colorValue="00000000" position="0.44"/>
+                                        <GradientStop colorValue="24000000" position="0.58"/>
+                                        <GradientStop colorValue="00000000" position="0.74"/>
+                                        <GradientStop colorValue="00FFFFFF" position="0.8"/>
+                                        <GradientStop colorValue="29FFFFFF" position="0.92"/>
+                                        <GradientStop colorValue="00FFFFFF" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <!-- shadow the raised rim casts onto the dished face, deepest top left -->
+                            <Shape x="0" y="0" name="faceInnerShadow">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="12" startY="14" endX="154" endY="14" name="Gradient">
+                                        <GradientStop colorValue="00000000" position="0"/>
+                                        <GradientStop colorValue="00000000" position="0.72"/>
+                                        <GradientStop colorValue="52000000" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                        <Node opacity="0" name="T4" id="1:14">
+                            <Shape x="70" y="-92" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-8"/>
+                                    <StraightVertex x="2" y="-2"/>
+                                    <StraightVertex x="8" y="0"/>
+                                    <StraightVertex x="2" y="2"/>
+                                    <StraightVertex x="0" y="8"/>
+                                    <StraightVertex x="-2" y="2"/>
+                                    <StraightVertex x="-8" y="0"/>
+                                    <StraightVertex x="-2" y="-2"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="92" y="82" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-12"/>
+                                    <StraightVertex x="3" y="-3"/>
+                                    <StraightVertex x="12" y="0"/>
+                                    <StraightVertex x="3" y="3"/>
+                                    <StraightVertex x="0" y="12"/>
+                                    <StraightVertex x="-3" y="3"/>
+                                    <StraightVertex x="-12" y="0"/>
+                                    <StraightVertex x="-3" y="-3"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFA855F7" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="-86" y="-80" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-16"/>
+                                    <StraightVertex x="4" y="-4"/>
+                                    <StraightVertex x="16" y="0"/>
+                                    <StraightVertex x="4" y="4"/>
+                                    <StraightVertex x="0" y="16"/>
+                                    <StraightVertex x="-4" y="4"/>
+                                    <StraightVertex x="-16" y="0"/>
+                                    <StraightVertex x="-4" y="-4"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFA855F7" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="-4.2" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-41.8" startY="-39.8" endX="-41.8" endY="39.8" name="Gradient">
+                                        <GradientStop colorValue="FFFFFFFF" position="0"/>
+                                        <GradientStop colorValue="FFF6F0FF" position="0.5"/>
+                                        <GradientStop colorValue="FFC8A6F8" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                                <Stroke thickness="2" name="Stroke">
+                                    <SolidColor colorValue="FF7A5600" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.55" name="GlyphGlow">
+                                <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="22" name="Soft"/>
+                                    <SolidColor colorValue="FFA855F7" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="130" height="130" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-13" startY="-19.5" endX="78" endY="-19.5" name="Gradient">
+                                        <GradientStop colorValue="FFFFFFFF" position="0"/>
+                                        <GradientStop colorValue="FFF1E8FF" position="0.5"/>
+                                        <GradientStop colorValue="FFB98AF5" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="144" height="144" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-72" startY="-72" endX="-72" endY="72" name="Gradient">
+                                        <GradientStop colorValue="FF3B2A6E" position="0"/>
+                                        <GradientStop colorValue="FFF1E8FF" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.8" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="232" height="232" name="Path"/>
+                                <Stroke thickness="2.5" name="Stroke">
+                                    <SolidColor colorValue="FFFFD700" name="Color"/>
+                                    <DashPath name="Dashes">
+                                        <Dash length="3" name="Dash"/>
+                                        <Dash length="9" name="Gap"/>
+                                    </DashPath>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="-45.25" y="-64" opacity="0.3" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="45.25" y="64"/>
+                                    <StraightVertex x="-45.25" y="-26.5"/>
+                                    <StraightVertex x="45.25" y="-64"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFF1E8FF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="-64" y="-45.25" opacity="0.4" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="64" y="45.25"/>
+                                    <StraightVertex x="-64" y="45.25"/>
+                                    <StraightVertex x="-26.5" y="-45.25"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="-64" y="45.25" opacity="0.3" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="64" y="-45.25"/>
+                                    <StraightVertex x="-26.5" y="45.25"/>
+                                    <StraightVertex x="-64" y="-45.25"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFB98AF5" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="-45.25" y="64" opacity="0.12" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="45.25" y="-64"/>
+                                    <StraightVertex x="45.25" y="64"/>
+                                    <StraightVertex x="-45.25" y="26.5"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="45.25" y="64" opacity="0.28" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-45.25" y="-64"/>
+                                    <StraightVertex x="45.25" y="26.5"/>
+                                    <StraightVertex x="-45.25" y="64"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFA855F7" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="64" y="45.25" opacity="0.18" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-64" y="-45.25"/>
+                                    <StraightVertex x="64" y="-45.25"/>
+                                    <StraightVertex x="26.5" y="45.25"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="64" y="-45.25" opacity="0.25" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-64" y="45.25"/>
+                                    <StraightVertex x="26.5" y="-45.25"/>
+                                    <StraightVertex x="64" y="45.25"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFB98AF5" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="45.25" y="-64" opacity="0.35" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-45.25" y="64"/>
+                                    <StraightVertex x="-45.25" y="-64"/>
+                                    <StraightVertex x="45.25" y="-26.5"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-25.6" startY="-38.4" endX="153.6" endY="-38.4" name="Gradient">
+                                        <GradientStop colorValue="FFFFFFFF" position="0"/>
+                                        <GradientStop colorValue="FFF1E8FF" position="0.5"/>
+                                        <GradientStop colorValue="FFB98AF5" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="274" height="274" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-95.9" startY="-137" endX="95.9" endY="137" name="Gradient">
+                                        <GradientStop colorValue="FF7A5600" position="0"/>
+                                        <GradientStop colorValue="FFE8B800" position="0.6"/>
+                                        <GradientStop colorValue="FFFFF6C2" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-105" startY="-150" endX="105" endY="150" name="Gradient">
+                                        <GradientStop colorValue="FFFFF8CF" position="0"/>
+                                        <GradientStop colorValue="FFFFD700" position="0.45"/>
+                                        <GradientStop colorValue="FF7A5600" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="380" height="380" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="0" startY="0" endX="190" endY="0" name="Gradient">
+                                        <GradientStop colorValue="8CA855F7" position="0"/>
+                                        <GradientStop colorValue="1FFFD700" position="0.6"/>
+                                        <GradientStop colorValue="00A855F7" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                        <Node opacity="0" name="T3" id="1:13">
+                            <Shape x="0" y="-4.2" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-41.8" startY="-39.8" endX="-41.8" endY="39.8" name="Gradient">
+                                        <GradientStop colorValue="FF2ED4C7" position="0"/>
+                                        <GradientStop colorValue="FF2ED4C7" position="0.5"/>
+                                        <GradientStop colorValue="FF0B6B6E" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                                <Stroke thickness="2" name="Stroke">
+                                    <SolidColor colorValue="FF062C30" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.55" name="GlyphGlow">
+                                <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="22" name="Soft"/>
+                                    <SolidColor colorValue="FF2ED4C7" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.45" name="path">
+                                <PointsPath name="Path">
+                                    <StraightVertex x="-26" y="-63"/>
+                                    <StraightVertex x="0" y="0"/>
+                                    <StraightVertex x="26" y="-63"/>
+                                </PointsPath>
+                                <PointsPath name="Path">
+                                    <StraightVertex x="63" y="-26"/>
+                                    <StraightVertex x="0" y="0"/>
+                                    <StraightVertex x="63" y="26"/>
+                                </PointsPath>
+                                <PointsPath name="Path">
+                                    <StraightVertex x="26" y="63"/>
+                                    <StraightVertex x="0" y="0"/>
+                                    <StraightVertex x="-26" y="63"/>
+                                </PointsPath>
+                                <PointsPath name="Path">
+                                    <StraightVertex x="-63" y="26"/>
+                                    <StraightVertex x="0" y="0"/>
+                                    <StraightVertex x="-63" y="-26"/>
+                                </PointsPath>
+                                <Stroke thickness="1.2" name="Stroke">
+                                    <SolidColor colorValue="FF2ED4C7" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-26" y="-63"/>
+                                    <StraightVertex x="26" y="-63"/>
+                                    <StraightVertex x="63" y="-26"/>
+                                    <StraightVertex x="63" y="26"/>
+                                    <StraightVertex x="26" y="63"/>
+                                    <StraightVertex x="-26" y="63"/>
+                                    <StraightVertex x="-63" y="26"/>
+                                    <StraightVertex x="-63" y="-26"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-12.6" startY="-18.9" endX="75.6" endY="-18.9" name="Gradient">
+                                        <GradientStop colorValue="FF2ED4C7" position="0"/>
+                                        <GradientStop colorValue="FF0B6B6E" position="0.55"/>
+                                        <GradientStop colorValue="FF062C30" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="-29" y="-70"/>
+                                    <StraightVertex x="29" y="-70"/>
+                                    <StraightVertex x="70" y="-29"/>
+                                    <StraightVertex x="70" y="29"/>
+                                    <StraightVertex x="29" y="70"/>
+                                    <StraightVertex x="-29" y="70"/>
+                                    <StraightVertex x="-70" y="29"/>
+                                    <StraightVertex x="-70" y="-29"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-70" startY="-70" endX="-70" endY="70" name="Gradient">
+                                        <GradientStop colorValue="FF062C30" position="0"/>
+                                        <GradientStop colorValue="FF0FA3A8" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.8" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="232" height="232" name="Path"/>
+                                <Stroke thickness="2.5" name="Stroke">
+                                    <SolidColor colorValue="FF2ED4C7" name="Color"/>
+                                    <DashPath name="Dashes">
+                                        <Dash length="3" name="Dash"/>
+                                        <Dash length="9" name="Gap"/>
+                                    </DashPath>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-25.6" startY="-38.4" endX="153.6" endY="-38.4" name="Gradient">
+                                        <GradientStop colorValue="FF2ED4C7" position="0"/>
+                                        <GradientStop colorValue="FF0B6B6E" position="0.55"/>
+                                        <GradientStop colorValue="FF062C30" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="274" height="274" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-95.9" startY="-137" endX="95.9" endY="137" name="Gradient">
+                                        <GradientStop colorValue="FF062C30" position="0"/>
+                                        <GradientStop colorValue="FF0FA3A8" position="0.6"/>
+                                        <GradientStop colorValue="FF2ED4C7" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-105" startY="-150" endX="105" endY="150" name="Gradient">
+                                        <GradientStop colorValue="FF2ED4C7" position="0"/>
+                                        <GradientStop colorValue="FF2ED4C7" position="0.45"/>
+                                        <GradientStop colorValue="FF062C30" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="380" height="380" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="0" startY="0" endX="190" endY="0" name="Gradient">
+                                        <GradientStop colorValue="990FA3A8" position="0"/>
+                                        <GradientStop colorValue="000FA3A8" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                        <Node opacity="0" name="T2" id="1:12">
+                            <Shape x="0" y="-4.2" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-41.8" startY="-39.8" endX="-41.8" endY="39.8" name="Gradient">
+                                        <GradientStop colorValue="FFFFFBE3" position="0"/>
+                                        <GradientStop colorValue="FFFFD24A" position="0.5"/>
+                                        <GradientStop colorValue="FFA86C08" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                                <Stroke thickness="2" name="Stroke">
+                                    <SolidColor colorValue="FF7A4A06" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.55" name="GlyphGlow">
+                                <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="22" name="Soft"/>
+                                    <SolidColor colorValue="FFFFD24A" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="130" height="130" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-13" startY="-19.5" endX="78" endY="-19.5" name="Gradient">
+                                        <GradientStop colorValue="FFFFE98F" position="0"/>
+                                        <GradientStop colorValue="FFE0A21C" position="0.6"/>
+                                        <GradientStop colorValue="FF8A5508" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="144" height="144" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-72" startY="-72" endX="-72" endY="72" name="Gradient">
+                                        <GradientStop colorValue="FF5A3604" position="0"/>
+                                        <GradientStop colorValue="FFFFD95A" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.7" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="232" height="232" name="Path"/>
+                                <Stroke thickness="2.5" name="Stroke">
+                                    <SolidColor colorValue="FFFFF8D6" name="Color"/>
+                                    <DashPath name="Dashes">
+                                        <Dash length="3" name="Dash"/>
+                                        <Dash length="9" name="Gap"/>
+                                    </DashPath>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-25.6" startY="-38.4" endX="153.6" endY="-38.4" name="Gradient">
+                                        <GradientStop colorValue="FFFFE98F" position="0"/>
+                                        <GradientStop colorValue="FFE0A21C" position="0.6"/>
+                                        <GradientStop colorValue="FF8A5508" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="274" height="274" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-95.9" startY="-137" endX="95.9" endY="137" name="Gradient">
+                                        <GradientStop colorValue="FF7A4A06" position="0"/>
+                                        <GradientStop colorValue="FFE0A520" position="0.6"/>
+                                        <GradientStop colorValue="FFFFF3B5" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-105" startY="-150" endX="105" endY="150" name="Gradient">
+                                        <GradientStop colorValue="FFFFF8CF" position="0"/>
+                                        <GradientStop colorValue="FFF2C232" position="0.45"/>
+                                        <GradientStop colorValue="FF7A4A06" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="380" height="380" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="0" startY="0" endX="190" endY="0" name="Gradient">
+                                        <GradientStop colorValue="99FFD24A" position="0"/>
+                                        <GradientStop colorValue="00FFD24A" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                        <Node opacity="0" name="T1" id="1:11">
+                            <Shape x="0" y="-4.2" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-41.8" startY="-39.8" endX="-41.8" endY="39.8" name="Gradient">
+                                        <GradientStop colorValue="FFFFFFFF" position="0"/>
+                                        <GradientStop colorValue="FFD5DDE4" position="0.5"/>
+                                        <GradientStop colorValue="FF7A8692" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                                <Stroke thickness="2" name="Stroke">
+                                    <SolidColor colorValue="FF56616C" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.55" name="GlyphGlow">
+                                <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="22" name="Soft"/>
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="130" height="130" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-13" startY="-19.5" endX="78" endY="-19.5" name="Gradient">
+                                        <GradientStop colorValue="FFF6F9FB" position="0"/>
+                                        <GradientStop colorValue="FFB3BEC8" position="0.6"/>
+                                        <GradientStop colorValue="FF66727E" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="144" height="144" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-72" startY="-72" endX="-72" endY="72" name="Gradient">
+                                        <GradientStop colorValue="FF39424B" position="0"/>
+                                        <GradientStop colorValue="FFE3E9EE" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.7" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="232" height="232" name="Path"/>
+                                <Stroke thickness="2.5" name="Stroke">
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                    <DashPath name="Dashes">
+                                        <Dash length="3" name="Dash"/>
+                                        <Dash length="9" name="Gap"/>
+                                    </DashPath>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-25.6" startY="-38.4" endX="153.6" endY="-38.4" name="Gradient">
+                                        <GradientStop colorValue="FFF6F9FB" position="0"/>
+                                        <GradientStop colorValue="FFB3BEC8" position="0.6"/>
+                                        <GradientStop colorValue="FF66727E" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="274" height="274" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-95.9" startY="-137" endX="95.9" endY="137" name="Gradient">
+                                        <GradientStop colorValue="FF444E57" position="0"/>
+                                        <GradientStop colorValue="FFA3AEB8" position="0.6"/>
+                                        <GradientStop colorValue="FFFFFFFF" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-105" startY="-150" endX="105" endY="150" name="Gradient">
+                                        <GradientStop colorValue="FFFFFFFF" position="0"/>
+                                        <GradientStop colorValue="FFB8C2CB" position="0.45"/>
+                                        <GradientStop colorValue="FF444E57" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="380" height="380" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="0" startY="0" endX="190" endY="0" name="Gradient">
+                                        <GradientStop colorValue="80CFE0EE" position="0"/>
+                                        <GradientStop colorValue="00CFE0EE" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                        <Node name="T0" id="1:10">
+                            <Shape x="0" y="-4.2" name="path">
+                                <PointsPath isClosed="true" name="Path">
+                                    <StraightVertex x="0" y="-39.8"/>
+                                    <StraightVertex x="12.9" y="-13.6"/>
+                                    <StraightVertex x="41.8" y="-9.4"/>
+                                    <StraightVertex x="20.9" y="11"/>
+                                    <StraightVertex x="25.9" y="39.8"/>
+                                    <StraightVertex x="0" y="26.2"/>
+                                    <StraightVertex x="-25.9" y="39.8"/>
+                                    <StraightVertex x="-20.9" y="11"/>
+                                    <StraightVertex x="-41.8" y="-9.4"/>
+                                    <StraightVertex x="-12.9" y="-13.6"/>
+                                </PointsPath>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-41.8" startY="-39.8" endX="-41.8" endY="39.8" name="Gradient">
+                                        <GradientStop colorValue="FFFFE6CC" position="0"/>
+                                        <GradientStop colorValue="FFE0A06A" position="0.5"/>
+                                        <GradientStop colorValue="FF8A4A1C" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                                <Stroke thickness="2" name="Stroke">
+                                    <SolidColor colorValue="FF5A2E10" name="Color"/>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.55" name="GlyphGlow">
+                                <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="22" name="Soft"/>
+                                    <SolidColor colorValue="FFE0A06A" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="130" height="130" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-13" startY="-19.5" endX="78" endY="-19.5" name="Gradient">
+                                        <GradientStop colorValue="FFE8A46A" position="0"/>
+                                        <GradientStop colorValue="FFA65F2A" position="0.6"/>
+                                        <GradientStop colorValue="FF5A2E10" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="144" height="144" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-72" startY="-72" endX="-72" endY="72" name="Gradient">
+                                        <GradientStop colorValue="FF3E1D08" position="0"/>
+                                        <GradientStop colorValue="FFD99559" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" opacity="0.6" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="232" height="232" name="Path"/>
+                                <Stroke thickness="2.5" name="Stroke">
+                                    <SolidColor colorValue="FFFFE0BF" name="Color"/>
+                                    <DashPath name="Dashes">
+                                        <Dash length="3" name="Dash"/>
+                                        <Dash length="9" name="Gap"/>
+                                    </DashPath>
+                                </Stroke>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="256" height="256" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="-25.6" startY="-38.4" endX="153.6" endY="-38.4" name="Gradient">
+                                        <GradientStop colorValue="FFE8A46A" position="0"/>
+                                        <GradientStop colorValue="FFA65F2A" position="0.6"/>
+                                        <GradientStop colorValue="FF5A2E10" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="274" height="274" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-95.9" startY="-137" endX="95.9" endY="137" name="Gradient">
+                                        <GradientStop colorValue="FF4E270D" position="0"/>
+                                        <GradientStop colorValue="FFA4632E" position="0.6"/>
+                                        <GradientStop colorValue="FFFFC994" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="300" height="300" name="Path"/>
+                                <Fill name="Fill">
+                                    <LinearGradient startX="-105" startY="-150" endX="105" endY="150" name="Gradient">
+                                        <GradientStop colorValue="FFFFD9B0" position="0"/>
+                                        <GradientStop colorValue="FFC07A3E" position="0.45"/>
+                                        <GradientStop colorValue="FF4E270D" position="1"/>
+                                    </LinearGradient>
+                                </Fill>
+                            </Shape>
+                            <Shape x="0" y="0" name="circle">
+                                <Ellipse originX="0.5" originY="0.5" width="380" height="380" name="Path"/>
+                                <Fill name="Fill">
+                                    <RadialGradient startX="0" startY="0" endX="190" endY="0" name="Gradient">
+                                        <GradientStop colorValue="8CE08A45" position="0"/>
+                                        <GradientStop colorValue="00E08A45" position="1"/>
+                                    </RadialGradient>
+                                </Fill>
+                            </Shape>
+                        </Node>
+                    </Node>
+                </Node>
+            </Node>
+            <!-- evolve shockwave: a soft band of light, never a hard ring, and it stays inside the artboard -->
+            <Shape x="0" y="0" opacity="0" name="FlashRing" id="1:7">
+                <Ellipse originX="0.5" originY="0.5" width="388" height="388" name="Path"/>
+                <Fill name="Fill">
+                    <RadialGradient startX="0" startY="0" endX="194" endY="0" name="Gradient">
+                        <GradientStop colorValue="00FFFFFF" position="0"/>
+                        <GradientStop colorValue="00FFF3B0" position="0.62"/>
+                        <GradientStop colorValue="8CFFF3B0" position="0.84"/>
+                        <GradientStop colorValue="00FFF3B0" position="1"/>
+                    </RadialGradient>
+                </Fill>
+            </Shape>
+            <Shape x="0" y="182" name="Shadow" id="1:8">
+                <Ellipse originX="0.5" originY="0.5" width="210" height="24" name="Path"/>
+                <Fill fillRule="clockwise" name="Fill">
+                    <Feather strength="12" name="Soft"/>
+                    <SolidColor colorValue="8C000000" name="Color"/>
+                </Fill>
+            </Shape>
+        </Node>
+
+        <StateMachine name="BadgeSM" id="5:1">
+            <StateMachineLayer name="Tier" id="5:2">
+                <AnyState x="160" y="-140"/>
+                <ExitState x="560" y="-140"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="4:1"/>
+                </EntryState>
+                <BlendState1DViewModel x="200" y="0" id="4:1">
+                    <BindablePropertyNumber>
+                        <DataBindContext sourcePathIds="2:1-2:3" propertyKey="636" converterId="6:1"/>
+                    </BindablePropertyNumber>
+                    <BlendAnimation1D animationId="3:10" value="0"/>
+                    <BlendAnimation1D animationId="3:11" value="25"/>
+                    <BlendAnimation1D animationId="3:12" value="50"/>
+                    <BlendAnimation1D animationId="3:13" value="75"/>
+                    <BlendAnimation1D animationId="3:14" value="100"/>
+                </BlendState1DViewModel>
+            </StateMachineLayer>
+            <StateMachineLayer name="Motion" id="5:3">
+                <AnyState x="160" y="-140">
+                    <StateTransition stateToId="4:3" duration="0">
+                        <TransitionViewModelCondition>
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyTrigger>
+                                    <DataBindContext sourcePathIds="2:1-2:2" propertyKey="686"/>
+                                </BindablePropertyTrigger>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueTriggerComparator/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="560" y="-140"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="4:2"/>
+                </EntryState>
+                <AnimationState x="200" y="0" animationId="3:1" id="4:2"/>
+                <AnimationState x="400" y="0" animationId="3:2" reset="true" id="4:3">
+                    <StateTransition stateToId="4:2" duration="150" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100"/>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <!-- idle: a float that rises quickly and sinks slowly, a sheen sweep every three seconds, a rim glint that twinkles -->
+        <LinearAnimation loopValue="loop" duration="180" name="idle" id="3:1">
+            <KeyedObject objectId="1:2">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-6" frame="78" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="180"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:5">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="-260" frame="70" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="260" frame="118"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:8">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.94" frame="78" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="180"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:60">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="180"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="180"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:3">
+                <KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+                <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:4"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:6"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:7"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!--
+          evolve (0.9s), three-phase:
+            anticipation   f0-8    squash to 0.86 with a wind-up twist, glint pinches shut
+            action         f8-17   snap to 1.14; a soft shockwave and sparks leave the badge, sheen whips across
+            follow-through f17-48  spring settle on scale and twist; the glint flares and turns, sparks drift and fade
+        -->
+        <LinearAnimation duration="54" name="evolve" id="3:2">
+            <KeyedObject objectId="1:3">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.14" frame="16" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.96" frame="26" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.02" frame="36" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="48"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.84" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.14" frame="17" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.95" frame="27" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.02" frame="37" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="48"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:4">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.14" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.07" frame="17" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.02" frame="28" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="40"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:8">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.1" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.84" frame="17" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="40"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:7">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="32"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.72" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="32"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.72" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="32"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:6">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="34" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="52"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.4" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.95" frame="54"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.4" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.95" frame="54"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.6" x2="0.35" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.3" frame="54"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:5">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="-260" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="260" frame="32"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:60">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.2" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.8" frame="19" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="38"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.2" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.8" frame="19" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="38"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="-1.5707963" frame="8" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="40"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- one pose per tier; the Tier layer blends them from tierColorIndex -->
+        <LinearAnimation duration="1" name="tierBronze" id="3:10">
+            <KeyedObject objectId="1:5"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:12"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:14"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="tierSilver" id="3:11">
+            <KeyedObject objectId="1:5"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:12"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:14"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="tierGold" id="3:12">
+            <KeyedObject objectId="1:5"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:12"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:14"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="tierEmerald" id="3:13">
+            <KeyedObject objectId="1:5"><KeyedProperty property="opacity"><KeyFrameDouble value="0.45" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="opacity"><KeyFrameDouble value="0.4" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:12"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:14"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="tierDiamond" id="3:14">
+            <KeyedObject objectId="1:5"><KeyedProperty property="opacity"><KeyFrameDouble value="0.8" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="opacity"><KeyFrameDouble value="0.75" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:12"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:14"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+
+    <DataConverterRangeMapper minInput="0" maxInput="4" minOutput="0" maxOutput="100" clampLower="true" clampUpper="true" name="TierToAxis" id="6:1"/>
+
+    <ViewModel defaultInstanceId="2:4" name="BadgeVM" id="2:1">
+        <ViewModelPropertyTrigger name="evolve" id="2:2"/>
+        <ViewModelPropertyNumber name="tierColorIndex" id="2:3"/>
+        <ViewModelInstance exports="true" name="Default" id="2:4">
+            <ViewModelInstanceTrigger viewModelPropertyId="2:2"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="2:3"/>
+        </ViewModelInstance>
+    </ViewModel>
+</Rive>

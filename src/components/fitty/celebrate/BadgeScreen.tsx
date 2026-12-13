@@ -1,15 +1,17 @@
 // Screens 3A/3B/3C (owner spec 2026-12-13): the category crest drops in over rotating
-// light rays in the streak colour. Crossing 7, 14 or 30 days: the old badge cracks open in
-// a burst of light and morphs into the new one. Other days: it pulses with energy
-// particles to show it stayed charged. A tier pill shows the way to the next colour.
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+// light rays in its MEDAL colour (bronze 1-2, silver 3-6, gold 7-13, emerald 14-29,
+// diamond 30+). On a medal day (3, 7, 14, 30) the old shell rattles, cracks and bursts,
+// and the new medal drops in. Other days: it evolves in place (squash, burst, settle) with
+// particles to show it stayed charged. A pill shows the days to the next medal.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useAnimationControls } from 'motion/react';
 import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { useAuth } from '../../../hooks/useAuth';
 import { sfx } from '../winSfx';
-import { nextEvolution, TIER_MIN_DAYS, tierForStreak } from '../fittyTier';
-import { BadgeCrest, crestPalette, type CrestState } from './BadgeCrest';
+import { physOut, useCalm, useSkip } from './motionKit';
+import { BadgeCrest, MEDAL_MILESTONES, SPRING, medalLabel, medalPalette, medalTier, nextMedal, type CrestState } from './BadgeCrest';
+import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 import { markBadgeOwned, type CatKind } from './categoryStreaks';
 
 // avoid-ai-design-ignore: M1 M4 (the drop, rays and particles are the owner's brief)
@@ -17,9 +19,15 @@ import { markBadgeOwned, type CatKind } from './categoryStreaks';
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const CREST = 200;
-const MILESTONES = new Set([TIER_MIN_DAYS.blaze, TIER_MIN_DAYS.frost, TIER_MIN_DAYS.legend]);
+const SINE = [0.37, 0, 0.63, 1] as const;
+// badge_crest.riv: the medal disc is 300 of the 400 artboard, so this canvas draws it
+// at the SVG crest's size and leaves room for its glow and sparks.
+const RIVE_CREST = 264;
+// `evolve` (54 frames): squash to frame 8, then the snap to 1.14 with the shockwave.
+// The medal colour changes on the snap; the clang and the tap land on the burst.
+const EVOLVE_SNAP_MS = 135;
+const EVOLVE_BURST_MS = 230;
 
-const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
   if (unlocked) {
@@ -28,21 +36,36 @@ export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
   return kind === 'workout' ? t('Workout Badge Powered Up!') : kind === 'meal' ? t('Nutrition Badge Powered Up!') : t('Steps Badge Powered Up!');
 };
 
-/** One soft light behind the crest in the tier colour, breathing slowly (no sunburst). */
-const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => (
-  <motion.span className="pointer-events-none absolute left-1/2 top-1/2 block rounded-full" aria-hidden="true"
-    style={{ width: CREST * 1.5, height: CREST * 1.5, x: '-50%', y: '-50%', zIndex: 0,
-      background: `radial-gradient(circle, ${color} 0%, transparent 62%)` }}
-    initial={calm ? false : { opacity: 0, scale: 0.7 }}
-    animate={calm ? { opacity: 0.28 } : { opacity: [0.22, 0.32, 0.22], scale: 1 }}
-    transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }, scale: { duration: 0.3, ease: 'easeOut' } }} />
-);
+/** A soft medal-coloured light, plus thin rays that sway slowly behind the crest. */
+const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => {
+  const size = CREST * 1.9;
+  const rays = 14;
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true" style={{ width: size, height: size, transform: 'translate(-50%, -50%)', zIndex: 0 }}>
+      <motion.span className="absolute inset-0 block rounded-full"
+        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
+        initial={calm ? false : { opacity: 0, scale: 0.7 }}
+        animate={calm ? { opacity: 0.26 } : { opacity: [0.2, 0.3, 0.2], scale: 1 }}
+        transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
+      <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
+        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)' }}
+        initial={calm ? false : { opacity: 0, rotate: -12 }}
+        animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
+        transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>
+        {Array.from({ length: rays }, (_, i) => (
+          <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={color} opacity={i % 2 ? 0.07 : 0.13}
+            transform={`rotate(${(360 / rays) * i})`} />
+        ))}
+      </motion.svg>
+    </div>
+  );
+};
 
 /** Rising particles: sparks for workouts, leaves and sparkles for meals, wind streaks for steps. */
 const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors }) => {
   const bits = useMemo(() => Array.from({ length: 8 }, (_, i) => ({
     x: (Math.sin(i * 12.9898) * 0.5 + 0.5) * 100,
-    delay: i * 0.35,
+    delay: 0.35 + i * 0.3,
     dur: 1.6 + (i % 5) * 0.25,
     color: colors[i % colors.length],
     i,
@@ -51,9 +74,9 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
     return (
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         {bits.slice(0, 5).map((b) => (
-          <motion.span key={b.i} className="absolute h-[3px] rounded-full" style={{ top: `${20 + b.i * 8}%`, width: 46, background: b.color, opacity: 0.7 }}
-            initial={{ left: '-20%', opacity: 0 }} animate={{ left: ['-20%', '110%'], opacity: [0, 0.8, 0] }}
-            transition={{ duration: 1.1, delay: b.delay, repeat: Infinity, repeatDelay: 0.6, ease: 'easeIn' }} />
+          <motion.span key={b.i} className="absolute left-0 h-[3px] rounded-full" style={{ top: `${20 + b.i * 8}%`, width: 46, background: b.color }}
+            initial={{ x: -60, opacity: 0 }} animate={{ x: [-60, CREST * 1.6], opacity: [0, 0.8, 0] }}
+            transition={{ duration: 1.1, delay: b.delay, repeat: Infinity, repeatDelay: 0.6, ease: SINE }} />
         ))}
       </div>
     );
@@ -62,8 +85,8 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">
       {bits.map((b) => (
         <motion.span key={b.i} className="absolute" style={{ left: `${b.x}%`, bottom: '10%' }}
-          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 0.9, opacity: [0, 0.8, 0], rotate: kind === 'meal' ? 180 : 0 }}
-          transition={{ duration: b.dur, delay: b.delay, repeat: Infinity, ease: 'easeOut' }}>
+          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 0.9, opacity: [0, 0.85, 0], rotate: kind === 'meal' ? 180 : 0 }}
+          transition={{ duration: b.dur, delay: b.delay, repeat: Infinity, ease: SINE }}>
           {kind === 'meal' && b.i % 2 === 0 ? (
             <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 0 C10 3 10 9 6 12 C2 9 2 3 6 0 Z" fill={b.color} /></svg>
           ) : (
@@ -75,83 +98,143 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
   );
 };
 
-/** The mini tier bar: progress from this colour's first day to the next colour. */
-const TierPill: React.FC<{ streak: number; calm: boolean }> = ({ streak, calm }) => {
-  const c = crestPalette(streak);
-  const next = nextEvolution(streak);
-  const floor = TIER_MIN_DAYS[tierForStreak(streak)];
-  const pct = next ? Math.max(0.04, Math.min(1, (streak - floor) / Math.max(1, TIER_MIN_DAYS[next.tier] - floor))) : 1;
+/** The mini medal bar: progress from this medal's first day to the next medal (scaleX). */
+const TierPill: React.FC<{ streak: number; calm: boolean; delay: number }> = ({ streak, calm, delay }) => {
+  const m = medalPalette(streak);
+  const next = nextMedal(streak);
+  const span = next ? Math.max(1, nextFloorGap(streak)) : 1;
+  const pct = next ? Math.max(0.04, Math.min(1, 1 - next.daysLeft / span)) : 1;
   return (
-    <div className="mt-5 w-full max-w-[260px]" data-testid="tier-pill">
+    <div className="mt-5 w-full max-w-[260px]" data-testid="tier-pill" data-medal={m.name}>
       <div className="h-2.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.10)' }}>
-        <motion.div className="h-full rounded-full" style={{ background: c.bright }}
-          initial={calm ? false : { width: '0%' }} animate={{ width: `${Math.round(pct * 100)}%` }}
-          transition={{ duration: 0.6, delay: calm ? 0 : 1.1, ease: 'easeOut' }} />
+        <motion.div className="h-full w-full rounded-full" style={{ background: `linear-gradient(90deg, ${m.mid}, ${m.bright})`, transformOrigin: 'left center' }}
+          initial={calm ? false : { scaleX: 0 }} animate={{ scaleX: pct }}
+          transition={calm ? { duration: 0 } : { ...SPRING, delay }} />
       </div>
       <p className="mt-2 text-center text-xs font-semibold tabular-nums" style={{ color: DIM }}>
-        {next ? t('{n} days to the next badge colour', { n: next.daysLeft }) : t('Top badge colour reached')}
+        {next ? (next.daysLeft === 1 ? t('1 day to {medal}', { medal: medalLabel(next.name) }) : t('{n} days to {medal}', { n: next.daysLeft, medal: medalLabel(next.name) })) : t('Top badge colour reached')}
       </p>
     </div>
   );
 };
 
+/** Length in days of the medal band `streak` is in (for the pill's fill). */
+const nextFloorGap = (streak: number): number => {
+  const next = nextMedal(streak);
+  if (!next) return 1;
+  let floor = streak;
+  while (floor > 0 && medalPalette(floor - 1).name === medalPalette(streak).name) floor -= 1;
+  return streak + next.daysLeft - floor;
+};
+
 export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: boolean }> = ({ kind, streak, unlocked }) => {
   const { profile } = useAuth();
-  const [calm] = useState(reducedMotion);
-  const milestone = MILESTONES.has(streak);
+  const calm = useCalm();
+  // This screen is not remounted by a skip (its Rive canvas would start over): it settles in place.
+  const skipped = useSkip();
+  const settled = calm || skipped;
+  const milestone = MEDAL_MILESTONES.has(streak);
   const before = Math.max(0, streak - 1);
-  // milestone: old crest first, cracks at 900ms, new crest drops in at 1300ms
+  // medal day: old shell rattles + cracks (~0.5s in), new medal drops in at ~1.35s
   const [phase, setPhase] = useState<'old' | 'crack' | 'new'>(milestone && !calm ? 'old' : 'new');
-  const c = crestPalette(streak);
+  const m = medalPalette(streak);
+  // badge_crest.riv on the big crest; the SVG crest is its fallback (and reduced motion's still art)
+  const art = useRiveArt(!RIVE_SCREENS.badge);
+  const started = art.mode !== 'wait';
+  const rive = art.mode === 'rive';
+  const crest = useRef<RiveAssetHandle | null>(null);
+  const rattle = useAnimationControls();
+  // the medal the Rive crest wears from its first frame: yesterday's on a medal day
+  const [firstTier] = useState(() => medalTier(milestone && !calm ? before : streak));
 
   const uid = profile?.uid;
   useEffect(() => { if (uid) markBadgeOwned(uid, kind); }, [uid, kind]);
 
+  // The beats start when the crest is on screen (after Rive's splash, or at once with the SVG).
   useEffect(() => {
+    if (!started) return;
     if (calm) { void haptic('success'); return; }
+    if (skipped) {
+      // tap to skip: the new medal, settled, no burst
+      setPhase('new');
+      crest.current?.setNumber('tierColorIndex', medalTier(streak));
+      rattle.stop();
+      rattle.set({ rotate: 0 });
+      return;
+    }
     const ids: number[] = [];
+    const at = (ms: number, f: () => void) => { ids.push(window.setTimeout(f, ms)); };
+    // Rive: `evolve` is fired ahead of the beat so its burst lands on it, with the clang and the tap
+    const evolve = (burstAt: number, tier?: number) => {
+      if (!rive) return;
+      at(burstAt - EVOLVE_BURST_MS, () => { crest.current?.fire('evolve'); });
+      if (tier !== undefined) at(burstAt - EVOLVE_BURST_MS + EVOLVE_SNAP_MS, () => { crest.current?.setNumber('tierColorIndex', tier); });
+    };
     if (milestone) {
-      ids.push(window.setTimeout(() => { setPhase('crack'); sfx.shake(); void haptic('medium'); }, 700));
-      ids.push(window.setTimeout(() => { setPhase('new'); sfx.open(); void haptic('heavy'); }, 1350));
+      at(500, () => {
+        setPhase('crack'); sfx.shake(); void haptic('medium');
+        // the old medal rattles harder and harder before it turns (the SVG crest has its own crack)
+        if (rive) void rattle.start({ rotate: [0, -4, 4, -6, 6, -8, 8, 0], transition: { duration: 0.6, ease: physOut } });
+      });
+      evolve(1350, medalTier(streak));
+      at(1350, () => { setPhase('new'); sfx.badgeClang(); void haptic('heavy'); });
+      at(1750, () => { void haptic('success'); });
     } else {
-      ids.push(window.setTimeout(() => { sfx.upgrade(1); void haptic('heavy'); }, 500));
+      // the evolve burst lands ~0.4s in
+      evolve(380);
+      at(380, () => { sfx.badgeClang(); void haptic('heavy'); });
     }
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [calm, milestone]);
+  }, [calm, milestone, started, rive, skipped, streak, rattle]);
 
-  const crestState: CrestState = phase === 'new' ? (calm ? 'idle' : milestone ? 'drop' : 'pulse') : phase === 'crack' ? 'crack' : 'idle';
+  const crestState: CrestState = settled ? 'idle' : phase === 'crack' ? 'crack' : phase === 'old' ? 'idle' : milestone ? 'drop' : unlocked ? 'drop' : 'pulse';
   const showStreak = phase === 'new' ? streak : before;
-  // the rays wear the colour of the crest on screen: the old tier until it cracks
-  const rayColor = crestPalette(showStreak).bright;
+  const shown = medalPalette(showStreak);
+  const textDelay = settled ? 0 : milestone ? 1.55 : 0.55;
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase}>
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode}>
       <div className="relative flex items-center justify-center" style={{ width: CREST * 1.5, height: CREST * 1.5 }}>
-        <Rays color={rayColor} calm={calm} />
-        {!calm && phase === 'new' && <CrestBits kind={kind} colors={[c.bright, c.hi]} />}
-        {phase === 'new' && milestone && !calm && (
+        {started && <Rays key={shown.name} color={shown.bright} calm={settled} />}
+        {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.bright, m.hi, ...(m.spark ? [m.spark] : [])]} />}
+        {/* the crack bursts into one ring of the new medal's light */}
+        {phase === 'new' && milestone && !settled && (
           <motion.span className="pointer-events-none absolute left-1/2 top-1/2 rounded-full" aria-hidden="true"
-            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', background: WHITE }}
-            initial={{ scale: 0.4, opacity: 0.95 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }} />
+            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', border: `3px solid ${m.hi}` }}
+            initial={{ scale: 0.5, opacity: 0.9 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ ...SPRING, stiffness: 120 }} />
         )}
-        {/* the first crest on a regular day drops in, then pulses */}
-        <motion.div key={phase === 'new' ? 'new' : 'old'} className="relative z-[1]"
-          initial={!calm && !milestone ? { y: -CREST * 1.3, opacity: 0 } : false}
-          animate={{ y: [!calm && !milestone ? -CREST * 1.3 : 0, 0], opacity: 1 }}
-          transition={{ duration: 0.55, ease: [0.3, 1.4, 0.5, 1] }}>
-          <BadgeCrest kind={kind} streak={showStreak} size={CREST} state={crestState} />
-        </motion.div>
+        <div className="relative z-[1]">
+          {art.mode === 'fallback' ? (
+            <BadgeCrest key={phase === 'new' ? 'new' : 'old'} kind={kind} streak={showStreak} size={CREST} state={crestState} />
+          ) : (
+            // one canvas for the whole screen: the medal colour and `evolve` are driven on it, never remounted
+            <motion.div animate={rattle} className="relative shrink-0" style={{ width: CREST, height: CREST }}
+              data-testid={`crest-${kind}`} data-state={rive ? 'rive' : 'wait'} data-medal={shown.name}>
+              <RiveAsset ref={crest} name="badge_crest" fallback={null} placeholder={null} {...art.props}
+                numbers={{ tierColorIndex: firstTier }}
+                className="pointer-events-none absolute left-1/2 top-1/2"
+                style={{ position: 'absolute', width: RIVE_CREST, height: RIVE_CREST, marginLeft: -RIVE_CREST / 2, marginTop: -RIVE_CREST / 2 }} />
+            </motion.div>
+          )}
+        </div>
       </div>
-      <motion.h2 className="relative z-10 mt-2 max-w-sm px-2 text-center font-display text-2xl font-extrabold leading-tight tracking-tight" style={{ color: WHITE }}
-        initial={calm ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 17, delay: calm ? 0 : milestone ? 1.4 : 0.6 }}>
+      {/* the words come in with the crest, not over Rive's splash; their space is kept from the start */}
+      <div key={started ? 'go' : 'wait'} className="flex w-full flex-col items-center" style={{ visibility: started ? undefined : 'hidden' }}>
+      <motion.p className="relative z-10 text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: m.bright }}
+        initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: textDelay }}>
+        {medalLabel(m.name)}
+      </motion.p>
+      <motion.h2 className="relative z-10 mt-1 max-w-sm px-2 text-center font-display text-2xl font-extrabold uppercase leading-tight tracking-tight" style={{ color: WHITE }}
+        initial={calm ? false : { opacity: 0, y: 16, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ ...SPRING, delay: textDelay + 0.09 }}>
         {badgeTitle(kind, unlocked)}
       </motion.h2>
       <motion.p className="relative z-10 mt-2 max-w-sm px-4 text-center text-sm font-medium" style={{ color: DIM }}
-        initial={calm ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: calm ? 0 : milestone ? 1.6 : 0.8 }}>
+        initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: textDelay + 0.18 }}>
         {t('{n}-Day Streak • Badge color evolved based on your streak!', { n: streak })}
       </motion.p>
-      <TierPill streak={streak} calm={calm} />
+      <TierPill streak={streak} calm={settled} delay={textDelay + 0.27} />
+      </div>
     </div>
   );
 };

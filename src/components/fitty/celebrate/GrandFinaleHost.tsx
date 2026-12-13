@@ -11,6 +11,7 @@ import { setVictoryOpen, useVictoryOpen } from '../fittyVictory';
 import { loadWinData } from '../winData';
 import { GrandFinale } from './GrandFinale';
 import { warmConfetti } from './confettiWorker';
+import { warmRive } from './rive/RiveAsset';
 import { warmSfx } from '../winSfx';
 
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
@@ -30,7 +31,7 @@ export const GrandFinaleHost: React.FC = () => {
   // firework and chime do not pay for them mid-animation (perf, 2026-12-13).
   useEffect(() => {
     if (!uid) return;
-    const id = window.setTimeout(() => { warmConfetti(); warmSfx(); }, 6000);
+    const id = window.setTimeout(() => { warmConfetti(); warmSfx(); warmRive(); }, 6000);
     return () => window.clearTimeout(id);
   }, [uid]);
   useEffect(() => {

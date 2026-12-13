@@ -2,7 +2,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
-import { AnimatedNumber } from '../AnimatedNumber';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { taskCounts, type Mission } from '../../services/missionUtils';
@@ -18,6 +17,11 @@ import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
 import { isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
+import { physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useSkip } from './celebrate/motionKit';
+import { tierSuitFilter } from './fittyTier';
+import { fireConfetti } from './celebrate/confettiWorker';
+import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { Odometer } from './celebrate/Odometer';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -31,9 +35,8 @@ const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
 // the slanted cut of the emblems' blades, used by the quest bars
 const BAR = 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)';
-const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
-
-const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Every two-state move here is the one owner spring (motionKit). */
+const POP = SPRING;
 
 /** Runs each beat at its time, once, and cancels them if the screen closes. */
 const useBeats = (beats: ReadonlyArray<readonly [number, () => void]>): void => {
@@ -46,7 +49,7 @@ const useBeats = (beats: ReadonlyArray<readonly [number, () => void]>): void => 
 
 const Title: React.FC<{ children: React.ReactNode; color?: string }> = ({ children, color = WHITE }) => (
   <motion.h2
-    initial={reducedMotion() ? false : { opacity: 0, y: 16, scale: 0.9 }}
+    initial={useCalm() ? false : { opacity: 0, y: 16, scale: 0.9 }}
     animate={{ opacity: 1, y: 0, scale: 1 }}
     transition={POP}
     className="font-display text-3xl font-bold text-center"
@@ -62,7 +65,7 @@ const squash = (calm: boolean, delay: number) => (calm
   : {
     initial: { opacity: 0, scaleX: 1.35, scaleY: 0.3 },
     animate: { opacity: [0, 1, 1, 1, 1], scaleX: [1.35, 1.3, 0.86, 1.05, 1], scaleY: [0.3, 0.5, 1.18, 0.95, 1] },
-    transition: { duration: 0.46, times: [0, 0.2, 0.5, 0.75, 1], ease: 'easeOut' as const, delay },
+    transition: { duration: 0.46, times: [0, 0.2, 0.5, 0.75, 1], ease: physOut, delay },
   });
 
 // ── Result ─────────────────────────────────────────────────────────────────
@@ -73,7 +76,7 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
   useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
-  const [calm] = useState(reducedMotion);
+  const calm = useCalm();
   useEffect(() => {
     let live = true;
     stats.xp?.then((r) => {
@@ -94,11 +97,10 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
   if (stats.km !== undefined) rows.push({ label: 'km', value: stats.km, color: WHITE, decimals: 1 });
   if (stats.kcal !== undefined) rows.push({ label: 'kcal', value: stats.kcal, color: WHITE });
   const shown = rows.slice(0, 4);
-  useBeats(shown.map((_, i) => [450 + i * 220, () => { sfx.pop(i); void haptic('light'); }] as const));
+  useBeats(calm ? [] : shown.map((_, i) => [450 + i * STAGGER * 1000, () => { sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light'); }] as const));
   const [hero, ...rest] = shown;
-  const value = (row: Stat) => (row.value === null ? '…' : (
-    <>{row.prefix}<AnimatedNumber value={row.value} decimals={row.decimals} duration={1100}
-      format={(n) => n.toLocaleString(undefined, { minimumFractionDigits: row.decimals ?? 0, maximumFractionDigits: row.decimals ?? 0 })} /></>
+  const value = (row: Stat, delay: number) => (row.value === null ? '…' : (
+    <Odometer value={row.value} decimals={row.decimals} prefix={row.prefix} delay={delay} calm={calm} />
   ));
 
   return (
@@ -119,7 +121,7 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
       <motion.h2 {...squash(calm, 0.14)}
         className="font-display text-4xl font-bold leading-none" style={{ color: WHITE, originX: 0, originY: 1 }}>{title}</motion.h2>
       <p className="mt-2 text-sm" style={{ color: DIM }}>{line}</p>
-      <motion.div initial={calm ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: 'easeOut' }}
+      <motion.div initial={calm ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={springAt(0.25)}
         className="mt-4 h-1 origin-left" style={{ background: LIME, clipPath: 'polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }} />
       {hero && (
         <div className="mt-4 flex items-end justify-between gap-5">
@@ -127,15 +129,15 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
             {hero.value !== null && stats.xp && !calm && (
               <XpBurst className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
             )}
-            <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero)}</p>
+            <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero, 0.4)}</p>
             <p className="mt-1 text-sm font-semibold" style={{ color: DIM }}>{hero.label}</p>
           </motion.div>
           <dl className="min-w-0 flex-1 max-w-[160px]">
             {rest.map((row, i) => (
-              <motion.div key={row.label} {...squash(calm, 0.57 + i * 0.22)}
+              <motion.div key={row.label} {...squash(calm, 0.45 + (i + 1) * STAGGER)}
                 className="flex items-baseline justify-between gap-3 py-1.5" style={{ originY: 1, borderTop: i ? `1px solid ${LINE}` : undefined }}>
                 <dt className="text-xs" style={{ color: DIM }}>{row.label}</dt>
-                <dd className="font-display text-2xl font-bold tabular-nums" style={{ color: row.color }}>{value(row)}</dd>
+                <dd className="font-display text-2xl font-bold tabular-nums" style={{ color: row.color }}>{value(row, 0.5 + (i + 1) * STAGGER)}</dd>
               </motion.div>
             ))}
           </dl>
@@ -176,7 +178,7 @@ const PerfectLine: React.FC<{ reward: boolean; ink: string }> = ({ reward, ink }
 };
 
 export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean; reward?: boolean }> = ({ streak, week, revived = false, reward = false }) => {
-  const [calm] = useState(reducedMotion);
+  const calm = useCalm();
   const [lit, setLit] = useState(calm);
   const yesterday = Math.max(0, streak - 1);
   // Crossing 7, 14 or 30: the old emblem shows first, then evolves on the beat.
@@ -235,7 +237,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
 
   return (
     <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect}>
-      <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={{ duration: 0.4 }}>
+      <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={SPRING}>
         <Embers colors={TIER_SPARK[to]} count={30} />
       </motion.div>
       <div ref={column} className="relative flex w-full flex-col items-center">
@@ -247,8 +249,8 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
         </div>
         <motion.p
           initial={calm ? false : { opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.28, 0.95, 1] : 1 }}
-          transition={{ duration: 0.45, delay: lit ? 0 : 0.2 }}
+          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
+          transition={!calm && lit ? popT(0.45, 0.34) : springAt(0.2)}
           className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
           <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
         </motion.p>
@@ -260,7 +262,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
             {week.map((d, i) => (
               <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
                 initial={calm ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ ...POP, delay: WEEK_AT / 1000 + i * 0.035 }}>
+                transition={{ ...POP, delay: WEEK_AT / 1000 + i * STAGGER }}>
                 <span className="relative mx-auto flex h-10 w-10" data-testid="week-circle">
                   <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
                   {d.state !== 'missed' && (
@@ -270,7 +272,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                           ? {
                             initial: { scale: 2.4, opacity: 0 },
                             animate: { scale: [2.4, 0.82, 1.14, 1], opacity: [0, 1, 1, 1] },
-                            transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], delay: STAMP_AT / 1000 - 0.12 },
+                            transition: { duration: 0.36, times: [0, 0.45, 0.72, 1], ease: physOut, delay: STAMP_AT / 1000 - 0.12 },
                           }
                           : {
                             initial: { scale: 0 },
@@ -287,7 +289,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                     <motion.span className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full"
                       style={{ border: `3px solid ${TIER_INK[to]}`, x: '-50%', y: '-50%' }}
                       initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: [0.5, 1.9], opacity: [1, 0] }}
-                      transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: 'easeOut' }} />
+                      transition={{ duration: 0.5, delay: STAMP_AT / 1000, ease: physOut }} />
                   )}
                 </span>
                 <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums" style={{ color: i === today ? TIER_LABEL[tier] : DIM }}>{dayLabel(i)}</span>
@@ -311,11 +313,11 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
 // ── Quests ─────────────────────────────────────────────────────────────────
 const FILL_MS = 480;
 const OVER = '#FF3366';
-/** A calorie quest is done from 85% of the target; the other two at 100%. */
+/** The meal quest (task id 'calories') counts as done from 85%; the other two at 100%. */
 const wasDone = (id: string, pct: number): boolean => pct >= (id === 'calories' ? 85 : 100);
 
 export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, number> }> = ({ mission, before }) => {
-  const [calm] = useState(reducedMotion);
+  const calm = useCalm();
   const moved = mission.tasks.filter((task) => task.pct > (before[task.id] ?? 0));
   // Finished since this screen was last shown today: only these get the flash.
   // 'over' counts as finished too (taskCounts), so doneShown matches the ticks.
@@ -364,7 +366,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
           animate={calm ? { scale: 1 }
             : finished && mission.complete ? { rotate: [0, -7, 7, -4, 0], scale: [1, 1.12, 1] }
               : flashed.length ? { scale: [1, 1.14, 0.96, 1] } : { scale: 1 }}
-          transition={{ duration: 0.5 }}>
+          transition={{ duration: 0.5, ease: physOut }}>
           <ChestArt size={104} open={false} muted={!(mission.complete && doneShown === mission.total)} />
         </motion.div>
       </div>
@@ -378,16 +380,16 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
           return (
             <motion.li
               key={task.id}
-              initial={calm ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.1 + i * 0.1 }}
+              initial={calm ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ ...POP, delay: 0.1 + i * STAGGER }}
               className="relative py-3.5"
               style={i ? { borderTop: `1px solid ${LINE}` } : undefined}
             >
               {flash && !calm && (
                 <span className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
                   <motion.span className="absolute inset-0" style={{ background: GOLD }}
-                    initial={{ opacity: 0 }} animate={{ opacity: [0, 0.16, 0.16, 0] }} transition={{ duration: 0.9, times: [0, 0.2, 0.6, 1] }} />
+                    initial={{ opacity: 0 }} animate={{ opacity: [0, 0.16, 0.16, 0] }} transition={{ duration: 0.9, times: [0, 0.2, 0.6, 1], ease: physOut }} />
                   <motion.span className="absolute inset-y-0 left-0 w-2/5" style={{ background: GOLD, opacity: 0.34, skewX: -20 }}
-                    initial={{ x: '-140%' }} animate={{ x: '330%' }} transition={{ duration: 0.55, ease: 'easeOut' }} />
+                    initial={{ x: '-140%' }} animate={{ x: '330%' }} transition={{ ...SPRING, stiffness: 180 }} />
                 </span>
               )}
               <div className="relative flex items-center gap-3">
@@ -413,7 +415,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
                       style={{ background: task.state === 'over' ? OVER : done ? LIME : WHITE, clipPath: BAR }}
                       initial={{ x: `${(calm ? task.pct : Math.min(task.pct, before[task.id] ?? 0)) - 100}%` }}
                       animate={{ x: `${pct - 100}%` }}
-                      transition={calm ? { duration: 0 } : { duration: FILL_MS / 1000, ease: [0.22, 1, 0.36, 1] }} />
+                      transition={calm ? { duration: 0 } : { ...SPRING, stiffness: 200, damping: 26 }} />
                   </div>
                 </div>
               </div>
@@ -428,16 +430,81 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
 // ── Owner spec (2026-12-13): the per-activity summary and quest card ───────────
 type CatKind = 'workout' | 'meal' | 'steps';
 const CARD = '#12161B';
+/** When the first stat card lands (s); the others follow 90 ms apart. */
+const CARD_AT = 0.55;
+
+// mascot_celebrate.riv, `celebrate` (75 frames): he crouches, leaves the ground at
+// ~0.3 s and lands at ~0.79 s. The confetti goes up with him; the landing gets a tap.
+const MASCOT_JUMP_MS = 300;
+const MASCOT_LAND_MS = 790;
+
+/**
+ * Fitty on the summary: the Rive rig (mascot_celebrate.riv, his own sliced layers, the
+ * mask sealed) plays `celebrate` once as it appears, with one small confetti burst. He
+ * wears the streak tier colour like every other Fitty. Reduced motion, or a file that
+ * cannot load, shows the clip Fitty instead: never both.
+ */
+const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, streak }) => {
+  const calm = useCalm();
+  const skipped = useSkip();
+  const art = useRiveArt(!RIVE_SCREENS.summary);
+  const fitty = useRef<RiveAssetHandle | null>(null);
+  const tier = tierForStreak(streak);
+  const look = tierSuitFilter(tier, 'full', 'dark');
+  useEffect(() => {
+    // a skipped screen is already settled: he just stands there
+    if (art.mode !== 'rive' || skipped) return;
+    fitty.current?.fire('celebrate');
+    const ids = [
+      window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
+        colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
+      window.setTimeout(() => { void haptic('medium'); }, MASCOT_LAND_MS),
+    ];
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [art.mode, skipped]);
+
+  if (art.mode === 'fallback') {
+    return (
+      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
+        <div style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
+          <FittyVideo charge="full" tier={tier} theme="dark" react={kind === 'meal' ? 'point' : 'punch'} reactKey={1} interactive={false} className="w-full h-full" />
+        </div>
+      </motion.div>
+    );
+  }
+  return (
+    <div className="mx-auto min-h-0 flex-1 flex items-center justify-center" data-testid="win-summary-fitty">
+      {/* the same box as the clip Fitty; the taller canvas hangs above it so the jump has headroom */}
+      <div className="relative" style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
+        <RiveAsset ref={fitty} name="mascot_celebrate" fallback={null} placeholder={null} {...art.props}
+          className="pointer-events-none absolute bottom-0 left-1/2"
+          style={{ position: 'absolute', height: '128%', aspectRatio: '480 / 600', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+      </div>
+    </div>
+  );
+};
 
 /**
  * Screen 1 of every activity flow: Fitty celebrates centre screen, a bold header,
  * then three stat cards pop in from left to right with a small bounce. The three
  * cards are the owner's spec (XP / Completion / kcal; XP / meal kcal / protein;
  * XP / steps / kcal); missing numbers show as a dash, never a made-up value.
+ * A tap-to-skip settles the header and cards (they remount in their final pose) while
+ * Fitty stays as he is: his canvas is never remounted.
  */
-export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = ({ kind, stats, streak, mission, cheer = false }) => {
+export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = (props) => {
+  const skipped = useSkip();
+  return (
+    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
+      <SummaryMascot kind={props.kind} streak={props.streak} />
+      <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} />
+    </div>
+  );
+};
+
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = ({ kind, stats, cheer = false }) => {
   useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
-  const [calm] = useState(reducedMotion);
+  const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
   useEffect(() => {
@@ -450,12 +517,12 @@ export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; st
     }).catch(() => { if (live) setXp(0); });
     return () => { live = false; };
   }, [stats]);
-  const calories = mission?.tasks.find((task) => task.id === 'calories');
   const completion = stats?.completion ?? (kind === 'workout' ? 100 : undefined);
   const title = kind === 'workout'
     ? (completion === 100 ? t('Perfect Workout!') : t('Workout Complete!'))
     : kind === 'meal'
-      ? (calories?.state === 'done' ? t('Macro Target Hit!') : t('Meal Logged!'))
+      // owner spec header: the meal flow is the 3 of 3 meals mission, never a macro target
+      ? t('Meal Logged!')
       : t('Step Goal Smashed!');
   const n = (v: number | undefined) => (v === undefined ? null : v);
   const cards: Array<{ key: string; icon: (delay: number) => React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
@@ -471,48 +538,46 @@ export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; st
       { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ]),
   ];
-  useBeats(cards.map((_, i) => [650 + i * 140, () => { sfx.pop(i); void haptic('light'); }] as const));
-  useEffect(() => { if (xp) { sfx.chime(); void haptic('medium'); } }, [xp]);
+  // each card's pop sound and tap land on its own impact frame (CARD_AT + i * 90 ms + the spring's first peak)
+  useBeats(calm ? [] : cards.map((_, i) => [(CARD_AT + i * STAGGER + 0.12) * 1000, () => { sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light'); }] as const));
+  useEffect(() => { if (xp && !calm) { sfx.chime(); void haptic('medium'); } }, [xp, calm]);
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={kind}>
-      <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
-        <div style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
-          <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react={kind === 'meal' ? 'point' : 'punch'} reactKey={1} interactive={false} className="w-full h-full" />
-        </div>
-      </motion.div>
+    <>
       <motion.h2 {...squash(calm, 0.14)} className="font-display text-4xl font-bold leading-none text-center" style={{ color: WHITE, originY: 1 }}>{title}</motion.h2>
       <div className="mt-6 grid grid-cols-3 gap-2" data-testid="win-summary-cards">
         {cards.map((card, i) => (
           <motion.div key={card.key}
-            initial={calm ? false : { opacity: 0, x: -24, scale: 0.6 }} animate={{ opacity: 1, x: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 14, mass: 0.7, delay: calm ? 0 : 0.55 + i * 0.14 }}
+            initial={calm ? false : { opacity: 0, x: -24, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: calm ? 1 : [0.8, 1.12, 1] }}
+            transition={calm ? { duration: 0 } : { x: springAt(CARD_AT + i * STAGGER), opacity: springAt(CARD_AT + i * STAGGER), scale: popT(CARD_AT + i * STAGGER) }}
             className="rounded-[10px] px-3 py-3"
             style={{ background: CARD, border: `1px solid ${card.gold && xp ? GOLD : LINE}` }}>
             {/* the icon hits just after its card lands */}
-            {card.icon(calm ? 0 : 0.72 + i * 0.14)}
+            {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
-              {card.value === null ? '–' : <>{card.prefix}<AnimatedNumber value={card.value} duration={900} format={(v) => Math.round(v).toLocaleString()} />{card.suffix}</>}
+              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} />
             </p>
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }}>{card.label}</p>
           </motion.div>
         ))}
       </div>
       {xpNote && <p className="mt-3 text-xs text-center" style={{ color: DIM }}>{xpNote}</p>}
-    </div>
+    </>
   );
 };
 
+/** Meals the meal mission needs (owner file: Meals 3/3). */
+const MEAL_GOAL = 3;
+
 /** Screen 4's quest card: the day's quest for this activity, its bar filling to where it now is. */
 export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, meals = 0, still }) => {
-  const task = mission?.tasks.find((x) => x.id === (kind === 'meal' ? 'calories' : kind));
-  // The meal quest is the meal mission: today's calories on target (done from 85%, over counts).
-  const target = task?.target ?? 1;
-  const met = task?.state === 'done' || task?.state === 'over';
-  const current = met ? target : Math.min(task?.current ?? 0, target);
-  void meals;
+  const task = mission?.tasks.find((x) => x.id === kind);
+  // The meal quest is the meal mission (owner file, 2026-12-13): 3 of 3 meals logged.
+  const target = kind === 'meal' ? MEAL_GOAL : task?.target ?? 1;
+  const met = kind === 'meal' ? meals >= MEAL_GOAL : task?.state === 'done' || task?.state === 'over';
+  const current = met ? target : Math.min(kind === 'meal' ? meals : task?.current ?? 0, target);
   const pct = target ? Math.round((current / target) * 100) : 0;
-  const label = kind === 'workout' ? t('Complete 1 workout') : kind === 'meal' ? t('Hit your calorie target') : t('Walk {n} steps', { n: target.toLocaleString() });
+  const label = kind === 'workout' ? t('Complete 1 workout') : kind === 'meal' ? t('Log 3 meals') : t('Walk {n} steps', { n: target.toLocaleString() });
   return (
     <div className="w-full max-w-sm pt-14" data-testid="win-quest-strip">
       <p className="text-xs font-bold uppercase tracking-wide" style={{ color: DIM }}>{t('Daily Quest')}</p>
@@ -523,7 +588,7 @@ export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meal
       <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
         <motion.div className="h-full w-full" style={{ background: pct >= 100 ? LIME : WHITE, clipPath: BAR }}
           initial={{ x: still ? `${pct - 100}%` : '-100%' }} animate={{ x: `${pct - 100}%` }}
-          transition={still ? { duration: 0 } : { duration: 0.8, delay: 0.2, ease: [0.22, 1, 0.36, 1] }} />
+          transition={still ? { duration: 0 } : { ...SPRING, stiffness: 200, damping: 26, delay: 0.2 }} />
       </div>
     </div>
   );

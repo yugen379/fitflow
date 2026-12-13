@@ -24,7 +24,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
 import {
-  FULL_DAY_MULT, caloriesReached, calorieTargetFor, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
+  FULL_DAY_MULT, calorieTargetFor, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
   type FullDayMissing,
 } from "./comboCore";
 import { formCheckXpForRecord } from "./formCheckXp";
@@ -357,9 +357,9 @@ export const TRIFECTA_CHEST_XP = 100;
 export const TRIFECTA_BONUS_XP = 100;
 export type QuestKind = keyof typeof QUEST_CHEST_XP;
 const QUEST_KINDS = Object.keys(QUEST_CHEST_XP) as QuestKind[];
-/** The meal quest is the meal MISSION: today's calories on target, the same check as the full day.
- * Owner, 2026-12-13: the first meal of the day opens only the common log chest (no extra XP);
- * later meals open nothing; the meal flow and its chest come when the meal mission completes. */
+/** The meal quest is the meal MISSION: 3 meals logged today (owner file, 2026-12-13, "Meals (3/3)").
+ * Nothing is paid or shown on meal 1 or 2; the meal flow and its Silver chest come with the 3rd. */
+export const QUEST_MEALS = 3;
 
 const boostActiveAt = (u: Record<string, any>, now: number): boolean =>
   typeof u.xpBoostUntil === "number" && now < u.xpBoostUntil;
@@ -388,7 +388,7 @@ const dayFacts = async (tx: FirebaseFirestore.Transaction, uid: string, u: Recor
 
 export const questDone = (kind: QuestKind, f: DayFacts): boolean =>
   kind === "workout" ? f.workouts >= 1
-    : kind === "meal" ? caloriesReached(f.consumed, f.target)
+    : kind === "meal" ? f.meals >= QUEST_MEALS
       : f.steps >= clampStepGoal(f.stepGoal);
 
 const clampedOffset = (u: Record<string, any>): number =>
@@ -397,7 +397,7 @@ const clampedOffset = (u: Record<string, any>): number =>
 export interface QuestChestResult { awarded: number; points: number; level: number; duplicate?: boolean; notDone?: boolean }
 
 /**
- * A category's daily quest chest: workout 15, meal 20 (when the meal mission, calories on target, completes; owner 2026-12-13), steps 25 XP, once per
+ * A category's daily quest chest: workout 15, meal 20 (when the 3rd meal of the day is logged; owner 2026-12-13), steps 25 XP, once per
  * kind per local day, only when that quest is really done today. Ledger
  * `quest_<kind>_<day>`, so the league trigger counts it like any award.
  * Not multiplied: a fixed chest amount is what the screen promises.
@@ -428,11 +428,11 @@ export interface TrifectaResult {
   chest: number; bonus: number; points: number; level: number;
   /** ms epoch the 2x boost runs until (0 when nothing was paid now). */
   boostUntil: number;
-  duplicate?: boolean; missing?: FullDayMissing[];
+  duplicate?: boolean; missing?: QuestKind[];
 }
 
 /**
- * All three daily missions complete (the same check as the full-day x10):
+ * All three daily missions complete (the three quests: a workout, 3 meals, the step goal):
  * the Grand Chest (+100) and the Trifecta bonus (+100), once per local day,
  * as one ledger entry `trifecta_<day>` (xp 200) for the league trigger.
  * Starts the 2x XP boost: 30 minutes from now, and tomorrow's first award.
@@ -453,7 +453,7 @@ export const claimTrifectaFor = async (uid: string): Promise<TrifectaResult> => 
       return { ...nothing, duplicate: true, boostUntil: typeof u.xpBoostUntil === "number" ? u.xpBoostUntil : 0 };
     }
     const f = await dayFacts(tx, uid, u, day, off);
-    const missing = missingForFullDay(f);
+    const missing = QUEST_KINDS.filter((k) => !questDone(k, f));
     if (missing.length) return { ...nothing, boostUntil: 0, missing };
     const xp = TRIFECTA_CHEST_XP + TRIFECTA_BONUS_XP;
     const boostUntil = Date.now() + BOOST_MS;

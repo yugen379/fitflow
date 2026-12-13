@@ -14,18 +14,18 @@ import { TIER_CHECK } from '../tierArt';
 import { tierForStreak } from '../fittyTier';
 import { markCatSeen, type CatKind, type CatStreak } from './categoryStreaks';
 import { useAuth } from '../../../hooks/useAuth';
+import { physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm } from './motionKit';
 
 // avoid-ai-design-ignore: M1 M4 (spring pops and staggered entrances are the owner's brief)
 
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
-const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
+const POP = SPRING;
 const IGNITE_MS = 900;
 const MASTER_MS = 1150;
 const STAMP_MS = 1500;
 
-const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export const catStreakLine = (kind: CatKind, n: number): string => (
   kind === 'workout' ? t("You're on a {n}-day workout streak!", { n })
@@ -47,7 +47,7 @@ const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }
         ) : (
           <motion.span key={i} className="flex flex-col items-center" style={{ height: '2.16em' }}
             initial={{ y: lit ? '-50%' : '0%' }} animate={{ y: lit ? '-50%' : '0%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 19, delay: 0.08 }}>
+            transition={springAt(0.08 + i * 0.045)}>
             <span style={{ height: '1.08em', color: grey }}>{prev[i].trim()}</span>
             <span style={{ height: '1.08em', color: ink }}>{digit}</span>
           </motion.span>
@@ -59,7 +59,7 @@ const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }
 
 export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: boolean }> = ({ data, masterIgnite = false }) => {
   const { profile } = useAuth();
-  const [calm] = useState(reducedMotion);
+  const calm = useCalm();
   const [lit, setLit] = useState(calm);
   const [master, setMaster] = useState(calm && masterIgnite);
   const [stamped, setStamped] = useState(calm);
@@ -74,7 +74,7 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
   useEffect(() => {
     if (calm) { void haptic('success'); return; }
     const at = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
-    at(IGNITE_MS, () => { setLit(true); sfx.ignite(); void haptic('heavy'); });
+    at(IGNITE_MS, () => { setLit(true); sfxOr('flameIgnite', () => sfx.ignite()); void haptic('heavy'); });
     if (masterIgnite) at(MASTER_MS, () => { setMaster(true); sfx.pop(3); void haptic('medium'); });
     at(STAMP_MS, () => { setStamped(true); sfx.pop(6); void haptic('medium'); });
     const ids = timers.current;
@@ -87,7 +87,7 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="cat-streak" data-kind={data.kind} data-lit={lit}>
       {masterIgnite && (
         <motion.div className="absolute left-0 flex items-center gap-1.5" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
-          initial={false} animate={{ opacity: master ? 1 : 0.35, scale: master && !calm ? [1, 1.25, 1] : 1 }} transition={{ duration: 0.4 }}
+          initial={false} animate={{ opacity: master ? 1 : 0.35, scale: master && !calm ? [1, 1.2, 1] : 1 }} transition={master && !calm ? popT(0, 0.36) : SPRING}
           data-testid="master-ignite">
           <Flame size={22} color={master ? c.bright : '#6E6E73'} fill={master ? c.bright : 'none'} aria-hidden="true" />
           <span className="text-sm font-bold tabular-nums" style={{ color: master ? WHITE : DIM }}>{t('Daily streak')}</span>
@@ -96,8 +96,8 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
       <CategoryFlame kind={data.kind} streak={data.count} lit={lit} size={180} calm={calm} />
       <motion.p className="mt-1 font-display font-bold tabular-nums leading-none" style={{ fontSize: 84 }}
         initial={calm ? false : { opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.25, 0.95, 1] : 1 }}
-        transition={{ duration: 0.45 }}>
+        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
+        transition={!calm && lit ? popT(0.42, 0.34) : SPRING}>
         <Odometer from={data.prev} to={data.count} lit={lit} ink={c.bright} />
       </motion.p>
       <motion.h2 className="mt-3 max-w-sm px-2 text-center font-display text-2xl font-bold" style={{ color: WHITE }}
@@ -110,14 +110,14 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
           return (
             <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
               initial={calm ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ ...POP, delay: calm ? 0 : 0.3 + i * 0.04 }}>
+              transition={{ ...POP, delay: calm ? 0 : 0.3 + i * STAGGER }}>
               <span className="relative flex h-10 w-10">
                 <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
                 {on && (
                   <motion.span className="absolute inset-0 flex items-center justify-center rounded-full" style={{ background: c.bright }}
                     initial={calm ? false : i === today ? { scale: 2.4, opacity: 0 } : { scale: 0 }}
                     animate={i === today && !calm ? { scale: [2.4, 0.82, 1.14, 1], opacity: [0, 1, 1, 1] } : { scale: 1, opacity: 1 }}
-                    transition={i === today ? { duration: 0.36, times: [0, 0.45, 0.72, 1] } : POP}>
+                    transition={i === today ? { duration: 0.36, times: [0, 0.45, 0.72, 1], ease: physOut } : POP}>
                     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5 L7.5 13.5 L14.5 5" stroke={TIER_CHECK[tierForStreak(data.count)]} strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </motion.span>
                 )}

@@ -32,5 +32,5 @@
   // globbing them makes tsc walk the built output twice over — enough to blow
   // the default heap once the iOS project exists. They are build output, not
   // source, and belong here next to "dist".
-  "exclude": ["functions", "node_modules", "dist", "android", "ios"]
+  "exclude": ["functions", "node_modules", "dist", "android", "ios", "zz-preview", "rive"]
 }

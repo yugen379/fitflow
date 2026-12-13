@@ -3,7 +3,7 @@ import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, type FittyTaskKind } from './fi
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { FittyVideo } from './FittyVideo';
 import { useFittyCharge } from './FittyChargeBadge';
@@ -11,15 +11,20 @@ import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
 import type { HomeRecoveryInput } from './fittyCharge';
 
-/** The Super Streak flame: the app gold token. */
-const SUPER = '#FFB800';
+/** Owner reward spec 2026-12-13: one physical spring for the flame's moments. */
+const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as const;
 
 export interface FittyHomeCardProps {
   streak: number;
   input?: HomeRecoveryInput | null;
   className?: string;
-  /** All three missions done today: the flame burns in its Super Streak state (owner spec 2026-12-13). */
+  /** All three missions done today: the flame burns in its Super Streak state (owner spec 2026-12-13).
+   *  The owner's reward spec keeps the flame's EXISTING colours: Super Streak is a bigger,
+   *  lit flame and a label, never a colour change. */
   perfectDay?: boolean;
+  /** At least one mission done today: the Master Daily Streak flame is lit (Screen 2/5).
+   *  Before the first one it waits, dimmed and still, in the same colour. Omitted: lit. */
+  activeToday?: boolean;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface FittyHomeCardProps {
  * Colour follows the streak (green -> red d7 -> cyan d14 -> purple d30); a drained
  * Fitty keeps his tired look. One flat surface, no nested cards.
  */
-export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '', perfectDay = false }) => {
+export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '', perfectDay = false, activeToday = true }) => {
   const days = Math.max(0, Math.floor(Number.isFinite(streak) ? streak : 0));
   // the streak rose while Home was open: pop the flame once, with a buzz
   const seenDays = useRef(days);
@@ -36,6 +41,12 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     if (days > seenDays.current) void haptic('medium');
     seenDays.current = days;
   }, [days]);
+  // The flame lights on the first finished mission of the day, and pops as it does.
+  const lit = activeToday || perfectDay;
+  const wasLit = useRef(lit);
+  const ignite = lit && !wasLit.current;
+  useEffect(() => { wasLit.current = lit; }, [lit]);
+  const still = !!useReducedMotion();
   const snapshot = useFittyCharge({ ...(input || {}), streak: days });
   const tier = tierForStreak(days);
   const vis = TIER_VISUALS[tier];
@@ -130,16 +141,20 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
         <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
-          <motion.span key={`f${days}`} className="inline-flex" initial={false} animate={popDay ? { scale: [1, 1.35, 1] } : undefined} transition={{ duration: 0.45, ease: 'easeOut' }}>
-            <Flame size={perfectDay ? 22 : 18} aria-hidden="true" className="ff-flicker" style={{ color: perfectDay ? SUPER : flame }} fill="currentColor" />
+          {/* Lit when today has a finished mission; the colour is always the existing flame colour. */}
+          <motion.span key={`f${days}-${lit ? 1 : 0}-${perfectDay ? 1 : 0}`} className="inline-flex" data-lit={lit ? '1' : '0'}
+            initial={(popDay || ignite) && !still ? { scale: 0.8 } : false}
+            animate={{ scale: 1, opacity: lit ? 1 : 0.45 }}
+            transition={{ ...SPRING, stiffness: 520, damping: 14 }}>
+            <Flame size={perfectDay ? 22 : 18} aria-hidden="true" className={lit ? 'ff-flicker' : undefined} style={{ color: flame }} fill="currentColor" />
           </motion.span>
           {perfectDay && (
-            <motion.span data-testid="super-streak" className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: SUPER }}
-              initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 16 }}>
+            <motion.span data-testid="super-streak" className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: flame }}
+              initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING}>
               {t('Super')}
             </motion.span>
           )}
-          <motion.span key={`d${days}`} className="text-base font-extrabold tabular-nums" style={{ color: flame }} initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 24 }}>{days}</motion.span>
+          <motion.span key={`d${days}`} className="text-base font-extrabold tabular-nums" style={{ color: flame }} initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={SPRING}>{days}</motion.span>
           <span className="text-xs text-text-dim">{t('day streak')}</span>
         </div>
         <div className="mt-2 h-1.5 rounded-full bg-white/[0.08] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

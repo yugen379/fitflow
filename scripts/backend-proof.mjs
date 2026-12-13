@@ -950,12 +950,17 @@ section('16 · Quest chests, Trifecta and the 2x XP boost (owner, 2026-12-13)');
 
   const q0 = await call('claimQuestChest', { kind: 'meal' });
   check('CONTROL: no meals yet, the meal chest pays nothing', q0.awarded === 0 && q0.notDone === true, JSON.stringify(q0));
-  await adb.doc('meals/eveMeal1').set({ userId: eve, calories: 900, timestamp: now });
+  // Meals (3/3) is the meal mission (owner file 2026-12-13): it counts meals, not calories.
+  // Small meals keep the calorie target far away, so a pass can only come from the count.
+  await adb.doc('meals/eveMeal1').set({ userId: eve, calories: 100, timestamp: now });
   const q1 = await call('claimQuestChest', { kind: 'meal' });
-  check('CONTROL: one 900 kcal meal is not the meal mission yet, no Silver chest', q1.awarded === 0 && q1.notDone === true, JSON.stringify(q1));
-  for (let i = 2; i <= 3; i++) await adb.doc(`meals/eveMeal${i}`).set({ userId: eve, calories: 900, timestamp: now });
+  check('CONTROL: meal 1 of 3 is partial progress, no Silver chest', q1.awarded === 0 && q1.notDone === true, JSON.stringify(q1));
+  await adb.doc('meals/eveMeal2').set({ userId: eve, calories: 100, timestamp: now });
+  const q1b = await call('claimQuestChest', { kind: 'meal' });
+  check('CONTROL: meal 2 of 3 is partial progress, no Silver chest', q1b.awarded === 0 && q1b.notDone === true, JSON.stringify(q1b));
+  await adb.doc('meals/eveMeal3').set({ userId: eve, calories: 100, timestamp: now });
   const qm = await call('claimQuestChest', { kind: 'meal' });
-  check('calories on target completes the meal mission: the Silver chest pays exactly 20', qm.awarded === 20, JSON.stringify(qm));
+  check('the 3rd meal completes the meal mission (300 kcal, calories far off target): the Silver chest pays exactly 20', qm.awarded === 20, JSON.stringify(qm));
   const q2 = await call('claimQuestChest', { kind: 'meal' });
   check('later meals get no chest: it pays once a day', q2.awarded === 0 && q2.duplicate === true, JSON.stringify(q2));
   check('an unknown quest kind is refused', (await callErr('claimQuestChest', { kind: 'gems' })) === 'functions/invalid-argument');
@@ -971,7 +976,7 @@ section('16 · Quest chests, Trifecta and the 2x XP boost (owner, 2026-12-13)');
 
   const before = (await adb.doc(`users/${eve}`).get()).data().points;
   const t1 = await call('claimTrifecta', {});
-  check('all 3 missions: Grand Chest 100 + Trifecta bonus 100', t1.chest === 100 && t1.bonus === 100 && t1.points === before + 200, JSON.stringify(t1));
+  check('all 3 missions (workout, 3 meals, step goal; calories not on target): Grand Chest 100 + Trifecta bonus 100', t1.chest === 100 && t1.bonus === 100 && t1.points === before + 200, JSON.stringify(t1));
   check('the boost runs about 30 minutes', t1.boostUntil > Date.now() + 29 * 60_000 && t1.boostUntil < Date.now() + 31 * 60_000, String(t1.boostUntil));
   const u1 = (await adb.doc(`users/${eve}`).get()).data();
   check('the boost is stored server-side, with tomorrow\'s first award', u1.xpBoostUntil === t1.boostUntil && u1.xpBoostNextDay === next, JSON.stringify({ a: u1.xpBoostUntil, b: u1.xpBoostNextDay }));

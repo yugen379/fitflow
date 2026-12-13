@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence, useInView, useReducedMotion } from 'motion/react';
-import { ProgressRing } from './ProgressRing';
-import { AnimatedNumber } from './AnimatedNumber';
+import { motion, AnimatePresence, useAnimationControls, useInView, useReducedMotion } from 'motion/react';
 import { Mission, MissionTask } from '../services/missionUtils';
 import { celebrateSession } from '../lib/celebrate';
 import { dayKey } from '../services/retentionUtils';
@@ -20,6 +18,93 @@ const CREST_OF = { workout: 'workout', calories: 'meal', steps: 'steps' } as con
 
 // One icon set: the task data still carries an emoji, the screen draws a line icon.
 const TASK_ICON = { workout: Dumbbell, calories: Utensils, steps: Footprints } as const;
+
+// Owner reward spec 2026-12-13 (docs/REWARD_SYSTEM_GOAL.md): one physical spring for all
+// motion on this card, a 90 ms cascade, a 0.96 press, odometer numbers.
+const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as const;
+const STAGGER = 0.09;
+/** Perfect day: the rings and ticks turn the app gold token. */
+const GOLD = '#FFB800';
+
+/** True while a celebration (victory stage, chest, Grand Finale) covers Home. */
+const overlayOpen = (): boolean => !!document.querySelector('[aria-modal="true"]');
+
+/**
+ * Slot-machine counter: every digit column rolls to its new digit (transform only),
+ * then the whole number pops 1.2 -> 1. A live step count changes often, so the pop is
+ * held to once every 1.5 s. The text content stays the plain formatted number.
+ */
+const RollNumber: React.FC<{ value: number; format?: (n: number) => string; className?: string; style?: React.CSSProperties }> = ({ value, format, className = '', style }) => {
+  const still = !!useReducedMotion();
+  const text = format ? format(value) : String(value);
+  const prev = useRef(value);
+  const dir = value >= prev.current ? 1 : -1;
+  const controls = useAnimationControls();
+  const lastPop = useRef(0);
+  useEffect(() => {
+    if (value === prev.current) return;
+    prev.current = value;
+    if (still) return;
+    const now = Date.now();
+    if (now - lastPop.current < 1500) return;
+    lastPop.current = now;
+    // the pop lands after the digits have rolled
+    const id = window.setTimeout(() => {
+      controls.set({ scale: 1.2 });
+      void controls.start({ scale: 1, transition: SPRING });
+    }, 220);
+    return () => window.clearTimeout(id);
+  }, [value, still, controls]);
+  const chars = text.split('');
+  const n = chars.length;
+  const col = { position: 'relative', display: 'inline-block', overflow: 'hidden', height: '1.15em', lineHeight: '1.15em', verticalAlign: 'bottom' } as const;
+  return (
+    <motion.span animate={controls} className={`inline-flex tabular-nums ${className}`} style={{ ...style, transformOrigin: '50% 60%' }}>
+      {chars.map((ch, i) => (
+        /[0-9]/.test(ch) ? (
+          <span key={`c${n - i}`} style={col}>
+            <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+              <motion.span key={ch} custom={dir} style={{ display: 'inline-block' }}
+                variants={{ enter: (d: number) => ({ y: d > 0 ? '100%' : '-100%' }), center: { y: '0%' }, exit: (d: number) => ({ y: d > 0 ? '-100%' : '100%' }) }}
+                initial={still ? false : 'enter'} animate="center" exit={still ? undefined : 'exit'} transition={SPRING}>
+                {ch}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        ) : (
+          <span key={`s${n - i}`} style={col}>{ch}</span>
+        )
+      ))}
+    </motion.span>
+  );
+};
+
+/** The mission ring: fill springs along the stroke; a perfect day turns it gold with one soft pulse. */
+const MissionRing: React.FC<{ pct: number; color: string; perfect: boolean }> = ({ pct, color, perfect }) => {
+  const still = !!useReducedMotion();
+  const size = 96;
+  const stroke = 9;
+  const r = (size - stroke) / 2;
+  const c = perfect ? GOLD : color;
+  return (
+    <div className="relative" style={{ width: size, height: size }} data-testid="mission-ring" data-perfect={perfect ? '1' : '0'}>
+      {perfect && !still && (
+        <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full" style={{ border: `2px solid ${GOLD}` }}
+          initial={{ scale: 1, opacity: 0.8 }} animate={{ scale: 1.32, opacity: 0 }} transition={{ ...SPRING, delay: 0.25 }} />
+      )}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true"
+        style={perfect ? { filter: 'drop-shadow(0 0 6px rgba(255,184,0,0.45))' } : undefined}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} />
+        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          // at 0% the round cap alone would draw a dot: hide the stroke until there is progress
+          initial={still ? false : { pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: Math.max(0.001, Math.min(1, pct / 100)), opacity: pct > 0 ? 1 : 0 }}
+          transition={still ? { duration: 0 } : { ...SPRING, delay: 0.1 }} />
+      </svg>
+    </div>
+  );
+};
 
 // Home's hero widget — the answer to "what should I do RIGHT NOW?".
 //
@@ -85,12 +170,17 @@ export const TodayMission: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [stepsReached, loading, uid]);
 
+  const perfect = !loading && mission.complete;
+  const still = !!useReducedMotion();
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={still ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+      transition={SPRING}
       className="relative px-1"
+      data-testid="today-mission"
+      data-perfect={perfect ? '1' : '0'}
     >
 
       {loading ? (
@@ -109,10 +199,11 @@ export const TodayMission: React.FC<Props> = ({
               </span>
             ) : mission.complete ? (
               <motion.span
-                initial={{ scale: 0.5, opacity: 0 }}
+                initial={still ? false : { scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 16 }}
-                className="shrink-0 mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-accent bg-accent/12 border border-accent/30 rounded-full px-2.5 py-1 whitespace-nowrap"
+                transition={SPRING}
+                className="shrink-0 mt-1 inline-flex items-center gap-1 text-[11px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap"
+                style={{ color: GOLD, background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)' }}
               >
                 <Check size={12} strokeWidth={3} aria-hidden="true" /> {t('Complete')}
               </motion.span>
@@ -121,18 +212,17 @@ export const TodayMission: React.FC<Props> = ({
 
           <div className="flex items-center gap-4">
             <div className="relative w-24 h-24 shrink-0">
-              <ProgressRing
-                progress={Math.round((mission.done / mission.total) * 100)}
-                size={96}
-                strokeWidth={9}
+              <MissionRing
+                pct={Math.round((mission.done / mission.total) * 100)}
                 color={risk ? 'var(--accent-2)' : 'var(--accent)'}
+                perfect={perfect}
               />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-display num text-2xl font-bold text-white leading-none">
-                  {mission.done}
+                <span className="font-display num text-2xl font-bold text-white leading-none inline-flex items-end">
+                  <RollNumber value={mission.done} />
                   <span className="text-base text-text-dim">/{mission.total}</span>
                 </span>
-                <span className="text-[9px] text-accent font-semibold uppercase tracking-wider mt-1">
+                <span className="text-[9px] font-semibold uppercase tracking-wider mt-1" style={{ color: perfect ? GOLD : 'var(--accent)' }}>
                   {t('mission')}
                 </span>
               </div>
@@ -140,35 +230,31 @@ export const TodayMission: React.FC<Props> = ({
 
             <div className="flex-1 min-w-0">
               {mission.tasks.map((task, i) => (
-                <MissionRow key={task.id} task={task} index={i} onAction={onAction} streak={streak} />
+                <MissionRow key={task.id} task={task} index={i} onAction={onAction} streak={streak} uid={uid} perfect={perfect} />
               ))}
             </div>
           </div>
 
           {/* A perfect day: the banner settles under the rings (owner spec, Grand Screen 5). */}
-          {mission.complete && (
-            <motion.p data-testid="perfect-trifecta" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.3 }}
+          {perfect && (
+            <motion.p data-testid="perfect-trifecta" initial={still ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SPRING, delay: STAGGER * 4 }}
               className="text-sm leading-snug text-text-dim">
-              <span className="font-display font-bold text-accent">{t('Perfect Trifecta Day!')}</span>{' '}
-              {t('Come back tomorrow to keep your streak alive and evolve your badges.')}
+              <span className="font-display font-bold" style={{ color: GOLD }}>{t('Perfect Trifecta Day!')}</span>{' '}
+              {t('Come back tomorrow to evolve your badges.')}
             </motion.p>
           )}
 
           <div className="flex items-center gap-4 pt-4 border-t border-white/[0.08]">
             <p className="text-xs text-text-dim">
               {t('Burned')}{' '}
-              <span className="num text-white font-semibold">
-                <AnimatedNumber value={Math.round(units.energyValue(caloriesBurned))} />
-              </span>{' '}
+              <RollNumber className="num text-white font-semibold" value={Math.round(units.energyValue(caloriesBurned))} format={(v) => v.toLocaleString()} />{' '}
               {units.energyUnit}
             </p>
             <div className="w-px h-3 bg-white/[0.08]" />
             <p className="text-xs text-text-dim">
               {t('Active')}{' '}
-              <span className="num text-white font-semibold">
-                <AnimatedNumber value={activeMinutes} />
-              </span>{' '}
+              <RollNumber className="num text-white font-semibold" value={activeMinutes} />{' '}
               min
             </p>
           </div>
@@ -183,7 +269,10 @@ const MissionRow: React.FC<{
   index: number;
   onAction: (task: MissionTask) => void;
   streak: number;
-}> = ({ task, index, onAction, streak }) => {
+  uid?: string;
+  /** All three missions done today: ticks and bars wear the gold token (Grand Screen 5). */
+  perfect: boolean;
+}> = ({ task, index, onAction, streak, uid, perfect }) => {
   // The calories task is built in kcal (missionUtils); kJ users read kJ.
   const units = useUnits();
   const shown = (n: number) => (task.unit === 'kcal' ? Math.round(units.energyValue(n)) : n);
@@ -195,9 +284,10 @@ const MissionRow: React.FC<{
   // the nudge only runs while the row is on screen (kept-alive tabs stay in the DOM)
   const nudgeRef = useRef<HTMLSpanElement | null>(null);
   const seen = useInView(nudgeRef);
-  // A task that turns done while the user watches gets its moment: a lime ring
-  // bursts off the tick and the phone answers (motion board, owner 2026-12-12).
-  // Already-done tasks on first paint stay quiet.
+  // A task that turns done gets its moment: the crest pops in, a ring bursts off the
+  // tick and the phone answers. Screen 5 of the owner's reward spec: when the user comes
+  // BACK from that mission's celebration, the row pops then, once per task per day, so the
+  // pop is not spent behind the overlay. Rows already popped today stay quiet.
   const counts = isDone || isOver;
   const was = useRef(counts);
   // Calories rising while the user watches: a "+N" chip floats up off the number.
@@ -210,18 +300,39 @@ const MissionRow: React.FC<{
   }, [task.current, task.id]);
   const [burst, setBurst] = useState(0);
   useEffect(() => {
-    if (counts && !was.current) { setBurst((n) => n + 1); void haptic('success'); }
+    const turned = counts && !was.current;
     was.current = counts;
-  }, [counts]);
+    if (!counts) return;
+    const key = `ff_row_pop_${uid ?? 'anon'}_${task.id}_${dayKey(new Date())}`;
+    let fresh = false;
+    try { fresh = !localStorage.getItem(key); } catch { fresh = turned; }
+    if (!turned && !fresh) return;
+    // wait until the celebration overlay has closed and Home is back in front
+    let tries = 0;
+    let id = 0;
+    const fire = () => {
+      if (overlayOpen() && tries++ < 150) { id = window.setTimeout(fire, 400); return; }
+      try { localStorage.setItem(key, '1'); } catch { /* private mode */ }
+      setBurst((n) => n + 1);
+      void haptic('success');
+    };
+    id = window.setTimeout(fire, 250);
+    return () => window.clearTimeout(id);
+  }, [counts, uid, task.id]);
+
+  const tickBg = perfect ? GOLD : isOver ? 'var(--accent-2)' : 'var(--accent)';
+  const barBg = perfect ? GOLD : isOver ? 'var(--accent-2)' : isDone ? 'var(--accent)' : undefined;
 
   return (
     <motion.button
-      whileTap={{ scale: 0.97 }}
-      // rows rise in one after another on first paint (motion board: list stagger)
-      initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut', delay: 0.05 * index }}
+      whileTap={{ scale: 0.96 }}
+      // rows cascade in, 90 ms apart, on one spring (owner reward spec)
+      initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: STAGGER * index }}
       onClick={() => { haptic('light'); onAction(task); }}
       className="w-full text-left py-3 min-h-[48px] border-t border-white/[0.08] first:border-t-0 transition-colors"
       aria-label={`${task.label}: ${task.action.label}`}
+      data-testid={`mission-row-${task.id}`}
+      data-state={task.state}
     >
       {/* The label is never cut short. On a 360 px phone "Calories" beside
           "1341/1,800" does not fit this column, and truncating turned the label
@@ -229,19 +340,20 @@ const MissionRow: React.FC<{
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {isDone || isOver
           ? (
-            // Completed while watched: the icon pops into its crest (overshoot, a twist back,
-            // a spark ring), then settles. On first paint it just sits there.
+            // Completed: the icon pops into its medal crest (0.8 -> overshoot -> settle on the
+            // spring, a twist back, a spark ring). Already popped today: it just sits there.
             <motion.span key={burst} className="relative shrink-0 inline-flex" data-testid="mission-badge"
-              initial={burst && !still ? { scale: 0, rotate: -35 } : false}
-              animate={burst && !still ? { scale: [0, 1.55, 0.82, 1.12, 1], rotate: [-35, 14, -5, 0, 0] } : { scale: 1, rotate: 0 }}
-              transition={burst && !still ? { duration: 0.6, times: [0, 0.35, 0.6, 0.8, 1], ease: 'easeOut' } : { duration: 0 }}>
+              initial={burst && !still ? { scale: 0.4, rotate: -35 } : false}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={burst && !still ? { ...SPRING, stiffness: 520, damping: 14 } : { duration: 0 }}>
               <BadgeCrest kind={CREST_OF[task.id]} streak={streak} size={18} />
               {burst > 0 && !still && Array.from({ length: 6 }, (_, i) => {
                 const ang = (i / 6) * Math.PI * 2;
                 return (
-                  <motion.span key={i} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full bg-accent"
+                  <motion.span key={i} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full"
+                    style={{ background: perfect ? GOLD : 'var(--accent)' }}
                     initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: Math.cos(ang) * 16, y: Math.sin(ang) * 16, opacity: [0, 1, 0] }}
-                    transition={{ duration: 0.5, delay: 0.18, ease: 'easeOut' }} />
+                    transition={{ ...SPRING, delay: 0.18, opacity: { duration: 0.5, delay: 0.18, times: [0, 0.3, 1] } }} />
                 );
               })}
             </motion.span>
@@ -250,60 +362,48 @@ const MissionRow: React.FC<{
             // The next task's icon gives a small nudge now and then: "this one".
             <motion.span ref={nudgeRef} className="shrink-0 inline-flex text-accent"
               animate={isNext && !still && seen ? { y: [0, -3, 0, -1.5, 0], rotate: [0, -8, 0, 4, 0] } : { y: 0, rotate: 0 }}
-              transition={isNext && !still && seen ? { duration: 0.7, repeat: Infinity, repeatDelay: 3.2, delay: 1.2, ease: 'easeOut' } : { duration: 0 }}>
+              transition={isNext && !still && seen ? { duration: 0.7, repeat: Infinity, repeatDelay: 3.2, delay: 1.2 } : { duration: 0 }}>
               <TaskIcon size={16} aria-hidden="true" />
             </motion.span>
           )}
         <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">
-        <span className={`relative num text-[11px] font-semibold ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
+        <span className={`relative num text-[11px] font-semibold inline-flex items-end ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
           {gain && (
             <motion.span key={gain.k} aria-hidden="true" className="pointer-events-none absolute -top-1 left-0 text-[11px] font-bold text-accent tabular-nums"
-              initial={{ y: 0, opacity: 0 }} animate={{ y: -18, opacity: [0, 1, 1, 0] }} transition={{ duration: 1.1, ease: 'easeOut', times: [0, 0.15, 0.7, 1] }}>
+              initial={{ y: 0, opacity: 0 }} animate={{ y: -18, opacity: [0, 1, 1, 0] }} transition={{ ...SPRING, opacity: { duration: 1.1, times: [0, 0.15, 0.7, 1] } }}>
               +{shown(gain.n).toLocaleString()}
             </motion.span>
           )}
-          {task.id === 'calories' || task.id === 'steps' ? (
-            <>
-              <AnimatedNumber value={shown(task.current)} format={(n) => n.toLocaleString()} />
-              <span className="text-text-dim font-medium">/{shown(task.target).toLocaleString()}</span>
-            </>
-          ) : (
-            `${task.current}/${task.target}`
-          )}
+          {/* Partial progress updates quietly: the count rolls like an odometer, no modal. */}
+          <RollNumber value={shown(task.current)} format={(n) => n.toLocaleString()} />
+          <span className="text-text-dim font-medium">/{shown(task.target).toLocaleString()}</span>
         </span>
         <span className="relative w-5 h-5 flex items-center justify-center shrink-0">
-          {burst > 0 && (
-            <motion.span key={burst} aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-full border-2 ${isOver ? 'border-accent-2' : 'border-accent'}`}
-              initial={{ scale: 1, opacity: 0.9 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut', delay: 0.12 }} />
+          {burst > 0 && !still && (
+            <motion.span key={burst} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full border-2"
+              style={{ borderColor: tickBg }}
+              initial={{ scale: 1, opacity: 0.9 }} animate={{ scale: 2.2, opacity: 0 }} transition={{ ...SPRING, delay: 0.12 }} />
           )}
           <AnimatePresence mode="wait" initial={false}>
-            {isDone ? (
-              <motion.span
-                key="done"
-                initial={{ scale: 0.3, opacity: 0 }}
-                animate={{ scale: [0.3, 1.25, 1], opacity: 1 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
-                className="w-[18px] h-[18px] rounded-full bg-accent text-bg text-[10px] font-bold flex items-center justify-center"
-              >
-                ✓
-              </motion.span>
-            ) : isOver ? (
+            {isDone || isOver ? (
               // Over target still COUNTS toward the mission (owner, 2026-12-12):
-              // a tick like 'done', in coral so the review-meals warning stays.
+              // a tick like 'done', in coral so the review-meals warning stays (gold on a perfect day).
               <motion.span
-                key="over"
-                initial={{ scale: 0.3, opacity: 0 }}
-                animate={{ scale: [0.3, 1.25, 1], opacity: 1 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
-                className="w-[18px] h-[18px] rounded-full bg-accent-2 text-bg text-[10px] font-bold flex items-center justify-center"
-                data-testid="mission-over-counted"
+                key={isOver ? 'over' : 'done'}
+                initial={still ? false : { scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ ...SPRING, stiffness: 520, damping: 14 }}
+                className="w-[18px] h-[18px] rounded-full text-bg text-[10px] font-bold flex items-center justify-center"
+                style={{ background: tickBg, boxShadow: perfect ? `0 0 0 2px rgba(255,184,0,0.28)` : undefined }}
+                data-testid={isOver ? 'mission-over-counted' : undefined}
+                data-perfect={perfect ? '1' : undefined}
               >
                 ✓
               </motion.span>
             ) : (
-              <motion.span key="chev" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={`text-xs ${isNext ? 'text-accent' : 'text-text-dim'}`}>
+              <motion.span key="chev" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={SPRING} className={`text-xs ${isNext ? 'text-accent' : 'text-text-dim'}`}>
                 ›
               </motion.span>
             )}
@@ -313,18 +413,14 @@ const MissionRow: React.FC<{
       </div>
 
       <div className="mt-1.5 h-1 bg-white/[0.05] rounded-full overflow-hidden">
+        {/* The fill grows by transform (scaleX from the left edge), on the spring, so it
+            lands with a little overshoot instead of stopping. */}
         <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${task.pct}%` }}
-          // a spring with a little overshoot, so the bar lands instead of stopping
-          transition={{ type: 'spring', stiffness: 300, damping: 22, delay: 0.08 * index }}
-          className={`h-full rounded-full ${
-            isOver
-              ? 'bg-accent-2'
-              : isDone
-                ? 'bg-accent'
-                : 'bg-gradient-to-r from-accent-soft to-accent'
-          }`}
+          initial={still ? false : { scaleX: 0 }}
+          animate={{ scaleX: Math.max(0, Math.min(1, task.pct / 100)) }}
+          transition={still ? { duration: 0 } : { ...SPRING, delay: STAGGER * index }}
+          className={`h-full w-full rounded-full ${barBg ? '' : 'bg-gradient-to-r from-accent-soft to-accent'}`}
+          style={{ originX: 0, background: barBg }}
         />
       </div>
 

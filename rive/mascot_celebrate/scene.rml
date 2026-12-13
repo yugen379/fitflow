@@ -1,0 +1,886 @@
+<Rive version="1" kind="fragment">
+    <!--
+      Fitty, rigged from the app's own 12 sliced layers (src/assets/fitty/layer-*.webp,
+      420x460 canvas, pivots from slice-layers.py). The Canvas node puts the layer
+      canvas at artboard (30, 80) so the jump has headroom. Vector visor eyes with
+      pupils sit over the painted eyes so they can blink; the mask stays sealed.
+    -->
+    <Artboard defaultStateMachineId="5:1" viewModelId="2:1" viewModelInstanceId="2:3" styleId="0:3" width="480" height="600" name="Fitty" id="0:1">
+        <LayoutComponentStyle name="Artboard Style" id="0:3"/>
+        <Node x="240" y="560" name="Root" id="1:1">
+            <Node name="Jump" id="1:2">
+                <Node name="Squash" id="1:3">
+                    <Node x="-210" y="-440" name="Canvas" id="1:4">
+
+                        <!-- HEAD: pivots at the neck -->
+                        <Node x="210" y="81.9" name="Head" id="1:10">
+                            <!-- blink lids: dark visor covers with a thin lime closed-eye line; drawn over the eyes, never scaled -->
+                            <Node x="0" y="-33.9" opacity="0" name="Blink" id="7:1">
+                                <Shape x="-11" y="0.4" rotation="0.26" name="LidLineL">
+                                    <PointsPath name="Path">
+                                        <StraightVertex x="-5.5" y="-0.6"/>
+                                        <CubicMirroredVertex x="0" y="0.9" rotation="0" distance="2.6"/>
+                                        <StraightVertex x="5.5" y="-0.6"/>
+                                    </PointsPath>
+                                    <Stroke thickness="3" cap="round" name="Glow">
+                                        <SolidColor colorValue="999DFF00" name="Color"/>
+                                        <Feather strength="3" name="Soft"/>
+                                    </Stroke>
+                                    <Stroke thickness="1.3" cap="round" name="Line">
+                                        <SolidColor colorValue="FFC6FF4D" name="Color"/>
+                                    </Stroke>
+                                </Shape>
+                                <Shape x="12" y="0.4" rotation="-0.26" name="LidLineR">
+                                    <PointsPath name="Path">
+                                        <StraightVertex x="-5.5" y="-0.6"/>
+                                        <CubicMirroredVertex x="0" y="0.9" rotation="0" distance="2.6"/>
+                                        <StraightVertex x="5.5" y="-0.6"/>
+                                    </PointsPath>
+                                    <Stroke thickness="3" cap="round" name="Glow">
+                                        <SolidColor colorValue="999DFF00" name="Color"/>
+                                        <Feather strength="3" name="Soft"/>
+                                    </Stroke>
+                                    <Stroke thickness="1.3" cap="round" name="Line">
+                                        <SolidColor colorValue="FFC6FF4D" name="Color"/>
+                                    </Stroke>
+                                </Shape>
+                                <Shape x="-11" y="0" rotation="0.26" name="LidL">
+                                    <Ellipse originX="0.5" originY="0.5" width="17" height="10" name="Path"/>
+                                    <Fill name="Fill"><SolidColor colorValue="FF060A08" name="Color"/></Fill>
+                                </Shape>
+                                <Shape x="12" y="0" rotation="-0.26" name="LidR">
+                                    <Ellipse originX="0.5" originY="0.5" width="17" height="10" name="Path"/>
+                                    <Fill name="Fill"><SolidColor colorValue="FF060A08" name="Color"/></Fill>
+                                </Shape>
+                            </Node>
+                            <Node x="0" y="-33.9" name="Eyes" id="1:11">
+                                <Node x="-11" y="0" rotation="0.26" name="EyeL" id="1:12">
+                                    <Shape name="PupilL" id="1:13">
+                                        <Ellipse originX="0.5" originY="0.5" width="2.6" height="2.6" name="Path"/>
+                                        <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+                                    </Shape>
+                                    <Shape name="IrisL">
+                                        <Ellipse originX="0.5" originY="0.5" width="11" height="5" name="Path"/>
+                                        <Fill name="Fill">
+                                            <RadialGradient startX="0.5" startY="0" endX="6" endY="0" name="Gradient">
+                                                <GradientStop colorValue="FFF2FFD0" position="0"/>
+                                                <GradientStop colorValue="FFC6FF4D" position="0.35"/>
+                                                <GradientStop colorValue="FF9DFF00" position="0.7"/>
+                                                <GradientStop colorValue="FF3E7A00" position="1"/>
+                                            </RadialGradient>
+                                        </Fill>
+                                    </Shape>
+                                    <Shape name="SocketL">
+                                        <Ellipse originX="0.5" originY="0.5" width="14" height="8" name="Path"/>
+                                        <Fill name="Fill"><SolidColor colorValue="FF050807" name="Color"/></Fill>
+                                    </Shape>
+                                    <Shape name="GlowL">
+                                        <Ellipse originX="0.5" originY="0.5" width="16" height="9" name="Path"/>
+                                        <Fill fillRule="clockwise" name="Fill">
+                                            <Feather strength="5" name="Soft"/>
+                                            <SolidColor colorValue="B39DFF00" name="Color"/>
+                                        </Fill>
+                                    </Shape>
+                                </Node>
+                                <Node x="12" y="0" rotation="-0.26" name="EyeR" id="1:14">
+                                    <Shape name="PupilR" id="1:15">
+                                        <Ellipse originX="0.5" originY="0.5" width="2.6" height="2.6" name="Path"/>
+                                        <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+                                    </Shape>
+                                    <Shape name="IrisR">
+                                        <Ellipse originX="0.5" originY="0.5" width="11" height="5" name="Path"/>
+                                        <Fill name="Fill">
+                                            <RadialGradient startX="-0.5" startY="0" endX="-6" endY="0" name="Gradient">
+                                                <GradientStop colorValue="FFF2FFD0" position="0"/>
+                                                <GradientStop colorValue="FFC6FF4D" position="0.35"/>
+                                                <GradientStop colorValue="FF9DFF00" position="0.7"/>
+                                                <GradientStop colorValue="FF3E7A00" position="1"/>
+                                            </RadialGradient>
+                                        </Fill>
+                                    </Shape>
+                                    <Shape name="SocketR">
+                                        <Ellipse originX="0.5" originY="0.5" width="14" height="8" name="Path"/>
+                                        <Fill name="Fill"><SolidColor colorValue="FF050807" name="Color"/></Fill>
+                                    </Shape>
+                                    <Shape name="GlowR">
+                                        <Ellipse originX="0.5" originY="0.5" width="16" height="9" name="Path"/>
+                                        <Fill fillRule="clockwise" name="Fill">
+                                            <Feather strength="5" name="Soft"/>
+                                            <SolidColor colorValue="B39DFF00" name="Color"/>
+                                        </Fill>
+                                    </Shape>
+                                </Node>
+                            </Node>
+                            <!-- cheek highlights: soft lime glints on the mask plates -->
+                            <Shape x="-14" y="-23" opacity="0.55" name="CheekL" id="1:16">
+                                <Ellipse originX="0.5" originY="0.5" width="7" height="3.5" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="2.5" name="Soft"/>
+                                    <SolidColor colorValue="FFC6FF4D" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Shape x="15" y="-23" opacity="0.55" name="CheekR" id="1:17">
+                                <Ellipse originX="0.5" originY="0.5" width="7" height="3.5" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="2.5" name="Soft"/>
+                                    <SolidColor colorValue="FFC6FF4D" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <!-- specular on the crown of the mask -->
+                            <Shape x="-6" y="-60" opacity="0.5" name="CrownSpec">
+                                <Ellipse originX="0.5" originY="0.5" width="14" height="6" name="Path"/>
+                                <Fill fillRule="clockwise" name="Fill">
+                                    <Feather strength="3" name="Soft"/>
+                                    <SolidColor colorValue="FFFFFFFF" name="Color"/>
+                                </Fill>
+                            </Shape>
+                            <Image x="-210" y="-81.9" originX="0" originY="0" assetId="0:60" name="head"/>
+                        </Node>
+
+                        <!-- RIGHT ARM (viewer's right): shoulder > elbow -->
+                        <Node x="262.1" y="102.1" name="ArmR" id="1:20">
+                            <Node x="34" y="49.7" name="ForeR" id="1:21">
+                                <Image x="-296.1" y="-151.8" originX="0" originY="0" assetId="0:61" name="ribbons-right"/>
+                                <Image x="-296.1" y="-151.8" originX="0" originY="0" assetId="0:62" name="forearm-right"/>
+                            </Node>
+                            <Image x="-262.1" y="-102.1" originX="0" originY="0" assetId="0:63" name="upper-right"/>
+                        </Node>
+
+                        <!-- chest core: a breathing lime glow on the reactor plate -->
+                        <Shape x="210" y="120" blendModeValue="14" opacity="0.6" name="CoreGlow" id="1:30">
+                            <Ellipse originX="0.5" originY="0.5" width="44" height="40" name="Path"/>
+                            <Fill fillRule="clockwise" name="Fill">
+                                <Feather strength="12" name="Soft"/>
+                                <SolidColor colorValue="FF9DFF00" name="Color"/>
+                            </Fill>
+                        </Shape>
+                        <Image x="0" y="0" originX="0" originY="0" assetId="0:64" name="torso"/>
+
+                        <!-- LEFT ARM -->
+                        <Node x="157.9" y="102.1" name="ArmL" id="1:22">
+                            <Node x="-34" y="49.7" name="ForeL" id="1:23">
+                                <Image x="-123.9" y="-151.8" originX="0" originY="0" assetId="0:65" name="ribbons-left"/>
+                                <Image x="-123.9" y="-151.8" originX="0" originY="0" assetId="0:66" name="forearm-left"/>
+                            </Node>
+                            <Image x="-157.9" y="-102.1" originX="0" originY="0" assetId="0:67" name="upper-left"/>
+                        </Node>
+
+                        <!-- LEGS: pivot at the hips -->
+                        <Node x="236" y="212" name="LegR" id="1:24">
+                            <Image x="-236" y="-212" originX="0" originY="0" assetId="0:68" name="leg-right"/>
+                        </Node>
+                        <Node x="184" y="212" name="LegL" id="1:25">
+                            <Image x="-184" y="-212" originX="0" originY="0" assetId="0:69" name="leg-left"/>
+                        </Node>
+
+                        <!-- energy shards orbit behind him -->
+                        <Node x="210" y="200" name="ShardsB" id="1:26">
+                            <Image x="-210" y="-200" originX="0" originY="0" assetId="0:70" name="shards-b"/>
+                        </Node>
+                        <Node x="210" y="200" name="ShardsA" id="1:27">
+                            <Image x="-210" y="-200" originX="0" originY="0" assetId="0:71" name="shards-a"/>
+                        </Node>
+
+                        <!-- back aura: rim light that separates the black armour from a black screen -->
+                        <Shape x="210" y="200" opacity="0.14" name="Aura" id="1:31">
+                            <Ellipse originX="0.5" originY="0.5" width="190" height="330" name="Path"/>
+                            <Fill fillRule="clockwise" name="Fill">
+                                <Feather strength="40" name="Soft"/>
+                                <RadialGradient startX="0" startY="-40" endX="0" endY="160" name="Gradient">
+                                    <GradientStop colorValue="FF9DFF00" position="0"/>
+                                    <GradientStop colorValue="009DFF00" position="1"/>
+                                </RadialGradient>
+                            </Fill>
+                        </Shape>
+                    </Node>
+                </Node>
+            </Node>
+            <!-- launch / landing shard bursts: lime energy shards that fan up from the feet. They live in Root, so they stay on the ground while he jumps. -->
+            <Node x="0" y="-8" opacity="0" scaleX="0.15" scaleY="0.15" name="BurstA" id="7:2">
+                <Node rotation="-1.2" name="S">
+                    <Shape x="0" y="-120" rotation="0.3" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-11"/>
+                            <StraightVertex x="3.5" y="1"/>
+                            <StraightVertex x="0" y="11"/>
+                            <StraightVertex x="-3.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill name="Fill">
+                            <LinearGradient startX="0" startY="-11" endX="0" endY="11" name="Gradient">
+                                <GradientStop colorValue="FFC6FF4D" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
+                                <GradientStop colorValue="FF5FA800" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="-0.65" name="S">
+                    <Shape x="0" y="-150" rotation="-0.4" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-13"/>
+                            <StraightVertex x="4" y="2"/>
+                            <StraightVertex x="0" y="13"/>
+                            <StraightVertex x="-4" y="2"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill name="Fill">
+                            <LinearGradient startX="0" startY="-13" endX="0" endY="13" name="Gradient">
+                                <GradientStop colorValue="FFC6FF4D" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
+                                <GradientStop colorValue="FF5FA800" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="-0.1" name="S">
+                    <Shape x="0" y="-135" rotation="0.5" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-9"/>
+                            <StraightVertex x="3" y="1"/>
+                            <StraightVertex x="0" y="9"/>
+                            <StraightVertex x="-3" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill name="Fill">
+                            <LinearGradient startX="0" startY="-9" endX="0" endY="9" name="Gradient">
+                                <GradientStop colorValue="FFC6FF4D" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
+                                <GradientStop colorValue="FF5FA800" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="0.5" name="S">
+                    <Shape x="0" y="-155" rotation="-0.25" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-12"/>
+                            <StraightVertex x="3.5" y="2"/>
+                            <StraightVertex x="0" y="12"/>
+                            <StraightVertex x="-3.5" y="2"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill name="Fill">
+                            <LinearGradient startX="0" startY="-12" endX="0" endY="12" name="Gradient">
+                                <GradientStop colorValue="FFC6FF4D" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
+                                <GradientStop colorValue="FF5FA800" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="1.15" name="S">
+                    <Shape x="0" y="-125" rotation="0.35" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-10"/>
+                            <StraightVertex x="3.5" y="1"/>
+                            <StraightVertex x="0" y="10"/>
+                            <StraightVertex x="-3.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill name="Fill">
+                            <LinearGradient startX="0" startY="-10" endX="0" endY="10" name="Gradient">
+                                <GradientStop colorValue="FFC6FF4D" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
+                                <GradientStop colorValue="FF5FA800" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                    </Shape>
+                </Node>
+            </Node>
+            <Node x="0" y="-8" opacity="0" scaleX="0.15" scaleY="0.15" name="BurstB" id="7:3">
+                <Node rotation="-1.42" name="S">
+                    <Shape x="0" y="-84" rotation="-0.5" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-7"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="7"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFC6FF4D" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="-0.95" name="S">
+                    <Shape x="0" y="-98" rotation="0.6" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-8"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="8"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="-0.36" name="S">
+                    <Shape x="0" y="-112" rotation="-0.3" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-7"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="7"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFC6FF4D" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="0.22" name="S">
+                    <Shape x="0" y="-92" rotation="0.45" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-8"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="8"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="0.82" name="S">
+                    <Shape x="0" y="-106" rotation="-0.55" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-7"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="7"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFC6FF4D" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+                <Node rotation="1.38" name="S">
+                    <Shape x="0" y="-86" rotation="0.3" name="shard">
+                        <PointsPath isClosed="true" name="Path">
+                            <StraightVertex x="0" y="-8"/>
+                            <StraightVertex x="2.5" y="1"/>
+                            <StraightVertex x="0" y="8"/>
+                            <StraightVertex x="-2.5" y="1"/>
+                        </PointsPath>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
+                    </Shape>
+                </Node>
+            </Node>
+            <!-- landing shockwave: two flat streaks that shoot sideways along the floor line. Never a ring around him. -->
+            <Node x="0" y="0" opacity="0" scaleX="0.2" name="ImpactR" id="7:5">
+                <Shape name="streak">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="26" y="-2.6"/>
+                        <StraightVertex x="170" y="-0.4"/>
+                        <StraightVertex x="170" y="0.4"/>
+                        <StraightVertex x="26" y="2.6"/>
+                    </PointsPath>
+                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="669DFF00" name="Color"/><Feather strength="10" name="Soft"/></Fill>
+                    <Fill name="Fill">
+                        <LinearGradient startX="26" startY="0" endX="170" endY="0" name="Gradient">
+                            <GradientStop colorValue="FFC6FF4D" position="0"/>
+                            <GradientStop colorValue="009DFF00" position="1"/>
+                        </LinearGradient>
+                    </Fill>
+                </Shape>
+            </Node>
+            <Node x="0" y="0" opacity="0" scaleX="0.2" name="ImpactL" id="7:4">
+                <Shape name="streak">
+                    <PointsPath isClosed="true" name="Path">
+                        <StraightVertex x="-26" y="2.6"/>
+                        <StraightVertex x="-170" y="0.4"/>
+                        <StraightVertex x="-170" y="-0.4"/>
+                        <StraightVertex x="-26" y="-2.6"/>
+                    </PointsPath>
+                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="669DFF00" name="Color"/><Feather strength="10" name="Soft"/></Fill>
+                    <Fill name="Fill">
+                        <LinearGradient startX="-26" startY="0" endX="-170" endY="0" name="Gradient">
+                            <GradientStop colorValue="FFC6FF4D" position="0"/>
+                            <GradientStop colorValue="009DFF00" position="1"/>
+                        </LinearGradient>
+                    </Fill>
+                </Shape>
+            </Node>
+            <!-- soft contact shadow stays on the ground; shrinks as he rises -->
+            <Shape x="0" y="2" name="GroundShadow" id="1:6">
+                <Ellipse originX="0.5" originY="0.5" width="170" height="20" name="Path"/>
+                <Fill fillRule="clockwise" name="Fill">
+                    <Feather strength="10" name="Soft"/>
+                    <SolidColor colorValue="A6000000" name="Color"/>
+                </Fill>
+            </Shape>
+        </Node>
+        <StateMachine name="MascotSM" id="5:1">
+            <StateMachineLayer name="Body" id="5:2">
+                <AnyState x="160" y="-140">
+                    <StateTransition stateToId="4:2" duration="60">
+                        <TransitionViewModelCondition>
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyTrigger>
+                                    <DataBindContext sourcePathIds="2:1-2:2" propertyKey="686"/>
+                                </BindablePropertyTrigger>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueTriggerComparator/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="560" y="-140"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="4:1"/>
+                </EntryState>
+                <AnimationState x="200" y="0" animationId="3:1" id="4:1"/>
+                <AnimationState x="400" y="0" animationId="3:2" reset="true" id="4:2">
+                    <StateTransition stateToId="4:1" duration="200" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100"/>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <!--
+          idle (2s loop): a breath that fills fast and lets go slowly, the head riding a few frames
+          behind the chest and the arms behind the head; shards drift; core pulses; one clear blink
+          (lids shut for 4 frames, then a small pop-open overshoot).
+        -->
+        <LinearAnimation loopValue="loop" duration="120" name="idle" id="3:1">
+            <KeyedObject objectId="1:3">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.99" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.022" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:2"><KeyedProperty property="y"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:10">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="-0.02" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.035" frame="58" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.02" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="81.9" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="80.6" frame="56" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="81.9" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:20">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.06" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:22">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.06" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:21">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.05" frame="68" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:23">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.05" frame="68" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:24"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:25"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:27">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="200" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="193" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="200" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:26">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="196" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="204" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="196" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:30">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0.45" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.85" frame="52" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.45" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+                <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+            </KeyedObject>
+            <!-- blink: eyes squash shut, lids cover for 4 frames, pop open past full and settle -->
+            <KeyedObject objectId="1:11">
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="0" x2="0.9" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.1" frame="84" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.1" frame="88" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.9" x2="0.3" y2="1.5"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="96"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:1">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="81" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="0" x2="0.9" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="84" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="88" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.9" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="91"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:13">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="30" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.2" frame="84" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="86"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:15">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="30" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.2" frame="84" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="86"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:6">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.25" y2="1.1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.03" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:2"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:3"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:4"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:5"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!--
+          celebrate (1.25s), three-phase:
+            anticipation   f0-10   crouch 1.15/0.85, arms swing back, core dims as it charges
+            action         f11-45  launch 0.9/1.12, 96px jump (16% of the artboard), arms thrown up,
+                                   happy squint, shard burst off the floor, hang at the top, fall
+            follow-through f45-72  land 1.12/0.88, shards + floor streaks, spring settle
+          Overlapping action: the head keys trail the body by 3 frames, the upper arms by 1-4,
+          the forearms (and their ribbons) by 3 more.
+        -->
+        <LinearAnimation duration="75" name="celebrate" id="3:2">
+            <KeyedObject objectId="1:3">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.15" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.9" frame="17" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.93" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.96" frame="56" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.015" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.85" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="17" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.08" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.05" frame="56" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.99" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="72"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- the jump: fast off the floor, hangs at the top, falls under gravity -->
+            <KeyedObject objectId="1:2">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="0" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.12" y1="0.7" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-96" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="45"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- head: 3 frames behind the body. Sinks into the shoulders on the crouch, is left behind on the launch, floats at the top, nods on the landing. -->
+            <KeyedObject objectId="1:10">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.07" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.1" frame="21" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.04" frame="34" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.1" frame="51" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.035" frame="59" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="69"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="81.9" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="86.5" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="88.5" frame="19" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="79.2" frame="33" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="90" frame="51" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="80" frame="59" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="81.9" frame="69"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- upper arms: swing back on the crouch, thrown up on the launch with an overshoot, dragged higher by the fall, slap down past rest after the landing -->
+            <KeyedObject objectId="1:22">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.24" frame="11" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="21" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.02" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.22" frame="46" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.2" frame="54" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.07" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="72"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:20">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.24" frame="11" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-1.2" frame="21" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-1.02" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-1.22" frame="46" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.2" frame="54" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.07" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="72"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- forearms and ribbons: 3 frames behind the upper arms, with a bigger whip -->
+            <KeyedObject objectId="1:23">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.18" frame="14" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.66" frame="24" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.36" frame="33" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.62" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.2" frame="57" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.06" frame="65" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="74"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:21">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.18" frame="14" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.66" frame="24" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.36" frame="33" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.62" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.2" frame="57" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.06" frame="65" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="74"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- legs tuck in the air and splay a touch on the landing -->
+            <KeyedObject objectId="1:25">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.13" frame="27" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.02" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.05" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="60"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:24">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.13" frame="27" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.02" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.05" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="60"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- eyes: narrow to focus on the crouch, happy squint through the air, wide flare on the landing -->
+            <KeyedObject objectId="1:11">
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.78" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.6" y1="-0.2" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="19" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.5" frame="40" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.22" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="62"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:1"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:13"><KeyedProperty property="x"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:15"><KeyedProperty property="x"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <!-- core: dims as it charges, flares on the launch and again on the landing -->
+            <KeyedObject objectId="1:30">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0.5" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.3" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.7" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.7" frame="16" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.15" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.6" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="70"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.7" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.7" frame="16" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.15" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.6" frame="48" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="70"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:6">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.14" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.12" y1="0.7" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="62"/>
+                </KeyedProperty>
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="1" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.12" y1="0.7" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.4" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="45"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- shard bursts: kicked off the floor at the launch (f13) and again at the landing (f45); fast out, then they hang, sink and fade -->
+            <KeyedObject objectId="7:2">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="13" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="22" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="33" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="45" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="55" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="68"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.15" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.4" frame="33" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.15" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.55" frame="68"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.15" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.4" frame="33" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.15" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.55" frame="68"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="-8" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="14" frame="33" interpolationType="hold"/>
+                    <KeyFrameDouble value="-8" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="18" frame="68"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="-0.12" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.1" frame="33" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.14" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.1" frame="68"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:3">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="37" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="47" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="58" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.15" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.7" frame="37" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.15" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.9" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.15" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.7" frame="37" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.15" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.9" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="-8" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="10" frame="37" interpolationType="hold"/>
+                    <KeyFrameDouble value="-8" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="14" frame="72"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="0.15" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.12" frame="37" interpolationType="hold"/>
+                    <KeyFrameDouble value="-0.16" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.12" frame="72"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- floor streaks on the landing only -->
+            <KeyedObject objectId="7:5">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.95" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="59"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.2" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="59"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="7:4">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.95" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="59"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.2" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="59"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- the painted shard layers trail the body: left behind on the way up, floating up past it on the way down -->
+            <KeyedObject objectId="1:27">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="200" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="196" frame="12" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="222" frame="24" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="184" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="200" frame="72"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:26">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="196" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.2" y2="1.15"/></KeyFrameDouble>
+                    <KeyFrameDouble value="193" frame="14" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="226" frame="28" interpolationType="cubic"><CubicEaseInterpolator x1="0.7" y1="0" x2="0.9" y2="0.45"/></KeyFrameDouble>
+                    <KeyFrameDouble value="178" frame="54" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="1.4" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="196" frame="74"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+
+    <ImageAsset file="../../src/assets/fitty/layer-head.webp" name="head" id="0:60"/>
+    <ImageAsset file="../../src/assets/fitty/layer-ribbons-right.webp" name="ribbons-right" id="0:61"/>
+    <ImageAsset file="../../src/assets/fitty/layer-arm-right-forearm.webp" name="arm-right-forearm" id="0:62"/>
+    <ImageAsset file="../../src/assets/fitty/layer-arm-right-upper.webp" name="arm-right-upper" id="0:63"/>
+    <ImageAsset file="../../src/assets/fitty/layer-torso.webp" name="torso" id="0:64"/>
+    <ImageAsset file="../../src/assets/fitty/layer-ribbons-left.webp" name="ribbons-left" id="0:65"/>
+    <ImageAsset file="../../src/assets/fitty/layer-arm-left-forearm.webp" name="arm-left-forearm" id="0:66"/>
+    <ImageAsset file="../../src/assets/fitty/layer-arm-left-upper.webp" name="arm-left-upper" id="0:67"/>
+    <ImageAsset file="../../src/assets/fitty/layer-leg-right.webp" name="leg-right" id="0:68"/>
+    <ImageAsset file="../../src/assets/fitty/layer-leg-left.webp" name="leg-left" id="0:69"/>
+    <ImageAsset file="../../src/assets/fitty/layer-shards-b.webp" name="shards-b" id="0:70"/>
+    <ImageAsset file="../../src/assets/fitty/layer-shards-a.webp" name="shards-a" id="0:71"/>
+
+    <ViewModel defaultInstanceId="2:3" name="MascotVM" id="2:1">
+        <ViewModelPropertyTrigger name="celebrate" id="2:2"/>
+        <ViewModelInstance exports="true" name="Default" id="2:3">
+            <ViewModelInstanceTrigger viewModelPropertyId="2:2"/>
+        </ViewModelInstance>
+    </ViewModel>
+</Rive>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../rive";
 
 /* ── Spatial palette ───────────────────────────────────────────────────────
    The token NAMES are unchanged on purpose. Twenty screens and a hundred

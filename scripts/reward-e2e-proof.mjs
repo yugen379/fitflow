@@ -1,0 +1,843 @@
+#!/usr/bin/env node
+// Reward-system end-to-end proof (owner goal, 2026-12-13: docs/REWARD_SYSTEM_GOAL.md,
+// "Final verification"). The REAL hosts run in Chrome (FittyVictoryWatcher, LogChestHost,
+// GrandFinaleHost, TodayMission) with stand-in auth and services, and the day is played
+// through the way the app plays it:
+//   Mission 1  workout 1/1   -> the Workout screen's celebrateTask('workout')
+//   Mission 2  meals 1..3    -> three server XP awards for 'meal' (meal 1 and 2 must stay quiet)
+//   Mission 3  steps -> goal -> TodayMission's own step-goal watcher (partial steps stay quiet)
+// and checks every screen of the 5-screen activity flows and the 5-screen Grand Finale,
+// the .riv state machines (SKIP while no .riv is published), the six real sounds, the
+// Bezier energy flights, tap-anywhere-to-skip, the flame colours, console errors, and
+// frame timing.
+//
+//   node scripts/reward-e2e-proof.mjs          (npm run proof:reward)
+//   RW_DEBUG=1 for step-by-step logging, RW_HEADED=1 to watch it.
+
+import { createServer as createViteServer } from 'vite';
+import { chromium } from 'playwright';
+import { execSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+
+const C = { g: '\x1b[32m', r: '\x1b[31m', y: '\x1b[33m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
+let passCount = 0;
+let failCount = 0;
+let skipCount = 0;
+const fails = [];
+const check = (name, cond, detail = '') => {
+  if (cond) passCount += 1; else { failCount += 1; fails.push(name); }
+  console.log(`  ${cond ? `${C.g}PASS${C.x}` : `${C.r}FAIL${C.x}`} ${name}${detail ? ` ${C.d}(${detail})${C.x}` : ''}`);
+};
+const skip = (name, why) => { skipCount += 1; console.log(`  ${C.y}SKIP${C.x} ${name} ${C.d}(${why})${C.x}`); };
+const section = (s) => console.log(`\n${C.b}${s}${C.x}`);
+const dbg = (...a) => { if (process.env.RW_DEBUG) console.log(C.d, ...a, C.x); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const PORT = 5310;
+const SOUNDS = ['card_pop', 'flame_ignite', 'badge_clang', 'chest_shake', 'chest_open', 'energy_collect'];
+const RIVS = ['mascot_celebrate', 'badge_crest', 'reward_chest'];
+// category streak counts, chosen to land on three different medal tiers
+const CAT_COUNT = { workout: 2, meal: 7, steps: 14 };
+const MEDAL_FOR = (n) => (n >= 30 ? 'diamond' : n >= 14 ? 'emerald' : n >= 7 ? 'gold' : n >= 3 ? 'silver' : 'bronze');
+const BANNER = 'Perfect Trifecta Day! Come back tomorrow to evolve your badges.';
+
+// ── the baseline flame palette: every colour literal in the flame sources as they were
+// before this goal's work started (d411394), so a recoloured flame shows up ──
+const BASE_REV = 'd411394';
+const FLAME_SOURCES = [
+  'src/components/fitty/celebrate/CategoryFlame.tsx',
+  'src/components/fitty/celebrate/CategoryStreakScreen.tsx',
+  'src/components/fitty/celebrate/GrandFinale.tsx',
+  'src/components/fitty/celebrate/BadgeCrest.tsx',
+  'src/components/fitty/fittyTier.ts',
+];
+const baseFlameHex = new Set(['#000000', '#ffffff']);
+for (const f of FLAME_SOURCES) {
+  try {
+    const src = execSync(`git show ${BASE_REV}:${f}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    for (const m of src.matchAll(/#[0-9a-fA-F]{6}\b/g)) baseFlameHex.add(m[0].toLowerCase());
+    for (const m of src.matchAll(/#([0-9a-fA-F]{3})\b/g)) baseFlameHex.add(`#${[...m[1]].map((c) => c + c).join('')}`.toLowerCase());
+  } catch { /* file did not exist at the base: nothing to compare */ }
+}
+
+// ── the harness: real hosts, stand-in services ──
+const HARNESS = `
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '/src/index.css';
+import { FittyVictoryWatcher } from '/src/components/fitty/FittyVictoryWatcher.tsx';
+import { LogChestHost } from '/src/components/fitty/LogChestHost.tsx';
+import { GrandFinaleHost } from '/src/components/fitty/celebrate/GrandFinaleHost.tsx';
+import { TodayMission } from '/src/components/TodayMission.tsx';
+import { celebrateTask } from '/src/components/fitty/fittyVictory.ts';
+import { XP_AWARDED_EVENT } from '/src/services/xpService.ts';
+import { setWinStats } from '/src/components/fitty/winStats.ts';
+import { buildMission } from '/src/services/missionUtils.ts';
+const h = React.createElement;
+const S = window.__rw = { workouts: 0, meals: 0, steps: 0, points: 485 };
+const mission = () => buildMission({ hour: 18, goal: 'fat_loss', weightKg: 72, calorieTarget: 2000,
+  caloriesConsumed: S.meals * 650, mealsLogged: S.meals, workoutsToday: S.workouts, steps: S.steps, stepGoal: 8000, streak: 14 });
+window.__mission = mission;
+const bump = () => window.dispatchEvent(new Event('rw:update'));
+const Home = () => {
+  const [, set] = useState(0);
+  useEffect(() => { const on = () => set((n) => n + 1); window.addEventListener('rw:update', on); return () => window.removeEventListener('rw:update', on); }, []);
+  return h('div', { 'data-testid': 'rw-home', style: { padding: 16, background: '#000', minHeight: '100vh' } },
+    h(TodayMission, { mission: mission(), loading: false, uid: 'proof', caloriesBurned: 310, activeMinutes: 32, onAction: () => {}, streak: 14 }));
+};
+window.__do = {
+  workout: () => { S.workouts = 1; bump(); celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) }); },
+  meal: (n) => {
+    S.meals = n; bump();
+    setWinStats('meal', { kcal: 520, protein: 38 });
+    // the meal screen's own bare call (a no-op by design), then the server's XP award
+    celebrateTask('meal');
+    S.points += 30;
+    window.dispatchEvent(new CustomEvent(XP_AWARDED_EVENT, { detail: { reason: 'meal', awarded: 30, base: 30, multiplier: 1, points: S.points } }));
+  },
+  steps: (n) => { S.steps = n; bump(); },
+};
+try {
+  localStorage.clear();
+  localStorage.setItem('ff_stickers', 'off');
+} catch {}
+createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+  h(Home), h(FittyVictoryWatcher, { uid: 'proof', streak: 14, points: 485 }), h(LogChestHost), h(GrandFinaleHost)));
+window.__ready = true;
+`;
+
+const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head>
+<body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:rw-harness"></script></body></html>`;
+
+// Stand-ins: each re-exports the real module and overrides only what touches the network.
+const STUBS = {
+  auth: "const profile = { uid: 'proof', points: 485, streak: 14, goal: 'fat_loss', weight: 72, displayName: 'Proof', stepGoal: 8000 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false }); export default useAuth;",
+  xp: `export * from '/src/services/xpService.ts';
+const Q = { workout: 15, meal: 20, steps: 25 };
+export const comboToday = () => 1;
+export const claimFullDay = async () => null;
+export const claimQuestChest = async (_uid, kind) => { await new Promise((r) => setTimeout(r, 250)); window.__rw.points += Q[kind] || 0; (window.__claims ||= []).push(kind); return { awarded: Q[kind] || 0, points: window.__rw.points }; };
+export const claimTrifecta = async () => { await new Promise((r) => setTimeout(r, 500)); window.__rw.points += 200; (window.__claims ||= []).push('trifecta'); return { chest: 100, bonus: 100, points: window.__rw.points, boostUntil: Date.now() + 30 * 60000 }; };
+export const boostActiveUntil = () => 0;
+export const awardXp = async () => null;`,
+  league: `export * from '/src/services/leagueService.ts';
+import { leagueWeekKey } from '/src/lib/leagueUtils.ts';
+export const watchLeagueStatus = (_uid, onData) => { const id = setTimeout(() => onData({ division: 'silver', week: leagueWeekKey(Date.now()), groupId: 'g1', lastResult: null }), 50); return () => clearTimeout(id); };
+const names = ['Aisha', 'Ken', 'Mei', 'Raj', 'Lina', 'Omar', 'Sara', 'Tom', 'Zoe', 'Ali', 'Ben', 'Cara'];
+const rows = (me) => [...names.map((n, i) => ({ uid: 'u' + i, name: n, photoURL: '', points: 600 - i * 40, reachedAt: i })), { uid: 'proof', name: 'You', photoURL: '', points: me, reachedAt: 99 }];
+export const watchLeagueGroup = (_g, onData) => { const a = setTimeout(() => onData(rows(250)), 60); const b = setTimeout(() => onData(rows(450)), 1500); return () => { clearTimeout(a); clearTimeout(b); }; };`,
+  cat: `export * from '/src/components/fitty/celebrate/categoryStreaks.ts';
+const C = ${JSON.stringify(CAT_COUNT)};
+const week = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: 'done' }; });
+const one = (kind) => ({ kind, count: C[kind], prev: C[kind] - 1, week: week(), firstToday: true, everBadge: false });
+export const loadCatStreak = async (_p, kind) => one(kind);
+export const warmCatStreaks = () => {};
+export const loadAllCatStreaks = async () => ({ workout: one('workout'), meal: one('meal'), steps: one('steps') });`,
+  win: `export * from '/src/components/fitty/winData.ts';
+// one missed day, so no Perfect Week screen joins the activity flows
+const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: i === 1 ? 'missed' : 'done' }; });
+export const loadWinData = async () => ({ week, meals: window.__rw.meals, mission: window.__mission() });`,
+  data: `export * from '/src/services/dataService.ts';
+export const checkAndUpdateStreak = async () => null;
+export const getDailySummary = async () => null;`,
+  review: 'export const maybeAskForReview = async () => {};',
+};
+const STUB_OF = [
+  [/(^|\/)useAuth(\.tsx?)?$/, 'auth'],
+  [/(^|\/)services\/xpService(\.ts)?$/, 'xp'],
+  [/(^|\/)services\/leagueService(\.ts)?$/, 'league'],
+  [/categoryStreaks(\.ts)?$/, 'cat'],
+  [/(^|\/)winData(\.ts)?$/, 'win'],
+  [/(^|\/)services\/dataService(\.ts)?$/, 'data'],
+  [/(^|\/)services\/reviewService(\.ts)?$/, 'review'],
+];
+const plugin = {
+  name: 'reward-e2e-proof',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    if (source === 'virtual:rw-harness') return '\0rw-harness';
+    // a stand-in's own `export * from` reaches the real module
+    if (importer && importer.startsWith('\0rw-')) return null;
+    for (const [re, name] of STUB_OF) if (re.test(source)) return `\0rw-${name}`;
+    return null;
+  },
+  load(id) {
+    if (id === '\0rw-harness') return HARNESS;
+    if (id.startsWith('\0rw-')) return STUBS[id.slice(4)] ?? null;
+    return null;
+  },
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      if (!req.url?.startsWith('/rw-harness.html')) return next();
+      res.setHeader('Content-Type', 'text/html');
+      res.end(await server.transformIndexHtml(req.url, HTML));
+    });
+  },
+};
+
+// ── in-page instruments, installed before any app code runs ──
+const INSTRUMENTS = () => {
+  const W = window;
+  W.__sfx = []; W.__decoded = []; W.__phases = []; W.__cardReveal = {}; W.__canvasDraws = []; W.__domBalls = [];
+  W.__trackCanvas = false;
+  // a digit roller: an sr-only value beside aria-hidden columns that each hold a vertical digit strip
+  W.__odometers = (sel) => [...document.querySelectorAll(`${sel} .sr-only`)].filter((e) => {
+    const strip = e.nextElementSibling;
+    return !!strip && strip.getAttribute('aria-hidden') === 'true' && strip.querySelectorAll('.flex-col').length > 0;
+  }).length + document.querySelectorAll(`${sel} [data-testid*="odometer"]`).length;
+  W.__curStep = () => {
+    const g = document.querySelector('[data-testid="grand-finale"]');
+    if (g) return `G:${g.getAttribute('data-step')}`;
+    const v = document.querySelector('[data-testid="fitty-victory"]');
+    if (v) return `${v.getAttribute('data-kind')}:${v.getAttribute('data-step')}`;
+    if (document.querySelector('[data-testid="log-chest"]')) return 'logchest';
+    return 'home';
+  };
+  // which sound file each decoded buffer came from
+  const abUrl = new WeakMap();
+  const bufUrl = new WeakMap();
+  const oAB = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = async function arrayBuffer() { const ab = await oAB.call(this); try { abUrl.set(ab, this.url); } catch { /* */ } return ab; };
+  const BAC = W.BaseAudioContext || W.AudioContext;
+  if (BAC) {
+    const oDec = BAC.prototype.decodeAudioData;
+    BAC.prototype.decodeAudioData = function decodeAudioData(ab, ...rest) {
+      const url = abUrl.get(ab);
+      return Promise.resolve(oDec.call(this, ab, ...rest)).then((b) => { if (url && b) { bufUrl.set(b, url); W.__decoded.push(url); } return b; });
+    };
+    const oStart = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function start(...a) {
+      W.__sfx.push({ src: (this.buffer && bufUrl.get(this.buffer)) || 'buffer', t: performance.now(), step: W.__curStep() });
+      return oStart.apply(this, a);
+    };
+    const oOsc = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function start(...a) { W.__sfx.push({ src: 'synth', t: performance.now(), step: W.__curStep() }); return oOsc.apply(this, a); };
+  }
+  const oPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function play() {
+    if (this.tagName === 'AUDIO' || /\.mp3/.test(this.currentSrc || this.src || '')) W.__sfx.push({ src: this.currentSrc || this.src, t: performance.now(), step: W.__curStep() });
+    return oPlay.call(this);
+  };
+  // canvas draws (energy balls are painted on canvases), in page coordinates
+  for (const m of ['arc', 'drawImage']) {
+    const o = CanvasRenderingContext2D.prototype[m];
+    CanvasRenderingContext2D.prototype[m] = function draw(...a) {
+      if (W.__trackCanvas) {
+        try {
+          let x; let y;
+          if (m === 'arc') { [x, y] = a; } else if (a.length === 9) { x = a[5] + a[7] / 2; y = a[6] + a[8] / 2; } else if (a.length === 5) { x = a[1] + a[3] / 2; y = a[2] + a[4] / 2; } else { [, x, y] = a; }
+          const tr = this.getTransform();
+          const X = tr.a * x + tr.c * y + tr.e; const Y = tr.b * x + tr.d * y + tr.f;
+          const cv = this.canvas; const r = cv.getBoundingClientRect();
+          cv.__rwid ||= Math.random().toString(36).slice(2, 7);
+          const px = r.left + (X * r.width) / cv.width; const py = r.top + (Y * r.height) / cv.height;
+          if (r.width > 0 && r.height > 0 && Number.isFinite(px) && Number.isFinite(py)) W.__canvasDraws.push({ id: cv.__rwid, f: W.__frame, x: r.left + (X * r.width) / cv.width, y: r.top + (Y * r.height) / cv.height });
+        } catch { /* */ }
+      }
+      return o.apply(this, a);
+    };
+  }
+  // per-frame bookkeeping: frame counter, frame times, card reveals, DOM ball positions
+  W.__frame = 0; W.__ft = null;
+  let last = 0;
+  const tick = (now) => {
+    W.__frame += 1;
+    if (W.__ft && last) W.__ft.push(now - last);
+    last = now;
+    const cards = document.querySelector('[data-testid="win-summary-cards"]');
+    if (cards) {
+      const kind = document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-kind') || '?';
+      const rec = (W.__cardReveal[kind] ||= { seenAt: now, at: [] });
+      [...cards.children].forEach((c, i) => {
+        if (rec.at[i] != null) return;
+        const cs = getComputedStyle(c);
+        if (Number(cs.opacity) > 0.05 && c.getBoundingClientRect().width > 0) rec.at[i] = now;
+      });
+    }
+    if (W.__trackCanvas) {
+      document.querySelectorAll('[data-testid*="energy-ball"],[data-testid*="fly-ball"],[data-testid*="flying-orb"]').forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        W.__domBalls.push({ i, f: W.__frame, x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      });
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  // every data-phase / data-open change, timed (to line sounds up with impacts)
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'attributes' && (m.attributeName === 'data-phase' || m.attributeName === 'data-open' || m.attributeName === 'data-step')) {
+        W.__phases.push({ t: performance.now(), id: m.target.getAttribute('data-testid'), attr: m.attributeName, v: m.target.getAttribute(m.attributeName) });
+      }
+    }
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-open', 'data-step'] });
+  // every Rive asset whose artwork reached the screen (data-rive="playing": past Rive's splash, not the fallback)
+  W.__rivePlayed = [];
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.target.getAttribute('data-rive') === 'playing') W.__rivePlayed.push({ t: performance.now(), name: m.target.getAttribute('data-rive-name') });
+    }
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rive'] });
+};
+
+// ── colour helpers ──
+const toHex = (c) => {
+  if (!c) return null;
+  const s = String(c).trim().toLowerCase();
+  if (s.startsWith('#')) return s.length === 4 ? `#${[...s.slice(1)].map((x) => x + x).join('')}` : s.slice(0, 7);
+  const m = s.match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/);
+  if (!m) return null;
+  if (m[4] !== undefined && Number(m[4]) === 0) return null;
+  return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`;
+};
+const hsl = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255; const g = ((n >> 8) & 255) / 255; const b = (n & 255) / 255;
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b); const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min; const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  return { h, s, l };
+};
+const classOf = (hex) => {
+  const { h, s, l } = hsl(hex);
+  if (l < 0.08 || l > 0.97) return 'neutral';
+  if (s < 0.14 && l >= 0.4) return 'silver';
+  if (s < 0.14) return 'neutral';
+  if (h >= 15 && h < 39 && s > 0.3) return 'bronze';
+  if (h >= 39 && h < 58 && s > 0.55) return 'gold';
+  if (h >= 62 && h < 100 && s > 0.6) return 'lime';
+  if (h >= 160 && h < 200 && s > 0.35) return 'emerald';
+  if (h >= 255 && h < 300 && s > 0.35) return 'violet';
+  if (h >= 300 || h < 15) return 'red';
+  return 'other';
+};
+/** Every painted colour inside the elements matched by `sel`: SVG fills/strokes, gradient stops, CSS colours. */
+const colorsIn = (page, sel) => page.evaluate((s) => {
+  const out = [];
+  document.querySelectorAll(s).forEach((root) => {
+    root.querySelectorAll('*').forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (el instanceof SVGElement) {
+        for (const p of ['fill', 'stroke']) { const v = cs[p]; if (v && !v.startsWith('url') && v !== 'none') out.push(v); }
+        if (el.tagName.toLowerCase() === 'stop') out.push(cs.stopColor || el.getAttribute('stop-color'));
+      } else {
+        out.push(cs.backgroundColor);
+        const bg = cs.backgroundImage; if (bg && bg !== 'none') for (const m of bg.matchAll(/rgba?\([^)]+\)|#[0-9a-f]{3,8}/gi)) out.push(m[0]);
+      }
+    });
+  });
+  return out;
+}, sel).then((list) => list.map(toHex).filter(Boolean));
+
+/**
+ * Colours painted on the first canvas inside `sel` (the Rive crest): a grid of samples
+ * over the middle of the artwork, read through a copy so the Rive canvas is untouched.
+ */
+const canvasColorsIn = (page, sel) => page.evaluate((s) => {
+  const cv = document.querySelector(`${s} canvas`);
+  if (!cv || !cv.width || !cv.height) return [];
+  const N = 20;
+  const c = document.createElement('canvas'); c.width = N; c.height = N;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  // the medal disc: the middle 60% of the artboard
+  g.drawImage(cv, cv.width * 0.2, cv.height * 0.2, cv.width * 0.6, cv.height * 0.6, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data;
+  const out = [];
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) out.push(`rgb(${d[i]}, ${d[i + 1]}, ${d[i + 2]})`);
+  return out;
+}, sel).then((list) => list.map(toHex).filter(Boolean));
+/** Waits until the screen matched by `sel` has its art: the Rive artwork is playing, or it runs on its fallback. */
+const artReady = (page, sel, timeout = 12000) => page.waitForFunction((s) => {
+  const el = document.querySelector(s);
+  if (!el) return false;
+  const art = el.getAttribute('data-art');
+  return art === 'rive' || art === 'fallback';
+}, sel, { timeout }).then(() => page.getAttribute(sel, 'data-art')).catch(() => null);
+
+// ── server + browser ──
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+await vite.listen();
+const base = `http://127.0.0.1:${PORT}`;
+const launch = async () => {
+  const args = ['--autoplay-policy=no-user-gesture-required'];
+  const headless = !process.env.RW_HEADED;
+  for (const channel of ['chrome', 'msedge', undefined]) {
+    try { return await chromium.launch(channel ? { channel, headless, args } : { headless, args }); } catch { /* next */ }
+  }
+  throw new Error('no browser');
+};
+const browser = await launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await ctx.addInitScript(INSTRUMENTS);
+const page = await ctx.newPage();
+const consoleErrors = [];
+page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+const responses = [];
+page.on('response', (r) => { const u = r.url(); if (r.status() >= 400) consoleErrors.push(`HTTP ${r.status()} ${u}`); if (/\/(sounds|animations)\//.test(u)) responses.push({ url: u, status: r.status() }); });
+
+await page.goto(`${base}/rw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }).catch((e) => {
+  console.error(`${C.r}harness did not load${C.x}: ${consoleErrors.join(' | ') || e.message}`);
+  process.exit(2);
+});
+await page.waitForSelector('[data-testid="rw-home"]', { timeout: 30000 }).catch(() => {
+  console.error(`${C.r}Home did not render${C.x}: ${consoleErrors.join(' | ').slice(0, 1500)}`);
+  process.exit(2);
+});
+await sleep(1500);
+
+// ── helpers that drive the screens ──
+const stepNow = () => page.evaluate(() => window.__curStep());
+const ctaSel = (grand) => (grand ? '[data-testid="grand-cta"]' : '[data-testid="fitty-victory-cta"]');
+const ctaState = (grand) => page.evaluate((sel) => {
+  const b = document.querySelector(sel);
+  if (!b) return { present: false };
+  const r = b.getBoundingClientRect();
+  let op = 1;
+  for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+  const onScreen = r.bottom <= innerHeight + 2 && r.top >= 0;
+  return { present: true, text: b.textContent.trim(), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', opacity: op, onScreen, usable: !b.disabled && op > 0.9 && onScreen && r.height > 30 };
+}, ctaSel(grand));
+const clickCta = async (grand, timeout = 9000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    const s = await ctaState(grand);
+    if (s.usable) {
+      // a real tap at the button's centre (the stage may also listen for background taps)
+      const box = await page.locator(ctaSel(grand)).first().boundingBox();
+      if (box) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return s.text; }
+    }
+    await sleep(120);
+  }
+  return null;
+};
+/** A point on the stage background that is not a button. */
+const backgroundPoint = (rootSel) => page.evaluate((sel) => {
+  const root = document.querySelector(sel);
+  if (!root) return null;
+  const r = root.getBoundingClientRect();
+  const tries = [[0.06, 0.5], [0.94, 0.5], [0.06, 0.3], [0.94, 0.3], [0.5, 0.16], [0.06, 0.7]];
+  for (const [fx, fy] of tries) {
+    const x = r.left + r.width * fx; const y = r.top + r.height * fy;
+    const el = document.elementFromPoint(x, y);
+    if (el && root.contains(el) && !el.closest('button,a,[role="button"]')) return { x, y };
+  }
+  return null;
+}, rootSel);
+const frameStats = (deltas) => {
+  const d = [...deltas].filter((x) => x > 0 && x < 1000).sort((a, b) => a - b);
+  if (!d.length) return { n: 0, p95: NaN, dropped: NaN };
+  const p95 = d[Math.min(d.length - 1, Math.floor(d.length * 0.95))];
+  const dropped = (d.filter((x) => x > 20).length / d.length) * 100;
+  return { n: d.length, p95: Math.round(p95 * 10) / 10, dropped: Math.round(dropped * 10) / 10 };
+};
+const startFrames = () => page.evaluate(() => { window.__ft = []; });
+const stopFrames = () => page.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; });
+const flightPaths = async () => {
+  const { draws, dom } = await page.evaluate(() => ({ draws: window.__canvasDraws, dom: window.__domBalls }));
+  const paths = new Map();
+  // canvas: the i-th draw call of a canvas in each frame is one particle
+  const perFrame = new Map();
+  for (const d of draws) {
+    const k = `${d.id}:${d.f}`;
+    const n = perFrame.get(k) ?? 0;
+    perFrame.set(k, n + 1);
+    const key = `c${d.id}:${n}`;
+    if (!paths.has(key)) paths.set(key, []);
+    paths.get(key).push(d);
+  }
+  for (const d of dom) { const key = `d${d.i}`; if (!paths.has(key)) paths.set(key, []); paths.get(key).push(d); }
+  const out = [];
+  for (const [key, pts] of paths) {
+    if (pts.length < 5) continue;
+    const a = pts[0]; const b = pts[pts.length - 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 80) continue;
+    let dev = 0;
+    for (const p of pts) dev = Math.max(dev, Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len);
+    out.push({ key, len: Math.round(len), dev: Math.round(dev), endX: Math.round(b.x), endY: Math.round(b.y), n: pts.length });
+  }
+  return out.sort((p, q) => q.len - p.len);
+};
+const resetFlights = () => page.evaluate(() => { window.__canvasDraws = []; window.__domBalls = []; window.__trackCanvas = true; });
+const stopFlights = () => page.evaluate(() => { window.__trackCanvas = false; });
+/** The top-right Energy meter: a test id if there is one, else a number at the top right. */
+const meterValue = () => page.evaluate(() => {
+  const byId = document.querySelector('[data-testid*="energy-meter"],[data-testid*="energy-pill"],[data-testid*="energy-counter"],[data-testid*="meter"]');
+  const valueOf = (e) => (e.querySelector('.sr-only')?.textContent ?? e.textContent ?? '');
+  const pick = byId ? [byId] : [...document.querySelectorAll('[data-testid="fitty-victory"] .sr-only,[data-testid="grand-finale"] .sr-only')].map((e) => e.parentElement).filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.top < 110 && r.left > innerWidth * 0.45 && /^\s*[\d,.]+\s*$/.test(valueOf(e));
+  });
+  const el = pick[0];
+  if (!el) return null;
+  const n = Number(String(valueOf(el)).replace(/[^\d]/g, ''));
+  const r = el.getBoundingClientRect();
+  return { value: Number.isFinite(n) ? n : null, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), testid: el.getAttribute('data-testid') };
+});
+const noRewardOnScreen = async (ms) => {
+  const t0 = Date.now(); const seen = new Set();
+  while (Date.now() - t0 < ms) { const s = await stepNow(); if (s !== 'home') seen.add(s); await sleep(150); }
+  return [...seen];
+};
+
+const flameSamples = [];
+const flameFrom = new Map();
+const sampleFlames = async () => { for (const sel of ['[data-testid^="cat-flame-"]', '[data-testid="master-ignite"]', '[data-testid="grand-super-flame"]']) for (const c of await colorsIn(page, sel)) { flameSamples.push(c); flameFrom.set(c, sel); } };
+const rivOnDisk = Object.fromEntries(RIVS.map((n) => [n, existsSync(`public/animations/${n}.riv`)]));
+const soundsOnDisk = Object.fromEntries(SOUNDS.map((n) => [n, existsSync(`public/sounds/${n}.mp3`) ? statSync(`public/sounds/${n}.mp3`).size : 0]));
+
+/**
+ * Plays one activity flow to its end. Records every step seen; on request, taps the
+ * background on a step to test tap-to-skip; measures the stat-card stagger and frames.
+ */
+const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
+  const seen = [];
+  const res = { kind, seen, skip: null, frames: null, flights: [], meter: [], badge: null, cats: null, odometer: {}, tracker: null };
+  const t0 = Date.now();
+  await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 20000 }).catch(() => {});
+  if (frames) await startFrames();
+  let lastStep = null; let stuck = 0;
+  while (Date.now() - t0 < 90000) {
+    const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step', { timeout: 1000 }).catch(() => null);
+    if (step === null) { if (lastStep !== null) break; await sleep(200); continue; }
+    if (step !== lastStep) {
+      seen.push(step); lastStep = step; stuck = 0;
+      dbg(kind, 'step', step);
+      if (step === 'summary') {
+        if (skipOn === 'summary') {
+          const before = await ctaState(false);
+          const pt = await backgroundPoint('[data-testid="fitty-victory"]');
+          if (pt) await page.mouse.click(pt.x, pt.y);
+          await sleep(150);
+          const after = await ctaState(false);
+          const cards1 = await page.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
+          await sleep(700);
+          const cards2 = await page.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
+          res.skip = { step, pt, before, after, settled: cards1.length > 0 && cards1.join() === cards2.join() && cards1.every((c) => Number(c.split('|')[0]) > 0.95) };
+        } else {
+          await sleep(1800);
+        }
+        if (frames) res.frames = frameStats(await stopFrames());
+        res.odometer.summary = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="win-summary"]');
+        // Fitty is the Rive mascot: stay on the summary until his artwork is on screen (Rive's splash
+        // runs first), so the run proves he plays. CONTINUE itself never waits for him.
+        if (rivOnDisk.mascot_celebrate) {
+          res.fitty = await page.waitForSelector('[data-rive-name="mascot_celebrate"][data-rive="playing"]', { timeout: 9000 }).then(() => 'rive').catch(() => 'not seen');
+          await sleep(900); // his celebrate jump
+        }
+      }
+      if (step === 'catStreak') {
+        await sleep(1400);
+        await sampleFlames();
+        res.odometer.catStreak = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="cat-streak"]');
+        res.tracker = await page.evaluate(() => {
+          const w = document.querySelector('[data-testid="cat-week"]');
+          if (!w) return null;
+          const txt = (w.textContent || '').replace(/\s+/g, '');
+          return { items: w.children.length, letters: txt, todayDone: !!w.querySelector('[data-today="true"][data-done="true"],[data-state="done"]:last-child,[data-testid*="check"]') };
+        });
+      }
+      if (step === 'badge') {
+        // the beats start when the crest is on screen (after Rive's splash); a milestone cracks the old shell first
+        const art = await artReady(page, '[data-testid="badge-screen"]');
+        await sleep(2200);
+        const colors = art === 'rive'
+          ? await canvasColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
+          : await colorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]');
+        const classes = {}; for (const c of colors) { const k = classOf(c); classes[k] = (classes[k] || 0) + 1; }
+        const cta = await ctaState(false);
+        res.badge = { art, colors: [...new Set(colors)], classes, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
+      }
+      if (step === 'quest') {
+        res.meter.push({ at: 'quest-start', m: await meterValue() });
+        if (skipOn === 'quest') {
+          const before = await ctaState(false);
+          const pt = await backgroundPoint('[data-testid="fitty-victory"]');
+          if (pt) await page.mouse.click(pt.x, pt.y);
+          await sleep(200);
+          res.skip = { step, pt, before, after: await ctaState(false), settled: true };
+        }
+        if (frames) await startFrames();
+      }
+    }
+    // drive on
+    if (step === 'clip') { await sleep(500); stuck += 1; if (stuck > 30) { await clickCta(false, 2000); } continue; }
+    if (step === 'quest') {
+      const s = await ctaState(false);
+      if (!s.usable) { await sleep(150); stuck += 1; if (stuck > 120) break; continue; }
+      const label = s.text;
+      if (/claim|continue/i.test(label) && !/tap/i.test(label)) {
+        await resetFlights();
+        await clickCta(false);
+        for (let i = 0; i < 30; i += 1) { await sleep(150); res.meter.push({ at: `fly${i}`, m: await meterValue() }); if (!(await page.$('[data-testid="fitty-victory"]'))) break; }
+        await stopFlights();
+        res.flights = await flightPaths();
+        if (frames) res.frames = { ...(res.frames || {}), chest: frameStats(await stopFrames()) };
+        continue;
+      }
+      await clickCta(false); await sleep(450);
+      continue;
+    }
+    const clicked = await clickCta(false, 8000);
+    if (!clicked) { stuck += 1; if (stuck > 3) break; }
+    await sleep(650);
+  }
+  res.cats = await page.evaluate((k) => window.__cardReveal[k] || null, kind);
+  res.closed = !(await page.$('[data-testid="fitty-victory"]'));
+  return res;
+};
+
+const reportFlow = (r, label) => {
+  const flow = r.seen.filter((s) => s !== 'clip');
+  check(`${label}: screens 1-4 run in order (summary > category streak > badge > quest chest)`, flow.join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > ') || 'nothing');
+  // stagger
+  const at = r.cats?.at ?? [];
+  const gaps = at.slice(1).map((t, i) => (t != null && at[i] != null ? Math.round(t - at[i]) : null));
+  check(`${label}: 3 stat cards`, at.length === 3, `cards ${at.length}`);
+  if (r.skip?.step === 'summary') skip(`${label}: stat cards cascade ~90 ms apart`, 'this run skipped the summary on purpose (tap-to-skip test)');
+  else check(`${label}: stat cards cascade ~90 ms apart (60-140 ms), never together`, gaps.length === 2 && gaps.every((g) => g != null && g >= 60 && g <= 140), `gaps ${JSON.stringify(gaps)}`);
+  check(`${label}: summary numbers use an odometer roller`, (r.odometer.summary ?? 0) > 0, `odometer els ${r.odometer.summary ?? 0}`);
+  check(`${label}: category streak rolls on an odometer`, (r.odometer.catStreak ?? 0) > 0, `odometer els ${r.odometer.catStreak ?? 0}`);
+  check(`${label}: 7-day tracker (M T W T F S S) is on the category streak screen`, !!r.tracker && r.tracker.items >= 7, JSON.stringify(r.tracker));
+  // badge
+  const want = MEDAL_FOR(CAT_COUNT[r.kind]);
+  const cls = r.badge?.classes ?? {};
+  const medalOk = want === 'diamond' ? (cls.gold > 0 && cls.violet > 0) : (cls[want] ?? 0) >= 2;
+  check(`${label}: badge wears the ${want} medal colour (streak ${CAT_COUNT[r.kind]})`, medalOk, `${JSON.stringify(cls)} ${(r.badge?.colors ?? []).slice(0, 8).join(' ')}`);
+  check(`${label}: badge button reads EQUIP & CONTINUE`, /equip\s*&\s*continue/i.test(r.badge?.cta ?? ''), r.badge?.cta ?? 'none');
+  // flights + meter
+  const best = r.flights[0];
+  check(`${label}: energy balls fly from the chest (a moving ball was drawn)`, !!best, `${r.flights.length} paths`);
+  check(`${label}: ...along a curved (Bezier) arc, not a straight line`, !!best && best.dev > 15, best ? `max deviation ${best.dev}px over ${best.len}px` : 'no path');
+  const m0 = r.meter.find((x) => x.m)?.m; const m1 = [...r.meter].reverse().find((x) => x.m)?.m;
+  check(`${label}: ...into the top-right Energy meter`, !!best && !!m0 && Math.hypot(best.endX - m0.x, best.endY - m0.y) < 70, best && m0 ? `ball ends ${best.endX},${best.endY}; meter ${m0.x},${m0.y}` : `meter ${JSON.stringify(m0)}`);
+  check(`${label}: the meter value goes up as they land`, !!m0 && !!m1 && m1.value > m0.value, `${m0?.value} -> ${m1?.value}`);
+  check(`${label}: the flow closes after the chest`, r.closed);
+};
+
+// ════════════════════════════════════════════════════════════════════════
+section('Mission 1: workout 1/1');
+await page.evaluate(() => window.__do.workout());
+const w = await runFlow('workout', { skipOn: 'summary', frames: true });
+reportFlow(w, 'workout');
+check('tap-anywhere-to-skip (summary): the background tap hit the stage, not a button', !!w.skip?.pt, JSON.stringify(w.skip?.pt));
+check('tap-anywhere-to-skip (summary): CONTINUE is usable within 150 ms of the tap', !!w.skip?.after?.usable, `before ${JSON.stringify(w.skip?.before)} after ${JSON.stringify(w.skip?.after)}`);
+check('tap-anywhere-to-skip (summary): the cards are at their settled state at once', !!w.skip?.settled);
+check('...and the skip is real: CONTINUE was not usable yet before the tap', w.skip?.before?.usable === false, JSON.stringify(w.skip?.before));
+check('Screen 5: back on Home after mission 1 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
+check('Screen 5: Home shows the workout done crest', await page.evaluate(() => document.querySelectorAll('[data-testid="rw-home"] [data-testid="mission-badge"]').length >= 1));
+
+section('Mission 2: meals 1/3, 2/3 (must stay quiet), 3/3');
+await page.evaluate(() => window.__do.meal(1));
+const quiet1 = await noRewardOnScreen(4500);
+check('meal 1 of 3: no reward screen and no chest', quiet1.length === 0, quiet1.join(', ') || 'quiet');
+// close anything that did open, so the rest of the run can go on
+for (let i = 0; i < 12 && (await stepNow()) !== 'home'; i += 1) { await page.locator('[data-testid="log-chest"] button').last().click({ timeout: 1500 }).catch(() => {}); await sleep(600); }
+await page.evaluate(() => window.__do.meal(2));
+const quiet2 = await noRewardOnScreen(4500);
+check('meal 2 of 3: no reward screen and no chest', quiet2.length === 0, quiet2.join(', ') || 'quiet');
+for (let i = 0; i < 12 && (await stepNow()) !== 'home'; i += 1) { await page.locator('[data-testid="log-chest"] button').last().click({ timeout: 1500 }).catch(() => {}); await sleep(600); }
+await page.evaluate(() => window.__do.meal(3));
+await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 15000 }).catch(() => {});
+check('meal 3 of 3: the meal flow starts', !!(await page.$('[data-testid="fitty-victory"][data-kind="meal"]')), await stepNow());
+const m = await runFlow('meal', { skipOn: 'quest' });
+reportFlow(m, 'meal');
+check('tap-anywhere-to-skip (quest chest): CONTINUE/claim is usable within 200 ms', !!m.skip?.after?.usable, `before ${JSON.stringify(m.skip?.before)} after ${JSON.stringify(m.skip?.after)}`);
+check('Screen 5: back on Home after mission 2 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
+
+section('Mission 3: steps (partial must stay quiet), then the goal');
+await page.evaluate(() => window.__do.steps(4200));
+const quiet3 = await noRewardOnScreen(4000);
+check('steps 4,200 / 8,000: no reward screen', quiet3.length === 0, quiet3.join(', ') || 'quiet');
+await page.evaluate(() => window.__do.steps(8500));
+await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 20000 }).catch(() => {});
+check('steps 8,500 / 8,000: the steps flow starts (from Home\'s own goal watcher)', !!(await page.$('[data-testid="fitty-victory"][data-kind="steps"]')), await stepNow());
+const s = await runFlow('steps', { frames: true });
+reportFlow(s, 'steps');
+check('frame timing, steps summary: p95 <= 16.7 ms', s.frames?.p95 <= 16.7, JSON.stringify(s.frames));
+check('frame timing, workout summary: p95 <= 16.7 ms', w.frames?.p95 <= 16.7, JSON.stringify(w.frames));
+
+// ════════════════════════════════════════════════════════════════════════
+section('Grand Finale');
+await page.waitForSelector('[data-testid="grand-finale"]', { timeout: 15000 }).catch(() => {});
+check('the 3rd mission skips Home and opens the Grand Finale', !!(await page.$('[data-testid="grand-finale"]')), await stepNow());
+const grand = { seen: [] };
+if (await page.$('[data-testid="grand-finale"]')) {
+  // G1
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="lockup"]', { timeout: 5000 }).catch(() => {});
+  grand.seen.push('lockup');
+  const g1before = await ctaState(true);
+  const pt = await backgroundPoint('[data-testid="grand-finale"]');
+  if (pt) await page.mouse.click(pt.x, pt.y);
+  await sleep(150);
+  const g1after = await ctaState(true);
+  const g1 = await page.evaluate(() => ({
+    title: document.querySelector('[data-testid="grand-finale"] h2')?.textContent?.trim(),
+    crests: [...document.querySelectorAll('[data-testid="grand-lockup"] [data-testid^="crest-"]')].map((e) => e.getAttribute('data-testid')),
+    flame: !!document.querySelector('[data-testid="grand-super-flame"]'),
+  }));
+  await sampleFlames();
+  check('G1: "ALL DAILY MISSIONS COMPLETE!"', g1.title === 'ALL DAILY MISSIONS COMPLETE!', g1.title);
+  check('G1: three category badges plus the Trifecta Crown Shield', ['crest-workout', 'crest-meal', 'crest-steps', 'crest-trifecta'].every((c) => g1.crests.includes(c)), g1.crests.join(' '));
+  check('G1: the Master flame is in its completed (Super) state', g1.flame);
+  check('G1: tap-anywhere-to-skip unlocks OPEN GRAND CHEST at once', g1after.usable && /open grand chest/i.test(g1after.text ?? ''), `before ${JSON.stringify(g1before)} after ${JSON.stringify(g1after)}`);
+  check('G1: ...and that skip is real (the button was still on its way)', g1before.usable === false, JSON.stringify(g1before));
+  // G2
+  await clickCta(true);
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="chest"]', { timeout: 6000 }).catch(() => {});
+  grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
+  await startFrames();
+  const meterG0 = await meterValue();
+  // the chest drops (after Rive's splash), then is tapped open (or opens by itself)
+  grand.art = await artReady(page, '[data-testid="grand-chest"]');
+  await page.waitForSelector('[data-testid="grand-chest"][data-phase="ready"]', { timeout: 6000 }).catch(() => {});
+  await sleep(300);
+  await page.locator('[data-testid="grand-chest"]').click({ timeout: 2000 }).catch(() => {});
+  let g2 = null;
+  for (let i = 0; i < 40; i += 1) {
+    const st = await ctaState(true);
+    if (st.usable && /claim rewards/i.test(st.text ?? '')) { g2 = st; break; }
+    await sleep(200);
+  }
+  const chestFrames = frameStats(await stopFrames());
+  const g2c = await page.evaluate(() => document.querySelector('[data-testid="grand-chest"]')?.textContent ?? '');
+  check('G2: CLAIM REWARDS appears once the chest is open', !!g2, g2?.text ?? 'never');
+  check('G2: +100 Energy is shown', /\+\s*100/.test(g2c), g2c.slice(0, 80));
+  const potion = await colorsIn(page, '[data-testid="potion-icon"]');
+  const pcls = {}; for (const c of potion) { const k = classOf(c); pcls[k] = (pcls[k] || 0) + 1; }
+  check('G2: the 2x XP potion is there', potion.length > 0, `${potion.length} colours`);
+  check('G2: potion is lime liquid with a gold cap (owner), no purple', (pcls.lime ?? 0) > 0 && (pcls.gold ?? 0) > 0 && !pcls.violet, JSON.stringify(pcls));
+  check('frame timing, Grand Chest drop + open: p95 <= 16.7 ms', chestFrames.p95 <= 16.7, JSON.stringify(chestFrames));
+  // chest_open lines up with the lid
+  const phases = await page.evaluate(() => window.__phases.filter((p) => p.id === 'grand-chest'));
+  const openPhase = phases.find((p) => /open|burst|pop|reveal/i.test(p.v ?? ''));
+  const sfxNow = await page.evaluate(() => window.__sfx);
+  const openSnd = sfxNow.find((x) => /chest_open/.test(x.src) && x.step === 'G:chest');
+  check('G2: chest_open.mp3 fires on the lid-burst frame (within 50 ms)', !!openPhase && !!openSnd && Math.abs(openSnd.t - openPhase.t) <= 50,
+    openPhase && openSnd ? `delta ${Math.round(openSnd.t - openPhase.t)} ms (phase "${openPhase.v}")` : `phases ${phases.map((p) => p.v).join('>')}; sound ${openSnd ? 'yes' : 'no'}`);
+  // claim -> balls fly
+  await resetFlights();
+  await clickCta(true);
+  const meterSeries = [];
+  for (let i = 0; i < 25; i += 1) { await sleep(120); meterSeries.push(await meterValue()); }
+  await stopFlights();
+  const gf = await flightPaths();
+  const meterG1 = [...meterSeries].reverse().find(Boolean);
+  check('G2: energy balls fly on CLAIM REWARDS', gf.length > 0, `${gf.length} paths`);
+  check('G2: ...along a curved Bezier arc', gf[0]?.dev > 15, gf[0] ? `deviation ${gf[0].dev}px over ${gf[0].len}px` : 'none');
+  check('G2: ...into the top-right Energy meter (where it sits once settled)', !!gf[0] && !!meterG1 && Math.hypot(gf[0].endX - meterG1.x, gf[0].endY - meterG1.y) < 70, gf[0] && meterG1 ? `${gf[0].endX},${gf[0].endY} vs ${meterG1.x},${meterG1.y}` : JSON.stringify(meterG1));
+  check('G2: the meter rolls up by 100', !!meterG0 && !!meterG1 && meterG1.value - meterG0.value === 100, `${meterG0?.value} -> ${meterG1?.value}`);
+  // G3
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="boost"]', { timeout: 6000 }).catch(() => {});
+  grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
+  const g3 = await page.evaluate(() => document.querySelector('[data-testid="grand-boost"]')?.textContent ?? '');
+  check('G3: "2x XP BOOST ACTIVATED!" with 30 minutes of double XP', /2x XP BOOST ACTIVATED!/.test(g3) && /30/.test(g3), g3.slice(0, 120));
+  const boostColors = await colorsIn(page, '[data-testid="grand-boost"]');
+  check('G3: the boost bottle is lime/gold, no purple', !boostColors.some((c) => classOf(c) === 'violet'), [...new Set(boostColors)].slice(0, 8).join(' '));
+  await sleep(900);
+  await clickCta(true);
+  // G4
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="league"]', { timeout: 6000 }).catch(() => {});
+  grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
+  const myRow = () => page.evaluate(() => {
+    const you = [...document.querySelectorAll('[data-testid="grand-league"] span')].find((e) => e.children.length === 0 && (e.textContent || '').trim() === 'You');
+    const r = (you?.closest('.relative') ?? you)?.getBoundingClientRect();
+    return r ? Math.round(r.top) : null;
+  });
+  for (let i = 0; i < 40 && (await myRow()) === null; i += 1) await sleep(50);
+  const y0 = await myRow();
+  await sleep(3200);
+  const y1 = await myRow();
+  const g4 = await page.evaluate(() => ({ text: document.querySelector('[data-testid="grand-league"]')?.textContent ?? '', line: !!document.querySelector('[data-testid="grand-promotion-line"]') }));
+  const chime = (await page.evaluate(() => window.__sfx)).some((x) => x.step === 'G:league');
+  check('G4: the league board with the PROMOTION ZONE line', g4.line && /PROMOTION ZONE/i.test(g4.text), g4.line ? 'line' : 'no line');
+  check('G4: +100 Bonus XP', /\+\s*100/.test(g4.text), g4.text.slice(0, 100));
+  check('G4: the user\'s row climbs past competitors', y0 != null && y1 != null && y1 < y0 - 20, `${y0} -> ${y1}`);
+  check('G4: a chime plays on the league screen', chime);
+  await clickCta(true);
+  await page.waitForSelector('[data-testid="grand-finale"]', { state: 'detached', timeout: 8000 }).catch(() => {});
+  // G5
+  await sleep(1200);
+  const g5 = await page.evaluate(() => ({
+    banner: document.querySelector('[data-testid="perfect-trifecta"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null,
+    crests: document.querySelectorAll('[data-testid="rw-home"] [data-testid="mission-badge"]').length,
+  }));
+  check('G1-G4 ran in order', grand.seen.join(' > ') === 'lockup > chest > boost > league', grand.seen.join(' > '));
+  check('G5: back on the Perfect Day Home', (await stepNow()) === 'home', await stepNow());
+  check(`G5: footer banner reads exactly "${BANNER}"`, g5.banner === BANNER, g5.banner ?? 'none');
+  check('G5: all three missions show their done crest', g5.crests >= 3, `${g5.crests}`);
+}
+
+// ════════════════════════════════════════════════════════════════════════
+section('Sounds (public/sounds)');
+const sfxAll = await page.evaluate(() => window.__sfx);
+const decoded = await page.evaluate(() => window.__decoded);
+const WHERE = {
+  card_pop: /:summary$/, flame_ignite: /:catStreak$/, badge_clang: /:badge$/,
+  chest_shake: /(:quest|^G:chest)$/, chest_open: /(:quest|^G:chest)$/, energy_collect: /(:quest|^G:chest)$/,
+};
+for (const n of SOUNDS) {
+  const req = responses.find((r) => r.url.includes(`/sounds/${n}.mp3`));
+  check(`${n}.mp3 is on disk`, soundsOnDisk[n] > 0, soundsOnDisk[n] ? `${soundsOnDisk[n]} B` : 'missing');
+  check(`${n}.mp3 is requested and decoded`, !!req && req.status < 400 && decoded.some((u) => u.includes(`/sounds/${n}.mp3`)), req ? `HTTP ${req.status}` : 'not requested');
+  const plays = sfxAll.filter((x) => x.src.includes(`/sounds/${n}.mp3`)).map((x) => x.step);
+  check(`${n}.mp3 plays at its moment`, plays.some((st) => WHERE[n].test(st)), plays.length ? [...new Set(plays)].join(', ') : 'never played');
+}
+const preloaded = SOUNDS.filter((n) => decoded.some((u) => u.includes(`/sounds/${n}.mp3`)));
+check('all six are decoded before the first celebration ends (preloaded)', preloaded.length === 6, `${preloaded.length}/6`);
+
+section('Rive state machines (public/animations)');
+for (const n of RIVS) {
+  if (!rivOnDisk[n]) { skip(`${n}.riv loads and runs its state machine`, 'no published .riv yet (needs rive login + --publish)'); continue; }
+  const req = responses.find((r) => r.url.includes(`/animations/${n}.riv`));
+  check(`${n}.riv is requested`, !!req && req.status < 400, req ? `HTTP ${req.status}` : 'not requested');
+}
+const rivePlayed = await page.evaluate(() => window.__rivePlayed ?? []).catch(() => []);
+for (const n of RIVS) {
+  if (!rivOnDisk[n]) continue;
+  const hits = rivePlayed.filter((x) => x.name === n);
+  check(`${n}.riv artwork plays on screen (past the splash, not the fallback)`, hits.length > 0, `${hits.length} mount(s)`);
+}
+if (rivOnDisk.badge_crest) check('the badge screens ran on the Rive crest', [w, m, s].every((r) => r.badge?.art === 'rive'), [w, m, s].map((r) => `${r.kind}:${r.badge?.art}`).join(' '));
+if (rivOnDisk.reward_chest) check('the Grand Chest ran on the Rive chest', grand.art === 'rive', String(grand.art));
+const rivErrors = consoleErrors.filter((e) => /rive|\.riv|wasm/i.test(e));
+check('no Rive/wasm errors in the console', rivErrors.length === 0, rivErrors[0]);
+if (RIVS.some((n) => !rivOnDisk[n])) {
+  check('fallback art rendered where a .riv is missing (badge crest, chest drawn)', w.badge?.colors?.length > 0 && grand.seen.includes('chest'), `badge colours ${w.badge?.colors?.length ?? 0}`);
+}
+
+section('Flame colours (unchanged since ' + BASE_REV + ')');
+{
+  // the category flame and the master flame, rendered once more on their own screens
+  const flameHex = new Set();
+  for (const sel of ['[data-testid^="cat-flame-"]', '[data-testid="master-ignite"]', '[data-testid="grand-super-flame"]']) {
+    (await colorsIn(page, sel)).forEach((c) => flameHex.add(c));
+  }
+  // the screens are gone by now: colours were sampled during the run instead
+  const sampled = [...flameHex, ...flameSamples];
+  if (!sampled.length) {
+    check('flame colours sampled during the run', false, 'no flame on screen when sampled (see runFlow)');
+  } else {
+    const off = sampled.filter((c) => !baseFlameHex.has(c) && classOf(c) !== 'neutral');
+    check('every flame colour is one the flame already had', off.length === 0, off.length ? `new: ${[...new Set(off)].map((c) => `${c} in ${flameFrom.get(c) ?? '?'}`).join(' ')}` : `${sampled.length} colours`);
+  }
+}
+
+section('Console');
+const errs = consoleErrors.filter((e) => !/Download the React DevTools/.test(e));
+const httpErr = errs.filter((e) => e.startsWith('HTTP '));
+if (httpErr.length) console.log(`  ${C.d}failed requests: ${[...new Set(httpErr)].join(' | ')}${C.x}`);
+check('zero console errors across the whole day', errs.length === 0, errs.length ? `${errs.length}: ${errs.slice(0, 3).join(' | ').slice(0, 300)}` : 'none');
+check('every server reward was claimed once (15, 20, 25, Grand Chest)', await page.evaluate(() => (window.__claims || []).join(',')) === 'workout,meal,steps,trifecta',
+  await page.evaluate(() => (window.__claims || []).join(',')));
+
+await browser.close();
+await vite.close();
+console.log(`\n${failCount ? C.r : C.g}${passCount}/${passCount + failCount} passed${C.x}${skipCount ? ` ${C.y}(${skipCount} skipped)${C.x}` : ''}`);
+if (fails.length) console.log(`${C.d}failing: ${fails.join(' | ')}${C.x}`);
+process.exit(failCount ? 1 : 0);

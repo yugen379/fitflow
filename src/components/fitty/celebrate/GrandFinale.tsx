@@ -9,9 +9,9 @@
 // Every reward number comes from claimTrifecta; if the server cannot pay right
 // now, the chest says so and offers a retry instead of showing made-up numbers.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useAnimationControls } from 'motion/react';
 import { fireConfetti, warmConfetti } from './confettiWorker';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Flame, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBackHandler } from '../../../lib/backButton';
 import { buzz } from '../../../lib/haptics';
@@ -19,40 +19,47 @@ import { t } from '../../../i18n/i18n';
 import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
 import { FittyVideo } from '../FittyVideo';
-import { tierForStreak, tierSuitFilter } from '../fittyTier';
+import { TIER_VISUALS, tierForStreak, tierSuitFilter } from '../fittyTier';
 import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
 import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
 import { GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
+import { warmRive } from './rive/RiveAsset';
 import { LeagueSurge } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
+import { isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
+import { Odometer } from './Odometer';
 
 // avoid-ai-design-ignore: M1 M4 (fly-in, snap and fireworks are the owner's brief)
 
 const GOLD = '#FFD700';
 const WHITE = '#FFFFFF';
-const POP = { type: 'spring', stiffness: 420, damping: 17, mass: 0.8 } as const;
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
+/** The crown has burst and settled and the last firework (CROWN_MS + 800, ~2.3 s of particles) has fallen: the lockup is still. */
+const LOCKUP_SETTLE_MS = 4300;
 
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** The master daily streak flame in its Super state: a gold outer flame around the tier core. */
+/**
+ * The master daily streak flame in its completed state, in the flame's own colours: the
+ * flickering Flame and the day count in the tier's energy colour (fittyTier), exactly as
+ * the existing flame (owner: no gold or any other recolour). It grows in on the crown's
+ * beat with the owner pop.
+ */
 const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, still }) => {
-  const core = tierForStreak(streak) === 'spark' ? '#9DFF00' : tierForStreak(streak) === 'blaze' ? '#C4122F' : tierForStreak(streak) === 'frost' ? '#0FA3A8' : '#A855F7';
+  const ink = TIER_VISUALS[tierForStreak(streak)].energyDark;
   return (
     <motion.div className="flex items-center gap-2" data-testid="grand-super-flame"
-      initial={still ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...POP, delay: still ? 0 : CROWN_MS / 1000 }}>
-      <motion.svg width="34" height="42" viewBox="0 0 34 42" aria-hidden="true"
-        animate={still ? undefined : { scaleY: [1, 1.08, 0.96, 1], scaleX: [1, 0.96, 1.04, 1] }}
-        transition={still ? undefined : { duration: 0.9, repeat: Infinity }} style={{ originY: 1 }}>
-        <path d="M17 1 C22 10 33 16 33 27 C33 36 26 41 17 41 C8 41 1 36 1 27 C1 19 7 15 10 8 C12 14 14 15 16 15 C15 10 15 5 17 1 Z" fill={GOLD} />
-        <path d="M17 17 C20 22 26 25 26 31 C26 36 22 39 17 39 C12 39 8 36 8 31 C8 26 12 24 14 20 C15 23 16 24 17 24 Z" fill={core} />
-      </motion.svg>
+      initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: still ? 1 : [0.8, 1.12, 1], opacity: 1 }}
+      transition={still ? { duration: 0 } : { scale: { duration: 0.42, times: [0, 0.55, 1], ease: [physOut, physOut], delay: CROWN_MS / 1000 + 0.1 }, opacity: springAt(CROWN_MS / 1000 + 0.1) }}>
+      <Flame size={34} aria-hidden="true" className="ff-flicker" style={{ color: ink }} fill="currentColor" />
       <div className="leading-none">
-        <p className="font-display text-2xl font-extrabold tabular-nums" style={{ color: GOLD }}>{streak}</p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: WHITE }}>{t('Super Streak')}</p>
+        <p className="font-display text-2xl font-extrabold tabular-nums" style={{ color: ink }}>
+          <Odometer value={streak} from={Math.max(0, streak - 1)} delay={CROWN_MS / 1000 + 0.2} calm={still} />
+        </p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: ink }}>{t('Super Streak')}</p>
       </div>
     </motion.div>
   );
@@ -60,34 +67,43 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
 
 const fireworks = (): (() => void) => {
   const ids: number[] = [];
-  const shot = (x: number, y: number) => fireConfetti({ particleCount: 46, spread: 360, startVelocity: 26, gravity: 0.7, ticks: 160,
-    colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.8, shapes: ['circle'], disableForReducedMotion: true });
-  [[0.25, 0.25, 0], [0.75, 0.2, 350], [0.5, 0.15, 700], [0.2, 0.35, 1100], [0.8, 0.3, 1450]].forEach(([x, y, at]) => {
+  // the follow-through: three restrained bursts in lime and gold, then one lift from the crown
+  const shot = (x: number, y: number) => fireConfetti({ particleCount: 30, spread: 360, startVelocity: 22, gravity: 0.7, ticks: 140,
+    colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.75, shapes: ['circle'], disableForReducedMotion: true });
+  [[0.25, 0.24, 250], [0.75, 0.2, 520], [0.5, 0.14, 800]].forEach(([x, y, at]) => {
     ids.push(window.setTimeout(() => shot(x, y), CROWN_MS + at));
   });
-  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 140, spread: 100, startVelocity: 48, gravity: 0.9, ticks: 240,
-    colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.6 }, disableForReducedMotion: true }), CROWN_MS));
+  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 60, spread: 80, startVelocity: 40, gravity: 0.9, ticks: 200,
+    colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true }), CROWN_MS + 120));
   return () => ids.forEach((id) => window.clearTimeout(id));
 };
 
+/** From the screen edges: workout from the left, steps from the right, nutrition from the bottom. */
 const FROM: Record<CatKind, { x: string; y: string }> = {
-  workout: { x: '-70vw', y: '0vh' },
+  workout: { x: '-70vw', y: '-14vh' },
   meal: { x: '0vw', y: '70vh' },
-  steps: { x: '70vw', y: '0vh' },
+  steps: { x: '70vw', y: '-14vh' },
 };
+const ORDER: CatKind[] = ['workout', 'steps', 'meal'];
 const SEAT: Record<CatKind, { x: number; y: number }> = { workout: { x: -92, y: 18 }, meal: { x: 0, y: 70 }, steps: { x: 92, y: 18 } };
 
 /** G1: the three badges lock into the Trifecta Crown. */
 const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number; still: boolean }> = ({ streaks, master, still }) => {
   const [snapped, setSnapped] = useState(still);
+  // the crown: anticipation squash -> 1.14x burst -> settle, on the snap
+  const crown = useAnimationControls();
   useEffect(() => {
     if (still) return;
     const id = window.setTimeout(() => { setSnapped(true); sfx.upgrade(2); }, SNAP_MS);
-    const crown = window.setTimeout(() => sfx.chime(), CROWN_MS);
+    const beat = window.setTimeout(() => {
+      void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown));
+    }, CROWN_MS - 120);
+    const chime = window.setTimeout(() => { sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); }, CROWN_MS);
     const stopFw = fireworks();
-    const stop = buzz([[300, 'light'], [450, 'light'], [600, 'light'], [SNAP_MS, 'heavy'], [CROWN_MS, 'success']]);
-    return () => { window.clearTimeout(id); window.clearTimeout(crown); stopFw(); stop(); };
-  }, [still]);
+    // a light tap as each badge lands (90 ms apart), the heavy one on the snap, success on the burst
+    const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [SNAP_MS, 'heavy'], [CROWN_MS + 120, 'success']]);
+    return () => { window.clearTimeout(id); window.clearTimeout(beat); window.clearTimeout(chime); stopFw(); stop(); };
+  }, [still, crown]);
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center" data-testid="grand-lockup">
@@ -99,12 +115,14 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         </div>
         {!still && <BurstClip play={snapped} left="50%" top="50%" size="130%" filter={look} />}
         {/* the three category badges */}
-        {(['workout', 'meal', 'steps'] as const).map((k, i) => (
+        {ORDER.map((k, i) => (
+          // each flies in on a spring arc (x and y on different springs bend its path), 90 ms apart
           <motion.div key={k} className="absolute" style={{ left: '50%', top: '50%', marginLeft: -40, marginTop: -40 }}
             initial={still ? false : { x: FROM[k].x, y: FROM[k].y, scale: 1.2, opacity: 0 }}
             animate={snapped ? { x: SEAT[k].x * 0.35, y: SEAT[k].y * 0.35 - 10, scale: 0.55, opacity: 0 }
               : { x: SEAT[k].x, y: SEAT[k].y, scale: 1, opacity: 1 }}
-            transition={snapped ? { duration: 0.22, ease: 'easeIn' } : { type: 'spring', stiffness: 180, damping: 18, delay: 0.1 + i * 0.12 }}>
+            transition={snapped ? { duration: 0.22, ease: physIn }
+              : { x: springAt(0.1 + i * STAGGER), y: { ...SPRING, stiffness: 170, damping: 18, delay: 0.1 + i * STAGGER }, scale: springAt(0.1 + i * STAGGER), opacity: springAt(0.1 + i * STAGGER) }}>
             <BadgeCrest kind={k} streak={streaks?.[k] ?? master} size={80} state="idle" />
           </motion.div>
         ))}
@@ -114,20 +132,20 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
             {!still && (
               <motion.span className="pointer-events-none absolute block rounded-full" aria-hidden="true"
                 style={{ width: 80, height: 80, border: `6px solid ${GOLD}` }}
-                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 4.5, opacity: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
+                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 4.5, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
             )}
-            <motion.div className="relative" initial={still ? false : { scale: 0.2, opacity: 0, rotate: -12 }} animate={{ scale: 1, opacity: 1, rotate: 0 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 13, delay: still ? 0 : (CROWN_MS - SNAP_MS) / 1000 }}>
+            <motion.div className="relative" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}>
               <BadgeCrest kind="trifecta" streak={master} size={170} state={still ? 'idle' : 'pulse'} />
             </motion.div>
           </>
         )}
       </div>
-      <motion.h2 initial={still ? false : { opacity: 0, scale: 0.6, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ ...POP, delay: still ? 0 : CROWN_MS / 1000 + 0.1 }}
+      <motion.h2 initial={still ? false : { opacity: 0, scale: 0.8, y: 12 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1], y: 0 }}
+        transition={still ? { duration: 0 } : { scale: { duration: 0.42, times: [0, 0.55, 1], ease: [physOut, physOut], delay: CROWN_MS / 1000 + 0.3 }, opacity: springAt(CROWN_MS / 1000 + 0.3), y: springAt(CROWN_MS / 1000 + 0.3) }}
         className="mt-4 font-display text-[34px] font-extrabold leading-[1.05] text-center" style={{ color: WHITE }}>
         {t('ALL DAILY MISSIONS COMPLETE!')}
       </motion.h2>
-      <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: still ? 0 : CROWN_MS / 1000 + 0.35 }}
+      <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : CROWN_MS / 1000 + 0.3 + STAGGER)}
         className="mt-3 rounded-[10px] px-4 py-2 text-sm font-bold text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
         {t('Trifecta Lockup & Super Streak Ignited!')}
       </motion.p>
@@ -141,8 +159,13 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const { profile } = useAuth();
   const uid = profile?.uid ?? '';
   const master = profile?.streak ?? 0;
-  const [still] = useState(reducedMotion);
+  const [pref] = useState(reducedMotion);
   const [step, setStep] = useState<Step>('lockup');
+  // Tap anywhere to skip: the screen that is up remounts in its settled pose and the
+  // button shows at once. The Trifecta claim lives here, so a skip never re-asks it.
+  const [skippedStep, setSkippedStep] = useState<Step | null>(null);
+  const skipped = skippedStep === step;
+  const still = pref || skipped;
   const [leaving, setLeaving] = useState(false);
   const [reward, setReward] = useState<TrifectaReward | null | undefined>(undefined);
   const [streaks, setStreaks] = useState<Record<CatKind, number> | null>(null);
@@ -151,7 +174,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [sound, setSound] = useState(soundWanted);
   const asked = useRef(false);
   // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
-  useEffect(() => { warmConfetti(); warmSfx(); }, []);
+  useEffect(() => { warmConfetti(); warmSfx(); warmRive(); }, []);
 
   // Ask the server for the Trifecta as the lockup plays, so the chest is ready.
   const ask = useCallback(() => {
@@ -179,8 +202,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const leave = useCallback(() => {
     if (leaving) return;
     setLeaving(true);
-    window.setTimeout(() => onClose(answered.current), still ? 0 : 320);
-  }, [leaving, onClose, still]);
+    window.setTimeout(() => onClose(answered.current), pref ? 0 : 320);
+  }, [leaving, onClose, pref]);
   useBackHandler(true, leave);
 
   const boostOn = !!reward && reward.boostUntil > Date.now();
@@ -189,7 +212,26 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     const i = order.indexOf(step);
     if (i >= order.length - 1) leave(); else setStep(order[i + 1]);
   }, [order, step, leave]);
-  const claimed = useCallback(() => { window.setTimeout(next, still ? 0 : 350); }, [next, still]);
+  // once per chest screen: a skip remount reports the claim again and must not skip the next screen too
+  const claimedOnce = useRef(false);
+  const claimed = useCallback(() => {
+    if (claimedOnce.current) return;
+    claimedOnce.current = true;
+    window.setTimeout(next, still ? 0 : 350);
+  }, [next, still]);
+  // OPEN GRAND CHEST stays locked (dimmed, not tappable) until the lockup has settled;
+  // a tap anywhere settles it and unlocks the button at once.
+  const [lockupSettled, setLockupSettled] = useState(false);
+  useEffect(() => {
+    if (step !== 'lockup' || still) return;
+    const id = window.setTimeout(() => setLockupSettled(true), LOCKUP_SETTLE_MS);
+    return () => window.clearTimeout(id);
+  }, [step, still]);
+  const locked = step === 'lockup' && !still && !lockupSettled;
+  const onBackgroundTap = (e: React.MouseEvent) => {
+    if (skipped || pref || !isSkipTap(e.target)) return;
+    setSkippedStep(step);
+  };
 
   // a tap meant for one screen must not also skip the next
   const movedAt = useRef(0);
@@ -228,15 +270,19 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     <motion.div role="dialog" aria-modal="true" aria-label={t('ALL DAILY MISSIONS COMPLETE!')} data-testid="grand-finale" data-step={step}
       className="fixed inset-0 z-[165] touch-none flex flex-col items-center px-6 pb-8"
       style={{ background: '#000', paddingTop: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.5rem))' }}
-      initial={still ? false : { opacity: 0 }} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.3, ease: 'easeOut' }}>
+      onClick={onBackgroundTap} data-skipped={skipped}
+      initial={pref ? false : { opacity: 0 }} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.3, ease: physOut }}>
       <button type="button" onClick={toggleSound} aria-label={sound ? t('Sound on') : t('Sound off')} aria-pressed={sound}
         className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-[10px]"
         style={{ top: 'max(0.75rem, env(safe-area-inset-top))', color: WHITE, background: 'rgba(0,0,0,0.6)' }}>
         {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
       </button>
 
-      <motion.div key={step} className="flex w-full max-w-md flex-1 min-h-0 flex-col items-center"
-        initial={still ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.28, ease: 'easeOut' }}>
+      <SkipContext.Provider value={skipped}>
+      {/* each screen slides in on the spring; its parts cascade in themselves (no whole-screen fade) */}
+      {/* the chest screen settles in place on a skip: its Rive canvas must not start over */}
+      <motion.div key={skipped && step !== 'chest' ? `${step}:skipped` : step} className="flex w-full max-w-md flex-1 min-h-0 flex-col items-center"
+        initial={still ? false : { x: 40 }} animate={{ x: 0 }} transition={SPRING}>
         {step === 'lockup' && <Lockup streaks={streaks} master={master} still={still} />}
         {step === 'chest' && (
           <>
@@ -251,14 +297,20 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
         {step === 'boost' && reward && <BoostScreen boostUntil={reward.boostUntil} still={still} />}
         {step === 'league' && <LeagueSurge uid={uid} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} />}
       </motion.div>
+      </SkipContext.Provider>
 
       <div className="flex w-full max-w-xs shrink-0 flex-col items-center gap-2" style={{ minHeight: 52 }}>
         {ctaShown && (
-          <motion.button key={`${step}-${reward === null}`} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta"
+          // the entrance on the wrapper, the press on the button: the rebound never waits on the entrance delay
+          <motion.div key={`${step}-${reward === null}${skipped ? ':now' : ''}`} className="w-full"
             initial={still ? false : { y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 20, delay: still ? 0 : step === 'lockup' ? CROWN_MS / 1000 + 0.6 : 0.2 }}>
-            {label}
-          </motion.button>
+            transition={springAt(still ? 0 : step === 'lockup' ? CROWN_MS / 1000 + 0.6 : 0.2)}>
+            <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta"
+              disabled={locked} aria-disabled={locked} data-locked={locked ? 'true' : 'false'}
+              style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked ? 'none' : undefined }}>
+              {label}
+            </motion.button>
+          </motion.div>
         )}
         {step === 'chest' && reward === null && (
           <button type="button" onClick={leave} className="h-11 text-sm font-bold" style={{ color: 'rgba(255,255,255,0.72)' }}>{t('Skip for now')}</button>

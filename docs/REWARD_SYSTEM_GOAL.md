@@ -107,14 +107,18 @@ Beat Duolingo's animation quality in every measurable term: physics, anticipatio
 5. Run the repo gates.
 6. Install on the phone for the owner's approval.
 
-## Open decisions: these conflict with earlier owner rules
-Until the owner says otherwise, the earlier rule (shown second) wins:
-
-| Spec says | Earlier rule in force |
-|---|---|
-| Coins and a Coin Wallet | Green Energy balls and the Energy counter (owner, 2026-12-13) |
-| Meals celebrate at 3/3 meals | The first meal gives the common chest only; the full flow plays when the calorie mission completes (owner, 2026-12-13) |
-| Bronze, Silver, Gold, Emerald, Diamond badge tiers | CLAUDE.md §5 tier palettes: lime, Cherry Cola/Ruby, Teal Ocean, Gold/Violet |
-| Purple potion, orange master flame | Palette lock: lime and gold only (violet is for Day 30+) |
-| Mascot rig built in Rive | Fitty's sealed black mask rules (CLAUDE.md §5) still apply |
-| Changes go straight into the app | CLAUDE.md §5 says demo first. The owner said "I approve to everything" on 2026-12-13, so this may be overridden |
+## Owner decisions (2026-12-13, final)
+The source of truth is the owner file `Downloads/goal Beat Duolingo's animation qual.txt`, followed "just as it says", with these owner answers:
+- **Reward currency:** green Energy balls and the top-right Energy meter pill. No coins.
+- **Meals:** the flow plays only at 3/3 meals. Nothing fires on meal 1 or 2, so the first-meal common chest is removed.
+- **Flame:** keep the existing flame component and its colours exactly. No new flame .riv.
+- **Badge tiers (medal colours, owner-approved tweak):**
+  - 1–2 bronze, 3–6 silver, 7–13 gold.
+  - 14–29 emerald, in Fitty's teal-green (#0FA3A8 / #2ED4C7).
+  - 30+ diamond, with a gold #FFD700 rim and a violet #A855F7 sparkle.
+- **Potion:** lime liquid and a gold cap, not purple.
+- **Motion:** springs at stiffness 380, damping 22, mass 0.8; no ease curves.
+- **Rive:** the free plan is OK, and the Rive splash watermark is accepted by the owner.
+- **Mascot:** mascot_celebrate.riv is Fitty, keeping his sealed black mask.
+- **Stat cards:** show the user's real numbers. The spec numbers are examples.
+- **Reward amounts:** paid by the server only, as 15/20/25 per quest and 100 for the Grand Chest.

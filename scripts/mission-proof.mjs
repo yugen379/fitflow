@@ -128,7 +128,7 @@ const scenario = (name, snap, asserts) => {
 
 scenario('fresh morning → breakfast first', { hour: 7 }, (m) =>
   m.next !== 'calories' ? `next=${m.next}` :
-  m.headline !== "Today's mission — calories first." ? `headline "${m.headline}"` : null);
+  m.headline !== "Today's mission — meals first." ? `headline "${m.headline}"` : null);
 
 scenario('morning, breakfast logged → workout next', { hour: 9, mealsLogged: 1, caloriesConsumed: 420 }, (m) =>
   m.next !== 'workout' ? `next=${m.next}` : null);
@@ -290,12 +290,20 @@ scenario('calorie band lower edge (85%) counts as done', {
 scenario('two workouts clamp to 1/1', { hour: 18, workoutsToday: 2 }, (m) =>
   m.tasks[0].current !== 1 || m.tasks[0].state !== 'done' ? `current=${m.tasks[0].current} state=${m.tasks[0].state}` : null);
 
-scenario('mission targets match the coach (muscle_gain, 82kg)', {
-  hour: 12, goal: 'muscle_gain', weightKg: 82, caloriesConsumed: 900, mealsLogged: 2,
+// Owner file (2026-12-13): the meal mission is Meals 3/3, counted in meals, not calories.
+scenario('meal row is Meals x/3: 2 meals at the calorie target is still partial (CONTROL)', {
+  hour: 12, goal: 'muscle_gain', weightKg: 82, caloriesConsumed: computeTargets('muscle_gain', 82).calories, mealsLogged: 2,
 }, (m) => {
-  const want = computeTargets('muscle_gain', 82).calories;
-  return m.tasks[1].target !== want ? `target ${m.tasks[1].target} != ${want}` : null;
+  const r = m.tasks[1];
+  return r.target !== 3 ? `target ${r.target} != 3` : r.current !== 2 ? `current ${r.current} != 2` :
+    r.unit !== 'meals' ? `unit ${r.unit}` : r.state === 'done' || r.state === 'over' ? `2 meals counted as done (${r.state})` : null;
 });
+scenario('the 3rd meal completes the meal mission even far below the calorie target', {
+  hour: 13, goal: 'muscle_gain', weightKg: 82, caloriesConsumed: 300, mealsLogged: 3,
+}, (m) => (m.tasks[1].state !== 'done' || m.tasks[1].current !== 3 || m.tasks[1].pct !== 100
+  ? `state=${m.tasks[1].state} current=${m.tasks[1].current} pct=${m.tasks[1].pct}` : null));
+scenario('a 4th meal clamps the row to 3/3', { hour: 20, mealsLogged: 4, caloriesConsumed: 1500 }, (m) =>
+  (m.tasks[1].current !== 3 ? `current=${m.tasks[1].current}` : null));
 
 scenario('empty snapshot never breaks', {}, () => null);
 scenario('garbage snapshot never breaks', {

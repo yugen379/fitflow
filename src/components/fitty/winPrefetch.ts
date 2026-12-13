@@ -3,6 +3,7 @@
 // loaded; the stage then picks up the same requests instead of starting them on mount.
 // So the quest chest's cold server call (often 1-2 s) runs while the clip and summary
 // play, not while the user waits on the chest.
+import { warmRive } from './celebrate/rive/RiveAsset';
 import { claimQuestChest } from '../../services/xpService';
 import { dayKey } from '../../services/retentionUtils';
 import type { UserProfile } from '../../types';
@@ -30,6 +31,7 @@ const CATS = new Set<FittyTaskKind>(['workout', 'meal', 'steps']);
 
 /** Kicks off everything a win's screens will need. */
 export const prefetchWin = (profile: UserProfile | null | undefined, kind: FittyTaskKind): void => {
+  if (CATS.has(kind)) warmRive();
   if (!profile?.uid || !CATS.has(kind)) return;
   const cat = kind as CatKind;
   void loadCatStreak(profile, cat).catch(() => {});
@@ -39,4 +41,6 @@ export const prefetchWin = (profile: UserProfile | null | undefined, kind: Fitty
 /** At idle after Home: fill the category-streak cache so no win waits for a long read. */
 export const warmWins = (profile: UserProfile | null | undefined): void => {
   if (profile?.uid) warmCatStreaks(profile);
+  // the celebration's Rive files, player chunk and wasm: the first win does not wait on the network
+  if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) warmRive();
 };

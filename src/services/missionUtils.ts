@@ -119,6 +119,9 @@ export interface MissionSnapshot {
   stepGoal?: number;
 }
 
+/** Meals logged today that complete the meal mission (the server's QUEST_MEALS, functions/src/xp.ts). */
+export const MISSION_MEALS = 3;
+
 export type MissionTaskId = 'workout' | 'calories' | 'steps';
 export type MissionTaskState = 'done' | 'next' | 'pending' | 'over';
 
@@ -198,22 +201,24 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     },
   };
 
-  // Calories — "done" from 85% of target. Above 115% the row flips to 'over':
-  // it still COUNTS as done (taskCounts), but the action steers correction
-  // ("Review meals") instead of more logging.
+  // Meals — the meal mission is 3 meals logged today (owner file 2026-12-13, "Meals (3/3)").
+  // The row id stays 'calories' so every consumer keeps its key. Meal 1 and 2 are partial
+  // progress: the row fills quietly, nothing celebrates. Once all 3 are in, eating past
+  // 115% of the calorie target still flips the row to 'over': it COUNTS as done
+  // (taskCounts), but the action steers correction ("Review meals").
   const calOver = cal > targets.calories * 1.15;
-  const calDone = !calOver && cal >= targets.calories * 0.85;
+  const mealsDone = meals >= MISSION_MEALS;
   const calories: MissionTask = {
     id: 'calories',
     icon: '🥗',
-    label: t('Calories'),
-    current: Math.round(cal),
-    target: targets.calories,
-    unit: 'kcal',
-    pct: pctOf(cal, targets.calories),
-    state: calOver ? 'over' : calDone ? 'done' : 'pending',
+    label: t('Meals'),
+    current: Math.min(meals, MISSION_MEALS),
+    target: MISSION_MEALS,
+    unit: 'meals',
+    pct: pctOf(meals, MISSION_MEALS),
+    state: mealsDone ? (calOver ? 'over' : 'done') : 'pending',
     action: {
-      label: calOver ? t('Review meals') : meals === 0 ? t('Log first meal') : t('Log meal'),
+      label: mealsDone && calOver ? t('Review meals') : meals === 0 ? t('Log first meal') : t('Log meal'),
       route: '/track',
     },
   };
@@ -265,7 +270,7 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     streak >= 3 && hour >= 19 && workouts === 0 && meals === 0 ? 'streak-risk' : 'normal';
 
   // Lower-case task names for the mid-sentence slot ("calories first").
-  const nextLabel = next === 'workout' ? t('workout') : next === 'calories' ? t('calories') : next === 'steps' ? t('steps') : '';
+  const nextLabel = next === 'workout' ? t('workout') : next === 'calories' ? t('meals') : next === 'steps' ? t('steps') : '';
   const headline = complete
     ? t('Mission complete — recover well.')
     : urgency === 'streak-risk'
