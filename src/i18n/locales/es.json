@@ -2413,5 +2413,6 @@
   "Daily Energy limit reached": "Límite diario de Energía alcanzado",
   "+{n} Energy": "+{n} de Energía",
   "Your league rank is the Energy you earn this week.": "Tu puesto en la liga es la Energía que ganas esta semana.",
-  "Your league opens as soon as the server counts this Energy.": "Tu liga se abre en cuanto el servidor cuente esta Energía."
+  "Your league opens as soon as the server counts this Energy.": "Tu liga se abre en cuanto el servidor cuente esta Energía.",
+  "Holding #{rank}": "Te mantienes en el #{rank}"
 }

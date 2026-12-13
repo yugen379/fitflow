@@ -2413,5 +2413,6 @@
   "Daily Energy limit reached": "आज की ऊर्जा सीमा पूरी हो गई",
   "+{n} Energy": "+{n} ऊर्जा",
   "Your league rank is the Energy you earn this week.": "लीग में आपकी रैंक इस हफ्ते कमाई गई ऊर्जा से तय होती है।",
-  "Your league opens as soon as the server counts this Energy.": "सर्वर के यह ऊर्जा गिनते ही आपकी लीग खुल जाएगी।"
+  "Your league opens as soon as the server counts this Energy.": "सर्वर के यह ऊर्जा गिनते ही आपकी लीग खुल जाएगी।",
+  "Holding #{rank}": "#{rank} पर कायम"
 }

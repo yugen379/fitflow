@@ -9,7 +9,7 @@ import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
-import { ambient, energyLanded, physOut, popT, reducedMotion, sfxOr, SPRING, springAt, useCalmNow } from './celebrate/motionKit';
+import { ambient, energyLanded, physOut, popT, reducedMotion, sfxOr, SPRING, springAt, useCalmNow, safeStart } from './celebrate/motionKit';
 import { Odometer } from './celebrate/Odometer';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 
@@ -64,13 +64,20 @@ export const CHEST_CLOSE_MS = 3400;
 /** The Rive chest touches down this long after its first frame. */
 const RIVE_LAND_MS = 267;
 /** The rattle before the lid: the parent sets `rattle`, then `open` this much later (inside the Rive shake, so `open` is never lost). */
-export const QUEST_RATTLE_MS = 400;
+export const QUEST_RATTLE_MS = 320;
 /** The `open` animation is 60 frames; after it the chest is held on its open pose, so the Energy and its flight get every frame. */
 const RIVE_OPEN_DONE_MS = 1600;
 /** The drawn chest is asked to open a second time this long after the first (see the open effect). */
 const OPEN_AGAIN_MS = 120;
 /** After the chest is on screen (`onArt`), it settles this long before the rattle. */
-export const QUEST_SETTLE_MS = 650;
+export const QUEST_SETTLE_MS = 300;
+// A quest chest is one beat of a self-playing flow (review 2026-12-13: 1.5-2 s for the chest):
+// its scene swaps and its "+N" lands sooner than the daily chest's, which also plays combo stamps.
+const QUEST_REWARD_MS = 380;
+/** "+N" pops over the Energy this long after a quest chest's lid. */
+export const QUEST_AMOUNT_MS = 700;
+/** Seconds between two of a quest chest's balls leaving for the pill. */
+const QUEST_BALL_GAP_S = 0.045;
 // The chest body is 41% of the artboard's width and sits 65.6% down it.
 const RIVE_BODY_X = 0.41;
 const RIVE_BODY_Y = 0.656;
@@ -99,6 +106,10 @@ export const ChestScreen: React.FC<{
   onArt?: () => void;
 }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt }) => {
   const hold = flyNow === false;
+  // the quest chest's own, shorter clock (see QUEST_REWARD_MS)
+  const quest = paid !== undefined;
+  const REWARD_AT = quest ? QUEST_REWARD_MS : REWARD_MS;
+  const AMOUNT_AT = quest ? QUEST_AMOUNT_MS : AMOUNT_MS;
   // The burst and the energy orb wear the streak tier colour, like Fitty.
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   // Live: a tap-to-skip settles this screen in place (it is not remounted, so the Rive chest keeps playing).
@@ -171,7 +182,7 @@ export const ChestScreen: React.FC<{
   // A screen kick on each stamp, on the root's own controls: nothing
   // remounts, so the orbs and the burst keep flying.
   const shake = useAnimationControls();
-  const kick = () => { void shake.start({ x: [0, -7, 6, -4, 0], y: [0, 3, -2, 1, 0], transition: { duration: 0.28, ease: physOut } }); };
+  const kick = () => { void safeStart(shake, { x: [0, -7, 6, -4, 0], y: [0, 3, -2, 1, 0], transition: { duration: 0.28, ease: physOut } }); };
 
   const [popped, setPopped] = useState(false);   // the lid is off
   const [reward, setReward] = useState(false);   // the clean scene with the energy
@@ -185,24 +196,24 @@ export const ChestScreen: React.FC<{
     const at = (ms: number, f: () => void) => window.setTimeout(f, ms);
     const ids = [
       at(LID_MS, () => setPopped(true)),
-      at(REWARD_MS, () => setReward(true)),
-      at(AMOUNT_MS, () => { setAmount(true); sfx.chime(); }),
+      at(REWARD_AT, () => setReward(true)),
+      at(AMOUNT_AT, () => { setAmount(true); sfx.chime(); }),
       ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfxOr('comboStamp', () => sfx.upgrade(1), 1); })] : []),
       ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfxOr('comboStamp', () => sfx.upgrade(2), 2); })] : []),
-      at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_MS) + (combo > 1 ? 160 : 0), () => setRolled(true)),
+      at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_AT) + (combo > 1 ? 160 : 0), () => setRolled(true)),
       ...(hold ? [] : [at(SETTLED_MS, () => setArrived(XP_FLIGHTS))]),
     ];
     // The vibration score, on the same clock as the motion above.
     const stop = buzz([
       [LID_MS, 'heavy'],              // the lid flies (the shake's buzz comes from the tap)
-      [REWARD_MS - 80, 'success'],    // the white flash peaks
-      [AMOUNT_MS, 'medium'],          // "+N" pops
+      [REWARD_AT - 80, 'success'],    // the white flash peaks
+      [AMOUNT_AT, 'medium'],          // "+N" pops
       ...(combo >= 5 ? [[X5_MS, 'heavy'] as const] : []),
       ...(combo === 10 ? [[X10_MS, 'heavy'] as const, [X10_MS + 90, 'heavy'] as const] : []),
     ]);
     return () => { ids.forEach((id) => window.clearTimeout(id)); stop(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, still, combo]);
+  }, [open, still, combo, REWARD_AT, AMOUNT_AT]);
   // Continue pressed: the balls go now; the counter is right shortly after even with no frames.
   const flownOnce = useRef(false);
   const flown = useRef(onFlown);
@@ -372,7 +383,7 @@ export const ChestScreen: React.FC<{
               </div>
             )}
             <div ref={floor} className="absolute left-1/2 top-[74%] h-0 w-0" aria-hidden="true" />
-            <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt((AMOUNT_MS - REWARD_MS) / 1000)}
+            <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt((AMOUNT_AT - REWARD_AT) / 1000)}
               className="pointer-events-none absolute inset-x-0 top-[90%] text-center text-sm font-bold" style={{ color: WHITE, zIndex: 21 }} data-testid="chest-caption">
               {/* a quest chest pays on top of the log's own Energy (the summary card): say so */}
               {paid !== undefined ? t('Chest bonus Energy') : t('Energy earned today')}
@@ -403,13 +414,13 @@ export const ChestScreen: React.FC<{
         // a soft warm light swells from the chest, peaks for ~100ms while the scene swaps, then clears
         <motion.div className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: 30 }} aria-hidden="true"
           initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }}
-          transition={{ duration: (REWARD_MS + 260) / 1000, times: [0, (REWARD_MS - 60) / (REWARD_MS + 260), (REWARD_MS + 40) / (REWARD_MS + 260), 1], ease: physOut }}>
+          transition={{ duration: (REWARD_AT + 260) / 1000, times: [0, (REWARD_AT - 60) / (REWARD_AT + 260), (REWARD_AT + 40) / (REWARD_AT + 260), 1], ease: physOut }}>
           <span className="absolute block"
             style={{ left: '50%', top: '52%', width: '150vmin', height: '150vmin', marginLeft: '-75vmin', marginTop: '-75vmin',
               background: 'radial-gradient(circle, #FFFFFF 0%, rgba(255,250,225,0.96) 34%, rgba(255,240,190,0.4) 52%, transparent 70%)' }} />
         </motion.div>
       )}
-      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} />}
+      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} />}
     </motion.div>
   );
 };

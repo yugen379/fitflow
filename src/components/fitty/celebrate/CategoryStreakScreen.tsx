@@ -8,7 +8,7 @@ import { Flame } from 'lucide-react';
 import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { sfx } from '../winSfx';
-import { CategoryFlame, FLAME_ANTICIPATION_MS } from './CategoryFlame';
+import { CategoryFlame, FLAME_ANTICIPATION_MS, FLAME_IGNITE_MS, FLAME_SETTLE_MS } from './CategoryFlame';
 import { crestPalette } from './BadgeCrest';
 import { TIER_CHECK } from '../tierArt';
 import { tierForStreak } from '../fittyTier';
@@ -24,10 +24,13 @@ const LINE = 'rgba(255,255,255,0.10)';
 const POP = SPRING;
 // the flame shivers and crouches first (its anticipation), then catches on this beat
 const IGNITE_MS = FLAME_ANTICIPATION_MS;
-const MASTER_MS = IGNITE_MS + 250;
-const STAMP_MS = IGNITE_MS + 600;
-/** Today's circle has stamped and settled: the beat has landed (the stage may move on). */
-const LANDED_MS = STAMP_MS + 450;
+const MASTER_MS = IGNITE_MS + 150;
+/** Today's circle stamps as the flame reaches full height. */
+const STAMP_MS = IGNITE_MS + FLAME_IGNITE_MS - 40;
+/** The flame has caught and rocked back to rest, today's circle has stamped: the beat has landed
+ * (the stage moves on while it keeps flickering). ~0.9 s from the first frame (review: 0.8-1.0 s). */
+export const STREAK_LANDED_MS = IGNITE_MS + FLAME_IGNITE_MS + FLAME_SETTLE_MS;
+const LANDED_MS = STREAK_LANDED_MS;
 
 
 export const catStreakLine = (kind: CatKind, n: number): string => (
@@ -105,11 +108,11 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
       <motion.p className="relative z-10 mt-1 font-display font-bold tabular-nums leading-none" style={{ fontSize: 84 }}
         initial={calm ? false : { opacity: 0, scale: 0.8 }}
         animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
-        transition={!calm && lit ? popT(0.42, 0.34) : SPRING}>
+        transition={!calm && lit ? popT(0.24, 0.3) : SPRING}>
         <Odometer from={data.prev} to={data.count} lit={lit} ink={c.bright} />
       </motion.p>
       <motion.h2 className="relative z-10 mt-3 max-w-sm px-2 text-center font-display text-2xl font-bold" style={{ color: WHITE }}
-        initial={calm ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...POP, delay: calm ? 0 : IGNITE_MS / 1000 + 0.1 }}>
+        initial={calm ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...POP, delay: calm ? 0 : 0.08 }}>
         {catStreakLine(data.kind, data.count)}
       </motion.h2>
       <div className="relative z-10 mt-7 flex w-full max-w-sm gap-1 px-1" data-testid="cat-week">
@@ -118,7 +121,7 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
           return (
             <motion.div key={d.key} className="flex min-w-0 flex-1 flex-col items-center gap-2"
               initial={calm ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ ...POP, delay: calm ? 0 : 0.3 + i * STAGGER }}>
+              transition={{ ...POP, delay: calm ? 0 : 0.06 + i * STAGGER * 0.4 }}>
               <span className="relative flex h-10 w-10">
                 <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
                 {on && (

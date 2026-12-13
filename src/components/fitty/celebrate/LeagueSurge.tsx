@@ -4,13 +4,21 @@
 // lifts off the list with a shadow, slides up past the people it overtook and
 // locks into its new rank, with a chime if it crosses into the promotion zone.
 // Real league data only (league_status + league_groups, read like the League page).
+// The rank beat (review 2026-12-13: "no visible promotion ceremony"), in three parts:
+//   count   the user's Energy rolls up to the new weekly total (~0.8 s)
+//   rise    the row lifts and glides up to its new rank (~0.9 s), the passed rows step down
+//   settle  it locks in (~0.6 s) with the result in large type: "Up N places to #R!" when the
+//           rank really improved, "Holding #R" when it did not. Mid-week nobody is promoted yet
+//           (that is decided when the week ends), so the screen never says "Promoted": crossing
+//           into the promotion zone gets the zone's ring and chime instead.
+// CONTINUE waits for this beat to land (onLanded); a tap anywhere settles it at once.
 // One unit on this screen (phone review, 2026-12-13: "+200 XP" beside "League XP is the
 // Energy you earn" read as two currencies). The league counts the same points the chests
 // just paid as Energy (functions/src/leagues.ts adds every xp_awards entry of the week, the
 // trifecta one included), so the gain, the rows and the note all say Energy.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import { physOut, revealBeats, sfxOr, SPRING, springAt, STAGGER } from './motionKit';
+import { physOut, popT, revealBeats, sfxOr, SPRING, springAt, STAGGER, safeStart } from './motionKit';
 import { Odometer } from './Odometer';
 import { t } from '../../../i18n/i18n';
 import { haptic } from '../../../lib/haptics';
@@ -29,12 +37,21 @@ const HAIR = 'rgba(255,255,255,0.08)';
 const WINDOW = 5;
 /** How long to wait for the league to show the XP the server just paid. */
 const SETTLE_MS = 5000;
-const CLIMB_AT = 900;
+/** The rows are in; the user's Energy starts to count up. */
+const COUNT_AT = 450;
+/** The count has rolled (~0.8 s): the row lifts and rises. */
+const CLIMB_AT = COUNT_AT + 850;
+/** The rise (~0.9 s) is over: the row locks in and the result shows. */
+const LOCK_AT = CLIMB_AT + 900;
+/** The settle (~0.6 s) is over: the beat has landed. */
+export const LEAGUE_LANDED_MS = LOCK_AT + 600;
+/** The rise itself: a slow, damped glide (about 0.9 s to rest). */
+const RISE = { type: 'spring', stiffness: 60, damping: 14, mass: 1 } as const;
 
 interface Shown { uid: string; name: string; points: number; me: boolean; rank: number }
 
 /** gain = chest + bonus, both as the server paid them (claimTrifecta). */
-export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; bonus?: number; still: boolean }> = ({ uid, gain, chest = 0, bonus = 0, still }) => {
+export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; bonus?: number; still: boolean; onLanded?: () => void }> = ({ uid, gain, chest = 0, bonus = 0, still, onLanded }) => {
   const [groupId, setGroupId] = useState<string | null | undefined>(undefined);
   const [rows, setRows] = useState<LeagueRow[] | null>(null);
   const [settled, setSettled] = useState<LeagueRow[] | null>(null);
@@ -88,30 +105,41 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
   }, [settled, uid, gain]);
 
   const [climbed, setClimbed] = useState(still);
+  const [counted, setCounted] = useState(still);
+  const [locked, setLocked] = useState(still);
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
+  const rose = !!table && table.afterRank < table.beforeRank;
   const crossed = !!table && table.beforeRank > PROMOTE_COUNT && table.afterRank <= PROMOTE_COUNT;
   // the user's row: squashes (anticipation), bursts to 1.14x as it lifts, settles while it glides up
   const meBeat = useAnimationControls();
   const [lifted, setLifted] = useState(false);
+  const loading = groupId === undefined || (groupId !== null && !settled);
   useEffect(() => {
-    if (!table || still) return;
+    // nothing to play: a still screen (reduced motion, a skip) or no league table has landed as it appears
+    if (still || (!loading && !table)) { landed.current?.(); return; }
+    if (!table) return;
     const ids: number[] = [];
-    ids.push(window.setTimeout(() => {
-      setLifted(true);
-      void haptic('light');
-      void revealBeats(meBeat, { squash: 0.9 });
-    }, CLIMB_AT - 260));
-    ids.push(window.setTimeout(() => {
-      setClimbed(true);
-      void haptic('medium');
-      sfx.fill();
-      if (crossed) ids.push(window.setTimeout(() => { sfxOr('leagueSurge', () => sfx.chime()); void haptic('success'); }, 700));
-    }, CLIMB_AT));
-    ids.push(window.setTimeout(() => setLifted(false), CLIMB_AT + 1400));
+    const at = (ms: number, run: () => void) => { ids.push(window.setTimeout(run, ms)); };
+    // count: the Energy the server paid rolls into the weekly total
+    at(COUNT_AT, () => { setCounted(true); sfx.fill(); void haptic('light'); });
+    // rise: anticipation squash, then the row lifts and glides up (or, with no rank gained, just pulses in place)
+    at(CLIMB_AT - 200, () => { if (rose) setLifted(true); void revealBeats(meBeat, { squash: 0.9, peak: rose ? 1.14 : 1.06 }); });
+    at(CLIMB_AT, () => { setClimbed(true); void haptic('medium'); });
+    // settle: it locks in, the result pops; the promotion zone chimes when it was crossed
+    at(LOCK_AT, () => {
+      setLifted(false); setLocked(true);
+      void haptic(rose ? 'success' : 'light');
+      if (crossed) sfxOr('leagueSurge', () => sfx.chime()); else if (rose) sfx.chime(); else sfx.pop(2);
+      if (rose) void safeStart(meBeat, { scaleX: [1, 1.05, 1], scaleY: [1, 0.94, 1], transition: { duration: 0.3, ease: physOut } });
+    });
+    at(LEAGUE_LANDED_MS, () => landed.current?.());
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [table, still, crossed, meBeat]);
+  }, [table, still, loading, crossed, rose, meBeat]);
 
   const list = table ? (climbed ? table.afterRows : table.beforeRows) : [];
-  const loading = groupId === undefined || (groupId !== null && !settled);
+  const beforeMine = table?.beforeRows.find((x) => x.me)?.points ?? 0;
+  const afterMine = table?.afterRows.find((x) => x.me)?.points ?? 0;
 
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col justify-center" data-testid="grand-league">
@@ -134,7 +162,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
         <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Your league opens as soon as the server counts this Energy.')}</p>
       )}
       {table && (
-        <motion.ol className="relative mt-6">
+        <motion.ol className="relative mt-6" data-testid="grand-league-table" data-counted={counted} data-climbed={climbed} data-locked={locked} data-before-rank={table.beforeRank} data-after-rank={table.afterRank}>
           {list.map((r, i) => {
             const rank = r.rank;
             const next = list[i + 1];
@@ -144,7 +172,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
             return (
               <motion.li key={r.uid} layout={!still}
                 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ layout: { ...SPRING, stiffness: 240, damping: 26, delay: passed ? STAGGER * i : 0 }, opacity: springAt(still ? 0 : 0.3 + STAGGER * i), y: springAt(still ? 0 : 0.3 + STAGGER * i) }}
+                transition={{ layout: r.me ? RISE : { ...SPRING, stiffness: 160, damping: 22, delay: passed ? 0.12 + STAGGER * i : 0 }, opacity: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i), y: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i) }}
                 className="relative" style={{ zIndex: r.me ? 2 : 1 }}>
                 <motion.div className="relative flex h-12 items-center gap-3 rounded-[8px] px-3"
                   animate={r.me ? meBeat : undefined}
@@ -158,10 +186,10 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   {r.me && <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full" style={{ background: LIME }} />}
                   <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>
                     {rank}
-                    {r.me && crossed && climbed && !still && (
+                    {r.me && crossed && locked && !still && (
                       <motion.span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -ml-3 -mt-3 block h-6 w-6 rounded-full"
                         style={{ border: `1.5px solid ${LIME}` }}
-                        initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.6, delay: 0.75, ease: physOut }} />
+                        initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.6, ease: physOut }} />
                     )}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-base" style={{ color: r.me ? LIME : WHITE, fontWeight: r.me ? 800 : 500 }}>
@@ -169,7 +197,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   </span>
                   <span className="flex items-center gap-1 text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
                     <EnergyIcon size={13} />
-                    {r.me && !still ? <Odometer value={r.points} from={table.beforeRows.find((x) => x.me)?.points ?? r.points} pop={climbed} /> : r.points.toLocaleString()}
+                    {r.me ? (still ? afterMine.toLocaleString() : <Odometer value={counted ? afterMine : beforeMine} from={beforeMine} />) : r.points.toLocaleString()}
                   </span>
                 </motion.div>
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}
@@ -184,11 +212,19 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
           })}
         </motion.ol>
       )}
-      {table && climbed && table.afterRank < table.beforeRank && (
-        <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : 0.9)}
-          className="mt-4 text-sm font-bold" style={{ color: WHITE }}>
-          {t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })}
-        </motion.p>
+      {/* the result, in large type, when the row has locked in; its line is kept from the start so nothing jumps */}
+      {table && (
+        <div className="mt-5 flex min-h-[34px] items-center" data-testid="grand-league-result" data-rose={rose}>
+          {locked && (
+            <motion.p initial={still ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
+              transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
+              className="font-display text-[26px] font-extrabold leading-tight tabular-nums" style={{ color: rose ? LIME : WHITE, originX: 0 }}>
+              {rose
+                ? t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })
+                : t('Holding #{rank}', { rank: table.afterRank })}
+            </motion.p>
+          )}
+        </div>
       )}
     </div>
   );

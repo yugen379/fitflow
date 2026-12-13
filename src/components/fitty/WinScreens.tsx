@@ -17,7 +17,7 @@ import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
 import { isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
-import { physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useSkip } from './celebrate/motionKit';
+import { ambient, physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useSkip } from './celebrate/motionKit';
 import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
@@ -443,7 +443,7 @@ const MASCOT_HERO_MS = 1365;
 // the rebound hop leaves the floor at f66 of celebrate (1100 ms), 85 ms after the landing
 const MASCOT_HOP_MS = MASCOT_LAND_MS + 85;
 /** After the hero landing: his follow-through (the arms settle) before the summary may move on. */
-const MASCOT_REST_MS = 450;
+const MASCOT_REST_MS = 100;
 
 /**
  * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
@@ -468,7 +468,10 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const landed = useRef(onLanded);
   landed.current = onLanded;
   const told = useRef(false);
-  const tell = useCallback(() => { if (!told.current) { told.current = true; landed.current?.(); } }, []);
+  // After the hero landing he keeps breathing (a slow chest rise on the wrapper, transform only,
+  // on top of the rig's own idle), so he is never a frozen pose while the summary waits for its button.
+  const [rested, setRested] = useState(false);
+  const tell = useCallback(() => { if (!told.current) { told.current = true; setRested(true); landed.current?.(); } }, []);
   const art = useRiveArt(!RIVE_SCREENS.summary);
   const fitty = useRef<RiveAssetHandle | null>(null);
   const tier = tierForStreak(streak);
@@ -514,11 +517,13 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     // under the header's top edge (the strip below his feet is empty but for his shadow, so
     // the header sits over it), which stands him at about 40-45% of the screen's height on a
     // phone and a tablet alike. The cap keeps the artboard inside the screen's width.
-    <div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
+    <motion.div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped}
+      style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
+      transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
       <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
         className="pointer-events-none absolute left-1/2" alignBottom
         style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
-    </div>
+    </motion.div>
   );
 };
 
@@ -627,7 +632,7 @@ export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meal
       <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
         <motion.div className="h-full w-full" style={{ background: pct >= 100 ? LIME : WHITE, clipPath: BAR }}
           initial={{ x: still ? `${pct - 100}%` : '-100%' }} animate={{ x: `${pct - 100}%` }}
-          transition={still ? { duration: 0 } : { ...SPRING, stiffness: 200, damping: 26, delay: 0.2 }} />
+          transition={still ? { duration: 0 } : { ...SPRING, stiffness: 260, damping: 26, delay: 0.05 }} />
       </div>
     </div>
   );

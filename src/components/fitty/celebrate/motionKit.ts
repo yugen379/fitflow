@@ -42,11 +42,22 @@ export const PRESS = { whileTap: { scale: 0.96 }, transition: SPRING } as const;
  *   anticipation (squash, 220 ms) -> action (burst to 1.14x on the spring) -> follow-through (settle to 1).
  * Resolves when it has settled; the caller adds particles and the ambient float.
  */
+/**
+ * controls.start that never throws: a beat timer can fire in the frame before the element that
+ * owns these controls has mounted (motion throws "controls.start() should only be called after a
+ * component has mounted"). Then it waits one frame and tries once more, silently.
+ */
+export const safeStart = (c: LegacyAnimationControls, def: Parameters<LegacyAnimationControls['start']>[0]): Promise<unknown> => {
+  try { return c.start(def); } catch {
+    return new Promise((done) => requestAnimationFrame(() => { try { void c.start(def).then(done, done); } catch { done(undefined); } }));
+  }
+};
+
 export const revealBeats = async (c: LegacyAnimationControls, opts: { squash?: number; peak?: number } = {}): Promise<void> => {
   const peak = opts.peak ?? 1.14;
-  await c.start({ scaleX: 1.08, scaleY: opts.squash ?? 0.9, transition: { duration: 0.22, ease: physOut } });
-  await c.start({ scaleX: peak, scaleY: peak, transition: { ...SPRING, stiffness: 520 } });
-  await c.start({ scaleX: 1, scaleY: 1, transition: SPRING });
+  await safeStart(c, { scaleX: 1.08, scaleY: opts.squash ?? 0.9, transition: { duration: 0.22, ease: physOut } });
+  await safeStart(c, { scaleX: peak, scaleY: peak, transition: { ...SPRING, stiffness: 520 } });
+  await safeStart(c, { scaleX: 1, scaleY: 1, transition: SPRING });
 };
 
 // ── Tap anywhere to skip ───────────────────────────────────────────────────

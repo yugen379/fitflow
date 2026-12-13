@@ -120,7 +120,7 @@ const FIRST_LAUNCH = 0.05;
 const LAUNCH_GAP = 0.025;
 const RISE = 0.7;
 const FLY_AT = 1.65;
-const FLY_GAP = 0.1;
+const FLY_GAP_S = 0.1;
 const FLIGHT = 0.45; // the last one lands at 2.8s, before the Continue button
 /** The hero's orbiting ribbons calm down once the amount is readable (phone review, 2026-12-13:
  *  the loops kept crossing the chest and its label). They ease from full to this share. */
@@ -139,7 +139,9 @@ export const XpFountain: React.FC<{
   onArrive: (n: number) => void;
   /** Owner (2026-12-13): the balls hover over the chest until Continue; while true none fly. */
   hold?: boolean;
-}> = ({ floor, counter, onArrive, hold = false }) => {
+  /** Seconds between two balls leaving (the quest chest sends them closer together). */
+  gap?: number;
+}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S }) => {
   const arrived = useRef(0);
   const holding = useRef(hold);
   holding.current = hold;

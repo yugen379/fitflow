@@ -18,7 +18,12 @@ const FLAME = 'M100 8 C120 44 162 70 160 122 C158 166 130 192 100 192 C70 192 42
 const INNER = 'M100 62 C112 86 136 104 134 132 C132 158 118 172 100 172 C82 172 68 158 66 132 C64 108 86 92 100 62 Z';
 
 /** How long the cold flame shivers and crouches before it catches (the screen ignites it on this beat). */
-export const FLAME_ANTICIPATION_MS = 600;
+export const FLAME_ANTICIPATION_MS = 220;
+/** Grey to lit: the colour floods in and the flame stretches tall over this long (review: 350-500 ms). */
+export const FLAME_IGNITE_MS = 420;
+/** Then the overshoot rocks back to rest (200-300 ms). */
+export const FLAME_SETTLE_MS = 260;
+const CATCH_S = (FLAME_IGNITE_MS + FLAME_SETTLE_MS) / 1000;
 // the crouch the anticipation ends in is the pose the ignition starts from: one continuous move
 const CROUCH = { scaleX: 1.14, scaleY: 0.82 };
 
@@ -48,21 +53,22 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
   const c = crestPalette(streak);
   const body = calm ? { scaleX: 1, scaleY: 1, rotate: 0 }
     : lit
-      // ignite: out of the crouch, tall, then two smaller rocks back to rest
-      ? { scaleY: [CROUCH.scaleY, 1.22, 0.94, 1.05, 1], scaleX: [CROUCH.scaleX, 0.86, 1.05, 0.98, 1], rotate: 0 }
-      // anticipation: a shiver that grows, ending in the crouch
-      : { scaleY: [1, 0.97, 1.03, 0.95, 1.02, CROUCH.scaleY], scaleX: [1, 1.02, 0.98, 1.04, 0.99, CROUCH.scaleX], rotate: [0, -2, 2, -3, 3, 0] };
+      // ignite: out of the crouch it stretches tall as the colour floods in, then one overshoot back to rest
+      ? { scaleY: [CROUCH.scaleY, 1.24, 0.95, 1], scaleX: [CROUCH.scaleX, 0.86, 1.04, 1], rotate: 0 }
+      // anticipation: one quick shiver, ending in the crouch
+      : { scaleY: [1, 0.97, 1.03, CROUCH.scaleY], scaleX: [1, 1.02, 0.98, CROUCH.scaleX], rotate: [0, -3, 3, 0] };
   const bodyT = calm ? { duration: 0 }
-    : lit ? { duration: 0.7, times: [0, 0.25, 0.5, 0.75, 1], ease: physOut }
-      : { duration: FLAME_ANTICIPATION_MS / 1000, times: [0, 0.18, 0.36, 0.56, 0.76, 1], ease: physOut };
+    : lit ? { duration: CATCH_S, times: [0, FLAME_IGNITE_MS / 1000 / CATCH_S, (FLAME_IGNITE_MS + FLAME_SETTLE_MS * 0.55) / 1000 / CATCH_S, 1], ease: physOut }
+      : { duration: FLAME_ANTICIPATION_MS / 1000, times: [0, 0.3, 0.6, 1], ease: physOut };
   return (
     // z 0: its ring, sparks and embers stay behind the count and the line under it
     <motion.div className="relative z-0" style={{ width: size, height: size, originY: 1 }} data-testid={`cat-flame-${kind}`} data-lit={lit}
       initial={false} animate={body} transition={bodyT}>
-      {/* after the one-shot catch, a steady flicker (stops when the screen moves on) */}
-      <motion.div style={{ originY: 1 }}
-        animate={lit && !calm ? { scaleY: [1, 1.05, 0.98, 1.03, 1], scaleX: [1, 0.98, 1.02, 0.99, 1] } : { scaleX: 1, scaleY: 1 }}
-        transition={lit && !calm ? ambient(1.6, 0.7) : { duration: 0 }}>
+      {/* it burns from the moment it has caught: a flicker that is seen inside a one-second beat
+          (the tip leans and licks; it keeps going while the next beat comes in) */}
+      <motion.div style={{ originY: 1 }} data-testid="cat-flame-flicker"
+        animate={lit && !calm ? { scaleY: [1, 1.08, 0.96, 1.05, 1], scaleX: [1, 0.96, 1.03, 0.98, 1], skewX: [0, -3, 2.5, -1.5, 0] } : { scaleX: 1, scaleY: 1, skewX: 0 }}
+        transition={lit && !calm ? ambient(0.62, FLAME_IGNITE_MS / 1000) : { duration: 0 }}>
         {/* the cold flame, and the lit one fading in over it (opacity only: no repaint per frame) */}
         <svg viewBox="0 0 200 200" width={size} height={size} aria-hidden="true" className="absolute inset-0">
           <path d={FLAME} fill={GREY} />
@@ -70,7 +76,7 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
           <Glyph kind={kind} color="#1E2226" />
         </svg>
         <motion.svg viewBox="0 0 200 200" width={size} height={size} aria-hidden="true" className="relative"
-          initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={calm ? { duration: 0 } : { duration: 0.22, ease: physOut }}>
+          initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={calm ? { duration: 0 } : { duration: FLAME_IGNITE_MS / 1000, ease: physOut }}>
           <path d={FLAME} fill={c.bright} />
           <path d={INNER} fill={c.mid} />
           <Glyph kind={kind} color={c.deep} />
@@ -80,8 +86,8 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
       {!lit && !calm && (
         <motion.span className="pointer-events-none absolute rounded-full" aria-hidden="true"
           style={{ left: '50%', top: '34%', width: size * 0.07, height: size * 0.07, marginLeft: -size * 0.035, background: c.bright }}
-          initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: [0, 0.9, 0, 1, 0.2], scale: [0.4, 1, 0.5, 1.5, 0.8] }}
-          transition={{ duration: FLAME_ANTICIPATION_MS / 1000, times: [0, 0.25, 0.45, 0.8, 1], ease: physOut }} />
+          initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: [0, 1, 0.3], scale: [0.4, 1.5, 0.8] }}
+          transition={{ duration: FLAME_ANTICIPATION_MS / 1000, times: [0, 0.7, 1], ease: physOut }} />
       )}
       {lit && !calm && (
         <>
@@ -104,7 +110,7 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
             <motion.span key={`e${i}`} className="pointer-events-none absolute rounded-full"
               style={{ left: `${36 + i * 14}%`, top: '30%', width: size * 0.035, height: size * 0.035, background: c.bright }}
               animate={{ y: [0, -size * 0.45], x: [0, (i - 1) * size * 0.08], opacity: [0, 0.9, 0], scale: [0.6, 1, 0.3] }}
-              transition={{ duration: 1.4, delay: 0.6 + i * 0.45, repeat: Infinity, repeatDelay: 0.5, ease: physOut }} />
+              transition={{ duration: 0.9, delay: 0.3 + i * 0.22, repeat: Infinity, repeatDelay: 0.25, ease: physOut }} />
           ))}
         </>
       )}

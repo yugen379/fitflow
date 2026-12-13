@@ -43,8 +43,8 @@ const WHITE = '#FFFFFF';
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
-/** The crown has burst and settled and the last firework (CROWN_MS + 800, ~2.3 s of particles) has fallen: the lockup is still. */
-const LOCKUP_SETTLE_MS = 4300;
+/** The crown has burst and settled, the headline has been read for a good second and the last firework (CROWN_MS + 800) is falling as the chest comes in (review 2026-12-13: no long hold before the chest). */
+const LOCKUP_SETTLE_MS = 3200;
 /** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then time to read them. */
 const BOOST_BEAT_MS = 2800;
 /** Reduced motion: a self-playing beat is a still screen, read from scratch. */
@@ -53,6 +53,8 @@ const CALM_BEAT_MS = 2400;
 const HURRY_HOLD_MS = 450;
 /** A tap that lands just after a beat moved on by itself was meant for the beat before. */
 const TAP_GUARD_MS = 350;
+/** The league's CONTINUE shows by then at the latest (a league that is slow to load, or never does). */
+const LEAGUE_CTA_CAP_MS = 9000;
 /** The beats that play and move on by themselves. The chest and the league wait for the user. */
 const AUTO_BEAT: Partial<Record<Step, number>> = { lockup: LOCKUP_SETTLE_MS, boost: BOOST_BEAT_MS };
 
@@ -165,7 +167,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         {t('ALL DAILY MISSIONS COMPLETE!')}
       </motion.h2>
       <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : CROWN_MS / 1000 + 0.3 + STAGGER)}
-        className="mt-3 mb-4 rounded-[10px] px-4 py-2 text-sm font-bold text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
+        className="mt-3 mb-4 rounded-[10px] px-4 py-2 text-[15px] font-bold leading-snug text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
         {t('Trifecta Lockup & Super Streak Ignited!')}
       </motion.p>
     </div>
@@ -190,6 +192,10 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [streaks, setStreaks] = useState<Record<CatKind, number> | null>(null);
   const [opened, setOpened] = useState(false);
   const [claim, setClaim] = useState(false);
+  // The league's rank beat (count, rise, settle) has landed: its CONTINUE shows. Never stuck:
+  // a tap anywhere settles the beat, and LEAGUE_CTA_CAP_MS shows the button whatever happens.
+  const [leagueLanded, setLeagueLanded] = useState(false);
+  const onLeagueLanded = useCallback(() => setLeagueLanded(true), []);
   const [sound, setSound] = useState(soundWanted);
   const asked = useRef(false);
   // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
@@ -274,9 +280,15 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     next();
   };
 
+  useEffect(() => {
+    if (step !== 'league' || leagueLanded) return;
+    const id = window.setTimeout(() => setLeagueLanded(true), LEAGUE_CTA_CAP_MS);
+    return () => window.clearTimeout(id);
+  }, [step, leagueLanded]);
+
   const label = step === 'chest' ? (reward === null ? t('Try again') : t('CLAIM REWARDS')) : t('CONTINUE');
   // no button on a beat that plays by itself; the chest shows its own once it is open
-  const ctaShown = !auto && (step !== 'chest' || reward === null || (opened && !claim));
+  const ctaShown = !auto && (step !== 'chest' || reward === null || (opened && !claim)) && (step !== 'league' || leagueLanded || still);
 
   // the Escape key, the page behind not scrolling
   useEffect(() => {
@@ -322,7 +334,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
           </>
         )}
         {step === 'boost' && reward && <BoostScreen boostUntil={reward.boostUntil} still={still} />}
-        {step === 'league' && <LeagueSurge uid={uid} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} />}
+        {step === 'league' && <LeagueSurge uid={uid} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} onLanded={onLeagueLanded} />}
       </motion.div>
       </SkipContext.Provider>
 

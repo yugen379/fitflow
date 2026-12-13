@@ -13,7 +13,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
-import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
+import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
 import { warmRive } from './celebrate/rive/RiveAsset';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -27,8 +27,8 @@ const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
-import { motion } from 'motion/react';
-import { isSkipTap, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
+import { AnimatePresence, motion } from 'motion/react';
+import { isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
@@ -44,7 +44,7 @@ const AFTER_VIDEO_MS = 800;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is 10s, at its real speed
 /** Later wins the same day: a 1.4s hit instead of the full clip (Duolingo keeps every win short). */
-const QUICK_MS = 1400;
+const QUICK_MS = 900;
 /** The summary's CONTINUE (when it is the last beat) is live by then: all three cards have
  * arrived (0.55 s + 2 x 90 ms) and are counting while Fitty is in the air (owner, 2026-12-13:
  * no 2 s dimmed wait). As a self-playing beat it still waits for his landing before moving on. */
@@ -76,8 +76,24 @@ const LIVE_SKIP: ReadonlySet<Step> = new Set<Step>(['summary', 'badge', 'quest',
 // then one CONTINUE. A tap anywhere hurries the beat that is up. The beat that turns out to
 // be the last one always waits for its button: nothing ever closes the flow but the user.
 const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>(['summary', 'catStreak', 'badge']);
-/** After a beat has landed: long enough to read its one line. */
-const BEAT_HOLD_MS = 700;
+/**
+ * After a beat has landed it moves on this soon (review 2026-12-13: no multi-second unchanged
+ * hold; first button at 6-8 s). Its words were in from the start of the beat, and it keeps
+ * moving (Fitty's follow-through, the flame's flicker, the medal's shine) while the next beat
+ * comes in over it (BEAT_OVERLAP_S).
+ */
+const BEAT_HOLD_MS: Partial<Record<Step, number>> = { summary: 150, catStreak: 200, badge: 150 };
+/** The beat that is leaving fades out under the one coming in: the beats overlap, never a cut to black. */
+const BEAT_OVERLAP_S = 0.32;
+/** The quest bar fills, then the chest rattles. */
+const QUEST_BAR_MS = 380;
+/** The jump's still pose is a filtered full-screen picture: it only fades (no scale), and a little faster, while the rig starts. */
+const CLIP_OVERLAP_S = 0.22;
+const BEAT_LAYER = {
+  exit: (how: 'instant' | 'clip' | 'beat') => (how === 'instant' ? { opacity: 0, transition: { duration: 0 } }
+    : how === 'clip' ? { opacity: 0, transition: { duration: CLIP_OVERLAP_S, ease: physOut } }
+      : { opacity: 0, scale: 1.04, transition: { duration: BEAT_OVERLAP_S, ease: physOut } }),
+};
 /** Reduced motion: the beat is a still screen, read from scratch. */
 const BEAT_HOLD_CALM_MS = 2200;
 /** A tap settles the beat; it moves on this soon after, so its settled pose is still seen. */
@@ -86,8 +102,8 @@ const HURRY_HOLD_MS = 450;
 const TAP_GUARD_MS = 350;
 /** Fitty's landing is waited for this long at most (a rig that never reports). */
 const MASCOT_WAIT_MS = 4000;
-/** The quest chest's Energy flies to the pill this long after the lid: "+N" pops at 1450 ms. */
-const QUEST_FLY_MS = 1650;
+/** The quest chest's Energy flies to the pill this long after the lid: "+N" has popped and been seen. */
+const QUEST_FLY_MS = QUEST_AMOUNT_MS + 180;
 const QUEST_TIER: Record<CatKind, ChestTier> = { workout: 'bronze', meal: 'silver', steps: 'gold' };
 const asCat = (k: FittyTaskKind): CatKind | null => (k === 'workout' || k === 'meal' || k === 'steps' ? k : null);
 /** Opened by GrandFinaleHost: today's mission is complete. */
@@ -383,7 +399,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const finalBeat = last && !loadingMore && !(step === 'summary' && catLoading);
   const autoNow = isAutoBeat && !finalBeat && pausedStep !== step;
   const land = useCallback((s: Step) => {
-    setBeat((b) => (b && b.step === s ? b : { step: s, due: Date.now() + (still ? BEAT_HOLD_CALM_MS : BEAT_HOLD_MS) }));
+    setBeat((b) => (b && b.step === s ? b : { step: s, due: Date.now() + (still ? BEAT_HOLD_CALM_MS : BEAT_HOLD_MS[s] ?? 200) }));
   }, [still]);
   const moveOn = useCallback(() => {
     autoMovedAt.current = Date.now();
@@ -423,6 +439,19 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     }
   }, [step, data, uid, today, kind, cat, chestLevel]);
 
+  // Leaving the jump silences it at once (its screen fades out under the next beat for a moment)
+  const stage = useRef<HTMLDivElement | null>(null);
+  const wasClip = useRef(false);
+  useEffect(() => {
+    if (step === 'clip') { wasClip.current = true; return; }
+    if (!wasClip.current) return;
+    wasClip.current = false;
+    const v = stage.current?.querySelector<HTMLVideoElement>('video[data-testid="fitty-victory-video"]');
+    if (v) { v.muted = true; v.pause(); }
+    // the quick hit's energy burst (a blended, masked video) stops with the jump, as it did when
+    // the jump was cut: only his still pose fades out under the summary, which costs no frames
+    stage.current?.querySelectorAll<HTMLVideoElement>('video[data-testid="win-burst"]').forEach((b) => { b.pause(); b.style.display = 'none'; });
+  }, [step]);
   useBackHandler(true, onClose);
   // the three Rive files and the runtime, while the jump plays (the idle warm-up may not have run yet)
   useEffect(() => { if (cat) warmRive(); }, [cat]);
@@ -533,8 +562,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return () => window.clearTimeout(id);
     }
     if (!questArt) return;
-    // 1.1 s for the quest bar, and never before the chest has landed and settled
-    const wait = Math.max(1100 - (Date.now() - questStart.current), QUEST_SETTLE_MS);
+    // the quest bar fills first, and never before the chest has landed and settled
+    const wait = Math.max(QUEST_BAR_MS - (Date.now() - questStart.current), QUEST_SETTLE_MS);
     const id = window.setTimeout(() => { setQuestRattle(true); sfx.shake(); void haptic('heavy'); }, wait);
     return () => window.clearTimeout(id);
   }, [step, still, skipped, questOpenAt, questArt, questRattle]);
@@ -615,6 +644,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
 
   return (
     <div
+      ref={stage}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -639,9 +669,6 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       >
         {sound ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
       </button>
-      {/* each screen slides in on the spring and its parts cascade in themselves (no
-          whole-screen fade); a skip remounts it in its settled pose */}
-      <SkipContext.Provider value={skipped}>
       {/* where the flow is: one tick per beat, lit as each one plays (it moves on by itself) */}
       {beats.length > 1 && beatAt >= 0 && (
         <div className="pointer-events-none absolute flex gap-1.5" aria-hidden="true" data-testid="win-beats" data-beat={beatAt + 1} data-beats={beats.length}
@@ -654,8 +681,15 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           ))}
         </div>
       )}
-      <motion.div key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="flex w-full flex-1 min-h-0 flex-col items-center justify-center"
-        initial={still || skipped || arrival === 'auto' ? false : { x: 28 }} animate={{ x: 0 }} transition={SPRING}>
+      {/* Each screen's parts cascade in themselves. A beat that arrives by itself comes in over the
+          one that is leaving (they overlap for BEAT_OVERLAP_S: no cut, no black gap); after a tap
+          the screen slides in on the spring. A skip remounts it in its settled pose, at once. */}
+      <div className="relative w-full flex-1 min-h-0">
+      <AnimatePresence custom={still || skipped ? 'instant' : wasClip.current ? 'clip' : 'beat'}>
+      <motion.div key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="absolute inset-0 flex flex-col items-center justify-center" data-testid="win-beat-layer"
+        variants={BEAT_LAYER} exit="exit"
+        initial={still || skipped ? false : arrival === 'auto' ? { opacity: 0, scale: 0.96 } : { x: 28 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={SPRING}>
+      <SkipContext.Provider value={skipped}>
       {step === 'clip' && (
         <>
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
@@ -687,8 +721,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
-      </motion.div>
       </SkipContext.Provider>
+      </motion.div>
+      </AnimatePresence>
+      </div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
       {/* a skip shows it at once: it is never stuck waiting on an animation */}
       <div className="flex w-full max-w-xs shrink-0 gap-3">

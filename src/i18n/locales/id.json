@@ -2413,5 +2413,6 @@
   "Daily Energy limit reached": "Batas Energi harian tercapai",
   "+{n} Energy": "+{n} Energi",
   "Your league rank is the Energy you earn this week.": "Peringkat ligamu adalah Energi yang kamu dapat minggu ini.",
-  "Your league opens as soon as the server counts this Energy.": "Ligamu terbuka begitu server menghitung Energi ini."
+  "Your league opens as soon as the server counts this Energy.": "Ligamu terbuka begitu server menghitung Energi ini.",
+  "Holding #{rank}": "Bertahan di #{rank}"
 }

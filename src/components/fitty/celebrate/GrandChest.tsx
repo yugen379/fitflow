@@ -2,14 +2,16 @@
 // Redesigned the same day (owner: "smooth it, it looks AI slop"): one calm stage on
 // pure black. The gold chest (the same ChestArt family as the bronze/silver/gold
 // chests) drops in with one clean bounce and a 3 px nudge, breathes under one soft
-// gold light, then: anticipation squash -> three rattles that grow (drumroll +
-// haptics) -> the lid swings up with a short flash, one gold ring and a few sparks,
+// gold light, then opens by itself (review 2026-12-13: no closed "Tap the chest!" hold; a tap
+// only opens it sooner): 1.2 s after it lands, one rattle carrying three growing drumroll
+// ticks and taps (0.55 s to the lid) -> the lid swings up with a 0.3 s gold bloom, one gold ring and a few sparks,
 // and ONE small confetti burst. The rewards rise out of the chest one after the
 // other (a single Energy orb, the 2x XP potion when a boost was paid) and bob there;
 // the counter does not move. CLAIM REWARDS splits the orb into six balls that arc
 // into the counter, which ticks up with each one; then the next screen.
 // Every number on it is what the server paid (claimTrifecta); nothing is invented.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, useAnimationControls } from 'motion/react';
 import { fireConfetti } from './confettiWorker';
 import { t } from '../../../i18n/i18n';
@@ -19,7 +21,7 @@ import { drawEnergySprite, EnergyIcon, EnergyOrb } from '../EnergyOrb';
 import { XP_ANCHOR, xpAnchorRect } from '../xpAnchor';
 import { sfx } from '../winSfx';
 import { PotionIcon } from './AnimatedIcons';
-import { ambient, energyLanded, physIn, physOut, popT, sfxOr, SPRING, springAt } from './motionKit';
+import { ambient, energyLanded, physIn, physOut, popT, sfxOr, SPRING, springAt, safeStart } from './motionKit';
 import { Odometer } from './Odometer';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 
@@ -43,18 +45,21 @@ const AUTO_MS = 1200;     // after landing, it waits this long for a tap, then o
 const SQUASH_MS = 140;    // anticipation before the first rattle
 const RATTLE_MS = 180;    // one rattle = two 90 ms swings
 const POP_MS = SQUASH_MS + RATTLE_MS * 3;   // the lid opens
-const RISE_MS = POP_MS + 260;               // the rewards start rising out
-const HOVER_MS = RISE_MS + 700;             // they hover: CLAIM REWARDS can show
+/** The gold bloom at the lid (review: 250-350 ms). */
+const BLOOM_S = 0.3;
+/** After the lid: the rewards start rising out, and hover (CLAIM REWARDS can show) 0.8 s after it (review: 600-900 ms). */
+const RISE_AFTER_MS = 200;
+const HOVER_AFTER_MS = 800;
 // ── The Rive chest (reward_chest.riv with isLegendary) ───────────────────────
 // Its own clock, in ms (60 fps frames in rive/reward_chest/scene.rml):
 //   dropLegendary  touches down at frame 18, rebounds, is still by frame 50
-//   `shake`        a 500 ms rattle that only starts from idle, so three real rattles need
-//                  the state machine back in idle between them (500 + 80 ms blend, + margin)
-//   `open`         fired inside the last rattle (never while it blends in or out, where a
+//   `shake`        a 500 ms rattle that only starts from idle: one rattle, with the three
+//                  drumroll ticks and taps (light, medium, heavy) inside it
+//   `open`         fired inside the rattle (never while it blends in or out, where a
 //                  trigger is lost); the lid snaps up at frame 9
 const RIVE_LAND_MS = 300;
-const RIVE_RATTLE_GAP_MS = 660;
-const RIVE_OPEN_AT_MS = RIVE_RATTLE_GAP_MS * 2 + 400;
+const RIVE_TICK_GAP_MS = 150;
+const RIVE_OPEN_AT_MS = 400;
 const RIVE_LID_MS = 150;
 const RIVE_POP_MS = RIVE_OPEN_AT_MS + RIVE_LID_MS;
 /** The drawn chest is asked to open a second time this long after the first (see fireLid). */
@@ -236,7 +241,7 @@ export const GrandChest: React.FC<{
     const landAt = rive ? RIVE_LAND_MS : LAND_MS;
     const land = window.setTimeout(() => {
       // the heavy drop: a short screen shake as it touches down
-      void nudge.start({ x: [0, -5, 4, -2, 0], y: [0, 6, -2, 1, 0], transition: { duration: 0.3, ease: physOut } });
+      void safeStart(nudge, { x: [0, -5, 4, -2, 0], y: [0, 6, -2, 1, 0], transition: { duration: 0.3, ease: physOut } });
       sfx.pop(2);
       setPhase('ready');
     }, landAt);
@@ -267,10 +272,10 @@ export const GrandChest: React.FC<{
     setPhase('rattle');
     const feel = ['light', 'medium', 'heavy'] as const;
     // the Rive chest: three real rattles, each fired with its sound and tap, then the lid
-    const rattleAt = (n: number) => (rive ? n * RIVE_RATTLE_GAP_MS : SQUASH_MS + n * RATTLE_MS);
+    const rattleAt = (n: number) => (rive ? n * RIVE_TICK_GAP_MS : SQUASH_MS + n * RATTLE_MS);
     const popAt = rive ? RIVE_POP_MS : POP_MS;
     [0, 1, 2].forEach((n) => later(rattleAt(n), () => {
-      if (rive) riveChest.current?.fire('shake');
+      if (rive && n === 0) riveChest.current?.fire('shake');
       sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]);
     }));
     if (rive) later(RIVE_OPEN_AT_MS, fireLid);
@@ -283,8 +288,8 @@ export const GrandChest: React.FC<{
         colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true });
     });
     later(popAt + 300, () => setBurstDone(true));
-    later(popAt + 260, () => setRisen(true));
-    later(popAt + 260 + 700, () => { setPhase('hover'); onOpened(); });
+    later(popAt + RISE_AFTER_MS, () => setRisen(true));
+    later(popAt + HOVER_AFTER_MS, () => { setPhase('hover'); onOpened(); });
     // fireLid reads refs only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, still, rive, onOpened]);
@@ -329,23 +334,29 @@ export const GrandChest: React.FC<{
 
   return (
     <motion.div animate={nudge} className="relative flex w-full flex-1 min-h-0 flex-col items-center" data-testid="grand-chest" data-phase={phase} data-art={art.mode} data-art-kind={art.kind}>
-      {/* the Energy counter, top right: untouched until CLAIM REWARDS */}
-      {reward && (
-        <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>
+      {/* The Energy counter, top right: untouched until CLAIM REWARDS. It is drawn on the page itself,
+          not inside this screen: a fixed element inside a moving parent (the slide-in, the landing
+          nudge) is carried along with it, and it slid across the title for a moment (review 2026-12-13). */}
+      {reward && createPortal(
+        <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" data-testid="grand-energy-pill" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 170 }}>
           {/* each ball that lands bumps the meter 1.25 -> 1.0 and rolls it up */}
           <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
             initial={still || !arrived ? false : { scale: 1.25 }} animate={{ scale: 1 }} transition={POP}>
             <EnergyIcon size={20} />
             <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
           </motion.p>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      <p className="text-xs font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
-      {/* "Tap the chest!" comes in with the chest, not over Rive's splash; its line is kept from the start */}
+      {/* The top row (48 px) belongs to the Energy counter; the title starts 24 px under it, so the
+          two never crowd each other (review 2026-12-13). The finale pads 56 px above this. */}
+      <p className="mt-7 text-[13px] font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
+      {/* It opens by itself, so the line says so (a tap on the chest still opens it sooner). It comes
+          in with the chest, not over Rive's splash; its line is kept from the start */}
       <motion.h2 key={!started && !still ? 'wait' : isOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
         className="mt-2 font-display text-[28px] font-bold text-center leading-tight" style={{ color: WHITE, visibility: started || still ? undefined : 'hidden' }}>
-        {isOpen ? t('Rewards unlocked') : t('Tap the chest!')}
+        {isOpen ? t('Rewards unlocked') : t('Opening…')}
       </motion.h2>
 
       <div className="relative mt-2 w-full flex-1 min-h-0" style={{ minHeight: 340 }}
@@ -383,8 +394,9 @@ export const GrandChest: React.FC<{
 
         {phase === 'open' && (
           <>
-            <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: WHITE, zIndex: 30 }} aria-hidden="true"
-              initial={{ opacity: 0 }} animate={{ opacity: [0, 0.6, 0] }} transition={{ duration: 0.1, times: [0, 0.4, 1], ease: physOut }} />
+            <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,246,200,0.95) 0%, rgba(255,215,0,0.45) 22%, rgba(255,215,0,0) 58%)', zIndex: 30 }} aria-hidden="true"
+              // a gold burst from the lid, not a full-screen white wash (half-faded white over black reads as a grey frame)
+              initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: [0, 1, 0], scale: [0.7, 1.15, 1.3] }} transition={{ duration: BLOOM_S, times: [0, 0.35, 1], ease: physOut }} />
             {/* the Rive chest bursts with its own rays */}
             {!riveOn && <Pop />}
           </>
@@ -423,8 +435,9 @@ export const GrandChest: React.FC<{
         )}
       </div>
 
-      <p className="mt-2 h-5 text-sm text-center" style={{ color: MUTED }}>
-        {reward === undefined ? t('Getting your rewards…') : ''}
+      <p className="mt-2 h-5 text-sm text-center" style={{ color: MUTED }} data-testid="grand-chest-hint">
+        {/* a quiet hint only: it opens by itself, a tap just opens it sooner */}
+        {reward === undefined ? t('Getting your rewards…') : phase === 'ready' && !still ? t('Tap the chest!') : ''}
       </p>
 
       {phase === 'flying' && flyFrom && <BallFlight from={flyFrom} onArrive={onArrive} onDone={onDone} />}
