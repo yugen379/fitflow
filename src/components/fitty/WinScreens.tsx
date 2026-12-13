@@ -438,7 +438,13 @@ const CARD_AT = 0.55;
 // ground at frame 23 (~0.38 s) and lands at frame 61 (~1.02 s). Since the retime of 2026-12-14
 // (Codex r8: "the squash and the rebound blur together") the impact squash stays on the floor for
 // 200 ms (f61-73), the rebound hop takes 400 ms (f73-97), and he lands in his hero pose at frame 97
-// (~1.62 s) and holds it, with his two pumps, for 800 ms (to f145, where he winks).
+// (~1.62 s) and holds it, with his two pumps, for 800 ms (to f145).
+// His eyes play a mood through every one of those beats (Codex r10: "the visor eyes are tiny ... not a
+// strong emotional signal"; they are now two big lenses, 25 px high on a 360 x 790 phone): wide on the
+// take, determined in the crouch, happy in the air, wide on the fall, a blink on the impact, happy
+// through the hop and the hero landing, the WINK inside the hero hold (shut f120-133, 2.0-2.2 s) and
+// proud to the end. Those are keyed in the rig, frame-locked to his body; the app only sets `mood`
+// for what comes after the clip (MOOD_*).
 // The confetti goes up with him; each landing gets a thud and a tap.
 const MASCOT_JUMP_MS = 380;
 /** fitty_launch.mp3 peaks this far into the file; fitty_land.mp3 hits about this far in. */
@@ -460,16 +466,34 @@ const DRAWN_BEATS: MascotBeats = { hop: 1100, hero: 1365, hold: 1290 };
  * pushed in, about his feet, while he is on the ground (the crouch, the landing squash, the hop
  * and the hero pose), and eases back out to the full canvas for the jump. How far in depends on
  * the screen: it stands him at MASCOT_STAND of the screen's height, never more than MASCOT_CAM_MAX
- * (360 x 790: 36%; a 412 x 915 phone already has him at 38%, so the camera stays out there).
+ * and never less than MASCOT_CAM_MIN: since his head grew for the bigger eyes (r10) he is 440 units
+ * tall, which a tall phone would show at 40%, so there the camera sits a little further out instead
+ * (360 x 790: 37%; 412 x 915: 37%). Codex's band is 32-38%, his breathing included.
  */
-const MASCOT_STAND = 0.365;
+const MASCOT_STAND = 0.368;
 const MASCOT_CAM_MAX = 1.12;
-/** His standing height as a share of his canvas's height (415 of the 780 units it shows). */
-const MASCOT_BODY = 415 / 780;
+const MASCOT_CAM_MIN = 0.8;
+/** His standing height as a share of his canvas's height (440 of the 780 units it shows). */
+const MASCOT_BODY = 440 / 780;
+/**
+ * The rig's eye moods (view model number `mood`, rive/fitty_rig/scene.rml): 0 hands the eyes to the
+ * rig's own timelines (the celebrate choreography, the idle blinks and glances).
+ */
+const MOOD_AUTO = 0;
+const MOOD_HAPPY = 2;
+const MOOD_PROUD = 8;
+/** After the clip he keeps his proud look this long, then goes back to blinking and glancing. */
+const MOOD_PROUD_MS = 1400;
 /** The camera starts out this long before his feet leave the floor, and is fully out before the top of the jump. */
 const MASCOT_CAM_LEAD_MS = 60;
 const CAM_OUT = { duration: 0.26, ease: [0.3, 0, 0.3, 1] as const };
 const CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
+/** The confetti's two cannons (screen fractions; 90 is straight up, so each leans away from him). */
+const CONFETTI_SIDES = [{ x: 0.2, angle: 112 }, { x: 0.8, angle: 68 }] as const;
+/** Confetti frames: 60 at 60 fps is 1 s from the jump (380 ms), so the last piece is gone before the hero landing (1615 ms). */
+const CONFETTI_TICKS = 60;
+/** One object per mood, so the player sees a new value only when the mood changes. */
+const SUMMARY_MOOD: Record<number, { mood: number }> = { [MOOD_AUTO]: { mood: MOOD_AUTO }, [MOOD_HAPPY]: { mood: MOOD_HAPPY }, [MOOD_PROUD]: { mood: MOOD_PROUD } };
 /** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
 export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
@@ -500,19 +524,35 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   // After the hero landing he keeps breathing (a slow chest rise on the wrapper, transform only,
   // on top of the rig's own idle), so he is never a frozen pose while the summary waits for its button.
   const [rested, setRested] = useState(false);
-  const tell = useCallback(() => { if (!told.current) { told.current = true; setRested(true); landed.current?.(); } }, []);
+  // His eyes after the clip: the rig ends on its proud look; the app holds it while the summary waits,
+  // then hands the eyes back (idle blinks). A skipped screen never played the clip: he just smiles.
+  const [mood, setMood] = useState(MOOD_AUTO);
+  const moodTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(moodTimer.current), []);
+  const tell = useCallback((face: number = MOOD_PROUD) => {
+    if (told.current) return;
+    told.current = true;
+    setRested(true);
+    setMood(face);
+    window.clearTimeout(moodTimer.current);
+    if (face === MOOD_PROUD) moodTimer.current = window.setTimeout(() => setMood(MOOD_AUTO), MOOD_PROUD_MS);
+    landed.current?.();
+  }, []);
   // the camera: in on him while he is on the ground, out for the jump
   const [airborne, setAirborne] = useState(false);
   const art = useRiveArt(!RIVE_SCREENS.summary);
   const box = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState(1);
+  // The camera eases only for the jump (out) and from then on (the landing, back in). A re-fit before it (his box shrinks as the
+  // title and the cards arrive) is applied at once: eased, it showed him 2-3 points too tall for half a second.
+  const [jumped, setJumped] = useState(false);
   useLayoutEffect(() => {
     const fit = () => {
       const h = box.current?.clientHeight ?? 0;
       if (!h) return;
       // his canvas, as the style below sizes it
       const canvas = Math.min(h * 1.03 - 12, window.innerWidth * 1.6);
-      setCam(Math.max(1, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
+      setCam(Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
     };
     fit();
     // his box changes height as the header and the cards below it take their places
@@ -527,9 +567,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : tierRigFilter(tier);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
-    if (skipped || calm) { setAirborne(false); tell(); return; }
+    if (skipped || calm) { setAirborne(false); tell(MOOD_HAPPY); return; }
     // the app-drawn mascot plays the same beats on its own clock
-    if (art.mode === 'fallback') { const id = window.setTimeout(tell, MASCOT_HERO_SEEN_MS); return () => window.clearTimeout(id); }
+    if (art.mode === 'fallback') { const id = window.setTimeout(() => tell(), MASCOT_HERO_SEEN_MS); return () => window.clearTimeout(id); }
     if (art.mode !== 'rive') return;
     const beats = art.kind === 'drawn' ? DRAWN_BEATS : RIG_BEATS;
     // Start him and his cues on the same frame, one frame after the screen's first paint: a slow
@@ -539,19 +579,24 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         fitty.current?.fire('celebrate');
+        // the clock the proofs read his beats against (scripts/fitty-eyes-proof.mjs)
+        if (box.current) box.current.dataset.celebrateAt = String(performance.now());
         ids = [
-          window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
-            colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
+          // The confetti goes up beside him, never across his face (Codex r10: the eye region stays clear of
+          // particles): two cannons either side of his shoulders, each firing up and away from him, and
+          // gone (CONFETTI_TICKS) before he lands in his hero pose.
+          window.setTimeout(() => CONFETTI_SIDES.forEach(({ x, angle }) => fireConfetti({ particleCount: 18, angle, spread: 44, startVelocity: 30, gravity: 1.1, ticks: CONFETTI_TICKS, decay: 0.9,
+            colors: [LIME, GOLD, WHITE], origin: { x, y: 0.4 }, scalar: 0.8, disableForReducedMotion: true })), MASCOT_JUMP_MS),
           // the whoosh peaks ~50 ms into its file: it starts that much before the feet leave the floor (proof:sfxsync)
           window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS - LAUNCH_HIT_MS),
-          window.setTimeout(() => setAirborne(true), MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),
+          window.setTimeout(() => { setJumped(true); setAirborne(true); }, MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),
           window.setTimeout(() => sfx.land(), MASCOT_LAND_MS - LAND_HIT_MS),
           window.setTimeout(() => { void haptic('medium'); setAirborne(false); }, MASCOT_LAND_MS),
           window.setTimeout(() => sfxOr('hop', () => {}), beats.hop),
           window.setTimeout(() => sfx.land(true), beats.hero - LAND_HIT_MS),
           window.setTimeout(() => { void haptic('light'); }, beats.hero),
           // his hero pose, the two pumps included, has been seen: the summary may move on
-          window.setTimeout(tell, beats.hero + beats.hold),
+          window.setTimeout(() => tell(), beats.hero + beats.hold),
         ];
       });
     });
@@ -572,13 +617,14 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     // under the header's top edge (the strip below his feet is empty but for his shadow, so
     // the header sits over it), which stands him at about 40-45% of the screen's height on a
     // phone and a tablet alike. The cap keeps the artboard inside the screen's width.
-    <motion.div ref={box} className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-cam={cam.toFixed(3)} data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped}
+    <motion.div ref={box} className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-cam={cam.toFixed(3)} data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped} data-mood={mood}
       style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
       transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
-        style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? 1 : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : CAM_IN}>
+        style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
         <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
+          numbers={SUMMARY_MOOD[mood] ?? SUMMARY_MOOD[MOOD_AUTO]}
           className="pointer-events-none absolute left-1/2" alignBottom
           style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
       </motion.div>

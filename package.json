@@ -85,6 +85,7 @@
     "proof:touch": "node scripts/touch-proof.mjs",
     "proof:character": "tsx scripts/character-proof.mjs",
     "proof:victory": "node scripts/victory-proof.mjs",
+    "proof:eyes": "node scripts/fitty-eyes-proof.mjs",
     "proof:reward": "node scripts/reward-e2e-proof.mjs",
     "proof:perfectweek": "node scripts/perfectweek-proof.mjs",
     "proof:tier": "tsx scripts/tier-proof.mjs",
