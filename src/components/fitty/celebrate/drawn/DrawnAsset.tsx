@@ -23,6 +23,7 @@ import { useAnimationFrame } from 'motion/react';
 import { BADGE_SM, CHEST_SM, MASCOT_SM } from './machines';
 import { DrawnPlayer, PROPS } from './player';
 import type { DrawnItem, DrawnLayer, DrawnMachine, DrawnScene } from './types';
+import { traceImpact } from '../impactTrace';
 
 export type DrawnName = 'mascot_celebrate' | 'badge_crest' | 'reward_chest';
 
@@ -182,6 +183,8 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
       if (v !== f.shown && f.el) { f.shown = v; f.el.style.opacity = String(v); }
     }
     shown.set(s);
+    // dev only: the pose just written, for the sound-sync proof (a no-op unless it listens)
+    traceImpact('drawn', name, { id: uid, store: s, states: player.states });
     const st = player.states.join(' ');
     if (st !== stateText.current && wrap.current) { stateText.current = st; wrap.current.dataset.state = st; }
   };

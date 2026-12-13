@@ -77,6 +77,13 @@ const HOVER_AFTER_MS = 800;
 //                  trigger is lost); the lid snaps up at frame 9
 const RIVE_LAND_MS = 300;
 const RIVE_TICK_GAP_MS = 150;
+/** The drawn `shake`'s three lid knocks, from the trigger (frames 8.6, 14.4 and 20.3: kicked off its seat,
+ *  then slammed back onto it twice). Each rattle's tap lands on its knock, and its sound starts its
+ *  hit (SHAKE_HIT_MS into the slice, a little less as the drumroll climbs in pitch) before it. */
+const RIVE_KNOCK_MS = [143, 240, 338];
+const SHAKE_HIT_MS = 50;
+/** chest_open.mp3 hits 62 ms into its slice: it starts that much before the lid snaps off (less a frame). */
+const OPEN_HIT_MS = 45;
 const RIVE_OPEN_AT_MS = 400;
 const RIVE_LID_MS = 150;
 const RIVE_POP_MS = RIVE_OPEN_AT_MS + RIVE_LID_MS;
@@ -293,7 +300,7 @@ export const GrandChest: React.FC<{
       const at = spot();
       stage.particles.ground = at.ground;
       chestLand(stage, rig, at, GOLD, true);
-      sfx.pop(2);
+      sfx.pop(2); sfx.thump();
       setPhase('ready');
     });
     // the lid and the lock are found (and given their own layers) before it lands
@@ -349,15 +356,23 @@ export const GrandChest: React.FC<{
     // the Rive chest: three real rattles, each fired with its sound and tap, then the lid
     const rattleAt = (n: number) => (rive ? n * RIVE_TICK_GAP_MS : SQUASH_MS + n * RATTLE_MS);
     const popAt = rive ? RIVE_POP_MS : POP_MS;
-    [0, 1, 2].forEach((n) => later(rattleAt(n), () => {
-      if (rive && n === 0) riveChest.current?.fire('shake');
-      sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]);
-      chestRattle(stage, rig, n);
-    }));
-    if (rive) later(RIVE_OPEN_AT_MS, fireLid);
+    if (rive) {
+      later(0, () => riveChest.current?.fire('shake'));
+      RIVE_KNOCK_MS.forEach((k, n) => {
+        later(Math.max(0, k - Math.round(SHAKE_HIT_MS / (1 + 0.1 * n))), () => sfxOr('chestShake', () => sfx.drumroll(n), n));
+        later(k, () => { void haptic(feel[n]); chestRattle(stage, rig, n); });
+      });
+      later(RIVE_OPEN_AT_MS, fireLid);
+      later(popAt - OPEN_HIT_MS, () => sfxOr('chestOpen', () => sfx.blast()));
+    } else {
+      [0, 1, 2].forEach((n) => later(rattleAt(n), () => {
+        sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]);
+        chestRattle(stage, rig, n);
+      }));
+    }
     later(popAt, () => {
       setPhase('open');
-      sfxOr('chestOpen', () => sfx.blast());
+      if (!rive) sfxOr('chestOpen', () => sfx.blast());
       void haptic('success');
       // impact: the camera lets go of its push-in and shakes, the body stretches and tilts, the lid flaps past open, the coins leave
       const at = spot();

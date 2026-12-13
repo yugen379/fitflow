@@ -441,6 +441,9 @@ const CARD_AT = 0.55;
 // (~1.62 s) and holds it, with his two pumps, for 800 ms (to f145, where he winks).
 // The confetti goes up with him; each landing gets a thud and a tap.
 const MASCOT_JUMP_MS = 380;
+/** fitty_launch.mp3 peaks this far into the file; fitty_land.mp3 hits about this far in. */
+const LAUNCH_HIT_MS = 50;
+const LAND_HIT_MS = 15;
 const MASCOT_LAND_MS = 1015;
 interface MascotBeats { hop: number; hero: number; hold: number }
 /** The rig: the hop leaves the floor at f73, the hero landing is f97, the hero pose is held to f145 and his wink (f145-158) plays out. */
@@ -539,11 +542,14 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
         ids = [
           window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
             colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
-          window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS),
+          // the whoosh peaks ~50 ms into its file: it starts that much before the feet leave the floor (proof:sfxsync)
+          window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS - LAUNCH_HIT_MS),
           window.setTimeout(() => setAirborne(true), MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),
-          window.setTimeout(() => { sfx.land(); void haptic('medium'); setAirborne(false); }, MASCOT_LAND_MS),
+          window.setTimeout(() => sfx.land(), MASCOT_LAND_MS - LAND_HIT_MS),
+          window.setTimeout(() => { void haptic('medium'); setAirborne(false); }, MASCOT_LAND_MS),
           window.setTimeout(() => sfxOr('hop', () => {}), beats.hop),
-          window.setTimeout(() => { sfx.land(true); void haptic('light'); }, beats.hero),
+          window.setTimeout(() => sfx.land(true), beats.hero - LAND_HIT_MS),
+          window.setTimeout(() => { void haptic('light'); }, beats.hero),
           // his hero pose, the two pumps included, has been seen: the summary may move on
           window.setTimeout(tell, beats.hero + beats.hold),
         ];
@@ -635,8 +641,14 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
       { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ]),
   ];
-  // each card's pop sound and tap land on its own impact frame (CARD_AT + i * 90 ms + the spring's first peak)
-  useBeats(calm ? [] : cards.map((_, i) => [(CARD_AT + i * STAGGER + 0.12) * 1000, () => { sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light'); }] as const));
+  // Each card's pop sound and tap land on the frame it reaches its place: they are driven by the
+  // card's own motion, not a timer, so a slow frame cannot leave the sound ahead of the picture (proof:sfxsync).
+  const cardsIn = useRef(new Set<number>());
+  const onCardMove = (i: number) => (v: Record<string, unknown>) => {
+    if (calm || cardsIn.current.has(i) || !(Number.parseFloat(String(v.x)) >= -0.75)) return;
+    cardsIn.current.add(i);
+    sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light');
+  };
   useEffect(() => { if (xp && !calm) { sfx.chime(); void haptic('medium'); } }, [xp, calm]);
 
   return (
@@ -647,6 +659,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
           <motion.div key={card.key}
             initial={calm ? false : { opacity: 0, x: -24, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: calm ? 1 : [0.8, 1.12, 1] }}
             transition={calm ? { duration: 0 } : { x: springAt(CARD_AT + i * STAGGER), opacity: springAt(CARD_AT + i * STAGGER), scale: popT(CARD_AT + i * STAGGER) }}
+            onUpdate={calm ? undefined : onCardMove(i)}
             className="rounded-[10px] px-3 py-3"
             style={{ background: CARD, border: `1px solid ${card.gold && xp ? GOLD : LINE}` }}>
             {/* the icon hits just after its card lands */}

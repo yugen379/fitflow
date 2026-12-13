@@ -209,7 +209,8 @@ export const ChestScreen: React.FC<{
     if (riveArt.mode === 'wait') return;
     const land = riveArt.mode === 'rive' ? RIVE_LAND_MS : 150;
     const off = stageFx.at(land, () => {
-      sfx.pop(2);
+      // a bright pop with a low thump under it (proof:sfxsync: the drop's touchdown)
+      sfx.pop(2); sfx.thump();
       const at = spot();
       stageFx.particles.ground = at.ground;
       chestLand(stageFx, rig, at, metal);

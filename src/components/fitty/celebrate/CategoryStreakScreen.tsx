@@ -28,6 +28,11 @@ const IGNITE_MS = FLAME_ANTICIPATION_MS;
 const MASTER_MS = IGNITE_MS + 150;
 /** Today's circle stamps as the flame reaches full height. */
 const STAMP_MS = IGNITE_MS + FLAME_IGNITE_MS - 40;
+/** The stamp's scale [2.4, 0.82, 1.14, 1] over 360 ms bottoms out (it hits the page) 45% in, plus a frame:
+ *  its sound and tap wait for that, not for the stamp's start (proof:sfxsync). */
+const STAMP_HIT_MS = 175;
+/** The flame's stretch shows a frame or two after it is lit: its tap waits for it (proof:sfxsync). */
+const IGNITE_TAP_MS = 10;
 /** The flame has caught and rocked back to rest, today's circle has stamped: the beat has landed
  * (the stage moves on while it keeps flickering). ~0.9 s from the first frame (review: 0.8-1.0 s). */
 export const STREAK_LANDED_MS = IGNITE_MS + FLAME_IGNITE_MS + FLAME_SETTLE_MS;
@@ -65,13 +70,32 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
     // a still screen (reduced motion, or settled by a tap) has landed as it appears
     if (calm) { void haptic('success'); landed.current?.(); return; }
     const at = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
-    at(IGNITE_MS, () => { setLit(true); sfxOr('flameIgnite', () => sfx.ignite()); void haptic('heavy'); });
-    if (masterIgnite) at(MASTER_MS, () => { setMaster(true); sfx.pop(3); void haptic('medium'); });
-    at(STAMP_MS, () => { setStamped(true); sfx.pop(6); void haptic('medium'); });
+    at(IGNITE_MS, () => setLit(true));
+    if (masterIgnite) at(MASTER_MS, () => setMaster(true));
+    at(STAMP_MS, () => setStamped(true));
+    at(STAMP_MS + STAMP_HIT_MS, () => { sfx.pop(6); void haptic('medium'); });
     at(LANDED_MS, () => landed.current?.());
     const ids = timers.current;
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [calm, masterIgnite]);
+
+  // The ignite's sound and tap go with the render that lights the flame, not with the timer that asks
+  // for it: a slow frame there (the screen is still settling in) would leave the sound ~60 ms early.
+  const ignited = useRef(calm);
+  useEffect(() => {
+    if (!lit || ignited.current) return;
+    ignited.current = true;
+    sfxOr('flameIgnite', () => sfx.ignite());
+    const id = window.setTimeout(() => { void haptic('heavy'); }, IGNITE_TAP_MS);
+    return () => window.clearTimeout(id);
+  }, [lit]);
+  // the daily streak flame's pop, the same way: with the render that starts it
+  const popped = useRef(calm);
+  useEffect(() => {
+    if (!master || popped.current) return;
+    popped.current = true;
+    sfx.pop(3); void haptic('medium');
+  }, [master]);
 
   const letter = (d: Date): string => d.toLocaleDateString(undefined, { weekday: 'narrow' });
 
