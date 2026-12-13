@@ -810,6 +810,12 @@ const pacing = (raw) => {
   g.sort((a, b) => a - b);
   return { median: g.length ? g[Math.floor((g.length - 1) / 2)] : Infinity, p99: g.length ? g[Math.floor((g.length - 1) * 0.99)] : Infinity };
 };
+{
+  // CONTROL: the pacing gate must catch a busy page (a 30 fps run, like the one that prompted it) and pass a smooth one.
+  const series = (step) => ({ dom: { x: Array.from({ length: 200 }, (_, i) => [1000 + i * step]) } });
+  const busy = pacing(series(34.7)).median; const smooth = pacing(series(7)).median;
+  check('CONTROL: the pacing gate flags a page painting every 34.7 ms, and passes one painting every 7 ms', busy > BUSY_MEDIAN_MS && smooth <= BUSY_MEDIAN_MS, `busy median ${busy.toFixed(1)} ms, smooth ${smooth.toFixed(1)} ms`);
+}
 for (let run = 1; run <= RUNS; run += 1) {
   section(`Day ${run} of ${RUNS}: workout, meal, steps, Grand Finale (sound on)`);
   let page; let ctx; let errors; let done; let raw; let pace;

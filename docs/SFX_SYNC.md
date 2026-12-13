@@ -20,9 +20,23 @@ CONTROLS prove each check can fail:
 - a buffer held loud for 2 s and then cut (it has no release, but its tail is 2 s from its hit);
 - two -3 dBFS hits on one frame on the bus.
 
+**Open deviation: `perfect_day.mp3`.** Its tail from the first hit is 1547 ms, against the 500 ms target. It is
+a four-note fanfare, and cutting it at 500 ms would cut its notes. Its release after the last note is 367 ms. It
+plays only on the Perfect Week screen, which is not in the flows measured here.
+
+**Not measured.** A few cues have no visual beat in the table:
+- the three light taps as the lockup badges fly in (380/470/560 ms);
+- the `success` taps on the lockup burst and the chest pay-out;
+- the light taps on each Energy ball (energy_collect);
+- odometer_tick and firework_pop.
+
+They are timer- or ball-driven. Their files still pass the peak and tail checks.
+
 **A busy machine is not judged.** At 30 fps, frame steps alone are 33 ms, so a 50 ms window means nothing. A day
 whose page painted slower than one frame per 20 ms (median) is played again, up to 3 times. If it is still
-slow, the check fails. It is never skipped.
+slow, the check fails. It is never skipped. This gate was added after one run happened while other browser
+tests were running: every frame took 34.7 ms, and the run failed on jitter alone. Its own CONTROL feeds it a
+34.7 ms series and asserts that series is flagged.
 
 **On a phone.** Timing here comes from a desktop's headless Chrome. On a phone, a slow frame can still make a
 picture late, and no proof here measures that. For that reason, four cues follow the picture, not a timer:
@@ -60,117 +74,117 @@ Measured 2026-12-14, 2 day(s). Visual and cue ms: from the screen's start, day 1
 
 | Beat | Visual ms | Cue ms | Delta | File | Peak (as played) | Tail (as played) |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
-| workout: Fitty leaves the floor | 748 | 754 | +6 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
-| workout: Fitty lands (impact squash) | 1381 | 1390 | +9 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
-| workout: Fitty lands (impact squash) | 1381 | 1386 | +8 ms | haptic medium |  |  |
-| workout: Fitty rebound hop | 1581 | 1586 | +5 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
-| workout: Fitty hero landing | 1981 | 1990 | +9 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
-| workout: Fitty hero landing | 1981 | 1976 | -7 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
-| workout: Fitty hero landing | 1981 | 1985 | +4 ms | haptic light |  |  |
-| workout: stat card 1 lands | 695 | 700 | +5 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
-| workout: stat card 1 lands | 695 | 692 | -4 ms | haptic light |  |  |
-| workout: stat card 2 lands | 785 | 788 | +3 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
-| workout: stat card 2 lands | 785 | 781 | -5 ms | haptic light |  |  |
-| workout: stat card 3 lands | 875 | 877 | +2 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| workout: stat card 3 lands | 875 | 870 | -5 ms | haptic light |  |  |
-| workout: flame ignites (stretch from the crouch) | 292 | 307 | +24 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
-| workout: flame ignites (stretch from the crouch) | 292 | 284 | -8 ms | haptic heavy |  |  |
-| workout: daily streak flame pops | 417 | 413 | -4 ms | card_pop.mp3 | -10.0 dBFS | 224 ms |
-| workout: daily streak flame pops | 417 | 406 | -11 ms | haptic medium |  |  |
-| workout: today's circle stamps | 805 | 812 | +11 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
-| workout: today's circle stamps | 805 | 806 | +5 ms | haptic medium |  |  |
-| workout: medal hits the floor | 896 | 914 | +18 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
-| workout: medal hits the floor | 896 | 914 | +18 ms | haptic heavy |  |  |
-| workout: quest chest lands | 375 | 387 | +12 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| workout: quest chest lands | 375 | 403 | +28 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
-| workout: quest chest lands | 375 | 381 | +6 ms | haptic medium |  |  |
-| workout: quest chest rattles (first lid knock) | 626 | 630 | +5 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
-| workout: quest chest rattles (first lid knock) | 626 | 628 | +4 ms | haptic heavy |  |  |
-| workout: quest chest lid bursts | 981 | 996 | +22 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
-| workout: "+N" appears | 1528 | 1533 | +5 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
-| workout: "+N" appears | 1528 | 1530 | -6 ms | haptic medium |  |  |
-| meal: Fitty leaves the floor | 513 | 516 | +4 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
-| meal: Fitty lands (impact squash) | 1146 | 1155 | +9 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
-| meal: Fitty lands (impact squash) | 1146 | 1155 | +9 ms | haptic medium |  |  |
-| meal: Fitty rebound hop | 1346 | 1364 | +18 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
-| meal: Fitty hero landing | 1746 | 1753 | +7 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
-| meal: Fitty hero landing | 1746 | 1740 | -8 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
+| workout: Fitty leaves the floor | 775 | 781 | +6 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
+| workout: Fitty lands (impact squash) | 1408 | 1419 | +16 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
+| workout: Fitty lands (impact squash) | 1408 | 1409 | +1 ms | haptic medium |  |  |
+| workout: Fitty rebound hop | 1608 | 1614 | +7 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
+| workout: Fitty hero landing | 2008 | 2011 | +11 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
+| workout: Fitty hero landing | 2008 | 1998 | -10 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
+| workout: Fitty hero landing | 2008 | 2007 | -1 ms | haptic light |  |  |
+| workout: stat card 1 lands | 695 | 699 | +4 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
+| workout: stat card 1 lands | 695 | 691 | -4 ms | haptic light |  |  |
+| workout: stat card 2 lands | 785 | 787 | +3 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
+| workout: stat card 2 lands | 785 | 780 | -5 ms | haptic light |  |  |
+| workout: stat card 3 lands | 896 | 889 | -7 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| workout: stat card 3 lands | 896 | 882 | -14 ms | haptic light |  |  |
+| workout: flame ignites (stretch from the crouch) | 292 | 305 | +22 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
+| workout: flame ignites (stretch from the crouch) | 292 | 282 | -10 ms | haptic heavy |  |  |
+| workout: daily streak flame pops | 424 | 419 | -5 ms | card_pop.mp3 | -10.0 dBFS | 224 ms |
+| workout: daily streak flame pops | 424 | 412 | -12 ms | haptic medium |  |  |
+| workout: today's circle stamps | 806 | 808 | +2 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
+| workout: today's circle stamps | 806 | 802 | -4 ms | haptic medium |  |  |
+| workout: medal hits the floor | 903 | 922 | +19 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
+| workout: medal hits the floor | 903 | 922 | +19 ms | haptic heavy |  |  |
+| workout: quest chest lands | 296 | 307 | +12 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| workout: quest chest lands | 296 | 322 | +27 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
+| workout: quest chest lands | 296 | 300 | +5 ms | haptic medium |  |  |
+| workout: quest chest rattles (first lid knock) | 550 | 554 | +4 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
+| workout: quest chest rattles (first lid knock) | 550 | 552 | +3 ms | haptic heavy |  |  |
+| workout: quest chest lid bursts | 897 | 920 | +23 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
+| workout: "+N" appears | 1451 | 1449 | -2 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
+| workout: "+N" appears | 1451 | 1445 | -6 ms | haptic medium |  |  |
+| meal: Fitty leaves the floor | 513 | 522 | +9 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
+| meal: Fitty lands (impact squash) | 1146 | 1157 | +11 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
+| meal: Fitty lands (impact squash) | 1146 | 1146 | +2 ms | haptic medium |  |  |
+| meal: Fitty rebound hop | 1346 | 1351 | +9 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
+| meal: Fitty hero landing | 1746 | 1756 | +10 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
+| meal: Fitty hero landing | 1746 | 1743 | -9 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
 | meal: Fitty hero landing | 1746 | 1745 | -1 ms | haptic light |  |  |
-| meal: stat card 1 lands | 715 | 715 | +3 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
-| meal: stat card 1 lands | 715 | 707 | -8 ms | haptic light |  |  |
-| meal: stat card 2 lands | 785 | 789 | +4 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
-| meal: stat card 2 lands | 785 | 782 | -5 ms | haptic light |  |  |
-| meal: stat card 3 lands | 882 | 884 | +2 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| meal: stat card 3 lands | 882 | 877 | -5 ms | haptic light |  |  |
-| meal: flame ignites (stretch from the crouch) | 299 | 311 | +22 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
-| meal: flame ignites (stretch from the crouch) | 299 | 289 | -10 ms | haptic heavy |  |  |
-| meal: today's circle stamps | 819 | 823 | +4 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
-| meal: today's circle stamps | 819 | 817 | -3 ms | haptic medium |  |  |
-| meal: medal hits the floor | 889 | 890 | +4 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
-| meal: medal hits the floor | 889 | 889 | +3 ms | haptic heavy |  |  |
-| meal: old medal starts to rattle (crack) | 83 | 89 | +6 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
-| meal: old medal starts to rattle (crack) | 83 | 74 | -11 ms | haptic medium |  |  |
-| meal: quest chest lands | 311 | 310 | -7 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| meal: quest chest lands | 311 | 325 | +14 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
-| meal: quest chest lands | 311 | 303 | -14 ms | haptic medium |  |  |
-| meal: quest chest rattles (first lid knock) | 564 | 567 | +3 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
-| meal: quest chest rattles (first lid knock) | 564 | 566 | +2 ms | haptic heavy |  |  |
-| meal: quest chest lid bursts | 904 | 932 | +28 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
-| meal: "+N" appears | 1452 | 1457 | +5 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
-| meal: "+N" appears | 1452 | 1453 | -8 ms | haptic medium |  |  |
-| steps: Fitty leaves the floor | 574 | 579 | +5 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
-| steps: Fitty lands (impact squash) | 1207 | 1218 | +11 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
-| steps: Fitty lands (impact squash) | 1207 | 1208 | +17 ms | haptic medium |  |  |
-| steps: Fitty rebound hop | 1407 | 1410 | +12 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
-| steps: Fitty hero landing | 1807 | 1814 | +22 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
-| steps: Fitty hero landing | 1807 | 1801 | +8 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
-| steps: Fitty hero landing | 1807 | 1820 | +15 ms | haptic light |  |  |
-| steps: stat card 1 lands | 694 | 701 | +7 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
-| steps: stat card 1 lands | 694 | 693 | -1 ms | haptic light |  |  |
-| steps: stat card 2 lands | 792 | 792 | +3 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
-| steps: stat card 2 lands | 792 | 784 | -8 ms | haptic light |  |  |
-| steps: stat card 3 lands | 882 | 880 | +6 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| steps: stat card 3 lands | 882 | 874 | -8 ms | haptic light |  |  |
-| steps: flame ignites (stretch from the crouch) | 299 | 320 | +26 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
-| steps: flame ignites (stretch from the crouch) | 299 | 297 | +16 ms | haptic heavy |  |  |
-| steps: today's circle stamps | 813 | 821 | +11 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
-| steps: today's circle stamps | 813 | 815 | +6 ms | haptic medium |  |  |
-| steps: medal hits the floor | 910 | 929 | +19 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
-| steps: medal hits the floor | 910 | 928 | +18 ms | haptic heavy |  |  |
-| steps: old medal starts to rattle (crack) | 125 | 125 | +5 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
-| steps: old medal starts to rattle (crack) | 125 | 107 | -18 ms | haptic medium |  |  |
-| steps: quest chest lands | 312 | 315 | +3 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| steps: quest chest lands | 312 | 330 | +18 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
-| steps: quest chest lands | 312 | 308 | -8 ms | haptic medium |  |  |
-| steps: quest chest rattles (first lid knock) | 577 | 572 | -5 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
-| steps: quest chest rattles (first lid knock) | 577 | 575 | +3 ms | haptic heavy |  |  |
-| steps: quest chest lid bursts | 918 | 932 | +17 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
-| steps: "+N" appears | 1479 | 1479 | -1 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
-| steps: "+N" appears | 1479 | 1476 | -5 ms | haptic medium |  |  |
-| grand: badges meet, the crown flashes in | 1091 | 1101 | +10 ms | combo_stamp.mp3 | -4.0 dBFS | 229 ms |
-| grand: badges meet, the crown flashes in | 1091 | 1096 | +5 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
-| grand: badges meet, the crown flashes in | 1091 | 1126 | +35 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
-| grand: badges meet, the crown flashes in | 1091 | 1092 | -7 ms | haptic heavy |  |  |
-| grand: Grand Chest lands | 321 | 322 | +3 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
-| grand: Grand Chest lands | 321 | 337 | +18 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
-| grand: Grand Chest lands | 321 | 315 | -6 ms | haptic heavy |  |  |
-| grand: Grand Chest rattle 1 (lid knock) | 1661 | 1664 | +7 ms | chest_shake.mp3 | -9.8 dBFS | 392 ms |
-| grand: Grand Chest rattle 1 (lid knock) | 1661 | 1663 | +3 ms | haptic light |  |  |
-| grand: Grand Chest rattle 2 (lid knock) | 1758 | 1763 | +5 ms | chest_shake.mp3 | -8.4 dBFS | 357 ms |
-| grand: Grand Chest rattle 2 (lid knock) | 1758 | 1760 | +3 ms | haptic medium |  |  |
-| grand: Grand Chest rattle 3 (lid knock) | 1855 | 1856 | -3 ms | chest_shake.mp3 | -7.2 dBFS | 327 ms |
-| grand: Grand Chest rattle 3 (lid knock) | 1855 | 1864 | +9 ms | haptic heavy |  |  |
-| grand: Grand Chest lid bursts | 2078 | 2086 | +8 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
-| grand: Grand Chest lid bursts | 2078 | 2072 | -6 ms | haptic success |  |  |
-| grand: potion squashes (anticipation) | 423 | 407 | -16 ms | haptic light |  |  |
-| grand: potion bursts | 632 | 645 | +14 ms | boost_power.mp3 | -9.1 dBFS | 407 ms |
-| grand: potion bursts | 632 | 628 | -4 ms | haptic heavy |  |  |
-| grand: your Energy starts to count up | 472 | 486 | +14 ms | boost_power.mp3 | -11.0 dBFS | 373 ms |
-| grand: your Energy starts to count up | 472 | 469 | -3 ms | haptic light |  |  |
-| grand: your row starts to climb | 1561 | 1555 | -6 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
-| grand: your row starts to climb | 1561 | 1543 | -18 ms | haptic medium |  |  |
-| grand: your row locks into its new rank | 2452 | 2456 | +4 ms | league_surge.mp3 | -9.1 dBFS | 402 ms |
-| grand: your row locks into its new rank | 2452 | 2448 | -4 ms | haptic success |  |  |
+| meal: stat card 1 lands | 702 | 703 | +1 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
+| meal: stat card 1 lands | 702 | 695 | -8 ms | haptic light |  |  |
+| meal: stat card 2 lands | 785 | 788 | +3 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
+| meal: stat card 2 lands | 785 | 781 | -7 ms | haptic light |  |  |
+| meal: stat card 3 lands | 889 | 893 | +4 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| meal: stat card 3 lands | 889 | 886 | -3 ms | haptic light |  |  |
+| meal: flame ignites (stretch from the crouch) | 271 | 287 | +19 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
+| meal: flame ignites (stretch from the crouch) | 271 | 263 | -8 ms | haptic heavy |  |  |
+| meal: today's circle stamps | 792 | 800 | +9 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
+| meal: today's circle stamps | 792 | 794 | +3 ms | haptic medium |  |  |
+| meal: medal hits the floor | 889 | 892 | +7 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
+| meal: medal hits the floor | 889 | 891 | +6 ms | haptic heavy |  |  |
+| meal: old medal starts to rattle (crack) | 83 | 88 | +5 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
+| meal: old medal starts to rattle (crack) | 83 | 72 | -13 ms | haptic medium |  |  |
+| meal: quest chest lands | 280 | 290 | +10 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| meal: quest chest lands | 280 | 305 | +25 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
+| meal: quest chest lands | 280 | 283 | -4 ms | haptic medium |  |  |
+| meal: quest chest rattles (first lid knock) | 536 | 539 | +3 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
+| meal: quest chest rattles (first lid knock) | 536 | 537 | +5 ms | haptic heavy |  |  |
+| meal: quest chest lid bursts | 876 | 904 | +29 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
+| meal: "+N" appears | 1431 | 1431 | +3 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
+| meal: "+N" appears | 1431 | 1427 | -4 ms | haptic medium |  |  |
+| steps: Fitty leaves the floor | 571 | 584 | +13 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
+| steps: Fitty lands (impact squash) | 1204 | 1211 | +7 ms | fitty_land.mp3 | -5.4 dBFS | 344 ms |
+| steps: Fitty lands (impact squash) | 1204 | 1204 | +2 ms | haptic medium |  |  |
+| steps: Fitty rebound hop | 1404 | 1422 | +18 ms | fitty_hop.mp3 | -10.0 dBFS | 372 ms |
+| steps: Fitty hero landing | 1804 | 1807 | +6 ms | fitty_land.mp3 | -9.8 dBFS | 305 ms |
+| steps: Fitty hero landing | 1804 | 1793 | -11 ms | hero_sparkle.mp3 | -11.0 dBFS | 394 ms |
+| steps: Fitty hero landing | 1804 | 1804 | +1 ms | haptic light |  |  |
+| steps: stat card 1 lands | 702 | 702 | +3 ms | card_pop.mp3 | -9.9 dBFS | 265 ms |
+| steps: stat card 1 lands | 702 | 695 | -7 ms | haptic light |  |  |
+| steps: stat card 2 lands | 792 | 797 | +5 ms | card_pop.mp3 | -10.0 dBFS | 250 ms |
+| steps: stat card 2 lands | 792 | 790 | -2 ms | haptic light |  |  |
+| steps: stat card 3 lands | 875 | 877 | +4 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| steps: stat card 3 lands | 875 | 870 | -5 ms | haptic light |  |  |
+| steps: flame ignites (stretch from the crouch) | 271 | 298 | +27 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
+| steps: flame ignites (stretch from the crouch) | 271 | 281 | +10 ms | haptic heavy |  |  |
+| steps: today's circle stamps | 792 | 801 | +9 ms | card_pop.mp3 | -10.0 dBFS | 195 ms |
+| steps: today's circle stamps | 792 | 795 | -6 ms | haptic medium |  |  |
+| steps: medal hits the floor | 889 | 892 | +7 ms | badge_clang.mp3 | -13.5 dBFS | 393 ms |
+| steps: medal hits the floor | 889 | 891 | +7 ms | haptic heavy |  |  |
+| steps: old medal starts to rattle (crack) | 83 | 89 | +6 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
+| steps: old medal starts to rattle (crack) | 83 | 72 | -15 ms | haptic medium |  |  |
+| steps: quest chest lands | 301 | 304 | +3 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| steps: quest chest lands | 301 | 319 | +18 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
+| steps: quest chest lands | 301 | 297 | -6 ms | haptic medium |  |  |
+| steps: quest chest rattles (first lid knock) | 557 | 559 | +3 ms | chest_shake.mp3 | -8.4 dBFS | 393 ms |
+| steps: quest chest rattles (first lid knock) | 557 | 559 | +2 ms | haptic heavy |  |  |
+| steps: quest chest lid bursts | 904 | 924 | +28 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
+| steps: "+N" appears | 1459 | 1460 | +1 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
+| steps: "+N" appears | 1459 | 1456 | -5 ms | haptic medium |  |  |
+| grand: badges meet, the crown flashes in | 1089 | 1095 | +6 ms | combo_stamp.mp3 | -4.0 dBFS | 229 ms |
+| grand: badges meet, the crown flashes in | 1089 | 1090 | -4 ms | hero_sparkle.mp3 | -12.3 dBFS | 371 ms |
+| grand: badges meet, the crown flashes in | 1089 | 1120 | +31 ms | flame_ignite.mp3 | -10.3 dBFS | 282 ms |
+| grand: badges meet, the crown flashes in | 1089 | 1087 | -8 ms | haptic heavy |  |  |
+| grand: Grand Chest lands | 320 | 330 | +10 ms | card_pop.mp3 | -10.0 dBFS | 236 ms |
+| grand: Grand Chest lands | 320 | 345 | +25 ms | fitty_land.mp3 | -8.5 dBFS | 382 ms |
+| grand: Grand Chest lands | 320 | 323 | +3 ms | haptic heavy |  |  |
+| grand: Grand Chest rattle 1 (lid knock) | 1675 | 1676 | +1 ms | chest_shake.mp3 | -9.8 dBFS | 392 ms |
+| grand: Grand Chest rattle 1 (lid knock) | 1675 | 1677 | +2 ms | haptic light |  |  |
+| grand: Grand Chest rattle 2 (lid knock) | 1772 | 1777 | +6 ms | chest_shake.mp3 | -8.4 dBFS | 357 ms |
+| grand: Grand Chest rattle 2 (lid knock) | 1772 | 1774 | +2 ms | haptic medium |  |  |
+| grand: Grand Chest rattle 3 (lid knock) | 1869 | 1871 | +2 ms | chest_shake.mp3 | -7.2 dBFS | 327 ms |
+| grand: Grand Chest rattle 3 (lid knock) | 1869 | 1871 | +2 ms | haptic heavy |  |  |
+| grand: Grand Chest lid bursts | 2092 | 2099 | +7 ms | chest_open.mp3 | -6.8 dBFS | 403 ms |
+| grand: Grand Chest lid bursts | 2092 | 2086 | -6 ms | haptic success |  |  |
+| grand: potion squashes (anticipation) | 410 | 391 | -19 ms | haptic light |  |  |
+| grand: potion bursts | 618 | 624 | +15 ms | boost_power.mp3 | -9.1 dBFS | 407 ms |
+| grand: potion bursts | 618 | 607 | -11 ms | haptic heavy |  |  |
+| grand: your Energy starts to count up | 465 | 479 | +14 ms | boost_power.mp3 | -11.0 dBFS | 373 ms |
+| grand: your Energy starts to count up | 465 | 462 | -4 ms | haptic light |  |  |
+| grand: your row starts to climb | 1550 | 1544 | -6 ms | fitty_launch.mp3 | -7.9 dBFS | 231 ms |
+| grand: your row starts to climb | 1550 | 1537 | -13 ms | haptic medium |  |  |
+| grand: your row locks into its new rank | 2444 | 2447 | +3 ms | league_surge.mp3 | -9.1 dBFS | 402 ms |
+| grand: your row locks into its new rank | 2444 | 2446 | -5 ms | haptic success |  |  |
 
 | Beat | The visual impact, as measured |
 | --- | --- |
@@ -221,4 +235,4 @@ Measured 2026-12-14, 2 day(s). Visual and cue ms: from the screen's start, day 1
 | odometer_tick.mp3 | -3.54 dBFS | 4 ms | 46 ms | 42 ms | 70 ms |
 | perfect_day.mp3 | -3.82 dBFS | 15 ms | 1547 ms | 367 ms (the rule for this fanfare) | 1644 ms |
 
-SFX bus peak, all plays mixed: -2.32 dBFS
+SFX bus peak, all plays mixed: -2.42 dBFS
