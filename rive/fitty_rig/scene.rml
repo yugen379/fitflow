@@ -47,30 +47,30 @@
                                                     <Node x="0.2" y="-27.6" name="Eyes" id="1:11">
                                                         <Node opacity="0" name="MoodEyes" id="7:20">
                                                             <Solo activeComponentId="7:31" name="Mood" id="7:10">
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:80" name="normal" id="7:31"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:81" name="happy" id="7:32"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:82" name="wide" id="7:33"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:83" name="blink" id="7:34"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:84" name="wink" id="7:35"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:85" name="determined" id="7:36"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:88" name="half" id="7:37"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:89" name="proud" id="7:38"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:90" name="sad" id="7:39"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:91" name="look-left" id="7:40"/>
-                                                                <Image scaleX="0.2" scaleY="0.2" assetId="0:92" name="look-right" id="7:41"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:80" name="normal" id="7:31"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:81" name="happy" id="7:32"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:82" name="wide" id="7:33"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:83" name="blink" id="7:34"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:84" name="wink" id="7:35"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:85" name="determined" id="7:36"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:88" name="half" id="7:37"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:89" name="proud" id="7:38"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:90" name="sad" id="7:39"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:91" name="look-left" id="7:40"/>
+                                                                <Image scaleX="0.23" scaleY="0.3" assetId="0:92" name="look-right" id="7:41"/>
                                                             </Solo>
                                                         </Node>
                                                         <Node name="AutoEyes" id="7:21">
-                                                            <Image scaleX="0.2" scaleY="0.2" assetId="0:80" name="normal" id="7:11"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:81" name="happy" id="7:12"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:82" name="wide" id="7:13"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:83" name="blink" id="7:14"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:84" name="wink" id="7:15"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:85" name="determined" id="7:16"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:88" name="half" id="7:17"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:89" name="proud" id="7:18"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:91" name="look-left" id="7:19"/>
-                                                            <Image scaleX="0.2" scaleY="0.2" opacity="0" assetId="0:92" name="look-right" id="7:22"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" assetId="0:80" name="normal" id="7:11"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:81" name="happy" id="7:12"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:82" name="wide" id="7:13"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:83" name="blink" id="7:14"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:84" name="wink" id="7:15"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:85" name="determined" id="7:16"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:88" name="half" id="7:17"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:89" name="proud" id="7:18"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:91" name="look-left" id="7:19"/>
+                                                            <Image scaleX="0.23" scaleY="0.3" opacity="0" assetId="0:92" name="look-right" id="7:22"/>
                                                         </Node>
                                                     </Node>
                                                     <Image scaleX="0.4" scaleY="0.4" originX="0.4977" originY="0.8232" assetId="0:60" name="head"/>
@@ -2050,73 +2050,71 @@
                     <KeyFrameDouble value="0.8" frame="108"/>
                 </KeyedProperty>
             </KeyedObject>
-            <!-- eyes (celebrate, AutoEyes): wide on the take (f3), determined through the crouch (f9), wide on the launch (f23),
-                 happy in the air (f34), wide on the fall (f53), a blink on the impact (f61), happy through the hop and the hero pose (f75),
-                 a wink as the playful beat after the fist pump (f145), back to normal (f158). 3-4 frame cross-fades (50-70 ms); the pair pops on each switch. -->
+            <!-- eyes (celebrate, AutoEyes). Retimed 2026-12-14 (Codex r9: each mood must read for 150-220 ms at phone size; some held 2 frames):
+                 wide on the take (held f4-14), determined through the crouch and the launch (f17-27), happy in the air (f30-50),
+                 wide on the fall (f56-65), a blink on the impact (f68-78), happy through the hop and the hero pose (f81-140),
+                 a wink in the hero hold, while the app's camera is in on his face (f144-157, 217 ms), back to normal (f161).
+                 3-4 frame cross-fades (50-70 ms); the pair pops on each switch. -->
             <KeyedObject objectId="7:11">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="1" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="5" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="156" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="160"/>
+                    <KeyFrameDouble value="0" frame="4" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="157" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="161"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:13">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="1" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="5" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="7" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="11" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="21" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="24" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="32" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="36" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="51" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="55" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="60" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="66"/>
+                    <KeyFrameDouble value="1" frame="4" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="14" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="17" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="53" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="56" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="65" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="68"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:16">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="7" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="11" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="21" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="24"/>
+                    <KeyFrameDouble value="0" frame="14" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="17" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="27" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="30"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:12">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="32" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="36" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="51" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="55" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="71" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="78" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="142" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="147"/>
+                    <KeyFrameDouble value="0" frame="27" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="30" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="50" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="53" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="78" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="81" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="140" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="144"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:14">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="60" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="66" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="71" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="78"/>
+                    <KeyFrameDouble value="0" frame="65" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="68" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="78" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="81"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:15">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="142" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="147" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="156" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="160"/>
+                    <KeyFrameDouble value="0" frame="140" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="144" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="157" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="161"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:17"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>

@@ -10,11 +10,12 @@ import { t } from '../../../i18n/i18n';
 import { sfx } from '../winSfx';
 import { CategoryFlame, FLAME_ANTICIPATION_MS, FLAME_IGNITE_MS, FLAME_SETTLE_MS } from './CategoryFlame';
 import { crestPalette } from './BadgeCrest';
+import { RollingNumber } from '../StreakFx';
 import { TIER_CHECK } from '../tierArt';
 import { tierForStreak } from '../fittyTier';
 import { markCatSeen, type CatKind, type CatStreak } from './categoryStreaks';
 import { useAuth } from '../../../hooks/useAuth';
-import { physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm } from './motionKit';
+import { physOut, popT, sfxOr, SPRING, STAGGER, useCalm } from './motionKit';
 
 // avoid-ai-design-ignore: M1 M4 (spring pops and staggered entrances are the owner's brief)
 
@@ -39,29 +40,10 @@ export const catStreakLine = (kind: CatKind, n: number): string => (
       : t('{n}-day step streak!', { n })
 );
 
-/** Yesterday's count in grey; on ignition the changed digits slide up. */
-const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }> = ({ from, to, lit, ink }) => {
-  const next = String(to);
-  const prev = String(from).padStart(next.length, ' ');
-  const grey = '#A1A1A6';
-  return (
-    <>
-      <span className="sr-only">{lit ? to : from}</span>
-      <span aria-hidden="true" className="flex justify-center overflow-hidden" style={{ height: '1.08em', lineHeight: '1.08em' }}>
-        {next.split('').map((digit, i) => (prev[i] === digit ? (
-          <span key={i} style={{ color: lit ? ink : grey }}>{digit}</span>
-        ) : (
-          <motion.span key={i} className="flex flex-col items-center" style={{ height: '2.16em' }}
-            initial={{ y: lit ? '-50%' : '0%' }} animate={{ y: lit ? '-50%' : '0%' }}
-            transition={springAt(0.08 + i * 0.045)}>
-            <span style={{ height: '1.08em', color: grey }}>{prev[i].trim()}</span>
-            <span style={{ height: '1.08em', color: ink }}>{digit}</span>
-          </motion.span>
-        )))}
-      </span>
-    </>
-  );
-};
+/** Yesterday's count in grey; on ignition the changed digits flip up, one value per frame (StreakFx). */
+const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }> = ({ from, to, lit, ink }) => (
+  <RollingNumber value={to} from={from} lit={lit} ink={ink} delay={0.08} />
+);
 
 export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: boolean; onLanded?: () => void }> = ({ data, masterIgnite = false, onLanded }) => {
   const { profile } = useAuth();

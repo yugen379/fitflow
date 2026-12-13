@@ -23,6 +23,7 @@ import { sfx } from '../winSfx';
 import { PotionIcon } from './AnimatedIcons';
 import { ambient, energyLanded, physIn, physOut, popT, sfxOr, SPRING, springAt, safeStart } from './motionKit';
 import { Odometer } from './Odometer';
+import { Gleam, idleHop, IDLE_PHASE_S, idleSwell } from './IdleFx';
 import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './clearPath';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 
@@ -80,6 +81,8 @@ const BALL_FLIGHT = 550;  // ms per ball, ease-in-out
 /** A flight that goes round the headline is longer: it gets this much time. */
 const BALL_FLIGHT_ROUND = 700;
 const BALL_R = 10;
+/** The last ball has landed: the chest reports the claim this long after. */
+export const CLAIM_DONE_MS = 250;
 
 type Phase = 'drop' | 'ready' | 'rattle' | 'open' | 'hover' | 'flying' | 'done';
 
@@ -140,7 +143,7 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
       }
       if (arrived >= BALLS) {
         g.clearRect(0, 0, w, h);
-        done = window.setTimeout(() => cbs.current.onDone(), 250);
+        done = window.setTimeout(() => cbs.current.onDone(), CLAIM_DONE_MS);
         return; // the loop stops: nothing left to draw
       }
       raf = requestAnimationFrame(frame);
@@ -336,6 +339,8 @@ export const GrandChest: React.FC<{
   const shown = before + Math.round((chest * arrived) / BALLS);
   const boost = !!reward && reward.boostUntil > Date.now();
   const gone = phase === 'flying' || phase === 'done';
+  // the rewards hover and the screen waits for CLAIM REWARDS: it stays alive (Codex r9: no frozen tableau)
+  const idle = phase === 'hover';
 
   // the chest: heavy drop -> breathe -> anticipation squash + three growing rattles (to ±8°)
   // -> the lid bursts it to 1.14x -> it settles open, lower and smaller
@@ -362,7 +367,9 @@ export const GrandChest: React.FC<{
             <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
               <EnergyIcon size={20} />
             </motion.span>
-            <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
+            <Gleam on={idle} color={LIME} phase={2 * IDLE_PHASE_S} className="flex items-center gap-1.5">
+              <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} total="grand:meter" /> <span className="text-sm font-semibold">{t('Energy')}</span>
+            </Gleam>
           </p>
         </div>,
         document.body,
@@ -395,8 +402,11 @@ export const GrandChest: React.FC<{
               transition={still ? { duration: 0 } : SPRING}>
               {/* the press: a tap compresses it before it opens */}
               <motion.div className="h-full w-full" whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
-                <RiveAsset ref={riveChest} name="reward_chest" fallback={null} placeholder={null} {...art.props}
-                  bools={{ isLegendary: true }} style={{ width: '100%', height: '100%' }} />
+                {/* while it waits, the open chest hops a little each cycle (its canvas is held still: this is the wrapper) */}
+                <motion.div className="h-full w-full" style={{ transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }} {...idleHop(idle, 0, 10)}>
+                  <RiveAsset ref={riveChest} name="reward_chest" fallback={null} placeholder={null} {...art.props}
+                    bools={{ isLegendary: true }} style={{ width: '100%', height: '100%' }} />
+                </motion.div>
               </motion.div>
             </motion.div>
           ) : (
@@ -405,7 +415,7 @@ export const GrandChest: React.FC<{
               animate={chestAnim} transition={chestTrans}>
               {/* the press: a tap compresses it before it opens */}
               <motion.div whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
-                <ChestArt size={236} open={isOpen} tier={2} still={still} />
+                <motion.div style={{ originY: 0.9 }} {...idleHop(idle, 0, 10)}><ChestArt size={236} open={isOpen} tier={2} still={still} /></motion.div>
               </motion.div>
             </motion.div>
           )}
@@ -431,12 +441,15 @@ export const GrandChest: React.FC<{
               <motion.div ref={orbAt} className="flex h-[104px] w-[104px] items-center justify-center"
                 animate={still || gone ? { scale: gone ? 0 : 1, opacity: gone ? 0 : 1 } : { y: [0, -4, 0, 4, 0] }}
                 transition={gone ? { duration: 0.2, ease: physIn } : still ? { duration: 0 } : ambient(2.4)}>
-                <EnergyOrb size={92} />
+                {/* its heartbeat while it waits (no ring: one would cross the "+N" under it) */}
+                <motion.div {...idleSwell(idle, 0, 1.1)}><EnergyOrb size={92} /></motion.div>
               </motion.div>
-              <p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }}>
-                <Odometer value={chest} prefix="+" delay={0.25} calm={still} />
-              </p>
-              <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }}>{t('Energy')}</p>
+              <motion.p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }} {...idleSwell(idle, IDLE_PHASE_S)}>
+                <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
+                  <Odometer value={chest} prefix="+" delay={0.25} calm={still} total="grand:amount" />
+                </Gleam>
+              </motion.p>
+              <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }} data-total-label="grand:amount">{t('Energy')}</p>
             </motion.div>
             {boost && (
               <motion.div className="flex flex-col items-center"

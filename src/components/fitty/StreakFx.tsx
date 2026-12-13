@@ -2,10 +2,11 @@
 // ribbon of its own colours whips round it, then it ignites upward in colour.
 // DOM layers move by transform and opacity; the ribbon and flecks are a canvas.
 import React, { useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { FittyTier } from './fittyTier';
 import { TIER_EMBLEM, TIER_INK, TIER_SPARK } from './tierArt';
 import { LivingEmblem } from './TierFx';
+import { physIn } from './celebrate/motionKit';
 
 /** When the emblem lights up, in ms from the screen opening. */
 export const IGNITE_AT = 600;
@@ -153,23 +154,31 @@ export const IgnitionEmblem: React.FC<{ from: FittyTier; to: FittyTier; lit: boo
 };
 
 /** Yesterday's number in grey; on ignition the digits that change slide up. */
-export const RollingNumber: React.FC<{ value: number; lit: boolean; ink: string }> = ({ value, lit, ink }) => {
+export const RollingNumber: React.FC<{ value: number; lit: boolean; ink: string; from?: number; delay?: number }> = ({ value, lit, ink, from, delay = 0.08 }) => {
   const next = String(value);
-  const prev = String(Math.max(0, value - 1)).padStart(next.length, ' ');
+  const prev = String(from ?? Math.max(0, value - 1)).padStart(next.length, ' ');
   const grey = '#A1A1A6';
+  // Codex r9: one value per frame. A changed digit leaves upward and only then does the new one
+  // come up into its place (mode="wait"): a frame never shows two half digits stacked.
   return (
     <>
-      <span className="sr-only">{lit ? value : Math.max(0, value - 1)}</span>
-      <span aria-hidden="true" className="flex justify-center overflow-hidden" style={{ height: '1.08em', lineHeight: '1.08em' }}>
+      <span className="sr-only">{lit ? value : prev.trim()}</span>
+      <span aria-hidden="true" data-testid="odometer-flip" className="flex justify-center overflow-hidden tabular-nums" style={{ height: '1.08em', lineHeight: '1.08em' }}>
         {next.split('').map((digit, i) => (prev[i] === digit ? (
           <span key={i} style={{ color: lit ? ink : grey }}>{digit}</span>
         ) : (
-          <motion.span key={i} className="flex flex-col items-center" style={{ height: '2.16em' }}
-            initial={{ y: lit ? '-50%' : '0%' }} animate={{ y: lit ? '-50%' : '0%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 19, delay: 0.08 }}>
-            <span style={{ height: '1.08em', color: grey }}>{prev[i].trim()}</span>
-            <span style={{ height: '1.08em', color: ink }}>{digit}</span>
-          </motion.span>
+          <span key={i} className="relative inline-block" style={{ height: '1.08em' }}>
+            <span className="invisible">{digit}</span>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span key={lit ? 'now' : 'was'} className="absolute inset-0 text-center"
+                style={{ color: lit ? ink : grey }}
+                initial={{ y: '70%', opacity: 0 }} animate={{ y: '0%', opacity: 1 }}
+                exit={{ y: '-70%', opacity: 0, transition: { duration: 0.09, ease: physIn, delay: delay + i * 0.045 } }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}>
+                {lit ? digit : prev[i].trim()}
+              </motion.span>
+            </AnimatePresence>
+          </span>
         )))}
       </span>
     </>

@@ -7,6 +7,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { useAuth } from '../../hooks/useAuth';
 import { prefetchWin, warmWins } from './winPrefetch';
 import { warmSfx } from './winSfx';
+import { warmConfetti } from './celebrate/confettiWorker';
 
 const loadStage = () => import('./FittyVictoryStage');
 const FittyVictoryStage = lazy(() => loadStage().then((m) => ({ default: m.FittyVictoryStage })));
@@ -70,6 +71,8 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       void loadStage().then((m) => m.warmVictoryMedia()).catch(() => {});
       // the audio engine and the past-days streak cache, so no win pays for them mid-animation
       warmSfx();
+      // the confetti worker too: its first shot otherwise stalls a frame mid-celebration (Codex r9 frame gaps)
+      warmConfetti();
       const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
       if (ric) ric(() => warmWins(profileRef.current), { timeout: 8000 }); else warmWins(profileRef.current);
     }, 3000);

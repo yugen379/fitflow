@@ -1,0 +1,77 @@
+// The idle life of a reward screen that waits for its button (Codex r9, 2026-12-14: "no static
+// tableau over 900 ms after a beat resolves"). Once its count or reveal has settled, the screen keeps
+// breathing on one shared ~1.2 s cycle, each part a beat apart so something always moves:
+//   hop     the chest (or the reward) gives a small hop and squash
+//   gleam   a light sweeps through a total's own glyphs (clipped to the text, never a box)
+//   pulse   a soft ring leaves the reward, the energy it holds
+// Transform, opacity and a text-clipped background only; nothing here runs under reduced motion.
+import React, { createContext } from 'react';
+import { motion } from 'motion/react';
+import { physOut, reducedMotion, SINE } from './motionKit';
+
+/** One idle cycle (s). */
+export const IDLE_CYCLE_S = 1.2;
+/** The parts of a screen start this far apart in the cycle, so the screen is never still for long. */
+export const IDLE_PHASE_S = 0.4;
+
+const live = (): boolean => !reducedMotion();
+
+/** A small hop and squash, once a cycle (spread on a motion element whose own animate is free). */
+export const idleHop = (on: boolean, phase = 0, lift = 8) => (on && live()
+  ? {
+    animate: { y: [0, -lift, 0, 0], scaleX: [1, 0.97, 1.03, 1], scaleY: [1, 1.04, 0.97, 1] },
+    transition: { duration: 0.56, times: [0, 0.4, 0.75, 1], ease: physOut, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.56, delay: phase },
+  }
+  : { animate: { y: 0, scaleX: 1, scaleY: 1 }, transition: { duration: 0.2 } });
+
+/** A gentle swell of a settled number, once a cycle. */
+export const idleSwell = (on: boolean, phase = 0, peak = 1.07) => (on && live()
+  ? { animate: { scale: [1, peak, 1] }, transition: { duration: 0.5, ease: SINE, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.5, delay: phase } }
+  : { animate: { scale: 1 }, transition: { duration: 0.2 } });
+
+/** The gleam's look and clock, for text that draws itself (Odometer's live value: a text-clipped
+ *  background does not reach through its transformed box, so it wears the gleam on its own text). */
+export interface GleamLook { color: string; phase: number }
+export const GleamCtx = createContext<GleamLook | null>(null);
+/** The style and motion that make a piece of text gleam. */
+export const gleamProps = ({ color, phase }: GleamLook) => ({
+  style: {
+    color: 'transparent',
+    backgroundImage: `linear-gradient(100deg, ${color} 0%, ${color} 38%, #FFFFFF 50%, ${color} 62%, ${color} 100%)`,
+    backgroundSize: '300% 100%',
+    WebkitBackgroundClip: 'text',
+    backgroundClip: 'text',
+  } as React.CSSProperties,
+  initial: { backgroundPosition: '100% 0%' },
+  animate: { backgroundPosition: ['100% 0%', '0% 0%'] },
+  transition: { duration: 0.6, ease: SINE, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.6, delay: phase },
+});
+
+/**
+ * A light that sweeps through the glyphs of a total (the text itself takes the gradient, so the sweep
+ * never draws a box over the black). `color` is the text's own colour; the light is white.
+ */
+export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, className, style, children }) => {
+  if (!on || !live()) return <span className={className} style={{ ...style, color }}>{children}</span>;
+  const look = { color, phase };
+  const g = gleamProps(look);
+  return (
+    <GleamCtx.Provider value={look}>
+      <motion.span data-gleam="on" className={className} style={{ ...style, ...g.style }} initial={g.initial} animate={g.animate} transition={g.transition}>
+        {children}
+      </motion.span>
+    </GleamCtx.Provider>
+  );
+};
+
+/** A soft ring that leaves the reward once a cycle: the energy it holds, still live. */
+export const IdlePulse: React.FC<{ on: boolean; color: string; size: number; phase?: number; className?: string; style?: React.CSSProperties }> = ({ on, color, size, phase = 0, className, style }) => {
+  if (!on || !live()) return null;
+  return (
+    <motion.span aria-hidden="true" data-idle-pulse="on" className={`pointer-events-none absolute block rounded-full ${className ?? ''}`}
+      style={{ width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2, border: `2px solid ${color}`, ...style }}
+      initial={{ scale: 0.6, opacity: 0 }}
+      animate={{ scale: [0.6, 1.6], opacity: [0.7, 0] }}
+      transition={{ duration: 0.8, ease: physOut, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.8, delay: phase }} />
+  );
+};

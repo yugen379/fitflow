@@ -134,6 +134,9 @@ const RAIL_PX = 11;
 const CALM_AT = 1.3;
 const CALM_FOR = 0.7;
 const CALM_RIBBONS = 0.22;
+/** The waiting orb's heartbeat: one cycle (s), and how long its ring takes to fade out. */
+const PULSE_CYCLE = 1.2;
+const PULSE_RING = 0.8;
 
 /**
  * Full screen. The energy bursts out of `floor`, the hero orb rises and hovers
@@ -150,7 +153,12 @@ export const XpFountain: React.FC<{
   gap?: number;
   /** The amount and the headline: no ball comes within CLEAR_PX of their text (Codex r8). */
   clear?: ReadonlyArray<React.RefObject<HTMLElement | null>>;
-}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S, clear }) => {
+  /** The screen waits for its button (Codex r9): the hero orb beats once a cycle and lets out a soft ring. */
+  pulse?: boolean;
+}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S, clear, pulse = false }) => {
+  const pulsing = useRef(pulse);
+  pulsing.current = pulse;
+  const pulseFrom = useRef<number | null>(null);
   const arrived = useRef(0);
   const holding = useRef(hold);
   holding.current = hold;
@@ -254,9 +262,29 @@ export const XpFountain: React.FC<{
       (at.depth < 0 && u >= 0.5 ? behind : front).push([x, y, r * (0.85 + 0.25 * at.depth)]);
     }
 
+    // the idle heartbeat: once a cycle the orb swells a little and a ring leaves it (never past the clear room under the text)
+    let beat = 0;
+    if (pulsing.current) {
+      if (pulseFrom.current === null) pulseFrom.current = time;
+      const ph = (time - pulseFrom.current) % PULSE_CYCLE;
+      beat = ph < 0.36 ? Math.sin((ph / 0.36) * Math.PI) : 0;
+      const u = ph / PULSE_RING;
+      // and never within CLEAR_PX of the text under the orb (the caption)
+      const under = boxes.filter((b) => b.top > heroY).reduce((y, b) => Math.min(y, b.top - CLEAR_PX), Infinity);
+      const reach = Math.max(0, Math.min(big * 2.6, heroY - ceiling - 2, under - heroY - 2));
+      if (u < 1 && reach > big) {
+        ctx.globalAlpha = 0.55 * (1 - u) ** 1.5;
+        ctx.strokeStyle = '#CCFF00';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(fx, heroY, big + (reach - big) * (1 - (1 - u) ** 3), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    } else pulseFrom.current = null;
     behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
     const calm = Math.max(0, Math.min(1, (time - CALM_AT) / CALM_FOR));
-    if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1, ribbons: 1 - (1 - CALM_RIBBONS) * calm * calm * (3 - 2 * calm) });
+    if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick + 0.09 * beat), time, { charge: 1, ribbons: 1 - (1 - CALM_RIBBONS) * calm * calm * (3 - 2 * calm) });
     front.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
     flying.forEach(({ x, y, size, alpha }) => {
       ctx.globalAlpha = alpha;

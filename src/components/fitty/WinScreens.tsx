@@ -100,7 +100,7 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
   useBeats(calm ? [] : shown.map((_, i) => [450 + i * STAGGER * 1000, () => { sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light'); }] as const));
   const [hero, ...rest] = shown;
   const value = (row: Stat, delay: number) => (row.value === null ? '…' : (
-    <Odometer value={row.value} decimals={row.decimals} prefix={row.prefix} delay={delay} calm={calm} />
+    <Odometer value={row.value} decimals={row.decimals} prefix={row.prefix} delay={delay} calm={calm} total={`stats:${row.label}`} />
   ));
 
   return (
@@ -652,9 +652,9 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             {/* the icon hits just after its card lands */}
             {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
-              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} />
+              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} total={`summary:${card.key}`} />
             </p>
-            <p className="mt-1 text-xs font-semibold" style={{ color: DIM }}>{card.label}</p>
+            <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>
         ))}
       </div>

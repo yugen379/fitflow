@@ -14,7 +14,8 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { warmRive } from './celebrate/rive/RiveAsset';
+import { RIVE_SCREENS, RiveAsset, warmRive } from './celebrate/rive/RiveAsset';
+import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
 import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
@@ -40,7 +41,7 @@ export interface FittyVictoryStageProps {
 }
 
 /** Close shortly after the jump lands; the cap covers a video that never ends. */
-const AFTER_VIDEO_MS = 800;
+const AFTER_VIDEO_MS = 200;
 const STILL_CLOSE_MS = 4500;
 const MAX_OPEN_MS = 14000; // the clip is 10s, at its real speed
 /** Later wins the same day: a 1.4s hit instead of the full clip (Duolingo keeps every win short). */
@@ -101,10 +102,13 @@ const BEAT_HOLD_CALM_MS = 2200;
 const HURRY_HOLD_MS = 450;
 /** A tap that lands just after a beat moved on by itself was meant for the beat before. */
 const TAP_GUARD_MS = 350;
+/** The rig's warm copy mounts this long into the jump clip (its entrance has played by then). */
+const RIG_WARM_AT_MS = 400;
 /** Fitty's landing is waited for this long at most (a rig that never reports). */
 const MASCOT_WAIT_MS = 4000;
-/** The quest chest's Energy flies to the pill this long after the lid: "+N" has popped and been seen. */
-const QUEST_FLY_MS = QUEST_AMOUNT_MS + 180;
+/** The quest chest's Energy flies to the pill this long after the lid: "+N" has counted up (COUNT_MS) and
+ *  its final value has been held (COUNT_HOLD_MS) before the next beat starts (Codex r9). */
+const QUEST_FLY_MS = QUEST_AMOUNT_MS + COUNT_MS + COUNT_HOLD_MS;
 const QUEST_TIER: Record<CatKind, ChestTier> = { workout: 'bronze', meal: 'silver', steps: 'gold' };
 const asCat = (k: FittyTaskKind): CatKind | null => (k === 'workout' || k === 'meal' || k === 'steps' ? k : null);
 /** Opened by GrandFinaleHost: today's mission is complete. */
@@ -428,6 +432,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const onStreakLanded = useCallback(() => land('catStreak'), [land]);
   const onBadgeLanded = useCallback(() => land('badge'), [land]);
   const [mascotDown, setMascotDown] = useState(false);
+  // the rig's one-time first-frame cost, paid under the jump (see the warm copy in the clip)
+  const [warmRig, setWarmRig] = useState(false);
+  useEffect(() => {
+    if (step !== 'clip' || !cat) return;
+    const id = window.setTimeout(() => setWarmRig(true), RIG_WARM_AT_MS);
+    return () => window.clearTimeout(id);
+  }, [step, cat]);
   const onMascotLanded = useCallback(() => setMascotDown(true), []);
   useEffect(() => {
     if (step !== 'summary' || mascotDown) return;
@@ -730,6 +741,16 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
             {/* 30% dimmer than the clip's own light: his pose stays readable through the burst (Codex r8) */}
             {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
+            {/* Codex r9 (frame gaps): the page's first Rive instance stalls the main thread once (~250 ms
+                headless) on its first frame. A celebration is certainly under way here, so it is paid now, on
+                a tiny, all-but-invisible copy of the rig, while the jump plays (a video keeps playing through a
+                busy main thread), instead of on the summary's first frames. It starts RIG_WARM_AT_MS in, once the
+                jump's own entrance has played. */}
+            {cat && !still && RIVE_SCREENS.summary && warmRig && (
+              <div aria-hidden="true" className="pointer-events-none fixed" data-testid="rive-warm" style={{ left: 0, bottom: 0, width: 48, height: 78, opacity: 0.01, zIndex: -1 }}>
+                <RiveAsset name="fitty_rig" fallback={null} placeholder={null} alignBottom style={{ width: '100%', height: '100%' }} />
+              </div>
+            )}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}

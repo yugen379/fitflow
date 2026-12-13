@@ -19,7 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { physOut, popT, revealBeats, sfxOr, SPRING, springAt, STAGGER, safeStart } from './motionKit';
-import { Odometer } from './Odometer';
+import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './Odometer';
 import { t } from '../../../i18n/i18n';
 import { haptic } from '../../../lib/haptics';
 import { safeUnsubscribe } from '../../../lib/firestore';
@@ -27,6 +27,7 @@ import { PROMOTE_COUNT, leagueWeekKey, rankRows, type LeagueRow } from '../../..
 import { watchLeagueGroup, watchLeagueStatus } from '../../../services/leagueService';
 import { sfx } from '../winSfx';
 import { EnergyIcon } from '../EnergyOrb';
+import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S, idleSwell } from './IdleFx';
 
 // avoid-ai-design-ignore: M1 M4 (the lifted, climbing row is the owner's brief)
 
@@ -46,8 +47,8 @@ const WINDOW = 5;
 const SETTLE_MS = 400;
 /** The rows are in; the user's Energy starts to count up. */
 const COUNT_AT = 450;
-/** The count has rolled (~0.8 s): the row lifts and rises. */
-const CLIMB_AT = COUNT_AT + 850;
+/** The count has finished (COUNT_MS) and its final value has been held (COUNT_HOLD_MS, Codex r9): the row lifts and rises. */
+const CLIMB_AT = COUNT_AT + COUNT_MS + COUNT_HOLD_MS;
 /** The rise (~0.9 s) is over: the row locks in and the result shows. */
 const LOCK_AT = CLIMB_AT + 900;
 /** The settle (~0.6 s) is over: the beat has landed. */
@@ -143,10 +144,12 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
   // the user's row: squashes (anticipation), bursts to 1.14x as it lifts, settles while it glides up
   const meBeat = useAnimationControls();
   const [lifted, setLifted] = useState(false);
+  // the rank beat has landed and CONTINUE waits: the board stays alive (Codex r9: it sat frozen for 3 s)
+  const [idle, setIdle] = useState(still);
   const loading = groupId === undefined || (groupId !== null && !settled);
   useEffect(() => {
     // nothing to play: a still screen (reduced motion, a skip) or no league table has landed as it appears
-    if (still || (!loading && !table)) { landed.current?.(); return; }
+    if (still || (!loading && !table)) { setIdle(true); landed.current?.(); return; }
     if (!table) return;
     const ids: number[] = [];
     const at = (ms: number, run: () => void) => { ids.push(window.setTimeout(run, ms)); };
@@ -162,7 +165,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       if (crossed) sfxOr('leagueSurge', () => sfx.chime()); else if (rose) sfx.chime(); else sfx.pop(2);
       if (rose) void safeStart(meBeat, { scaleX: [1, 1.05, 1], scaleY: [1, 0.94, 1], transition: { duration: 0.3, ease: physOut } });
     });
-    at(LEAGUE_LANDED_MS, () => landed.current?.());
+    at(LEAGUE_LANDED_MS, () => { setIdle(true); landed.current?.(); });
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [table, still, loading, crossed, rose, meBeat]);
 
@@ -176,7 +179,9 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
         className="text-[13px] font-bold uppercase tracking-[0.14em]" style={{ color: DIM }}>{t('Weekly League')}</motion.p>
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
-        {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} /> {t('Energy')}</>}
+        <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
+          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} total="league:gain" /> {t('Energy')}</>}
+        </Gleam>
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>
         {0 < chest && 0 < bonus
@@ -213,6 +218,14 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                       initial={{ opacity: 0 }} animate={{ opacity: lifted ? 1 : 0 }} transition={SPRING} />
                   )}
                   {r.me && <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full" style={{ background: LIME }} />}
+                  {/* once it waits: a light runs along the user's row each cycle (its own clipped layer, so the lift's shadow is not cut) */}
+                  {r.me && idle && !still && (
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[8px]">
+                      <motion.span className="absolute inset-y-0 left-0 block w-2/5" style={{ background: 'linear-gradient(90deg, rgba(204,255,0,0) 0%, rgba(204,255,0,0.22) 50%, rgba(204,255,0,0) 100%)' }}
+                        initial={{ x: '-110%' }} animate={{ x: ['-110%', '260%'] }}
+                        transition={{ duration: 0.7, ease: physOut, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.7 }} />
+                    </span>
+                  )}
                   <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>
                     {rank}
                     {r.me && crossed && locked && !still && (
@@ -226,7 +239,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   </span>
                   <span className="flex items-center gap-1 text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
                     <EnergyIcon size={13} />
-                    {r.me ? (still ? afterMine.toLocaleString() : <Odometer value={counted ? afterMine : beforeMine} from={beforeMine} />) : r.points.toLocaleString()}
+                    {r.me ? <Gleam on={idle} color={WHITE} phase={2 * IDLE_PHASE_S}>{still ? afterMine.toLocaleString() : <Odometer value={counted ? afterMine : beforeMine} from={beforeMine} total="league:me" />}</Gleam> : r.points.toLocaleString()}
                   </span>
                 </motion.div>
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}
@@ -247,10 +260,14 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
           {locked && (
             <motion.p initial={still ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
               transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
-              className="font-display text-[26px] font-extrabold leading-tight tabular-nums" style={{ color: rose ? LIME : WHITE, originX: 0 }}>
-              {rose
-                ? t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })
-                : t('Holding #{rank}', { rank: table.afterRank })}
+              className="font-display text-[26px] font-extrabold leading-tight tabular-nums" style={{ originX: 0 }}>
+              <motion.span className="inline-block" style={{ originX: 0 }} {...idleSwell(idle, 0, 1.06)}>
+                <Gleam on={idle} color={rose ? LIME : WHITE}>
+                  {rose
+                    ? t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })
+                    : t('Holding #{rank}', { rank: table.afterRank })}
+                </Gleam>
+              </motion.span>
             </motion.p>
           )}
         </div>

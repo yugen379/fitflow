@@ -10,7 +10,8 @@ import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
 import { ambient, energyLanded, physOut, reducedMotion, sfxOr, SPRING, springAt, useCalmNow, safeStart } from './celebrate/motionKit';
-import { Odometer } from './celebrate/Odometer';
+import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './celebrate/Odometer';
+import { Gleam, idleHop, IDLE_PHASE_S, idleSwell } from './celebrate/IdleFx';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 
 // avoid-ai-design-ignore: M1 M4 (the spring bounce and staggered entrances are the
@@ -194,9 +195,11 @@ export const ChestScreen: React.FC<{
   const [stamp, setStamp] = useState<Combo>(1);  // the combo stamp showing
   const [rolled, setRolled] = useState(false);   // "+N" shows the multiplied amount
   const [arrived, setArrived] = useState(0);     // energy balls that reached the counter
+  // "+N" has counted and been held: from here the screen waits, alive (Codex r9: no frozen tableau)
+  const [idle, setIdle] = useState(false);
   useEffect(() => {
     if (!open) return;
-    if (still) { setPopped(true); setReward(true); setAmount(true); setStamp(combo); setRolled(true); if (!live || rush) setArrived(XP_FLIGHTS); return; }
+    if (still) { setPopped(true); setReward(true); setAmount(true); setStamp(combo); setRolled(true); setIdle(true); if (!live || rush) setArrived(XP_FLIGHTS); return; }
     const at = (ms: number, f: () => void) => window.setTimeout(f, ms);
     const ids = [
       at(LID_MS, () => setPopped(true)),
@@ -205,6 +208,8 @@ export const ChestScreen: React.FC<{
       ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfxOr('comboStamp', () => sfx.upgrade(1), 1); })] : []),
       ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfxOr('comboStamp', () => sfx.upgrade(2), 2); })] : []),
       at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_AT) + (combo > 1 ? 160 : 0), () => setRolled(true)),
+      // the last count ("+N", or its combo roll) has finished and held: the idle life starts
+      at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_AT) + (combo > 1 ? 160 : 0) + COUNT_MS + COUNT_HOLD_MS, () => setIdle(true)),
       ...(hold ? [] : [at(SETTLED_MS, () => setArrived(XP_FLIGHTS))]),
     ];
     // The vibration score, on the same clock as the motion above.
@@ -246,7 +251,8 @@ export const ChestScreen: React.FC<{
   const headline = useRef<HTMLHeadingElement | null>(null);
   const nameLine = useRef<HTMLParagraphElement | null>(null);
   const amountBox = useRef<HTMLDivElement | null>(null);
-  const clearOf = useRef([headline, nameLine, amountBox]).current;
+  const caption = useRef<HTMLParagraphElement | null>(null);
+  const clearOf = useRef([headline, nameLine, amountBox, caption]).current;
   const gain = paid ?? xpToday;
   const before = Math.max(0, total - gain);
   const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
@@ -280,7 +286,9 @@ export const ChestScreen: React.FC<{
             <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
               <EnergyIcon size={20} />
             </motion.span>
-            <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
+            <Gleam on={idle} color={LIME} phase={2 * IDLE_PHASE_S} className="flex items-center gap-1.5">
+              <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} total="meter" /> <span className="text-sm font-semibold">{t('Energy')}</span>
+            </Gleam>
           </p>
         </div>
       )}
@@ -307,8 +315,11 @@ export const ChestScreen: React.FC<{
             style={{ width: stage.w, height: stage.h, marginLeft: -stage.w / 2, marginTop: -stage.h * RIVE_BODY_Y, transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }}
             initial={false} animate={reward ? { y: stage.down, scale: RIVE_SMALL } : { y: 0, scale: 1 }}
             transition={still ? { duration: 0 } : SPRING}>
-            <RiveAsset ref={chest} name="reward_chest" fallback={null} placeholder={null} {...riveArt.props}
-              bools={{ isLegendary: false }} style={{ width: '100%', height: '100%' }} />
+            {/* once it waits, the open chest hops a little each cycle (its canvas is held still: this is the wrapper) */}
+            <motion.div className="h-full w-full" style={{ transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }} {...idleHop(idle && reward, 0, 10)}>
+              <RiveAsset ref={chest} name="reward_chest" fallback={null} placeholder={null} {...riveArt.props}
+                bools={{ isLegendary: false }} style={{ width: '100%', height: '100%' }} />
+            </motion.div>
           </motion.div>
           </div>
         )}
@@ -366,7 +377,11 @@ export const ChestScreen: React.FC<{
                 <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }}
                   transition={still ? { duration: 0 } : SPRING}
                   className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
-                  <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} />
+                  <motion.span className="inline-block" style={{ originY: 0.6 }} {...idleSwell(idle, IDLE_PHASE_S)}>
+                    <Gleam on={idle} color={stamp === 10 ? STAMP[10] : LIME} phase={IDLE_PHASE_S}>
+                      <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} total="chest:amount" />
+                    </Gleam>
+                  </motion.span>
                 </motion.p>
               )}
               </div>
@@ -401,12 +416,12 @@ export const ChestScreen: React.FC<{
             {/* the open chest the energy bursts out of; its mouth sits on `floor` */}
             {!staticScene && !riveOn && (
               <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">
-                <ChestArt size={112} open tier={artOpen} still />
+                <motion.div style={{ originY: 0.9 }} {...idleHop(idle, 0, 8)}><ChestArt size={112} open tier={artOpen} still /></motion.div>
               </div>
             )}
             <div ref={floor} className="absolute left-1/2 top-[74%] h-0 w-0" aria-hidden="true" />
             <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt((AMOUNT_AT - REWARD_AT) / 1000)}
-              className="pointer-events-none absolute inset-x-0 top-[90%] text-center text-sm font-bold" style={{ color: WHITE, zIndex: 21 }} data-testid="chest-caption">
+              ref={caption} className="pointer-events-none absolute inset-x-0 top-[90%] text-center text-sm font-bold" style={{ color: WHITE, zIndex: 21 }} data-testid="chest-caption">
               {/* a quest chest pays on top of the log's own Energy (the summary card): say so */}
               {paid !== undefined ? t('Chest bonus Energy') : t('Energy earned today')}
             </motion.p>
@@ -442,7 +457,7 @@ export const ChestScreen: React.FC<{
               background: 'radial-gradient(circle, #FFFFFF 0%, rgba(255,250,225,0.96) 34%, rgba(255,240,190,0.4) 52%, transparent 70%)' }} />
         </motion.div>
       )}
-      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} clear={clearOf} />}
+      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} clear={clearOf} pulse={idle} />}
     </motion.div>
   );
 };

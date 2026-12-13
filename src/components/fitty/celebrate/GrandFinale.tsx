@@ -29,12 +29,12 @@ import { TIER_VISUALS, tierForStreak, tierSuitFilter } from '../fittyTier';
 import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
 import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
-import { GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
+import { CLAIM_DONE_MS, GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
 import { warmRive } from './rive/RiveAsset';
 import { LeagueSurge, useLeagueBoard } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
-import { Odometer } from './Odometer';
+import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './Odometer';
 
 // avoid-ai-design-ignore: M1 M4 (fly-in, snap and fireworks are the owner's brief)
 
@@ -80,7 +80,7 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
       <Flame size={34} aria-hidden="true" className="ff-flicker" style={{ color: ink }} fill="currentColor" />
       <div className="leading-none">
         <p className="font-display text-2xl font-extrabold tabular-nums" style={{ color: ink }}>
-          <Odometer value={streak} from={Math.max(0, streak - 1)} delay={CROWN_MS / 1000 + 0.2} calm={still} />
+          <Odometer value={streak} from={Math.max(0, streak - 1)} delay={CROWN_MS / 1000 + 0.2} calm={still} total="lockup:streak" />
         </p>
         <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: ink }}>{t('Super Streak')}</p>
       </div>
@@ -254,8 +254,10 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const claimed = useCallback(() => {
     if (claimedOnce.current) return;
     claimedOnce.current = true;
-    // a claim that was fast-forwarded (or a still screen): the meter's new total is seen, then it moves on
-    window.setTimeout(next, still ? CTA_SETTLE_MS : 350);
+    // a claim that was fast-forwarded (or a still screen): the meter's new total is seen, then it moves on.
+    // Played out: the meter finishes its count (COUNT_MS after the last ball, which was CLAIM_DONE_MS
+    // before this) and holds its final value COUNT_HOLD_MS before the next beat (Codex r9).
+    window.setTimeout(next, still ? CTA_SETTLE_MS : Math.max(350, COUNT_MS + COUNT_HOLD_MS - CLAIM_DONE_MS));
   }, [next, still]);
   // a tap meant for one screen must not also skip the next
   const movedAt = useRef(0);
