@@ -180,7 +180,7 @@ const CONTROLS = {
   // and the chest's Energy flies with nothing to keep clear of (as before)
   r8: [
     { file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'const ctaDue = ctaStep === step;', to: 'const ctaDue = false;' },
-    { file: /components[\\/]fitty[\\/]ChestScreen\.tsx$/, from: ' clear={clearOf} pulse={idle} />', to: ' pulse={idle} />' },
+    { file: /components[\\/]fitty[\\/]ChestScreen\.tsx$/, from: ' pulse={idle} clear={clearOf} />', to: ' pulse={idle} />' },
   ],
 };
 let controlOn = false; // false, or a name in CONTROLS
@@ -638,7 +638,7 @@ const artReady = (page, sel, timeout = 12000) => page.waitForFunction((s) => {
 const artKind = (page, sel) => page.getAttribute(sel, 'data-art-kind').catch(() => null);
 
 // ── server + browser ──
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-reward-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
 const launch = async () => {
@@ -1311,7 +1311,8 @@ const soloRun = async (reduce, quest = {}, opts = {}) => {
   const errs = [];
   pg.on('pageerror', (e) => errs.push(e.message));
   await pg.goto(`${base}/rw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await pg.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await pg.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }).catch((e) => { throw new Error(`solo page never got ready (control ${controlOn}): ${errs.slice(0, 4).join(' | ')}`); });
   await pg.waitForSelector('[data-testid="rw-home"]', { timeout: 30000 });
   await sleep(800);
   await pg.evaluate((q) => {
