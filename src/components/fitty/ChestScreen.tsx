@@ -97,8 +97,9 @@ const STAGE_BLEED = 14;
 const RAY_LIGHT = '#FFF3C4';
 /** The numbers gleam this often once they have settled (s): one quiet sweep, nothing else moves on them. */
 const GLEAM_EVERY_S = IDLE_CYCLE_S * 2;
-/** The chest box starts 8 px under the chest's name: its art fades in from 16 px to 40 px down it (24 px clear of the name). */
-const ART_FADE = 'linear-gradient(to bottom, transparent 16px, #000 40px)';
+/** The chest box starts 8 px under the chest's name: its art is cut off 16 px down it (24 px clear of the name). */
+// A clip, not a mask: a clip is free on the compositor, a mask re-rasters the whole chest on every frame it moves.
+const ART_CLIP = 'inset(16px -100vmax -100vmax -100vmax)';
 
 export const ChestScreen: React.FC<{
   /** XP paid today, the combo included: exactly what the counter gains. */
@@ -383,7 +384,7 @@ export const ChestScreen: React.FC<{
             // below it): the drop comes in under the name, never across it or the quest strip, and
             // nothing of the burst crosses the headline while the amount counts.
             <div className="pointer-events-none absolute inset-0" data-testid="chest-art-clip"
-              style={{ maskImage: ART_FADE, WebkitMaskImage: ART_FADE, maskSize: '300vw 300vh', WebkitMaskSize: '300vw 300vh', maskPosition: '50% 0', WebkitMaskPosition: '50% 0', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }}>
+              style={{ clipPath: ART_CLIP }}>
               {/* follow-through of the opening: the chest steps back and down on the spring, and the Energy takes its place */}
               <motion.div className="pointer-events-none absolute left-1/2 top-1/2" data-testid="chest-rive"
                 style={{ width: stage.w, height: stage.h, marginLeft: -stage.w / 2, marginTop: -stage.h * RIVE_BODY_Y, transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }}

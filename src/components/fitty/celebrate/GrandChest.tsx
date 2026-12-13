@@ -44,8 +44,8 @@ const RISE = { type: 'spring', stiffness: 200, damping: 14.5, mass: 1.3 } as con
 const SWELL = { type: 'spring', stiffness: 420, damping: 13, mass: 0.9 } as const;
 /** The light of an impact (pale gold: a saturated colour at low alpha on black reads as brown). */
 const RAY_LIGHT = '#FFF3C4';
-/** The drop comes in under the title: the world fades in from 16 px to 40 px down its box (24 px clear of the title, 8 px above the box). */
-const WORLD_FADE = 'linear-gradient(to bottom, transparent 16px, #000 40px)';
+/** The drop comes in under the title: the world is cut off 16 px down its box (24 px clear of the title, 8 px above the box). A clip, not a mask: a mask re-rasters the chest on every frame it moves. */
+const WORLD_CLIP = 'inset(16px -100vmax -100vmax -100vmax)';
 /** The numbers gleam this often once they have settled (s). */
 const GLEAM_EVERY_S = IDLE_CYCLE_S * 2;
 /** The scene's ground line and the chest's mouth, as shares of the artboard's height (460). */
@@ -459,7 +459,7 @@ export const GrandChest: React.FC<{
         aria-label={phase === 'ready' && ready ? t('Open the Grand Chest') : undefined}>
         {/* ── The World: light, particles behind, the chest, particles in front. The camera moves these and
             nothing else. It fades in under the title, so the drop never crosses it. ── */}
-        <div className="absolute inset-0" style={{ maskImage: WORLD_FADE, WebkitMaskImage: WORLD_FADE, maskSize: '300vw 300vh', WebkitMaskSize: '300vw 300vh', maskPosition: '50% 0', WebkitMaskPosition: '50% 0', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }}>
+        <div className="absolute inset-0" style={{ clipPath: WORLD_CLIP }}>
         <World stage={stage} origin="50% 58%" className="absolute inset-0" data-testid="grand-chest-world">
           {/* back: the one soft gold light, and a fan of rays that comes up through the wait and flares when the lid goes */}
           <Light phase={phase} still={still} />
