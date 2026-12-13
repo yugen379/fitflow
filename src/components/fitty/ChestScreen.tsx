@@ -249,7 +249,7 @@ export const ChestScreen: React.FC<{
           <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
             initial={still || !arrived ? false : { scale: 1.25 }} animate={{ scale: 1 }} transition={POP}>
             <EnergyIcon size={20} />
-            <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} /> XP
+            <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
           </motion.p>
         </div>
       )}
@@ -326,7 +326,7 @@ export const ChestScreen: React.FC<{
                 <motion.p initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: still ? 1 : [0.8, 1.12, 1], opacity: 1 }}
                   transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
                   className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
-                  <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} /> XP
+                  <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} />
                 </motion.p>
               )}
               {/* the combo stamp: drops from above, slams, the screen kicks */}
