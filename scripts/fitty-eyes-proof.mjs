@@ -46,6 +46,7 @@ const FRAMES_DIR = arg('--frames');
 const RIV_FILE = arg('--riv');
 const JSON_OUT = arg('--json');
 const NO_CONTROL = process.argv.includes('--no-control');
+const STREAK = Number(arg('--streak') ?? 3);
 
 const VW = Number(arg('--vw') ?? 360), VH = Number(arg('--vh') ?? 790), DPR = 3;
 const STEP_MS = 50;
@@ -67,10 +68,8 @@ try {
   localStorage.setItem('ff_stickers', 'off');
   // today's jump clip has been seen: the win opens with the quick hit, then the summary
   const d = new Date(); const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  if (!location.search.includes('full=1')) {
-    localStorage.setItem('ff_win_clip_proof', day);
-    localStorage.setItem('ff_win_clip_proof_iso', d.toISOString().slice(0, 10));
-  }
+  localStorage.setItem('ff_win_clip_proof', day);
+  localStorage.setItem('ff_win_clip_proof_iso', d.toISOString().slice(0, 10));
 } catch {}
 window.__win = () => celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) });
 createRoot(document.getElementById('root')).render(h(FittyVictoryWatcher, { uid: 'proof', streak, points: 485 }));
@@ -177,7 +176,7 @@ const decode = async (png) => {
  * One capture of the summary beat.
  * @returns frames [{ t, png }] every 50 ms from just before `celebrate` until the summary leaves, and the page's geometry.
  */
-const capture = async ({ label, streak = 3, until = 3000, clock = true, onFrame = null }) => {
+const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onFrame = null, shrink = null }) => {
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   const errors = [];
@@ -198,6 +197,8 @@ const capture = async ({ label, streak = 3, until = 3000, clock = true, onFrame 
     }
   };
   await pump(() => window.__ready === true, 'the harness');
+  // CONTROL only: the same rig drawn smaller, about his feet (CSS scale on the summary's canvas)
+  if (shrink) await page.addStyleTag({ content: `[data-testid="win-summary-fitty"] canvas { scale: ${shrink}; transform-origin: 50% 100%; }` });
   // from here the page's clock only moves when the proof moves it
   if (clock) await page.clock.pauseAt(new Date('2026-12-14T10:05:00'));
   // the watcher warms the rig, its player and the wasm 3 s in
@@ -268,6 +269,21 @@ const blobs = (img, x0, y0, x1, y1, test) => {
     out.push({ x0: b.x0 + x0, y0: b.y0 + y0, x1: b.x1 + x0 + 1, y1: b.y1 + y0 + 1, n: b.n, px: b.px });
   }
   return out;
+};
+
+/**
+ * The OLD rig's eyes, for the before number only: its eye images are small lime ovals, not near-white lenses, so
+ * findEyes does not see them. Here: the two largest blobs of any emissive light (isEmissive) in the lower part of his
+ * head (a 44 px wide box from 14 to 52 px under the top of his head, which leaves out the crest's chevrons), side by side.
+ */
+const limeEyes = (img, headTop, cx) => {
+  if (headTop === null) return null;
+  const P = DPR;
+  const x0 = Math.max(0, Math.round((cx - 22) * P)), x1 = Math.min(img.w, Math.round((cx + 22) * P));
+  const y0 = Math.round((headTop + 14) * P), y1 = Math.min(img.h, Math.round((headTop + 52) * P));
+  const bs = blobs(img, x0, y0, x1, y1, isEmissive).filter((b) => b.n >= 2 * P * P).sort((a, b) => b.n - a.n).slice(0, 2);
+  if (bs.length < 2 || Math.abs((bs[0].y0 + bs[0].y1) - (bs[1].y0 + bs[1].y1)) > 8 * P) return null;
+  return { h: (Math.max(bs[0].y1, bs[1].y1) - Math.min(bs[0].y0, bs[1].y0)) / P, each: bs.map((b) => [(b.x1 - b.x0) / P, (b.y1 - b.y0) / P]) };
 };
 
 /** Smallest lens blob that counts as an eye, in CSS px squared (a shut wink is a thin arch of about 20). */
@@ -392,7 +408,7 @@ const measure = async (f) => {
     const i = (y * img.w + x) * 4; const r = img.d[i], g = img.d[i + 1], b = img.d[i + 2]; const l = lum(r, g, b);
     if (l >= 5 && l < 70 && g > r * 1.2 && g > b * 1.5) haze += l;
   }
-  return { t: f.t, eyes, headTop, soles, body: headTop !== null && soles !== null ? soles - headTop : null, armUp, haze: haze / 1e3, s: f.s };
+  return { t: f.t, eyes, lime: limeEyes(img, headTop, cx), headTop, soles, body: headTop !== null && soles !== null ? soles - headTop : null, armUp, haze: haze / 1e3, s: f.s };
 };
 
 /**
@@ -541,23 +557,33 @@ const main = async () => {
     old = await analyse(oldRun);
     report(old);
     check('CONTROL: the old rig played', old.kind === 'rive' && old.ms.length >= 50, `${old.ms.length} frames`);
+    const oldLime = old.ms.filter((m) => m.t >= 50 && m.t <= 150 && m.lime).map((m) => m.lime.h);
+    console.log(`  ${C.d}old rig: body ${r1(Math.min(...old.bodyPct))}-${r1(Math.max(...old.bodyPct))}% of the viewport; its eyes are not lens light, so by a looser test (any emissive light in the lower head) they are ${oldLime.length ? r1(Math.max(...oldLime)) : 'not found'} CSS px high at rest${C.x}`);
+    old.limeRest = oldLime.length ? Math.max(...oldLime) : null;
+    check('CONTROL: by that looser test the old eyes are found, and are under 24 px', old.limeRest !== null && old.limeRest < 24, `${r1(old.limeRest)} px`);
     check('CONTROL: the old eyes FAIL the 24 px check', !(old.rest !== null && old.rest >= 24), `at rest ${r1(old.rest)} px`);
     check('CONTROL: the old eyes FAIL the hero-hold eye region check', !(old.holdMax !== null && old.holdMax >= 24), `tallest in the hold ${r1(old.holdMax)} px`);
     const oldMoods = MOODS.filter((v) => { const r = old.longest(v); return !!r && r.n >= MIN_SAMPLES; });
     check('CONTROL: the old eyes FAIL the mood checks (fewer than 5 moods read)', oldMoods.length < MOODS.length, `read: ${oldMoods.join(', ') || 'none'}`);
     const oldWink = old.hero ? old.longest('wink', old.hero.from, old.hero.to) : null;
     check('CONTROL: the old wink FAILS the in-hold check', !(oldWink && old.hero && oldWink.from >= old.hero.from + 50 && oldWink.to <= old.hero.to - 50 && oldWink.n >= MIN_SAMPLES), oldWink ? `wink ${r0(oldWink.from)}-${r0(oldWink.to)}` : 'no wink read in the hold');
+    console.log(`\n${C.c}G2. CONTROL: the NEW rig drawn at 55% (the eyes shrunk back; the detector still finds them)${C.x}`);
+    const small = await analyse(await capture({ label: 'small', shrink: 0.55 }));
+    report(small);
+    check('CONTROL: the shrunk eyes are found and measured', small.rest !== null && small.rest > 8, `at rest ${r1(small.rest)} px`);
+    check('CONTROL: the shrunk eyes FAIL the 24 px check', small.rest !== null && small.rest < 24 && !(small.openMin !== null && small.openMin >= 24), `at rest ${r1(small.rest)} px; open-eyed frames that reach 24 px: none`);
+    check('CONTROL: the shrunk body FAILS the 32-38% check', small.bodyPct.length > 0 && Math.max(...small.bodyPct) < 32, `${r1(Math.min(...small.bodyPct))}-${r1(Math.max(...small.bodyPct))}%`);
     console.log(`\n${C.c}H. Bloom, against that rig${C.x}`);
     check('his haze (aura, core bloom, ribbon glow) is no brighter than before, over the clip', a.hazeMean <= old.hazeMean * 1.02, `now ${r0(a.hazeMean)}, before ${r0(old.hazeMean)} (${r0((a.hazeMean / old.hazeMean - 1) * 100)}%)`);
     // the same 800 ms of the clip in both runs (the old rig's hold cannot be found from its eyes)
     const oldHold = a.hero ? old.ms.filter((m) => m.t >= a.hero.from && m.t <= a.hero.to) : [];
     const oldHazeHold = oldHold.length ? oldHold.reduce((n, m) => n + m.haze / oldHold.length, 0) : null;
-    // The lenses must not cost frames: with a clip on each lid (4 more clips) this read 85 frames against 303.
+    // The lenses must not cost frames (two real-clock runs: run this proof on a quiet machine, a busy one moves both): with a clip on each lid (4 more clips) this read 85 frames against 303.
     check('he draws as many frames as before on the real clock (the new eyes cost no frame rate): 85% or more of the old rig\'s', pace.frames >= oldPace.frames * 0.85, `now ${pace.frames} frames (gap p95 ${r1(pace.gapP95)} ms), before ${oldPace.frames} (gap p95 ${r1(oldPace.gapP95)} ms), celebrate to 3 s`);
     check('nor in the hero hold', a.hazeHold !== null && oldHazeHold !== null && a.hazeHold <= oldHazeHold * 1.02, `now ${r0(a.hazeHold)}, before ${r0(oldHazeHold)} (${oldHazeHold ? r0((a.hazeHold / oldHazeHold - 1) * 100) : 'none'}%)`);
   }
   if (JSON_OUT) {
-    const pack = (x) => x && ({ bodyPct: [Math.min(...x.bodyPct), Math.max(...x.bodyPct)], rest: x.rest, openMin: x.openMin, holdMax: x.holdMax, contrastMin: x.contrastMin, hero: x.hero, hazeMean: x.hazeMean, hazeHold: x.hazeHold,
+    const pack = (x) => x && ({ limeRest: x.limeRest ?? null, bodyPct: [Math.min(...x.bodyPct), Math.max(...x.bodyPct)], rest: x.rest, openMin: x.openMin, holdMax: x.holdMax, contrastMin: x.contrastMin, hero: x.hero, hazeMean: x.hazeMean, hazeHold: x.hazeHold,
       moods: x.moods, lit: Object.fromEntries(['normal', ...MOODS].map((v) => [v, x.lit(v)])), frames: x.ms.map((m) => ({ t: m.t, mood: m.mood, region: m.eyes.region, L: m.eyes.L, R: m.eyes.R, body: m.body, soles: m.soles, armUp: m.armUp, haze: m.haze, contrast: m.eyes.contrast })) });
     writeFileSync(resolve(JSON_OUT), JSON.stringify({ now: pack(a), before: pack(old), confetti: conf }, null, 1));
   }
@@ -568,10 +594,10 @@ const main = async () => {
  * The confetti on the real clock: its canvas is read back every animation frame while the clip plays.
  * `eyeBoxes` are the eye regions the stepped run measured, by time.
  */
-async function confettiRun(eyeBoxes, probeOn = true, full = false) {
+async function confettiRun(eyeBoxes, probeOn = true) {
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
-  await page.goto(`${base}/fe-harness.html?streak=3${full ? '&full=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`${base}/fe-harness.html?streak=3`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
   await sleep(4500);
   await page.evaluate(({ boxes, probeOn }) => {
