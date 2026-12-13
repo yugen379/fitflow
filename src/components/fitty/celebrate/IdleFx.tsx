@@ -52,6 +52,8 @@ export const gleamProps = ({ color, phase, every = IDLE_CYCLE_S }: GleamLook) =>
  * never draws a box over the black). `color` is the text's own colour; the light is white.
  */
 export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; every?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, every, className, style, children }) => {
+  // One element tree whether it gleams or not: switching trees remounted the children, and a count inside
+  // (the chest's "+N", the Grand Chest's +100) started over from 0 when the idle life began (Codex r10 evidence).
   const lit = on && live();
   const look = useMemo(() => ({ color, phase, every }), [color, phase, every]);
   const g = gleamProps(look);

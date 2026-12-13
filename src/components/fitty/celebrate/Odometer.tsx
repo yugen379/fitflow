@@ -14,8 +14,14 @@ export const COUNT_MS = 700;
 /** The final value is held this long before the next beat (Codex r9: 300-500 ms). */
 export const COUNT_HOLD_MS = 350;
 
-const fmt = (v: number, decimals: number): string =>
-  v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+// One formatter per decimals (Codex r10 evidence: toLocaleString built a new Intl formatter on every
+// frame of every count, ~0.7 s of main thread over the flow at 4x throttle). Same output.
+const FORMATS = new Map<number, Intl.NumberFormat>();
+const fmt = (v: number, decimals: number): string => {
+  let f = FORMATS.get(decimals);
+  if (!f) { f = new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); FORMATS.set(decimals, f); }
+  return f.format(v);
+};
 
 /** Ballistic ease-out: fast at first, slows onto the final value. */
 const ease = (u: number): number => 1 - (1 - u) ** 3;
@@ -39,7 +45,9 @@ export const Odometer: React.FC<{
   style?: React.CSSProperties;
   /** Names this number for the evidence harness (data-total): it is a changing total. */
   total?: string;
-}> = ({ value, from = 0, decimals = 0, prefix = '', suffix = '', delay = 0, pop = true, calm = false, duration = COUNT_MS, className, style, total }) => {
+  /** Called on the frame the final value is on screen (at once when there is nothing to count). */
+  onDone?: () => void;
+}> = ({ value, from = 0, decimals = 0, prefix = '', suffix = '', delay = 0, pop = true, calm = false, duration = COUNT_MS, className, style, total, onDone }) => {
   const p = 10 ** decimals;
   const to = value === null ? null : Math.round(value * p);
   // the value on screen right now (in 1/p units): a new target counts on from here, never jumps back
@@ -50,20 +58,34 @@ export const Odometer: React.FC<{
   const write = (n: number) => { if (text.current) text.current.textContent = `${prefix}${fmt(n / p, decimals)}${suffix}`; };
   // the first paint already shows where it counts from
   useLayoutEffect(() => { write(shown.current); });
+  const done = useRef(onDone);
+  done.current = onDone;
 
   useEffect(() => {
     if (to === null) return;
     const was = shown.current;
-    if (calm || to === was) { shown.current = to; write(to); return; }
+    if (calm || to === was) { shown.current = to; write(to); done.current?.(); return; }
     let raf = 0;
     let t0 = 0;
+    // the pop's second half is chained on the first: it must not start after this count unmounts (a page error in motion)
+    let live = true;
+    const popNow = () => {
+      void scale.start({ scale: 1.2, transition: { duration: 0.08, ease: physOut } }).then(() => { if (live) void scale.start({ scale: 1, transition: SPRING }); });
+    };
     const startAt = performance.now() + delay * 1000;
     const step = (now: number) => {
       if (now < startAt) { raf = requestAnimationFrame(step); return; }
-      if (!t0) t0 = now;
+      // dev only: the evidence harness times each count from its first frame to its final value
+      // the count runs on the wall clock from its start time, not from whichever frame came first: a busy page
+      // skips values but still lands the final one on time, where the next beat (its hold, the flight) expects it
+      if (!t0) { t0 = Math.min(now, startAt); if (import.meta.env.DEV && text.current) text.current.dataset.counting = '1'; }
       const u = Math.min(1, (now - t0) / duration);
       const n = u >= 1 ? to : Math.round(was + (to - was) * ease(u));
       if (n !== shown.current || u >= 1) { shown.current = n; write(n); }
+      if (import.meta.env.DEV && u >= 1 && text.current) text.current.dataset.counting = '0';
+      // the pop lands on the frame the final value is written (a timer drifts from it when the page is busy)
+      if (u >= 1 && pop) popNow();
+      if (u >= 1) done.current?.();
       if (u < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -77,13 +99,7 @@ export const Odometer: React.FC<{
       ids.push(window.setTimeout(() => sfxOr('tick', () => {}, n), (delay + n * 0.045) * 1000));
       c += 1;
     }
-    // the pop lands on the final value
-    if (pop) {
-      ids.push(window.setTimeout(() => {
-        void scale.start({ scale: 1.2, transition: { duration: 0.08, ease: physOut } }).then(() => scale.start({ scale: 1, transition: SPRING }));
-      }, delay * 1000 + duration));
-    }
-    return () => { cancelAnimationFrame(raf); ids.forEach((id) => window.clearTimeout(id)); };
+    return () => { live = false; cancelAnimationFrame(raf); ids.forEach((id) => window.clearTimeout(id)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [to, calm, delay, pop, duration, scale]);
 

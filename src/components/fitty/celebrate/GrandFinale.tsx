@@ -45,6 +45,8 @@ const WHITE = '#FFFFFF';
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
+/** The flash ring out of the crown stops short of the Super Streak count above it: 2.9 x 80 px with its 6 px stroke keeps 24 px clear of the count (Codex r10 evidence; it went to 4.5 x and crossed it). */
+const RING_SCALE = 2.9;
 /** The crown has burst, its last pop (CROWN_MS + 800) has gone out and the headline and its pill are in by
  *  about 2.2 s: the lockup leaves within 0.8 s of that (Codex r10: no resolved panel sits longer). */
 const LOCKUP_SETTLE_MS = 2850;
@@ -151,11 +153,13 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
     if (still) return;
     const w = () => box.current?.clientWidth ?? 300;
     // every cue of the beat is on the stage's one timeline: a state, its sound and its motion start in the same frame
+    // the crown's beats are chained on its entrance: none may start after the lockup unmounts (a page error in motion)
+    let live = true;
     const offs = [
       // anticipation: as the three badges close on their seats the camera creeps in
       stage.at(SNAP_MS - 420, () => stage.push(0.035)),
       stage.at(SNAP_MS, () => { setSnapped(true); stage.shake(0.3); stage.plate.rest(0.16); }),
-      stage.at(CROWN_MS - 120, () => { void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown)); }),
+      stage.at(CROWN_MS - 120, () => { void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => { if (live) void revealBeats(crown); }); }),
       // impact: the crown bursts to 1.14x, the camera lets go and shakes, the light flares, the foil leaves
       stage.at(CROWN_MS + 120, () => crownBurst(stage, w())),
       // follow-through: three pops around the crown, each smaller than the burst, each with its sound
@@ -163,7 +167,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
     ];
     // a light tap as each badge lands (90 ms apart), success on the burst (the heavy one comes with the crown, below)
     const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [CROWN_MS + 120, 'success']]);
-    return () => { offs.forEach((off) => off()); stop(); };
+    return () => { live = false; offs.forEach((off) => off()); stop(); };
   }, [still, crown, stage]);
   // The badges' snap ends where they meet and the crown flashes in there: the stamp, the chime, the
   // catch and the heavy tap are one hit, on the frame the crown shows (driven by its own motion, so
@@ -207,7 +211,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
             {!still && (
               <motion.span className="pointer-events-none absolute block rounded-full" aria-hidden="true"
                 style={{ width: 80, height: 80, border: `6px solid ${GOLD}` }}
-                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 4.5, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
+                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: RING_SCALE, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
             )}
             <motion.div className="relative" data-testid="grand-crown" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}
               onUpdate={still ? undefined : onCrown}>

@@ -27,6 +27,7 @@ import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S, idleSwell } from './IdleFx';
 import { Hero, ParticleCanvas, Rays, useRig, useStage, World } from './stage/Stage';
 import { bindChestParts, chestBurst, chestHop, chestLand, chestRattle, chestWindup, type ChestSpot } from './stage/chestBeats';
 import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './clearPath';
+import { fxProbe } from './fxProbe';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 
 // avoid-ai-design-ignore: M1 M4 (the drop, rattle and staggered reveal are the owner's brief)
@@ -159,6 +160,8 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
           y: (1 - e) ** 2 * s.y + 2 * (1 - e) * e * cy + e * e * to.y,
         };
         drawEnergySprite(g, p.x, p.y, BALL_R * (1 - 0.45 * e));
+        // dev only: the ball as painted (the canvas is fixed at 0,0; its sprite's glow reaches 1.6 x its radius)
+        fxProbe()?.({ src: 'grand-flight', x: p.x, y: p.y, r: BALL_R * (1 - 0.45 * e) * 1.6, a: 1 });
       }
       while (arrived < BALLS && ms >= arrived * BALL_GAP + flight) {
         cbs.current.onArrive(arrived);

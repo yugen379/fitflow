@@ -46,7 +46,9 @@ const Pop: React.FC<{ size: number; delay: number; still: boolean; children: Rea
 const Sparks: React.FC<{ color: string; delay: number; size: number; n?: number }> = ({ color, delay, size, n = 6 }) => (
   <span className="pointer-events-none absolute inset-0" aria-hidden="true">
     {Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * Math.PI * 2 + 0.3;
+      // they fan out over the icon's top half only: an icon sits right above its number (the win summary's cards),
+      // and a spark that fell on the number crossed it (Codex r10 evidence: 24 px clear round every total)
+      const a = Math.PI + 0.5 + (n > 1 ? (i / (n - 1)) : 0.5) * (Math.PI - 1);
       return (
         <motion.span key={i} className="absolute rounded-full"
           style={{ left: '50%', top: '50%', width: Math.max(2, size * 0.13), height: Math.max(2, size * 0.13), marginLeft: -size * 0.065, marginTop: -size * 0.065, background: color }}
