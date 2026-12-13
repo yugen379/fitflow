@@ -40,7 +40,7 @@ const section = (s) => console.log(`\n${C.b}${s}${C.x}`);
 const dbg = (...a) => { if (process.env.RW_DEBUG) console.log(C.d, ...a, C.x); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const PORT = 5310;
+const PORT = Number(process.env.PROOF_PORT) || 5310;
 const SOUNDS = ['card_pop', 'flame_ignite', 'badge_clang', 'chest_shake', 'chest_open', 'energy_collect'];
 const RIVS = ['mascot_celebrate', 'badge_crest', 'reward_chest'];
 // category streak counts, chosen to land on three different medal tiers
@@ -180,7 +180,7 @@ const CONTROLS = {
   // and the chest's Energy flies with nothing to keep clear of (as before)
   r8: [
     { file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'const ctaDue = ctaStep === step;', to: 'const ctaDue = false;' },
-    { file: /components[\\/]fitty[\\/]ChestScreen\.tsx$/, from: ' clear={clearOf} />', to: ' />' },
+    { file: /components[\\/]fitty[\\/]ChestScreen\.tsx$/, from: ' clear={clearOf} pulse={idle} />', to: ' pulse={idle} />' },
   ],
 };
 let controlOn = false; // false, or a name in CONTROLS
@@ -748,7 +748,7 @@ const resetFlights = () => page.evaluate(() => { window.__canvasDraws = []; wind
 const stopFlights = () => page.evaluate(() => { window.__trackCanvas = false; });
 /** The top-right Energy meter: a test id if there is one, else a number at the top right. */
 const meterValue = (pg = page) => pg.evaluate(() => {
-  const byId = document.querySelector('[data-testid*="energy-meter"],[data-testid*="energy-pill"],[data-testid*="energy-counter"],[data-testid*="meter"]');
+  const byId = document.querySelector('[data-testid*="energy-meter"],[data-testid*="energy-pill"],[data-testid*="energy-counter"],[data-testid*="meter"]:not([data-testid^="odometer"])');
   const valueOf = (e) => (e.querySelector('.sr-only')?.textContent ?? e.textContent ?? '');
   const pick = byId ? [byId] : [...document.querySelectorAll('[data-testid="fitty-victory"] .sr-only,[data-testid="grand-finale"] .sr-only')].map((e) => e.parentElement).filter((e) => {
     const r = e.getBoundingClientRect();
@@ -1189,8 +1189,9 @@ if (await page.$('[data-testid="grand-finale"]')) {
   }));
   const y1 = await myRow();
   const countMs = rank.at.climbed - rank.at.counted; const riseMs = rank.at.locked - rank.at.climbed;
-  const rankWin = (c, r) => c >= 700 && c <= 1000 && r >= 800 && r <= 1000;
-  check('G4: the rank beat has three parts: the Energy counts up (0.7-1.0 s), the row rises (0.8-1.0 s), then it locks in', rankWin(countMs, riseMs), JSON.stringify(rank.at));
+  // Codex r9: the count (600-900 ms) is followed by its final value held 300-500 ms before the row climbs
+  const rankWin = (c, r) => c >= 900 && c <= 1400 && r >= 800 && r <= 1000;
+  check('G4: the rank beat has three parts: the Energy counts up and holds (0.9-1.4 s), the row rises (0.8-1.0 s), then it locks in', rankWin(countMs, riseMs), JSON.stringify(rank.at));
   check('CONTROL: the r6 league (count and climb on one frame, no lock beat) fails the same windows', !rankWin(0, 0));
   check('G4: the result is true to the table: it rose from #' + rank.before + ' to #' + rank.after + ' and says so, in large type (>= 24 px)',
     rank.after < rank.before && rank.result === `Up ${rank.before - rank.after} places to #${rank.after}!` && rank.resultPx >= 24, `"${rank.result}" ${rank.resultPx}px`);
@@ -1210,7 +1211,7 @@ if (await page.$('[data-testid="grand-finale"]')) {
     const src = readFileSync('src/components/fitty/celebrate/LeagueSurge.tsx', 'utf8');
     const truthful = (code) => /const rose = !!table && table\.afterRank < table\.beforeRank;/.test(code) && /\{rose\s*\?\s*t\('Up \{n\} places to #\{rank\}!'[\s\S]{0,120}:\s*t\('Holding #\{rank\}'/.test(code) && !/Promoted/.test(code.replace(/\/\/.*$/gm, ''));
     check('G4: "Up N places" is only said when the rank improved; otherwise "Holding #N"; never "Promoted" mid-week', truthful(src));
-    check('CONTROL: a result line that always says "Up N places" is caught', !truthful(src.replace(/\{rose\s*\?/, '{true ?')));
+    check('CONTROL: a result line that always says "Up N places" is caught', !truthful(src.replace(/\{rose(\s*\?\s*t\('Up)/, '{true$1')));
   }
   const g4 = await page.evaluate(() => ({ text: document.querySelector('[data-testid="grand-league"]')?.textContent ?? '', line: !!document.querySelector('[data-testid="grand-promotion-line"]') }));
   const chime = (await page.evaluate(() => window.__sfx)).some((x) => x.step === 'G:league');
