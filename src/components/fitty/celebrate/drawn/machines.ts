@@ -14,9 +14,9 @@ export const MASCOT_SM: DrawnMachine = {
   }],
 };
 
-/** BadgeSM: a Tier layer that poses the medal from tierColorIndex (0-4), and the Motion layer (idle, `evolve`). */
+/** BadgeSM: a Tier layer that poses the medal from tierColorIndex (0-4), the Motion layer (idle, `evolve`), and a Category layer that shows the icon for categoryIndex (0 steps, 1 workout, 2 meal). */
 export const BADGE_SM: DrawnMachine = {
-  numbers: { tierColorIndex: 0 },
+  numbers: { tierColorIndex: 0, categoryIndex: 0 },
   layers: [
     {
       entry: 'tier',
@@ -30,6 +30,12 @@ export const BADGE_SM: DrawnMachine = {
       states: {
         idle: { anim: 'idle' },
         evolve: { anim: 'evolve', to: [{ to: 'idle', ms: 150, atEnd: true }] },
+      },
+    },
+    {
+      entry: 'category',
+      states: {
+        category: { blend: { input: 'categoryIndex', scale: 50, stops: [[0, 'catSteps'], [50, 'catWorkout'], [100, 'catMeal']] } },
       },
     },
   ],

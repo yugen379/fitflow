@@ -433,10 +433,12 @@ const CARD = '#12161B';
 /** When the first stat card lands (s); the others follow 90 ms apart. */
 const CARD_AT = 0.55;
 
-// mascot_celebrate.riv, `celebrate` (75 frames): he crouches, leaves the ground at
-// ~0.3 s and lands at ~0.79 s. The confetti goes up with him; the landing gets a tap.
-const MASCOT_JUMP_MS = 300;
-const MASCOT_LAND_MS = 790;
+// mascot_celebrate, `celebrate` (144 frames at 60 fps): he crouches, leaves the ground at
+// frame 23 (~0.38 s), lands at frame 61 (~1.02 s), hops, and lands in his hero pose at
+// frame 82 (~1.37 s). The confetti goes up with him; each landing gets a thud and a tap.
+const MASCOT_JUMP_MS = 380;
+const MASCOT_LAND_MS = 1015;
+const MASCOT_HERO_MS = 1365;
 
 /**
  * Fitty on the summary: the mascot_celebrate rig (his own sliced layers, the mask sealed)
@@ -455,13 +457,22 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
     if (art.mode !== 'rive' || skipped || calm) return;
-    fitty.current?.fire('celebrate');
-    const ids = [
-      window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
-        colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
-      window.setTimeout(() => { void haptic('medium'); }, MASCOT_LAND_MS),
-    ];
-    return () => ids.forEach((id) => window.clearTimeout(id));
+    // Start him and his cues on the same frame, one frame after the screen's first paint: a slow
+    // first frame would otherwise hold his clock back while the timers ran on, and the thud
+    // would come before his feet.
+    let ids: number[] = [];
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        fitty.current?.fire('celebrate');
+        ids = [
+          window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
+            colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
+          window.setTimeout(() => { sfx.land(); void haptic('medium'); }, MASCOT_LAND_MS),
+          window.setTimeout(() => { sfx.land(true); void haptic('light'); }, MASCOT_HERO_MS),
+        ];
+      });
+    });
+    return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); };
   }, [art.mode, skipped, calm]);
 
   if (art.mode === 'fallback') {

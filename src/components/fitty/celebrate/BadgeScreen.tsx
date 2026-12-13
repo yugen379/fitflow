@@ -1,6 +1,6 @@
 // Screens 3A/3B/3C (owner spec 2026-12-13): the category crest drops in over rotating
 // light rays in its MEDAL colour (bronze 1-2, silver 3-6, gold 7-13, emerald 14-29,
-// diamond 30+). On a medal day (3, 7, 14, 30) the old shell rattles, cracks and bursts,
+// diamond 30+), wearing its category's icon (steps, workout, meal). On a medal day (3, 7, 14, 30) the old shell rattles, cracks and bursts,
 // and the new medal drops in. Other days: it evolves in place (squash, burst, settle) with
 // particles to show it stayed charged. A pill shows the days to the next medal.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -27,6 +27,8 @@ const RIVE_CREST = 264;
 // The medal colour changes on the snap; the clang and the tap land on the burst.
 const EVOLVE_SNAP_MS = 135;
 const EVOLVE_BURST_MS = 230;
+/** badge_crest's categoryIndex: which icon the medal wears. */
+export const CATEGORY_INDEX: Record<CatKind, number> = { steps: 0, workout: 1, meal: 2 };
 
 
 export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
@@ -36,8 +38,11 @@ export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
   return kind === 'workout' ? t('Workout Badge Powered Up!') : kind === 'meal' ? t('Nutrition Badge Powered Up!') : t('Steps Badge Powered Up!');
 };
 
-/** A soft medal-coloured light, plus thin rays that sway slowly behind the crest. */
-const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => {
+/**
+ * The medal's aura: a soft light that falls off to nothing (never a ring), plus thin rays
+ * that sway slowly behind the crest. `alpha` is the aura's peak opacity from the palette.
+ */
+const Rays: React.FC<{ color: string; alpha: number; calm: boolean }> = ({ color, alpha, calm }) => {
   const size = CREST * 1.9;
   const rays = 14;
   return (
@@ -45,7 +50,7 @@ const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => {
       <motion.span className="absolute inset-0 block rounded-full"
         style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
         initial={calm ? false : { opacity: 0, scale: 0.7 }}
-        animate={calm ? { opacity: 0.26 } : { opacity: [0.2, 0.3, 0.2], scale: 1 }}
+        animate={calm ? { opacity: alpha } : { opacity: [alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
         transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
       <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
         style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)' }}
@@ -53,7 +58,7 @@ const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => {
         animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
         transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>
         {Array.from({ length: rays }, (_, i) => (
-          <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={color} opacity={i % 2 ? 0.07 : 0.13}
+          <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={color} opacity={i % 2 ? alpha * 0.45 : alpha * 0.8}
             transform={`rotate(${(360 / rays) * i})`} />
         ))}
       </motion.svg>
@@ -61,8 +66,8 @@ const Rays: React.FC<{ color: string; calm: boolean }> = ({ color, calm }) => {
   );
 };
 
-/** Rising particles: sparks for workouts, leaves and sparkles for meals, wind streaks for steps. */
-const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors }) => {
+/** Rising particles, dimmer than the rim (`alpha` is the palette's particle opacity): sparks for workouts, leaves and sparkles for meals, wind streaks for steps. */
+const CrestBits: React.FC<{ kind: CatKind; colors: string[]; alpha: number }> = ({ kind, colors, alpha }) => {
   const bits = useMemo(() => Array.from({ length: 8 }, (_, i) => ({
     x: (Math.sin(i * 12.9898) * 0.5 + 0.5) * 100,
     delay: 0.35 + i * 0.3,
@@ -75,7 +80,7 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         {bits.slice(0, 5).map((b) => (
           <motion.span key={b.i} className="absolute left-0 h-[3px] rounded-full" style={{ top: `${20 + b.i * 8}%`, width: 46, background: b.color }}
-            initial={{ x: -60, opacity: 0 }} animate={{ x: [-60, CREST * 1.6], opacity: [0, 0.8, 0] }}
+            initial={{ x: -60, opacity: 0 }} animate={{ x: [-60, CREST * 1.6], opacity: [0, alpha, 0] }}
             transition={{ duration: 1.1, delay: b.delay, repeat: Infinity, repeatDelay: 0.6, ease: SINE }} />
         ))}
       </div>
@@ -85,7 +90,7 @@ const CrestBits: React.FC<{ kind: CatKind; colors: string[] }> = ({ kind, colors
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">
       {bits.map((b) => (
         <motion.span key={b.i} className="absolute" style={{ left: `${b.x}%`, bottom: '10%' }}
-          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 0.9, opacity: [0, 0.85, 0], rotate: kind === 'meal' ? 180 : 0 }}
+          initial={{ y: 0, opacity: 0 }} animate={{ y: -CREST * 0.9, opacity: [0, alpha, 0], rotate: kind === 'meal' ? 180 : 0 }}
           transition={{ duration: b.dur, delay: b.delay, repeat: Infinity, ease: SINE }}>
           {kind === 'meal' && b.i % 2 === 0 ? (
             <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 0 C10 3 10 9 6 12 C2 9 2 3 6 0 Z" fill={b.color} /></svg>
@@ -196,13 +201,13 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode} data-art-kind={art.kind}>
       <div className="relative flex items-center justify-center" style={{ width: CREST * 1.5, height: CREST * 1.5 }}>
-        {started && <Rays key={shown.name} color={shown.bright} calm={settled} />}
-        {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.bright, m.hi, ...(m.spark ? [m.spark] : [])]} />}
-        {/* the crack bursts into one ring of the new medal's light */}
+        {started && <Rays key={shown.name} color={shown.aura} alpha={shown.auraA} calm={settled} />}
+        {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.aura, m.hi, ...(m.glints ?? [])]} alpha={m.bitsA} />}
+        {/* the crack bursts into one soft band of the new medal's light */}
         {phase === 'new' && milestone && !settled && (
           <motion.span className="pointer-events-none absolute left-1/2 top-1/2 rounded-full" aria-hidden="true"
-            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', border: `3px solid ${m.hi}` }}
-            initial={{ scale: 0.5, opacity: 0.9 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ ...SPRING, stiffness: 120 }} />
+            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', background: `radial-gradient(closest-side, transparent 80%, ${m.hi} 93%, transparent 100%)` }}
+            initial={{ scale: 0.5, opacity: 0.6 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ ...SPRING, stiffness: 120 }} />
         )}
         <div className="relative z-[1]">
           {art.mode === 'fallback' ? (
@@ -212,7 +217,7 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
             <motion.div animate={rattle} className="relative shrink-0" style={{ width: CREST, height: CREST }}
               data-testid={`crest-${kind}`} data-state={rive ? 'rive' : 'wait'} data-medal={shown.name}>
               <RiveAsset ref={crest} name="badge_crest" fallback={null} placeholder={null} {...art.props}
-                numbers={{ tierColorIndex: firstTier }}
+                numbers={{ tierColorIndex: firstTier, categoryIndex: CATEGORY_INDEX[kind] }}
                 className="pointer-events-none absolute left-1/2 top-1/2"
                 style={{ position: 'absolute', width: RIVE_CREST, height: RIVE_CREST, marginLeft: -RIVE_CREST / 2, marginTop: -RIVE_CREST / 2 }} />
             </motion.div>

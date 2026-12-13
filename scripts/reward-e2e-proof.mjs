@@ -38,6 +38,20 @@ const SOUNDS = ['card_pop', 'flame_ignite', 'badge_clang', 'chest_shake', 'chest
 const RIVS = ['mascot_celebrate', 'badge_crest', 'reward_chest'];
 // category streak counts, chosen to land on three different medal tiers
 const CAT_COUNT = { workout: 2, meal: 7, steps: 14 };
+// The owner's final medal palette (2026-12-13): each medal's face gradient, top and bottom
+// (diamond: its ice face and its fine gold edge). The crest must paint its own medal's
+// colours and none of another medal's.
+const MEDAL_HEX = {
+  bronze: ['#b86a32', '#713713'], silver: ['#e8eef5', '#9aa6b8'], gold: ['#ffe047', '#d99a00'],
+  emerald: ['#087b70', '#03463f'], diamond: ['#f8fcff', '#c7d8e5', '#c6a75e'],
+};
+const wearsMedal = (colors, want) => {
+  const seen = new Set(colors);
+  const others = Object.entries(MEDAL_HEX).filter(([k]) => k !== want).flatMap(([, v]) => v);
+  return MEDAL_HEX[want].every((h) => seen.has(h)) && !others.some((h) => seen.has(h));
+};
+/** The icon layer the drawn crest is showing ('IconSteps' | 'IconWorkout' | 'IconMeal'). */
+const ICON_FOR = { steps: 'IconSteps', workout: 'IconWorkout', meal: 'IconMeal' };
 const MEDAL_FOR = (n) => (n >= 30 ? 'diamond' : n >= 14 ? 'emerald' : n >= 7 ? 'gold' : n >= 3 ? 'silver' : 'bronze');
 const BANNER = 'Perfect Trifecta Day! Come back tomorrow to evolve your badges.';
 
@@ -584,7 +598,15 @@ const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
             : await colorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]');
         const classes = {}; for (const c of colors) { const k = classOf(c); classes[k] = (classes[k] || 0) + 1; }
         const cta = await ctaState(false);
-        res.badge = { art, kind, colors: [...new Set(colors)], classes, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
+        // which category icon the crest shows: the drawn scene's icon layer, or the SVG crest's own kind
+        const icons = await page.evaluate(() => {
+          const crest = document.querySelector('[data-testid="badge-screen"] [data-testid^="crest-"]');
+          if (!crest) return [];
+          const layers = [...crest.querySelectorAll('[data-n^="Icon"]')].filter((l) => l.getAttribute('data-n') !== 'Icon');
+          if (!layers.length) return [`Icon${crest.getAttribute('data-testid').slice(6).replace(/^./, (c) => c.toUpperCase())}`];
+          return layers.filter((l) => [...l.querySelectorAll('svg')].some((v) => Number(getComputedStyle(v).opacity) > 0.5)).map((l) => l.getAttribute('data-n'));
+        });
+        res.badge = { art, kind, colors: [...new Set(colors)], classes, icons, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
       }
       if (step === 'quest') {
         res.meter.push({ at: 'quest-start', m: await meterValue() });
@@ -640,8 +662,11 @@ const reportFlow = (r, label) => {
   // badge
   const want = MEDAL_FOR(CAT_COUNT[r.kind]);
   const cls = r.badge?.classes ?? {};
-  const medalOk = want === 'diamond' ? (cls.gold > 0 && cls.violet > 0) : (cls[want] ?? 0) >= 2;
+  // drawn and SVG crests paint the palette's own hexes; a Rive canvas is sampled, so it is matched by hue
+  const exact = r.badge?.kind !== 'rive';
+  const medalOk = exact ? wearsMedal(r.badge?.colors ?? [], want) : want === 'diamond' ? (cls.silver > 0 || cls.other > 0) && !cls.violet : (cls[want] ?? 0) >= 2;
   check(`${label}: badge wears the ${want} medal colour (streak ${CAT_COUNT[r.kind]})`, medalOk, `${JSON.stringify(cls)} ${(r.badge?.colors ?? []).slice(0, 8).join(' ')}`);
+  check(`${label}: badge wears the ${r.kind} icon, and only that one`, (r.badge?.icons ?? []).join() === ICON_FOR[r.kind], (r.badge?.icons ?? []).join(' ') || 'none');
   check(`${label}: badge button reads EQUIP & CONTINUE`, /equip\s*&\s*continue/i.test(r.badge?.cta ?? ''), r.badge?.cta ?? 'none');
   // flights + meter
   const best = r.flights[0];

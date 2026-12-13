@@ -360,4 +360,6 @@ const convert = ({ dir, out }) => {
   console.log(`${out}: ${num(artboard.a.width)}x${num(artboard.a.height)}, ${keyed.size} animated objects, ${count(tree)} layers, ${leaves(tree)} svg leaves, ${Object.keys(anims).length} animations, ${(ts.length / 1024).toFixed(1)} KB`);
 };
 
-SCENES.forEach(convert);
+// node scripts/rive-to-drawn.mjs [dir ...]: only the named scenes (all three when none is named)
+const only = process.argv.slice(2);
+SCENES.filter((s) => !only.length || only.includes(s.dir)).forEach(convert);

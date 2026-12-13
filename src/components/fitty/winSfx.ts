@@ -121,6 +121,8 @@ export const sfx = {
   pop: (step: number) => {
     if (!sample('card_pop', 1 + 0.06 * Math.min(step, 8))) tone(SCALE[Math.min(step, SCALE.length - 1)], 0, 0.16, 'triangle', 0.16);
   },
+  /** Fitty lands: a short low thud (softer for the small second landing). */
+  land: (soft = false) => tone(soft ? 190 : 150, 0, soft ? 0.1 : 0.15, 'sine', soft ? 0.09 : 0.16, soft ? 90 : 56),
   /** Chest taps: each one 10% higher than the last, to build up to the opening. */
   tap: (n: number) => { if (!sample('chest_shake', 1 + 0.08 * n, 0.8 + 0.1 * n)) tone(220 * 1.1 ** n, 0, 0.12, 'square', 0.09, 140 * 1.1 ** n); },
   fill: () => tone(300, 0, 0.45, 'sine', 0.12, 900),
