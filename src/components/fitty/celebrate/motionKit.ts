@@ -60,6 +60,17 @@ export const revealBeats = async (c: LegacyAnimationControls, opts: { squash?: n
   await safeStart(c, { scaleX: 1, scaleY: 1, transition: SPRING });
 };
 
+// ── The button's clock ─────────────────────────────────────────────────────
+/**
+ * Every reward screen has a usable button this soon after it starts (Codex r8, 2026-12-14:
+ * 1.5-2.0 s; the first button used to come 5.5-9 s into a mission), while its beats keep playing
+ * behind it. Pressed early it fast-forwards what is left through the hurry path: the screen
+ * settles (its numbers at their final value), then moves on. Untapped, the flow plays as before.
+ */
+export const CTA_AT_MS = 1600; // its 0.2 s fade-in ends at 1.8 s
+/** The button pressed on a screen that is still playing: its settled pose is seen for this long, then it moves on. */
+export const CTA_SETTLE_MS = 220;
+
 // ── Tap anywhere to skip ───────────────────────────────────────────────────
 /**
  * The screen that is up can be fast-forwarded: a tap on its background (not on a

@@ -5,6 +5,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { drawEnergySprite, paintEnergyOrb } from './EnergyOrb';
 import { xpAnchorRect } from './xpAnchor';
+import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './celebrate/clearPath';
 
 /** Draws in CSS pixels. Return false once nothing moves any more, to stop the loop. */
 type Draw = (ctx: CanvasRenderingContext2D, time: number, width: number, height: number, canvas: HTMLCanvasElement) => boolean | void;
@@ -122,6 +123,12 @@ const RISE = 0.7;
 const FLY_AT = 1.65;
 const FLY_GAP_S = 0.1;
 const FLIGHT = 0.45; // the last one lands at 2.8s, before the Continue button
+/** A flight that goes round the amount and the headline is longer: it gets this much more time. */
+const FLIGHT_ROUND = 0.6;
+/** A ball's drawn edge, glow included, in units of the fountain's ball radius (the sprite is 1.33 x the size asked, the biggest ball 1.1). */
+const BALL_EDGE = 1.5;
+/** A routed ball runs up the screen this far in from its edge (small by then: about 7 px across its glow). */
+const RAIL_PX = 11;
 /** The hero's orbiting ribbons calm down once the amount is readable (phone review, 2026-12-13:
  *  the loops kept crossing the chest and its label). They ease from full to this share. */
 const CALM_AT = 1.3;
@@ -141,13 +148,16 @@ export const XpFountain: React.FC<{
   hold?: boolean;
   /** Seconds between two balls leaving (the quest chest sends them closer together). */
   gap?: number;
-}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S }) => {
+  /** The amount and the headline: no ball comes within CLEAR_PX of their text (Codex r8). */
+  clear?: ReadonlyArray<React.RefObject<HTMLElement | null>>;
+}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S, clear }) => {
   const arrived = useRef(0);
   const holding = useRef(hold);
   holding.current = hold;
   // When the flights start, in the canvas clock: the old fixed beat, or the moment hold lifts.
   const flyAt = useRef(hold ? Infinity : FLY_AT);
   const targets = useRef<Array<{ x: number; y: number }>>([]);
+  const routes = useRef<Array<((u: number) => { x: number; y: number }) | null>>([]);
   const ref = useCanvas((ctx, time, w, h, canvas) => {
     if (!holding.current && flyAt.current === Infinity) flyAt.current = time + 0.05;
     const FLY = flyAt.current;
@@ -159,6 +169,11 @@ export const XpFountain: React.FC<{
     const r = Math.max(9, Math.min(15, w * 0.034));
     const jump = Math.min(200, h * 0.22);
     const rest = fy - big * 1.45; // where the hero hovers
+    // the text the balls stay clear of, in this canvas's own space
+    const boxes: Box[] = [];
+    clear?.forEach((c) => { const b = textBox(c.current); if (b) boxes.push({ left: b.left - box.left, right: b.right - box.left, top: b.top - box.top, bottom: b.bottom - box.top }); });
+    // nothing rises past this line: the lowest text above the hero, and its clear room
+    const ceiling = boxes.filter((b) => b.bottom < rest).reduce((y, b) => Math.max(y, b.bottom + CLEAR_PX + r * BALL_EDGE), -Infinity);
 
     const rise = Math.max(0, Math.min(1, (time - 0.06) / 0.7));
     const eased = 1 - (1 - rise) ** 3;
@@ -175,13 +190,17 @@ export const XpFountain: React.FC<{
     const swirl = (i: number, at: number) => {
       const a = Math.PI * (1.08 + (0.84 * i) / (SWARM - 1));
       const reach = big * 2.9;
+      const bob = big * 0.06;
+      // the arc is flattened when the amount sits close above it
+      const lift = Math.max(0, Math.min(reach * 0.5, rest - big * 0.1 - bob - ceiling));
       return {
         x: fx + Math.cos(a) * reach,
-        y: rest - big * 0.1 + Math.sin(a) * reach * 0.5 + Math.sin(at * 2 + i * 0.9) * big * 0.06,
+        y: rest - big * 0.1 + Math.sin(a) * lift + Math.sin(at * 2 + i * 0.9) * bob,
         depth: 1,
       };
     };
 
+    const flightOf = (i: number): number => (routes.current[i] ? FLIGHT_ROUND : FLIGHT);
     const behind: Array<readonly [number, number, number]> = [];
     const front: Array<readonly [number, number, number]> = [];
     const flying: Array<{ x: number; y: number; size: number; alpha: number }> = [];
@@ -193,29 +212,35 @@ export const XpFountain: React.FC<{
       const gone = time - leaves;
       if (i < XP_FLIGHTS && gone >= 0) {
         kick = Math.max(kick, Math.exp(-18 * gone));
-        if (gone >= FLIGHT) continue;
+        if (targets.current[i] && gone >= flightOf(i)) continue;
         if (!targets.current[i]) {
           // measured as it takes off; a hidden copy of the anchor has no size
           const anchor = xpAnchorRect();
           const to = anchor && anchor.width ? anchor : counter.current?.getBoundingClientRect();
+          // the meter's icon end: a ball never lands on the digits
           targets.current[i] = to
-            ? { x: to.left + to.width / 2 - box.left, y: to.top + to.height / 2 - box.top }
+            ? { x: to.left - METER_INSET_PX - box.left, y: to.top + to.height / 2 - box.top }
             : { x: w - 40, y: 40 };
+          // round the amount and the headline when they are in the way (decided as it takes off)
+          // (up the screen's edge and along the meter's own row: the quest's title sits between the headline and the meter)
+          routes.current[i] = clearRoute(swirl(i, leaves), targets.current[i], boxes, CLEAR_PX + r * BALL_EDGE, w, 0, RAIL_PX);
         }
         const to = targets.current[i];
         const from = swirl(i, leaves);
+        const route = routes.current[i];
         const bendX = from.x + (i % 2 ? 1 : -1) * w * 0.24;
         const bendY = from.y - h * 0.1;
         // three fading echoes make the trail
         for (let k = 3; k >= 0; k -= 1) {
-          const u = Math.max(0, gone / FLIGHT - k * 0.06);
+          const u = Math.max(0, gone / (route ? FLIGHT_ROUND : FLIGHT) - k * 0.06);
           const e = u * u * (1.8 - 0.8 * u);
-          flying.push({
+          const p = route ? route(e) : {
             x: (1 - e) ** 2 * from.x + 2 * (1 - e) * e * bendX + e * e * to.x,
             y: (1 - e) ** 2 * from.y + 2 * (1 - e) * e * bendY + e * e * to.y,
-            size: r * (1.1 - 0.45 * e) * (1 - k * 0.17),
-            alpha: k ? 0.4 - k * 0.09 : 1,
-          });
+          };
+          // on a route the ball is down to its small size before it reaches the edge
+          const small = route ? 1.1 - 0.7 * Math.min(1, e / 0.3) : 1.1 - 0.55 * e;
+          flying.push({ ...p, size: r * small * (1 - k * 0.17), alpha: k ? 0.4 - k * 0.09 : 1 });
         }
         continue;
       }
@@ -223,7 +248,9 @@ export const XpFountain: React.FC<{
       const u = Math.min(1, t / RISE);
       const out = 1 - (1 - u) ** 3;
       const x = fx + (at.x - fx) * out;
-      const y = fy + (at.y - fy) * out - jump * Math.sin(u * Math.PI) * (0.4 + ((i * 7) % 5) / 6);
+      // its arc tops out under the amount's clear room
+      const arc = Math.min(jump * (0.4 + ((i * 7) % 5) / 6), Math.max(0, at.y - ceiling));
+      const y = Math.max(ceiling, fy + (at.y - fy) * out - arc * Math.sin(u * Math.PI));
       (at.depth < 0 && u >= 0.5 ? behind : front).push([x, y, r * (0.85 + 0.25 * at.depth)]);
     }
 
@@ -239,16 +266,17 @@ export const XpFountain: React.FC<{
 
     ctx.lineWidth = 2;
     for (let i = 0; i < XP_FLIGHTS; i += 1) {
-      const q = (time - (FLY + i * FLY_GAP + FLIGHT)) / 0.24;
+      const q = (time - (FLY + i * FLY_GAP + flightOf(i))) / 0.24;
       const to = targets.current[i];
       if (!to || q < 0 || q >= 1) continue;
       ctx.strokeStyle = `rgba(204,255,0,${1 - q})`;
       ctx.beginPath();
-      ctx.arc(to.x, to.y, 10 + 24 * (1 - (1 - q) ** 3), 0, Math.PI * 2);
+      // a small ring at the icon end, clear of the digits
+      ctx.arc(to.x, to.y, 4 + 7 * (1 - (1 - q) ** 3), 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    while (arrived.current < XP_FLIGHTS && time >= FLY + arrived.current * FLY_GAP + FLIGHT) {
+    while (arrived.current < XP_FLIGHTS && time >= FLY + arrived.current * FLY_GAP + flightOf(arrived.current)) {
       onArrive(arrived.current);
       arrived.current += 1;
     }

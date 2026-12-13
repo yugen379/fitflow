@@ -85,6 +85,22 @@ export const streakInk = (streakDays: number, theme: 'dark' | 'light' = 'dark'):
   return theme === 'light' ? v.energyLight : v.energyDark;
 };
 
+/**
+ * The tier filters for the bendable rig (fitty_rig.riv). Owner, 2026-12-14: "keep the colour that is
+ * on the day streak". The rig's own art is the Day 1-6 lime (#9DFF00, hue 84), so Day 1-6 takes no
+ * filter; the other three turn that lime into the tier's colour, measured on his glow in the demo
+ * (zz-preview/qa/r8-tiers.mjs): Ruby hue ~353, Teal Ocean ~183, gold ~51. The suit filters above
+ * were tuned on the older clips' green and land off the palette on this art (magenta 318, green 152).
+ * A red as deep as the Ruby needs the lime darkened first: hue-rotate keeps brightness, and lime's is high.
+ */
+const RIG_FILTER: Record<FittyTier, string> = {
+  spark: 'none',
+  blaze: 'brightness(0.45) hue-rotate(-98deg) saturate(3.4) brightness(1)',
+  frost: 'brightness(0.75) hue-rotate(96deg) saturate(2) brightness(0.8)',
+  legend: 'hue-rotate(-30deg) saturate(1.4)',
+};
+export const tierRigFilter = (tier: FittyTier): string => RIG_FILTER[tier];
+
 export const tierSuitFilter = (tier: FittyTier, charge: FittyChargeLevel, theme: 'dark' | 'light'): string => {
   if (!tierApplies(charge)) return 'none';
   const v = TIER_VISUALS[tier];

@@ -35,8 +35,15 @@ const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.6)';
 const HAIR = 'rgba(255,255,255,0.08)';
 const WINDOW = 5;
-/** How long to wait for the league to show the XP the server just paid. */
-const SETTLE_MS = 5000;
+/**
+ * How long the screen waits for the league to show the Energy the server just paid, when it has
+ * not seen it land already. Codex r8 (2026-12-14): "Loading your league…" within 300-500 ms. It
+ * used to wait 5 s, and nearly always for nothing: the claim is paid seconds before this screen
+ * shows, so the first table read here already held the Energy and never "moved". The finale now
+ * watches the league from its first frame (useLeagueBoard), so the board is ready when the
+ * screen opens; this is only the cap for a league that is slow to answer.
+ */
+const SETTLE_MS = 400;
 /** The rows are in; the user's Energy starts to count up. */
 const COUNT_AT = 450;
 /** The count has rolled (~0.8 s): the row lifts and rises. */
@@ -50,36 +57,58 @@ const RISE = { type: 'spring', stiffness: 60, damping: 14, mass: 1 } as const;
 
 interface Shown { uid: string; name: string; points: number; me: boolean; rank: number }
 
-/** gain = chest + bonus, both as the server paid them (claimTrifecta). */
-export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; bonus?: number; still: boolean; onLanded?: () => void }> = ({ uid, gain, chest = 0, bonus = 0, still, onLanded }) => {
+/** The user's league table as it is read live: the group (undefined while asking, null for none), its rows, and the user's Energy on the first read (null until then). */
+export interface LeagueBoard { groupId: string | null | undefined; rows: LeagueRow[] | null; base: number | null }
+
+/**
+ * Watches the user's league group (league_status + league_groups, read like the League page).
+ * The Grand Finale starts it on its first frame, before the Trifecta is paid, so the league screen
+ * has its board the moment it shows, and can tell that the Trifecta's Energy has been counted: the
+ * user's Energy is up by at least what was paid since the first read (`base`). A smaller rise is
+ * something else landing (the third mission's own Energy can reach the league after the finale opens).
+ */
+export const useLeagueBoard = (uid: string, off = false): LeagueBoard => {
   const [groupId, setGroupId] = useState<string | null | undefined>(undefined);
   const [rows, setRows] = useState<LeagueRow[] | null>(null);
-  const [settled, setSettled] = useState<LeagueRow[] | null>(null);
+  const [base, setBase] = useState<number | null>(null);
   const first = useRef<number | null>(null);
-
   useEffect(() => {
+    if (off || !uid) return;
     const unsub = watchLeagueStatus(uid, (s) => {
       const week = leagueWeekKey(Date.now());
       setGroupId(s && s.week === week && s.groupId ? s.groupId : null);
     }, () => setGroupId(null));
     return () => safeUnsubscribe(unsub);
-  }, [uid]);
+  }, [uid, off]);
   useEffect(() => {
-    if (!groupId) return;
-    const unsub = watchLeagueGroup(groupId, setRows, () => setRows([]));
+    if (off || !groupId) return;
+    const unsub = watchLeagueGroup(groupId, (next) => {
+      const mine = next.find((r) => r.uid === uid)?.points ?? 0;
+      if (first.current === null) { first.current = mine; setBase(mine); }
+      setRows(next);
+    }, () => setRows([]));
     return () => safeUnsubscribe(unsub);
-  }, [groupId]);
+  }, [groupId, uid, off]);
+  return { groupId, rows, base };
+};
 
-  // The league is updated by the server a moment after the XP: wait for the
-  // user's points to move (or for SETTLE_MS), then play the climb on that table.
+/** gain = chest + bonus, both as the server paid them (claimTrifecta). `board`: the table the finale has been watching (without it the screen watches its own). */
+export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; bonus?: number; still: boolean; onLanded?: () => void; board?: LeagueBoard }> = ({ uid, gain, chest = 0, bonus = 0, still, onLanded, board }) => {
+  const own = useLeagueBoard(uid, !!board);
+  const { groupId, rows, base } = board ?? own;
+  // the Trifecta's Energy has been counted by the league: up by at least what was paid since the first read
+  const moved = !!rows && base !== null && gain > 0 && (rows.find((r) => r.uid === uid)?.points ?? 0) - base >= gain;
+  const [settled, setSettled] = useState<LeagueRow[] | null>(null);
+
+  // The league is updated by the server a moment after the Energy is paid. Once it has been
+  // seen to land (`moved`), the climb plays on that table at once; otherwise the screen gives
+  // it SETTLE_MS more and plays on the table as it is.
   useEffect(() => {
     if (!rows || settled) return;
-    const mine = rows.find((r) => r.uid === uid)?.points ?? 0;
-    if (first.current === null) first.current = mine;
-    if (mine > (first.current ?? 0)) { setSettled(rows); return; }
+    if (moved) { setSettled(rows); return; }
     const id = window.setTimeout(() => setSettled(rows), SETTLE_MS);
     return () => window.clearTimeout(id);
-  }, [rows, settled, uid]);
+  }, [rows, settled, moved]);
 
   const table = useMemo(() => {
     if (!settled) return null;
@@ -157,7 +186,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       {/* what the league ranks: the Energy of this week, nothing else */}
       <p className="mt-1 text-xs" style={{ color: DIM }} data-testid="grand-league-unit">{t('Your league rank is the Energy you earn this week.')}</p>
 
-      {loading && <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Loading your league…')}</p>}
+      {loading && <p className="mt-8 text-sm" style={{ color: DIM }} data-testid="grand-league-loading">{t('Loading your league…')}</p>}
       {!loading && !table && (
         <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Your league opens as soon as the server counts this Energy.')}</p>
       )}

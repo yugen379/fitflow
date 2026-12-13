@@ -13,7 +13,9 @@
       No meshes: tools/mesh.cjs, rig.json, boxes.json, key.cjs, cut.cjs and cut2.cjs belong to the old skinned rig and are unused.
       Eyes: view model number `mood` (0 auto, 1-11 forced) + the timelines' own eye beats. The mask stays sealed: never a mouth.
       Contract with the app (do not rename): state machine MascotSM, view model MascotVM, trigger `celebrate`,
-      celebrate = 144 frames at 60 fps: leaves the floor f23 (380 ms), lands f61 (1015 ms), hop f66 (1100 ms), hero landing f82 (1365 ms).
+      celebrate = 171 frames at 60 fps (2.85 s): leaves the floor f23 (380 ms), lands f61 (1015 ms), impact squash on the floor f61-73 (200 ms,
+      deepest at f68), rebound hop leaves at f73 (1215 ms), hero landing f97 (1615 ms), hero hold with two pumps f97-145 (800 ms), wink f145, settle to f171.
+      Retimed 2026-12-14 (Codex r8: the squash and the rebound blurred together at 83 ms / 267 ms). The app reads these beats in WinScreens.tsx (MASCOT_*).
     -->
     <Artboard defaultStateMachineId="5:1" viewModelId="2:1" viewModelInstanceId="2:3" styleId="0:3" width="480" height="720" name="Fitty" id="0:1">
         <LayoutComponentStyle name="Artboard Style" id="0:3"/>
@@ -80,7 +82,7 @@
                                             <Ellipse originX="0.5" originY="0.5" width="40" height="44" name="Path"/>
                                             <Fill fillRule="clockwise" name="Fill">
                                                 <Feather strength="12" name="Soft"/>
-                                                <SolidColor colorValue="FF35D34E" name="Color"/>
+                                                <SolidColor colorValue="FF94D335" name="Color"/>
                                             </Fill>
                                         </Shape>
                                         <!-- RIGHT ARM (viewer's right): shoulder > elbow > wrist. The forearm sits over the upper arm and the hand. -->
@@ -167,8 +169,8 @@
                             <Fill fillRule="clockwise" name="Fill">
                                 <Feather strength="40" name="Soft"/>
                                 <RadialGradient startX="0" startY="-40" endX="0" endY="160" name="Gradient">
-                                    <GradientStop colorValue="FF2FE85C" position="0"/>
-                                    <GradientStop colorValue="002FE85C" position="1"/>
+                                    <GradientStop colorValue="FF9DFF00" position="0"/>
+                                    <GradientStop colorValue="009DFF00" position="1"/>
                                 </RadialGradient>
                             </Fill>
                         </Shape>
@@ -185,11 +187,11 @@
                             <StraightVertex x="0" y="11"/>
                             <StraightVertex x="-3.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
                         <Fill name="Fill">
                             <LinearGradient startX="0" startY="-11" endX="0" endY="11" name="Gradient">
-                                <GradientStop colorValue="FF9CFFB4" position="0"/>
-                                <GradientStop colorValue="FF2FE85C" position="0.5"/>
+                                <GradientStop colorValue="FFD7FF9C" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
                                 <GradientStop colorValue="FF5FA800" position="1"/>
                             </LinearGradient>
                         </Fill>
@@ -203,11 +205,11 @@
                             <StraightVertex x="0" y="13"/>
                             <StraightVertex x="-4" y="2"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
                         <Fill name="Fill">
                             <LinearGradient startX="0" startY="-13" endX="0" endY="13" name="Gradient">
-                                <GradientStop colorValue="FF9CFFB4" position="0"/>
-                                <GradientStop colorValue="FF2FE85C" position="0.5"/>
+                                <GradientStop colorValue="FFD7FF9C" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
                                 <GradientStop colorValue="FF5FA800" position="1"/>
                             </LinearGradient>
                         </Fill>
@@ -221,11 +223,11 @@
                             <StraightVertex x="0" y="9"/>
                             <StraightVertex x="-3" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
                         <Fill name="Fill">
                             <LinearGradient startX="0" startY="-9" endX="0" endY="9" name="Gradient">
-                                <GradientStop colorValue="FF9CFFB4" position="0"/>
-                                <GradientStop colorValue="FF2FE85C" position="0.5"/>
+                                <GradientStop colorValue="FFD7FF9C" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
                                 <GradientStop colorValue="FF5FA800" position="1"/>
                             </LinearGradient>
                         </Fill>
@@ -239,11 +241,11 @@
                             <StraightVertex x="0" y="12"/>
                             <StraightVertex x="-3.5" y="2"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
                         <Fill name="Fill">
                             <LinearGradient startX="0" startY="-12" endX="0" endY="12" name="Gradient">
-                                <GradientStop colorValue="FF9CFFB4" position="0"/>
-                                <GradientStop colorValue="FF2FE85C" position="0.5"/>
+                                <GradientStop colorValue="FFD7FF9C" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
                                 <GradientStop colorValue="FF5FA800" position="1"/>
                             </LinearGradient>
                         </Fill>
@@ -257,11 +259,11 @@
                             <StraightVertex x="0" y="10"/>
                             <StraightVertex x="-3.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="8" name="Soft"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="8" name="Soft"/></Fill>
                         <Fill name="Fill">
                             <LinearGradient startX="0" startY="-10" endX="0" endY="10" name="Gradient">
-                                <GradientStop colorValue="FF9CFFB4" position="0"/>
-                                <GradientStop colorValue="FF2FE85C" position="0.5"/>
+                                <GradientStop colorValue="FFD7FF9C" position="0"/>
+                                <GradientStop colorValue="FF9DFF00" position="0.5"/>
                                 <GradientStop colorValue="FF5FA800" position="1"/>
                             </LinearGradient>
                         </Fill>
@@ -277,8 +279,8 @@
                             <StraightVertex x="0" y="7"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF9CFFB4" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFD7FF9C" name="Color"/></Fill>
                     </Shape>
                 </Node>
                 <Node rotation="-0.95" name="S">
@@ -289,8 +291,8 @@
                             <StraightVertex x="0" y="8"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF2FE85C" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
                     </Shape>
                 </Node>
                 <Node rotation="-0.36" name="S">
@@ -301,8 +303,8 @@
                             <StraightVertex x="0" y="7"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF9CFFB4" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFD7FF9C" name="Color"/></Fill>
                     </Shape>
                 </Node>
                 <Node rotation="0.22" name="S">
@@ -313,8 +315,8 @@
                             <StraightVertex x="0" y="8"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF2FE85C" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
                     </Shape>
                 </Node>
                 <Node rotation="0.82" name="S">
@@ -325,8 +327,8 @@
                             <StraightVertex x="0" y="7"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF9CFFB4" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FFD7FF9C" name="Color"/></Fill>
                     </Shape>
                 </Node>
                 <Node rotation="1.38" name="S">
@@ -337,8 +339,8 @@
                             <StraightVertex x="0" y="8"/>
                             <StraightVertex x="-2.5" y="1"/>
                         </PointsPath>
-                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="802FE85C" name="Color"/><Feather strength="6" name="Soft"/></Fill>
-                        <Fill name="Fill"><SolidColor colorValue="FF2FE85C" name="Color"/></Fill>
+                        <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="809DFF00" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                        <Fill name="Fill"><SolidColor colorValue="FF9DFF00" name="Color"/></Fill>
                     </Shape>
                 </Node>
             </Node>
@@ -351,11 +353,11 @@
                         <StraightVertex x="170" y="0.4"/>
                         <StraightVertex x="26" y="2.6"/>
                     </PointsPath>
-                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="662FE85C" name="Color"/><Feather strength="10" name="Soft"/></Fill>
+                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="669DFF00" name="Color"/><Feather strength="10" name="Soft"/></Fill>
                     <Fill name="Fill">
                         <LinearGradient startX="26" startY="0" endX="170" endY="0" name="Gradient">
-                            <GradientStop colorValue="FF9CFFB4" position="0"/>
-                            <GradientStop colorValue="002FE85C" position="1"/>
+                            <GradientStop colorValue="FFD7FF9C" position="0"/>
+                            <GradientStop colorValue="009DFF00" position="1"/>
                         </LinearGradient>
                     </Fill>
                 </Shape>
@@ -368,11 +370,11 @@
                         <StraightVertex x="-170" y="-0.4"/>
                         <StraightVertex x="-26" y="-2.6"/>
                     </PointsPath>
-                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="662FE85C" name="Color"/><Feather strength="10" name="Soft"/></Fill>
+                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="669DFF00" name="Color"/><Feather strength="10" name="Soft"/></Fill>
                     <Fill name="Fill">
                         <LinearGradient startX="-26" startY="0" endX="-170" endY="0" name="Gradient">
-                            <GradientStop colorValue="FF9CFFB4" position="0"/>
-                            <GradientStop colorValue="002FE85C" position="1"/>
+                            <GradientStop colorValue="FFD7FF9C" position="0"/>
+                            <GradientStop colorValue="009DFF00" position="1"/>
                         </LinearGradient>
                     </Fill>
                 </Shape>
@@ -1113,8 +1115,11 @@
             </KeyedObject>
         </LinearAnimation>
 
-        <!-- celebrate (2.4 s): take f0-6, deep bent crouch f6-22, stretch launch f22-25 (arms left behind), rise f23-41 (punch, knee up), hang f41-49 (tuck, arms open), fall f49-61 (stretched), squash landing f61-64 (knees + spine), rebound hop f66-82, hero V f82-118 (two pumps), overlapping settle f118-144. -->
-        <LinearAnimation duration="144" name="celebrate" id="3:2">
+        <!-- celebrate (2.85 s): take f0-6, deep bent crouch f6-22, stretch launch f22-25 (arms left behind), rise f23-41 (punch, knee up), hang f41-49 (tuck, arms open), fall f49-61 (stretched),
+             impact squash f61-73 (knees + spine; deepest at f68, 200 ms on the floor), rebound hop f73-97 (400 ms, apex f85), hero V f97-145 (two pumps, 800 ms), overlapping settle f145-171.
+             Retime of 2026-12-14: every body key after f61 was moved on the map 61>61, 64>68, 66>73, 74>85, 82>97, 118>145, then +27 (values and easings unchanged, the hop 6 units higher);
+             the floor effects keep their own speed (burst A and the first streaks stay at f61; burst B's third burst and the hero streaks moved +15 to the hero landing). -->
+        <LinearAnimation duration="171" name="celebrate" id="3:2">
             <!-- extra squash and stretch of the whole rig (pivot at the feet): only on the launch, the fall and the landings. The crouch is real bending. -->
             <KeyedObject objectId="1:3">
                 <KeyedProperty property="scaleY">
@@ -1126,12 +1131,12 @@
                     <KeyFrameDouble value="1" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="49" interpolationType="cubic" interpolatorId="9:6"/>
                     <KeyFrameDouble value="1.12" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.93" frame="64" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.07" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="74" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.04" frame="80" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.96" frame="85" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1" frame="93"/>
+                    <KeyFrameDouble value="0.93" frame="68" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.07" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.04" frame="94" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.96" frame="101" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1" frame="112"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
@@ -1142,12 +1147,12 @@
                     <KeyFrameDouble value="1" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="49" interpolationType="cubic" interpolatorId="9:6"/>
                     <KeyFrameDouble value="0.92" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.07" frame="64" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.95" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="74" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.98" frame="80" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.04" frame="85" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1" frame="93"/>
+                    <KeyFrameDouble value="1.07" frame="68" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.95" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.98" frame="94" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.04" frame="101" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1" frame="112"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- hips: pop up (take), sink into the deep crouch, drop again on each landing; the IK bends the knees -->
@@ -1159,29 +1164,29 @@
                     <KeyFrameDouble value="45" frame="22" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0" frame="25" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="61" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="46" frame="64" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="22" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0" frame="69" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="20" frame="86" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="5" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="9" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="4" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="9" frame="108" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="4" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="5" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="10" frame="126" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="144"/>
+                    <KeyFrameDouble value="46" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="22" frame="73" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0" frame="78" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="20" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="5" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="9" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="4" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="9" frame="132" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="4" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="5" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="10" frame="153" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="x">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="6" interpolationType="cubic" interpolatorId="9:7"/>
                     <KeyFrameDouble value="-5" frame="20" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0" frame="25" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="7" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="7" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="144"/>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="7" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="7" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- line of action: the pelvis tilts one way, the spine and chest curve back (crouch, the arc of the jump, the hero pose) -->
@@ -1194,10 +1199,10 @@
                     <KeyFrameDouble value="-1.5108" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.6208" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.5708" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="-1.5708" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="-1.6308" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="-1.6308" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.5708" frame="144"/>
+                    <KeyFrameDouble value="-1.5708" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="-1.6308" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="-1.6308" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.5708" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:2">
@@ -1209,10 +1214,10 @@
                     <KeyFrameDouble value="-0.07" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.05" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="0.07" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.07" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="144"/>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="0.07" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.07" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="171"/>
                 </KeyedProperty>
                 <!-- the spine compresses in the crouch and on the landings, and stretches on the launch and the fall -->
                 <KeyedProperty property="scaleX">
@@ -1223,13 +1228,13 @@
                     <KeyFrameDouble value="1.02" frame="41" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1.03" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.92" frame="64" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.03" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="74" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.96" frame="86" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1.01" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="144"/>
+                    <KeyFrameDouble value="0.92" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.03" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.96" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1.01" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:3">
@@ -1241,10 +1246,10 @@
                     <KeyFrameDouble value="-0.08" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.06" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="0.05" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.05" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="144"/>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="0.05" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.05" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic" interpolatorId="9:5"/>
@@ -1254,14 +1259,14 @@
                     <KeyFrameDouble value="1.01" frame="41" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1.02" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.95" frame="64" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.02" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="74" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.97" frame="86" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1.01" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="1.01" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="144"/>
+                    <KeyFrameDouble value="0.95" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.02" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.97" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1.01" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.01" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="171"/>
                 </KeyedProperty>
                 <!-- the chest bulges wide when it is squashed and puffs out in the hero pose -->
                 <KeyedProperty property="scaleY">
@@ -1271,14 +1276,14 @@
                     <KeyFrameDouble value="0.97" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1" frame="41" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.05" frame="64" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.98" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="74" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.04" frame="86" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.02" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="1.02" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="144"/>
+                    <KeyFrameDouble value="1.05" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.98" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.04" frame="102" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.02" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.02" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- head: sinks into the shoulders in the crouch, is pressed down on the launch, floats at the top, nods on each landing, tilts in the hero pose -->
@@ -1292,12 +1297,12 @@
                     <KeyFrameDouble value="13" frame="41" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="15" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="17" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="3" frame="65" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="14" frame="70" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="13" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="15" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="7" frame="87" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="12" frame="95"/>
+                    <KeyFrameDouble value="3" frame="71" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="14" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="13" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="15" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="7" frame="104" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="12" frame="114"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
@@ -1307,12 +1312,12 @@
                     <KeyFrameDouble value="-0.1" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.06" frame="47" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="-0.12" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1" frame="104" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.12" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.03" frame="131" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="144"/>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="-0.12" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1" frame="126" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.12" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.03" frame="158" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- right arm (the front one): power-up curl, left behind on the launch, punches up, opens at the top, dragged by the fall, braces on the landing, thrown up, hero V with two pumps, falls past rest -->
@@ -1328,20 +1333,20 @@
                     <KeyFrameDouble value="0.9" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.45" frame="57" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.4" frame="61" interpolationType="cubic" interpolatorId="9:4"/>
-                    <KeyFrameDouble value="2" frame="65" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.9" frame="68" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.55" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.5" frame="82" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="0.22" frame="88" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.35" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.8" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.8" frame="108" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.35" frame="118" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="2.7" frame="131" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="2.45" frame="138" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="2.5116" frame="144"/>
+                    <KeyFrameDouble value="2" frame="71" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.9" frame="76" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.55" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.5" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="0.22" frame="105" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.35" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.8" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.8" frame="132" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.35" frame="145" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="2.7" frame="158" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="2.45" frame="165" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="2.5116" frame="171"/>
                 </KeyedProperty>
                 <!-- the shoulder shrugs up and down the chest -->
                 <KeyedProperty property="x">
@@ -1351,11 +1356,11 @@
                     <KeyFrameDouble value="50" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="45" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="49" frame="58" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="39" frame="65" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="48" frame="77" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="46" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="46" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="43" frame="144"/>
+                    <KeyFrameDouble value="39" frame="71" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="48" frame="90" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="46" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="46" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="43" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- right forearm: 1-3 frames behind the upper arm -->
@@ -1369,21 +1374,21 @@
                     <KeyFrameDouble value="-0.1" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.5" frame="47" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.2" frame="58" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.1" frame="62" interpolationType="cubic" interpolatorId="9:4"/>
-                    <KeyFrameDouble value="1.3" frame="67" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.1" frame="70" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.3" frame="78" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.3" frame="84" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.02" frame="89" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.15" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.5" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.5" frame="108" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1" frame="112" interpolationType="hold"/>
-                    <KeyFrameDouble value="-0.2" frame="119" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="0.5" frame="134" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.05" frame="141" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.1336" frame="144"/>
+                    <KeyFrameDouble value="0.1" frame="63" interpolationType="cubic" interpolatorId="9:4"/>
+                    <KeyFrameDouble value="1.3" frame="75" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.1" frame="79" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-0.3" frame="91" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.3" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.02" frame="106" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-0.15" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.5" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.5" frame="132" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1" frame="137" interpolationType="hold"/>
+                    <KeyFrameDouble value="-0.2" frame="146" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="0.5" frame="161" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.05" frame="168" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.1336" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- right hand: drags behind the forearm -->
@@ -1395,12 +1400,12 @@
                     <KeyFrameDouble value="-0.25" frame="36" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="46" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.35" frame="58" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.4" frame="67" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3" frame="78" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="87" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.1123" frame="119" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="0.5" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.1123" frame="144"/>
+                    <KeyFrameDouble value="-0.4" frame="75" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3" frame="91" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="104" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.1123" frame="146" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="0.5" frame="163" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.1123" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- left arm: the same beats 1-2 frames later; it flexes (elbow out, fist up) while the right one punches, and holds a lower V -->
@@ -1415,21 +1420,21 @@
                     <KeyFrameDouble value="5.1" frame="42" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="5.38" frame="50" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="5.83" frame="58" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="5.88" frame="62" interpolationType="cubic" interpolatorId="9:4"/>
-                    <KeyFrameDouble value="4.3" frame="66" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="4.4" frame="69" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="5.5" frame="77" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="4.3" frame="83" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="3.5" frame="88" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="3.62" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.58" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.64" frame="101" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.58" frame="109" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.64" frame="113" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.62" frame="119" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="5.88" frame="63" interpolationType="cubic" interpolatorId="9:4"/>
+                    <KeyFrameDouble value="4.3" frame="73" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="4.4" frame="78" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="5.5" frame="90" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="4.3" frame="98" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="3.5" frame="105" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="3.62" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="3.58" frame="117" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="3.64" frame="122" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="3.58" frame="133" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.83" frame="140" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="3.7716" frame="144"/>
+                    <KeyFrameDouble value="3.64" frame="138" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="3.62" frame="146" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="3.58" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="3.83" frame="167" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="3.7716" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="x">
                     <KeyFrameDouble value="43" frame="0" interpolationType="cubic" interpolatorId="9:7"/>
@@ -1438,11 +1443,11 @@
                     <KeyFrameDouble value="48" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="45" frame="50" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="49" frame="59" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="39" frame="66" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="47" frame="78" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="45" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="45" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="43" frame="144"/>
+                    <KeyFrameDouble value="39" frame="73" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="47" frame="91" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="45" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="45" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="43" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:21">
@@ -1456,20 +1461,20 @@
                     <KeyFrameDouble value="1.25" frame="43" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.5" frame="50" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.2" frame="59" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.1" frame="63" interpolationType="cubic" interpolatorId="9:4"/>
-                    <KeyFrameDouble value="-1.3" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.1" frame="71" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.3" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.6" frame="85" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.28" frame="90" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-1.1" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.18" frame="101" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.1" frame="109" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.18" frame="113" interpolationType="hold"/>
-                    <KeyFrameDouble value="-1.15" frame="120" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="-0.5" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.05" frame="142" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1336" frame="144"/>
+                    <KeyFrameDouble value="-0.1" frame="66" interpolationType="cubic" interpolatorId="9:4"/>
+                    <KeyFrameDouble value="-1.3" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.1" frame="81" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.3" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.6" frame="101" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.28" frame="108" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-1.1" frame="117" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.18" frame="122" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.1" frame="133" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.18" frame="138" interpolationType="hold"/>
+                    <KeyFrameDouble value="-1.15" frame="147" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="-0.5" frame="163" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.05" frame="169" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1336" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:22">
@@ -1480,12 +1485,12 @@
                     <KeyFrameDouble value="0.3" frame="38" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.35" frame="59" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.4" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.3" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1123" frame="120" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="-0.5" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1123" frame="144"/>
+                    <KeyFrameDouble value="0.4" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.3" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="105" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1123" frame="147" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="-0.5" frame="164" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1123" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- right ribbons: overlap. Each bone of the chain drags behind the forearm (2 frames later and wider than the one before), then swings past and settles -->
@@ -1495,8 +1500,8 @@
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="8" interpolationType="cubic" interpolatorId="9:7"/>
                     <KeyFrameDouble value="1" frame="20" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="138"/>
+                    <KeyFrameDouble value="1" frame="142" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="165"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="-1.0744" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1506,16 +1511,16 @@
                     <KeyFrameDouble value="-1.3244" frame="44" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.9744" frame="52" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.7744" frame="58" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-1.5744" frame="66" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.8744" frame="72" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.6244" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.3744" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.9544" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.1344" frame="104" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.0744" frame="118" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="-1.4744" frame="134" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.9544" frame="140" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.0744" frame="144"/>
+                    <KeyFrameDouble value="-1.5744" frame="73" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.8744" frame="82" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.6244" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.3744" frame="105" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.9544" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.1344" frame="126" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.0744" frame="145" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="-1.4744" frame="161" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.9544" frame="167" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.0744" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:14">
@@ -1527,16 +1532,16 @@
                     <KeyFrameDouble value="-0.2679" frame="46" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.1871" frame="54" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.4471" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.5929" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3171" frame="74" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.6421" frame="81" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.3329" frame="90" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.2131" frame="98" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.0209" frame="106" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.0571" frame="120" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="-0.4629" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.2131" frame="142" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.0571" frame="144"/>
+                    <KeyFrameDouble value="-0.5929" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3171" frame="85" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.6421" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.3329" frame="108" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.2131" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.0209" frame="129" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.0571" frame="147" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="-0.4629" frame="163" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.2131" frame="169" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.0571" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:15">
@@ -1547,16 +1552,16 @@
                     <KeyFrameDouble value="0.8429" frame="41" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.4321" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.1629" frame="56" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.5029" frame="62" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.8571" frame="70" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3329" frame="76" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.7579" frame="83" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.5171" frame="92" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.1969" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1091" frame="108" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.0071" frame="122" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="-0.6871" frame="138" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.0071" frame="144"/>
+                    <KeyFrameDouble value="0.5029" frame="63" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-0.8571" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3329" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.7579" frame="98" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.5171" frame="110" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.1969" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1091" frame="132" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.0071" frame="149" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="-0.6871" frame="165" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.0071" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- left ribbons: mirrored, one frame later -->
@@ -1566,8 +1571,8 @@
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="8" interpolationType="cubic" interpolatorId="9:7"/>
                     <KeyFrameDouble value="1" frame="20" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="116" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="138"/>
+                    <KeyFrameDouble value="1" frame="142" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="165"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="1.0744" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1577,16 +1582,16 @@
                     <KeyFrameDouble value="1.3244" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.9744" frame="53" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.7744" frame="59" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.5744" frame="67" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.8744" frame="73" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.6244" frame="80" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.3744" frame="89" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.9544" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.1344" frame="105" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.0744" frame="119" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="1.4744" frame="135" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.9544" frame="141" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1.0744" frame="144"/>
+                    <KeyFrameDouble value="1.5744" frame="75" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.8744" frame="84" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.6244" frame="94" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.3744" frame="106" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.9544" frame="117" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.1344" frame="128" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.0744" frame="146" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="1.4744" frame="162" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.9544" frame="168" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.0744" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:24">
@@ -1598,16 +1603,16 @@
                     <KeyFrameDouble value="0.2679" frame="47" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.1871" frame="55" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.4471" frame="61" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.5929" frame="69" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.3171" frame="75" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.6421" frame="82" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.3329" frame="91" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.2131" frame="99" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.0209" frame="107" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.0571" frame="121" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="0.4629" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.2131" frame="142" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.0571" frame="144"/>
+                    <KeyFrameDouble value="0.5929" frame="78" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.3171" frame="87" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.6421" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.3329" frame="109" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.2131" frame="120" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.0209" frame="130" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.0571" frame="148" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="0.4629" frame="164" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.2131" frame="169" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.0571" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:25">
@@ -1618,16 +1623,16 @@
                     <KeyFrameDouble value="-0.8429" frame="42" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.4321" frame="49" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.1629" frame="57" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.5029" frame="63" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.8571" frame="71" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.3329" frame="77" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.7579" frame="84" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.5171" frame="93" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-0.1969" frame="101" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.1091" frame="109" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.0071" frame="123" interpolationType="cubic" interpolatorId="9:7"/>
-                    <KeyFrameDouble value="0.6871" frame="139" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.0071" frame="144"/>
+                    <KeyFrameDouble value="-0.5029" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.8571" frame="81" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.3329" frame="90" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.7579" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.5171" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.1969" frame="122" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.1091" frame="133" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.0071" frame="150" interpolationType="cubic" interpolatorId="9:7"/>
+                    <KeyFrameDouble value="0.6871" frame="166" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.0071" frame="171"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- foot targets: a wider stance for the crouch and the landings; in the air the right knee comes up first, then both legs tuck at the top and reach down for the floor -->
@@ -1640,11 +1645,11 @@
                     <KeyFrameDouble value="271.6" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="267.6" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="257.6" frame="57" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="277.6" frame="64" interpolationType="hold"/>
-                    <KeyFrameDouble value="277.6" frame="82" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="269.6" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="269.6" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="255.6" frame="144"/>
+                    <KeyFrameDouble value="277.6" frame="68" interpolationType="hold"/>
+                    <KeyFrameDouble value="277.6" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="269.6" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="269.6" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="255.6" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="y">
                     <KeyFrameDouble value="405.2" frame="0" interpolationType="hold"/>
@@ -1652,9 +1657,9 @@
                     <KeyFrameDouble value="359.2" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="351.2" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="405.2" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="405.2" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="385.2" frame="74" interpolationType="cubic" interpolatorId="9:6"/>
-                    <KeyFrameDouble value="405.2" frame="82"/>
+                    <KeyFrameDouble value="405.2" frame="73" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="385.2" frame="85" interpolationType="cubic" interpolatorId="9:6"/>
+                    <KeyFrameDouble value="405.2" frame="97"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:52">
@@ -1666,20 +1671,20 @@
                     <KeyFrameDouble value="158.4" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="148.4" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="162.4" frame="57" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="140.4" frame="64" interpolationType="hold"/>
-                    <KeyFrameDouble value="140.4" frame="82" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="148.4" frame="93" interpolationType="hold"/>
-                    <KeyFrameDouble value="148.4" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="164.4" frame="144"/>
+                    <KeyFrameDouble value="140.4" frame="68" interpolationType="hold"/>
+                    <KeyFrameDouble value="140.4" frame="97" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="148.4" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="148.4" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="164.4" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="y">
                     <KeyFrameDouble value="405.2" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="405.2" frame="27" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="363.2" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="405.2" frame="57" interpolationType="hold"/>
-                    <KeyFrameDouble value="405.2" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="387.2" frame="74" interpolationType="cubic" interpolatorId="9:6"/>
-                    <KeyFrameDouble value="405.2" frame="82"/>
+                    <KeyFrameDouble value="405.2" frame="73" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="387.2" frame="85" interpolationType="cubic" interpolatorId="9:6"/>
+                    <KeyFrameDouble value="405.2" frame="97"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- the jump: off the floor fast, floats at the top, falls under gravity; a small hop after the landing -->
@@ -1691,9 +1696,9 @@
                     <KeyFrameDouble value="-112" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="-104" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.8" y2="0.62"/></KeyFrameDouble>
                     <KeyFrameDouble value="0" frame="61" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.75" x2="0.4" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-40" frame="74" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.8" y2="0.62"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="82"/>
+                    <KeyFrameDouble value="0" frame="73" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.75" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-46" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.8" y2="0.62"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="97"/>
                 </KeyedProperty>
                 <KeyedProperty property="x">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
@@ -1713,13 +1718,13 @@
                     <KeyFrameDouble value="0.07" frame="43" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.05" frame="52" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
                     <KeyFrameDouble value="0" frame="61" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-0.035" frame="74" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.35" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.027" frame="93" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.025" frame="104" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.025" frame="118" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="132"/>
+                    <KeyFrameDouble value="0" frame="73" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.035" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.35" y1="0" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.027" frame="112" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.025" frame="126" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.025" frame="145" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="159"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- happy eyes: through the air and in the hero pose -->
@@ -1736,8 +1741,8 @@
                     <KeyFrameDouble value="0.3" frame="18" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.95" frame="21" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1" frame="24" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="118" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.5" frame="140"/>
+                    <KeyFrameDouble value="1" frame="145" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.5" frame="167"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1748,15 +1753,15 @@
                     <KeyFrameDouble value="1.8" frame="26" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.2" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.15" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.75" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.25" frame="76" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.2" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.6" frame="86" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.3" frame="100" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.42" frame="106" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.3" frame="112" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.36" frame="118" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="140"/>
+                    <KeyFrameDouble value="1.75" frame="68" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.25" frame="88" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.6" frame="102" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="121" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.42" frame="129" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="137" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.36" frame="145" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="167"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleY">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1767,15 +1772,15 @@
                     <KeyFrameDouble value="1.8" frame="26" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.2" frame="44" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.15" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.75" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.25" frame="76" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.2" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.6" frame="86" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.3" frame="100" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.42" frame="106" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.3" frame="112" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.36" frame="118" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="140"/>
+                    <KeyFrameDouble value="1.75" frame="68" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.25" frame="88" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.2" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.6" frame="102" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="121" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.42" frame="129" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.3" frame="137" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.36" frame="145" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="167"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- painted shards: sucked in by the crouch, left behind on the way up, float past him on the way down, puff out on the landing -->
@@ -1787,11 +1792,11 @@
                     <KeyFrameDouble value="226" frame="33" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="206" frame="47" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="192" frame="58" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="204" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="192" frame="74" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="203" frame="84" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="199" frame="96" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="200" frame="144"/>
+                    <KeyFrameDouble value="204" frame="73" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="192" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="203" frame="100" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="199" frame="116" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="200" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1800,12 +1805,12 @@
                     <KeyFrameDouble value="1.03" frame="29" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.96" frame="34" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.96" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.94" frame="65" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.16" frame="72" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.04" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.12" frame="90" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.03" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="140"/>
+                    <KeyFrameDouble value="0.94" frame="71" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.16" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.04" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="108" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.03" frame="126" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="167"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleY">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1814,22 +1819,22 @@
                     <KeyFrameDouble value="1.03" frame="29" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.96" frame="34" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.96" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.94" frame="65" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.16" frame="72" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.04" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.12" frame="90" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.03" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="140"/>
+                    <KeyFrameDouble value="0.94" frame="71" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.16" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.04" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="108" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.03" frame="126" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="167"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="-0.06" frame="22" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.12" frame="34" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.04" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-0.1" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.05" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.02" frame="100" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="140"/>
+                    <KeyFrameDouble value="-0.1" frame="73" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.05" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.02" frame="121" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="167"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- the back shards: 3 frames later, further -->
@@ -1840,12 +1845,12 @@
                     <KeyFrameDouble value="194" frame="27" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="230" frame="37" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="204" frame="51" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="188" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="202" frame="70" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="186" frame="78" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="200" frame="88" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="194" frame="100" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="196" frame="144"/>
+                    <KeyFrameDouble value="188" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="202" frame="79" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="186" frame="91" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="200" frame="105" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="194" frame="121" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="196" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1853,13 +1858,13 @@
                     <KeyFrameDouble value="0.8" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.05" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.94" frame="38" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.95" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.93" frame="67" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.18" frame="75" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.05" frame="86" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.13" frame="94" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.04" frame="108" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="142"/>
+                    <KeyFrameDouble value="0.95" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.93" frame="75" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.18" frame="87" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.05" frame="102" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.13" frame="113" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.04" frame="132" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="169"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleY">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
@@ -1867,23 +1872,23 @@
                     <KeyFrameDouble value="0.8" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.05" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.94" frame="38" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.95" frame="62" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.93" frame="67" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.18" frame="75" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.05" frame="86" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.13" frame="94" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.04" frame="108" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="142"/>
+                    <KeyFrameDouble value="0.95" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.93" frame="75" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.18" frame="87" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.05" frame="102" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.13" frame="113" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.04" frame="132" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="169"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.07" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="-0.14" frame="38" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="-0.04" frame="54" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.12" frame="70" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-0.06" frame="86" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-0.02" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="142"/>
+                    <KeyFrameDouble value="0.12" frame="79" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.06" frame="102" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.02" frame="126" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="169"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- back aura: dims in the crouch, flares on the launch, the landing and the hero pose -->
@@ -1895,11 +1900,11 @@
                     <KeyFrameDouble value="0.34" frame="27" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.2" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.2" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.36" frame="65" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.22" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.34" frame="87" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.26" frame="118" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.14" frame="142"/>
+                    <KeyFrameDouble value="0.36" frame="71" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.22" frame="94" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.34" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.26" frame="145" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.14" frame="169"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- ground shadow: spreads in the crouch and on each landing, shrinks as he rises -->
@@ -1912,12 +1917,12 @@
                     <KeyFrameDouble value="0.45" frame="41" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.47" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
                     <KeyFrameDouble value="1" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.28" frame="64" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="70" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.82" frame="74" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.12" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="93"/>
+                    <KeyFrameDouble value="1.28" frame="68" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="79" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.82" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.1" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="101" interpolationType="cubic"><CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="112"/>
                 </KeyedProperty>
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
@@ -1925,9 +1930,9 @@
                     <KeyFrameDouble value="0.35" frame="41" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.37" frame="49" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
                     <KeyFrameDouble value="1" frame="61" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="66" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.75" x2="0.4" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.8" frame="74" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1" frame="82"/>
+                    <KeyFrameDouble value="1" frame="73" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.75" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.8" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.85" y2="0.55"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="97"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- shard burst A: kicked off the floor at the launch (f23) and the landing (f61) -->
@@ -1966,7 +1971,7 @@
                     <KeyFrameDouble value="-0.1" frame="84"/>
                 </KeyedProperty>
             </KeyedObject>
-            <!-- shard burst B: two frames later, and a small third one at the hero landing (f83) -->
+            <!-- shard burst B: two frames later, and a small third one at the hero landing (f98) -->
             <KeyedObject objectId="7:3">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
@@ -1976,41 +1981,41 @@
                     <KeyFrameDouble value="1" frame="63" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="72" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
                     <KeyFrameDouble value="0" frame="81" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="83" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="92" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="104"/>
+                    <KeyFrameDouble value="1" frame="98" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="107" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="119"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="0.15" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.7" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="0.15" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.8" frame="81" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.15" frame="83" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.25" frame="104"/>
+                    <KeyFrameDouble value="0.15" frame="98" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.25" frame="119"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleY">
                     <KeyFrameDouble value="0.15" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.7" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="0.15" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.8" frame="81" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.15" frame="83" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="1.25" frame="104"/>
+                    <KeyFrameDouble value="0.15" frame="98" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.25" frame="119"/>
                 </KeyedProperty>
                 <KeyedProperty property="y">
                     <KeyFrameDouble value="-8" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
                     <KeyFrameDouble value="10" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="-8" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
                     <KeyFrameDouble value="12" frame="81" interpolationType="hold"/>
-                    <KeyFrameDouble value="-8" frame="83" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
-                    <KeyFrameDouble value="8" frame="104"/>
+                    <KeyFrameDouble value="-8" frame="98" interpolationType="cubic"><CubicEaseInterpolator x1="0.55" y1="0" x2="0.85" y2="0.5"/></KeyFrameDouble>
+                    <KeyFrameDouble value="8" frame="119"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0.12" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="-0.1" frame="45" interpolationType="hold"/>
                     <KeyFrameDouble value="-0.14" frame="63" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="0.1" frame="81" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.12" frame="83" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="-0.08" frame="104"/>
+                    <KeyFrameDouble value="0.12" frame="98" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0.8" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-0.08" frame="119"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- floor streaks: the landing, and a shorter pair at the hero landing -->
@@ -2019,14 +2024,14 @@
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0.95" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
                     <KeyFrameDouble value="0" frame="75" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.6" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="93"/>
+                    <KeyFrameDouble value="0.6" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="108"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="0.2" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.2" frame="75" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.2" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.8" frame="93"/>
+                    <KeyFrameDouble value="0.2" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.8" frame="108"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- floor streaks (left) -->
@@ -2035,26 +2040,26 @@
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0.95" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
                     <KeyFrameDouble value="0" frame="75" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.6" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0" frame="93"/>
+                    <KeyFrameDouble value="0.6" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.5" y1="0" x2="0.8" y2="0.6"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="108"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="0.2" frame="61" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
                     <KeyFrameDouble value="1.2" frame="75" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.2" frame="82" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="0.8" frame="93"/>
+                    <KeyFrameDouble value="0.2" frame="97" interpolationType="cubic"><CubicEaseInterpolator x1="0.08" y1="0.9" x2="0.2" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.8" frame="108"/>
                 </KeyedProperty>
             </KeyedObject>
             <!-- eyes (celebrate, AutoEyes): wide on the take (f3), determined through the crouch (f9), wide on the launch (f23),
-                 happy in the air (f34), wide on the fall (f53), a blink on the impact (f61), happy through the hop and the hero pose (f67),
-                 a wink as the playful beat after the fist pump (f118), back to normal (f131). 3-4 frame cross-fades (50-70 ms); the pair pops on each switch. -->
+                 happy in the air (f34), wide on the fall (f53), a blink on the impact (f61), happy through the hop and the hero pose (f75),
+                 a wink as the playful beat after the fist pump (f145), back to normal (f158). 3-4 frame cross-fades (50-70 ms); the pair pops on each switch. -->
             <KeyedObject objectId="7:11">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="1" interpolationType="linear"/>
                     <KeyFrameDouble value="0" frame="5" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="129" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="133"/>
+                    <KeyFrameDouble value="0" frame="156" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="160"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:13">
@@ -2071,7 +2076,7 @@
                     <KeyFrameDouble value="0" frame="51" interpolationType="linear"/>
                     <KeyFrameDouble value="1" frame="55" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="60" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="63"/>
+                    <KeyFrameDouble value="0" frame="66"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:16">
@@ -2090,28 +2095,28 @@
                     <KeyFrameDouble value="1" frame="36" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="51" interpolationType="linear"/>
                     <KeyFrameDouble value="0" frame="55" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="65" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="69" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="116" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="120"/>
+                    <KeyFrameDouble value="0" frame="71" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="78" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="142" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="147"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:14">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
                     <KeyFrameDouble value="0" frame="60" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="63" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="65" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="69"/>
+                    <KeyFrameDouble value="1" frame="66" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="71" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="78"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:15">
                 <KeyedProperty property="opacity">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="116" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="120" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="129" interpolationType="linear"/>
-                    <KeyFrameDouble value="0" frame="133"/>
+                    <KeyFrameDouble value="0" frame="142" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="147" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="156" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="160"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:17"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
@@ -2130,18 +2135,18 @@
                     <KeyFrameDouble value="1" frame="42" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="53" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="1.15" frame="56" interpolationType="cubic" interpolatorId="9:6"/>
-                    <KeyFrameDouble value="0.7" frame="63" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.25" frame="69" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="76" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.3" frame="86" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1.05" frame="96" interpolationType="hold"/>
-                    <KeyFrameDouble value="1.05" frame="118" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.2" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="128" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="134" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.12" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="144"/>
+                    <KeyFrameDouble value="0.7" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.25" frame="78" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="88" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.3" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1.05" frame="116" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.05" frame="145" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.2" frame="148" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="155" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="161" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.12" frame="164" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="171"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="cubic" interpolatorId="9:5"/>
@@ -2150,11 +2155,11 @@
                     <KeyFrameDouble value="1" frame="22" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="1.15" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1" frame="33" interpolationType="hold"/>
-                    <KeyFrameDouble value="1" frame="82" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="1.15" frame="86" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1.05" frame="96" interpolationType="hold"/>
-                    <KeyFrameDouble value="1.05" frame="118" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="1" frame="128"/>
+                    <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.15" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
+                    <KeyFrameDouble value="1.05" frame="116" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.05" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1" frame="155"/>
                 </KeyedProperty>
                 <KeyedProperty property="x">
                     <KeyFrameDouble value="0.2" frame="0"/>
@@ -2168,9 +2173,9 @@
                     <KeyFrameDouble value="-0.3" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.38" frame="47" interpolationType="cubic" interpolatorId="9:6"/>
                     <KeyFrameDouble value="0" frame="60" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="-0.22" frame="74" interpolationType="cubic" interpolatorId="9:6"/>
-                    <KeyFrameDouble value="0" frame="81"/>
+                    <KeyFrameDouble value="0" frame="73" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-0.22" frame="85" interpolationType="cubic" interpolatorId="9:6"/>
+                    <KeyFrameDouble value="0" frame="96"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="8:42">
@@ -2180,9 +2185,9 @@
                     <KeyFrameDouble value="0.24" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.36" frame="48" interpolationType="cubic" interpolatorId="9:6"/>
                     <KeyFrameDouble value="0" frame="60" interpolationType="hold"/>
-                    <KeyFrameDouble value="0" frame="66" interpolationType="cubic" interpolatorId="9:5"/>
-                    <KeyFrameDouble value="0.22" frame="74" interpolationType="cubic" interpolatorId="9:6"/>
-                    <KeyFrameDouble value="0" frame="81"/>
+                    <KeyFrameDouble value="0" frame="73" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.22" frame="85" interpolationType="cubic" interpolatorId="9:6"/>
+                    <KeyFrameDouble value="0" frame="96"/>
                 </KeyedProperty>
             </KeyedObject>
 

@@ -28,7 +28,7 @@ import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { AnimatePresence, motion } from 'motion/react';
-import { isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
+import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
@@ -82,7 +82,8 @@ const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>(['summary', 'catStreak', 'ba
  * moving (Fitty's follow-through, the flame's flicker, the medal's shine) while the next beat
  * comes in over it (BEAT_OVERLAP_S).
  */
-const BEAT_HOLD_MS: Partial<Record<Step, number>> = { summary: 150, catStreak: 200, badge: 150 };
+const BEAT_HOLD_MS: Partial<Record<Step, number>> = { summary: 200, catStreak: 200, badge: 150 };
+// The button's own clock (CTA_AT_MS, CTA_SETTLE_MS) is in motionKit: the Grand Finale shares it.
 /** The beat that is leaving fades out under the one coming in: the beats overlap, never a cut to black. */
 const BEAT_OVERLAP_S = 0.32;
 /** The quest bar fills, then the chest rattles. */
@@ -373,6 +374,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const catLoading = !!cat && !!uid && !waited && (catData === undefined || data === null);
   const loadingMore = catLoading || (!!cat && !!uid && !waited && questReward === undefined);
   const [wantNext, setWantNext] = useState(false);
+  // The button's own clock: it shows CTA_AT_MS into each screen. Once the user has pressed an early
+  // button in this flow (they want it quick), the screens after it show theirs from the start.
+  const [ctaStep, setCtaStep] = useState<Step | null>(null);
+  const [eager, setEager] = useState(false);
   const advance = useCallback(() => {
     // also on the summary: this activity's streak screen comes next once its data lands,
     // so the screens never arrive out of order (perf probe, 2026-12-13)
@@ -398,6 +403,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   /** Nothing follows this beat, and nothing is still loading that could: it waits for its button. */
   const finalBeat = last && !loadingMore && !(step === 'summary' && catLoading);
   const autoNow = isAutoBeat && !finalBeat && pausedStep !== step;
+  useEffect(() => {
+    if (still) { setCtaStep(step); return; }
+    // (an eager user's next button shows once a press can count: a tap in the first TAP_GUARD_MS
+    // of a beat that arrived by itself is taken as meant for the screen before it)
+    const id = window.setTimeout(() => setCtaStep(step), eager ? TAP_GUARD_MS : CTA_AT_MS);
+    return () => window.clearTimeout(id);
+  }, [step, still, eager]);
+  const ctaDue = ctaStep === step;
   const land = useCallback((s: Step) => {
     setBeat((b) => (b && b.step === s ? b : { step: s, due: Date.now() + (still ? BEAT_HOLD_CALM_MS : BEAT_HOLD_MS[s] ?? 200) }));
   }, [still]);
@@ -543,6 +556,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // every ball has reached the Energy pill: CONTINUE shows
   const [flown, setFlown] = useState(false);
   const onQuestFlown = useCallback(() => setFlown(true), []);
+  // CONTINUE pressed while the chest is still paying: the meter takes the whole amount at once
+  const [rush, setRush] = useState(false);
+  const advanceNow = useRef(advance);
+  advanceNow.current = advance;
+  const leaveSoon = useCallback(() => { window.setTimeout(() => advanceNow.current(), CTA_SETTLE_MS); }, []);
+  useEffect(() => { if (rush && flown) leaveSoon(); }, [rush, flown, leaveSoon]);
   const questStart = useRef(0);
   useEffect(() => { if (step === 'quest' && !questStart.current) questStart.current = Date.now(); }, [step]);
   const onQuestArt = useCallback(() => setQuestArt(true), []);
@@ -575,16 +594,16 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     return () => window.clearTimeout(id);
   }, [step, questOpenAt, fly, still, skipped]);
   /** A tap (or Enter) on a self-playing beat: settle it, then move on; a second one moves on now. */
-  const hurry = () => {
+  const hurry = (hold = HURRY_HOLD_MS) => {
     if (Date.now() - autoMovedAt.current < TAP_GUARD_MS) return;
     if (skipped || still) {
       if (!last && !(step === 'summary' && catLoading)) moveOn();
       return;
     }
     setSkippedStep(step);
-    setBeat({ step, due: Date.now() + HURRY_HOLD_MS });
+    setBeat({ step, due: Date.now() + hold });
   };
-  hurryRef.current = autoNow ? hurry : null;
+  hurryRef.current = autoNow ? () => hurry() : null;
   const onBackgroundTap = (e: React.MouseEvent) => {
     if (!isSkipTap(e.target)) return;
     if (autoNow) { hurry(); return; }
@@ -598,16 +617,26 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
     if (step === 'quest') {
-      // Continue shows once the balls have landed in the pill; until then there is nothing to press.
-      if (!flown) return;
-      advance();
+      if (flown) { advance(); return; }
+      // Continue is up from CTA_AT_MS, while the chest is still paying. Pressed then, the chest
+      // opens (if it had not), the meter takes the whole amount at once, and the flow leaves.
+      if (!ctaDue || rush) return;
+      setEager(true);
+      setSkippedStep(step);
+      setRush(true);
       return;
     }
-    // a self-playing beat has no button; if a press reaches it anyway, it hurries the beat
-    if (autoNow) { hurry(); return; }
+    // the button on a self-playing beat (up from CTA_AT_MS): it settles the beat and moves on
+    if (autoNow) { setEager(true); hurry(CTA_SETTLE_MS); return; }
     setArrival('tap');
-    // an opened chest finishes its reveal before a tap can leave it
-    if (step === 'chest' && chestOpen && !skipped && Date.now() - movedAt.current < CHEST_CLOSE_MS) return;
+    // An opened chest: its button is up from CTA_AT_MS. Pressed before the reveal has played
+    // out, the chest settles (the counter at its final value), then the flow moves on.
+    if (step === 'chest' && chestOpen && !skipped && Date.now() - movedAt.current < CHEST_CLOSE_MS) {
+      if (Date.now() - movedAt.current < CTA_AT_MS - 150) return;
+      setSkippedStep(step);
+      leaveSoon();
+      return;
+    }
     if (!chestClosed) { advance(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     const next = ++tapCount.current;
@@ -637,7 +666,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // no button on a beat that plays by itself, nor on the chest until its Energy has landed
   // The jump clip of a mission plays by itself (it already moved on by itself): no button, so it
   // reads as the first beat and the mission stays one tap (a tap anywhere still skips it).
-  const ctaHidden = autoNow || (step === 'quest' && !flown) || (step === 'clip' && !!cat);
+  // Since Codex r8 every one of them still gets its button CTA_AT_MS in (the quick jump is over
+  // before that; the long, voiced first-win jump can be skipped with it), and the beats go on behind it.
+  const ctaHidden = (autoNow && !ctaDue) || (step === 'quest' && !flown && !ctaDue) || (step === 'clip' && !!cat && (quick || !ctaDue));
+  // what the button is, for the proofs: 'optional' on a screen that moves on by itself anyway,
+  // 'early' while the last screen is still paying, 'ready' on a screen that waits for the user
+  const ctaKind = ctaHidden ? 'hidden' : autoNow || (step === 'clip' && !!cat) ? 'optional' : step === 'quest' && !flown ? 'early' : 'ready';
   // the beats of this flow, for the progress ticks (the jump is not one of them)
   const beats: Step[] = cat ? steps.filter((s) => s !== 'clip') : [];
   const beatAt = beats.indexOf(step);
@@ -694,7 +728,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         <>
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
-            {quick && !still && <BurstClip left="50%" top="55%" size="120%" filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
+            {/* 30% dimmer than the clip's own light: his pose stays readable through the burst (Codex r8) */}
+            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}
@@ -713,7 +748,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             streak={streak} earned={0} combo={1}
             reward={questReward ?? 0} tier={QUEST_TIER[cat]}
             rattle={questRattle} onArt={onQuestArt}
-            flyNow={fly} onFlown={onQuestFlown} />
+            flyNow={fly} onFlown={onQuestFlown} rush={rush} />
         </div>
       )}
       {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced} />}
@@ -737,13 +772,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         )}
         {/* the button keeps its place on every beat, so nothing jumps when it arrives; the entrance
             is on the wrapper, the press on the button */}
-        <motion.div key={`${chestOpen ? 'claim' : ctaHidden ? 'none' : isAutoBeat || step === 'quest' ? 'last' : 'bar'}${skipped ? ':now' : ''}`} className="flex h-[52px] min-w-0 flex-1"
-          initial={ctaHidden ? { opacity: 0 } : skipped || still ? false : chestOpen || isAutoBeat || step === 'quest' ? { y: 90, opacity: 0 } : false}
+        <motion.div key={`${chestOpen ? 'claim' : ctaHidden ? 'none' : isAutoBeat || step === 'quest' || (step === 'clip' && !!cat) ? 'last' : 'bar'}${skipped ? ':now' : ''}`} className="flex h-[52px] min-w-0 flex-1"
+          initial={ctaHidden ? { opacity: 0 } : skipped || still ? false : chestOpen || isAutoBeat || step === 'quest' || (step === 'clip' && !!cat) ? { y: 90, opacity: 0 } : false}
           animate={{ y: 0, opacity: ctaHidden ? 0 : 1 }}
-          transition={still ? { duration: 0 } : springAt(!skipped && chestOpen ? CHEST_CLOSE_MS / 1000 : 0)}>
+          transition={still ? { duration: 0 } : springAt(!skipped && chestOpen ? Math.min(CHEST_CLOSE_MS, CTA_AT_MS) / 1000 : 0)}>
           <motion.button {...PRESS} ref={button} type="button" onClick={press} className="btn-slab h-[52px] w-full uppercase tracking-wide" data-testid="fitty-victory-cta"
             disabled={locked || ctaHidden} aria-disabled={locked || ctaHidden} aria-hidden={ctaHidden || undefined} tabIndex={ctaHidden ? -1 : undefined}
-            data-locked={locked ? 'true' : 'false'} data-auto={ctaHidden ? 'true' : 'false'}
+            data-locked={locked ? 'true' : 'false'} data-auto={ctaHidden ? 'true' : 'false'} data-cta={ctaKind}
             style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked || ctaHidden ? 'none' : undefined }}>
             {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
           </motion.button>

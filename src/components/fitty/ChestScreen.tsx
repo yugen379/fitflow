@@ -9,7 +9,7 @@ import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
-import { ambient, energyLanded, physOut, popT, reducedMotion, sfxOr, SPRING, springAt, useCalmNow, safeStart } from './celebrate/motionKit';
+import { ambient, energyLanded, physOut, reducedMotion, sfxOr, SPRING, springAt, useCalmNow, safeStart } from './celebrate/motionKit';
 import { Odometer } from './celebrate/Odometer';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 
@@ -85,6 +85,8 @@ const RIVE_BODY_Y = 0.656;
 const RIVE_BODY_PX = 190;
 /** The open chest the Energy bursts out of is this much smaller (the drawn one is 112 px). */
 const RIVE_SMALL = 0.5;
+/** The chest box starts 8 px under the chest's name: its art fades in from 16 px to 40 px down it (24 px clear of the name). */
+const ART_FADE = 'linear-gradient(to bottom, transparent 16px, #000 40px)';
 
 export const ChestScreen: React.FC<{
   /** XP paid today, the combo included: exactly what the counter gains. */
@@ -104,7 +106,9 @@ export const ChestScreen: React.FC<{
   rattle?: boolean;
   /** The chest art is on screen (after Rive's splash, or at once with the drawn chest). */
   onArt?: () => void;
-}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt }) => {
+  /** CONTINUE was pressed while the chest was still paying: the meter takes the whole amount now, with no flight. */
+  rush?: boolean;
+}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt, rush = false }) => {
   const hold = flyNow === false;
   // the quest chest's own, shorter clock (see QUEST_REWARD_MS)
   const quest = paid !== undefined;
@@ -153,7 +157,7 @@ export const ChestScreen: React.FC<{
   // The quest chest pays on Continue (flyNow): a skip settles the opening, but the payout
   // still flies its balls into the meter. Only reduced motion lands them without flight.
   const [live] = useState(() => flyNow !== undefined && !reducedMotion());
-  const staticScene = still && !live;
+  const staticScene = still && (!live || rush);
   const final = earned;
   // The first tap may lift it to Good Day, never past what today earned.
   const level = (open ? final : Math.min(final, taps)) as ChestLevel;
@@ -192,7 +196,7 @@ export const ChestScreen: React.FC<{
   const [arrived, setArrived] = useState(0);     // energy balls that reached the counter
   useEffect(() => {
     if (!open) return;
-    if (still) { setPopped(true); setReward(true); setAmount(true); setStamp(combo); setRolled(true); if (!live) setArrived(XP_FLIGHTS); return; }
+    if (still) { setPopped(true); setReward(true); setAmount(true); setStamp(combo); setRolled(true); if (!live || rush) setArrived(XP_FLIGHTS); return; }
     const at = (ms: number, f: () => void) => window.setTimeout(f, ms);
     const ids = [
       at(LID_MS, () => setPopped(true)),
@@ -213,17 +217,19 @@ export const ChestScreen: React.FC<{
     ]);
     return () => { ids.forEach((id) => window.clearTimeout(id)); stop(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, still, combo, REWARD_AT, AMOUNT_AT]);
+  }, [open, still, combo, REWARD_AT, AMOUNT_AT, rush]);
   // Continue pressed: the balls go now; the counter is right shortly after even with no frames.
   const flownOnce = useRef(false);
   const flown = useRef(onFlown);
   flown.current = onFlown;
   useEffect(() => {
+    // rushed: the amount is in the meter already; say so at once (the flight is not waited for)
+    if (open && rush && !flownOnce.current) { flownOnce.current = true; flown.current?.(); return; }
     if (!open || flyNow !== true) return;
     if (staticScene) { setArrived(XP_FLIGHTS); if (!flownOnce.current) { flownOnce.current = true; flown.current?.(); } return; }
     const id = window.setTimeout(() => setArrived(XP_FLIGHTS), 1600);
     return () => window.clearTimeout(id);
-  }, [open, flyNow, staticScene]);
+  }, [open, flyNow, staticScene, rush]);
   useEffect(() => {
     if (flyNow === true && arrived >= XP_FLIGHTS && !flownOnce.current) { flownOnce.current = true; flown.current?.(); }
   }, [arrived, flyNow]);
@@ -236,6 +242,11 @@ export const ChestScreen: React.FC<{
 
   const floor = useRef<HTMLDivElement | null>(null);
   const counter = useRef<HTMLDivElement | null>(null);
+  // the text every particle stays CLEAR_PX away from: the headline, the chest's name and the "+N"
+  const headline = useRef<HTMLHeadingElement | null>(null);
+  const nameLine = useRef<HTMLParagraphElement | null>(null);
+  const amountBox = useRef<HTMLDivElement | null>(null);
+  const clearOf = useRef([headline, nameLine, amountBox]).current;
   const gain = paid ?? xpToday;
   const before = Math.max(0, total - gain);
   const shown = arrived >= XP_FLIGHTS ? total : before + Math.round(((total - before) * arrived) / XP_FLIGHTS);
@@ -264,19 +275,21 @@ export const ChestScreen: React.FC<{
       {reward && (
         <div ref={counter} {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center"
           style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>
-          <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
-            initial={still || !arrived ? false : { scale: 1.25 }} animate={{ scale: 1 }} transition={POP}>
-            <EnergyIcon size={20} />
+          {/* each ball that lands bumps the icon only: the total rolls up in place, so it reads while it counts (Codex r8) */}
+          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}>
+            <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
+              <EnergyIcon size={20} />
+            </motion.span>
             <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
-          </motion.p>
+          </p>
         </div>
       )}
 
-      <motion.h2 initial={still ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={POP}
+      <motion.h2 ref={headline} initial={still ? false : { opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={POP}
         className="text-[13px] font-semibold uppercase tracking-[0.14em] text-center" style={{ color: 'rgba(255,255,255,0.6)' }}>
         {t('Chest unlocked')}
       </motion.h2>
-      <motion.p key={level} initial={still || !level ? false : { scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
+      <motion.p ref={nameLine} key={level} initial={still || !level ? false : { scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={POP}
         className="mt-1 font-display text-3xl font-bold leading-none text-center" style={{ color: tier ? METAL[tier] : INK[level] }}>
         {tier ? tierName[tier] : names[level]}
       </motion.p>
@@ -286,6 +299,10 @@ export const ChestScreen: React.FC<{
         {riveOn && (
           // One canvas from the drop to the open idle: it is moved, never remounted. Its own
           // drop, rattle, burst and breathing replace the drawn chest's.
+          // Once it opens, its own sparks and confetti fade out under the chest's name (a soft
+          // edge CLEAR_PX below it), so nothing crosses the headline while the amount counts.
+          <div className="pointer-events-none absolute inset-0" data-testid="chest-art-clip"
+            style={open ? { maskImage: ART_FADE, WebkitMaskImage: ART_FADE, maskSize: '300vw 300vh', WebkitMaskSize: '300vw 300vh', maskPosition: '50% 0', WebkitMaskPosition: '50% 0', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' } : undefined}>
           <motion.div className="pointer-events-none absolute left-1/2 top-1/2" data-testid="chest-rive"
             style={{ width: stage.w, height: stage.h, marginLeft: -stage.w / 2, marginTop: -stage.h * RIVE_BODY_Y, transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }}
             initial={false} animate={reward ? { y: stage.down, scale: RIVE_SMALL } : { y: 0, scale: 1 }}
@@ -293,6 +310,7 @@ export const ChestScreen: React.FC<{
             <RiveAsset ref={chest} name="reward_chest" fallback={null} placeholder={null} {...riveArt.props}
               bools={{ isLegendary: false }} style={{ width: '100%', height: '100%' }} />
           </motion.div>
+          </div>
         )}
         {!reward && !riveOn && (
           // idle: a little hop now and then
@@ -341,13 +359,17 @@ export const ChestScreen: React.FC<{
           <>
             {/* above the full-screen energy canvas (z 20): the amount is never under a particle */}
             <div className="pointer-events-none absolute inset-x-0 top-[6%] flex flex-col items-center" style={{ zIndex: 21 }}>
+              {/* its room is kept from the first frame of the reward (the balls stay clear of it before
+                  it shows), and it comes in without a bounce: the number holds still while it counts */}
+              <div ref={amountBox} className="flex h-12 min-w-[9rem] items-center justify-center" data-testid="chest-amount">
               {amount && (
-                <motion.p initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: still ? 1 : [0.8, 1.12, 1], opacity: 1 }}
-                  transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
+                <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }}
+                  transition={still ? { duration: 0 } : SPRING}
                   className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
                   <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} />
                 </motion.p>
               )}
+              </div>
               {/* the combo stamp: drops from above, slams, the screen kicks */}
               {stamp > 1 && (
                 <motion.div key={stamp} className="mt-2 flex items-center gap-2" data-testid="chest-combo"
@@ -420,7 +442,7 @@ export const ChestScreen: React.FC<{
               background: 'radial-gradient(circle, #FFFFFF 0%, rgba(255,250,225,0.96) 34%, rgba(255,240,190,0.4) 52%, transparent 70%)' }} />
         </motion.div>
       )}
-      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} />}
+      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} clear={clearOf} />}
     </motion.div>
   );
 };

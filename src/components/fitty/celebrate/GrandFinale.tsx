@@ -31,9 +31,9 @@ import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
 import { GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
 import { warmRive } from './rive/RiveAsset';
-import { LeagueSurge } from './LeagueSurge';
+import { LeagueSurge, useLeagueBoard } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
-import { isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
+import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
 import { Odometer } from './Odometer';
 
 // avoid-ai-design-ignore: M1 M4 (fly-in, snap and fireworks are the owner's brief)
@@ -45,8 +45,13 @@ const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
 /** The crown has burst and settled, the headline has been read for a good second and the last firework (CROWN_MS + 800) is falling as the chest comes in (review 2026-12-13: no long hold before the chest). */
 const LOCKUP_SETTLE_MS = 3200;
-/** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then time to read them. */
-const BOOST_BEAT_MS = 2800;
+/** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then 1.1 s on them (Codex r8: a
+ *  post-reveal hold of 0.9-1.2 s; it was 1.8 s). Its button is up from BOOST_CTA_MS for anyone who reads faster. */
+const BOOST_BEAT_MS = 2100;
+/** The boost's button shows as its lines land (the beat is shorter than CTA_AT_MS + a usable moment). */
+const BOOST_CTA_MS = 1000;
+/** When each screen's button shows (ms after it starts). */
+const ctaAt = (s: Step): number => (s === 'boost' ? BOOST_CTA_MS : CTA_AT_MS);
 /** Reduced motion: a self-playing beat is a still screen, read from scratch. */
 const CALM_BEAT_MS = 2400;
 /** A tap settles the beat; it moves on this soon after, so its settled pose is still seen. */
@@ -197,6 +202,13 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [leagueLanded, setLeagueLanded] = useState(false);
   const onLeagueLanded = useCallback(() => setLeagueLanded(true), []);
   const [sound, setSound] = useState(soundWanted);
+  // The league is watched from the finale's first frame, before the claim is paid: by the time
+  // its screen shows, the board (and the Energy the server just counted) is already here.
+  const board = useLeagueBoard(uid);
+  // The button's own clock: every screen has one ctaAt(step) in, while its beat plays on.
+  const [ctaStep, setCtaStep] = useState<Step | null>(null);
+  // the button was pressed on a beat that was still playing: it moves on sooner than after a background tap
+  const [pressed, setPressed] = useState(false);
   const asked = useRef(false);
   // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
   useEffect(() => { warmConfetti(); warmSfx(); warmRive(); }, []);
@@ -242,7 +254,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const claimed = useCallback(() => {
     if (claimedOnce.current) return;
     claimedOnce.current = true;
-    window.setTimeout(next, still ? 0 : 350);
+    // a claim that was fast-forwarded (or a still screen): the meter's new total is seen, then it moves on
+    window.setTimeout(next, still ? CTA_SETTLE_MS : 350);
   }, [next, still]);
   // a tap meant for one screen must not also skip the next
   const movedAt = useRef(0);
@@ -256,9 +269,16 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   useEffect(() => {
     const beat = AUTO_BEAT[step];
     if (beat === undefined || leaving) return;
-    const id = window.setTimeout(() => nextNow.current(), skipped ? HURRY_HOLD_MS : pref ? CALM_BEAT_MS : beat);
+    const id = window.setTimeout(() => nextNow.current(), skipped ? (pressed ? CTA_SETTLE_MS : HURRY_HOLD_MS) : pref ? CALM_BEAT_MS : beat);
     return () => window.clearTimeout(id);
-  }, [step, skipped, pref, leaving]);
+  }, [step, skipped, pref, leaving, pressed]);
+  useEffect(() => {
+    setPressed(false);
+    if (pref) { setCtaStep(step); return; }
+    const id = window.setTimeout(() => setCtaStep(step), ctaAt(step));
+    return () => window.clearTimeout(id);
+  }, [step, pref]);
+  const ctaDue = ctaStep === step;
   const onBackgroundTap = (e: React.MouseEvent) => {
     if (!isSkipTap(e.target)) return;
     if (auto) {
@@ -274,9 +294,22 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     if (Date.now() - movedAt.current < 500) return;
     if (step === 'chest') {
       if (reward === null) { ask(); return; }
-      if (opened && !claim) setClaim(true);
+      if (!reward || claim) return;
+      // CLAIM REWARDS is up from CTA_AT_MS, once the server has answered. Pressed before the chest
+      // has opened by itself, the chest settles open and the meter takes the amount at once.
+      if (!opened) setSkippedStep(step);
+      setClaim(true);
       return;
     }
+    if (auto) {
+      // the button on a self-playing beat: it settles, then moves on
+      if (skipped || pref) { next(); return; }
+      setPressed(true);
+      setSkippedStep(step);
+      return;
+    }
+    // the league's CONTINUE before its rank beat has landed: the board settles as the finale leaves
+    if (step === 'league' && !leagueLanded && !still) setSkippedStep(step);
     next();
   };
 
@@ -287,8 +320,14 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   }, [step, leagueLanded]);
 
   const label = step === 'chest' ? (reward === null ? t('Try again') : t('CLAIM REWARDS')) : t('CONTINUE');
-  // no button on a beat that plays by itself; the chest shows its own once it is open
-  const ctaShown = !auto && (step !== 'chest' || reward === null || (opened && !claim)) && (step !== 'league' || leagueLanded || still);
+  // Every screen has its button by CTA_AT_MS (Codex r8), while its beat plays on: a self-playing
+  // beat (it still moves on by itself), the chest once the server has answered (it used to wait
+  // for the chest to open), the league before its rank beat has landed.
+  const chestCta = reward === null || (!!reward && !claim && (opened || ctaDue));
+  const ctaShown = auto ? ctaDue : step === 'chest' ? chestCta : step !== 'league' || leagueLanded || still || ctaDue;
+  // what the button is, for the proofs: 'optional' on a beat that moves on by itself anyway,
+  // 'early' while the screen is still playing, 'ready' once it waits for the user
+  const ctaKind = auto ? 'optional' : (step === 'chest' && !!reward && !opened) || (step === 'league' && !leagueLanded && !still) ? 'early' : 'ready';
 
   // the Escape key, the page behind not scrolling
   useEffect(() => {
@@ -334,7 +373,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
           </>
         )}
         {step === 'boost' && reward && <BoostScreen boostUntil={reward.boostUntil} still={still} />}
-        {step === 'league' && <LeagueSurge uid={uid} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} onLanded={onLeagueLanded} />}
+        {step === 'league' && <LeagueSurge uid={uid} board={board} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} onLanded={onLeagueLanded} />}
       </motion.div>
       </SkipContext.Provider>
 
@@ -343,8 +382,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
           // the entrance on the wrapper, the press on the button: the rebound never waits on the entrance delay
           <motion.div key={`${step}-${reward === null}${skipped ? ':now' : ''}`} className="w-full"
             initial={still ? false : { y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-            transition={springAt(still ? 0 : 0.2)}>
-            <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta">
+            transition={springAt(still || auto || ctaKind === 'early' ? 0 : 0.2)}>
+            <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta" data-cta={ctaKind}>
               {label}
             </motion.button>
           </motion.div>

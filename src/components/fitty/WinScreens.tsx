@@ -8,7 +8,7 @@ import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
-import { tierForStreak } from './fittyTier';
+import { tierForStreak, tierRigFilter } from './fittyTier';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -434,16 +434,41 @@ const CARD = '#12161B';
 /** When the first stat card lands (s); the others follow 90 ms apart. */
 const CARD_AT = 0.55;
 
-// mascot_celebrate, `celebrate` (144 frames at 60 fps): he crouches, leaves the ground at
-// frame 23 (~0.38 s), lands at frame 61 (~1.02 s), hops, and lands in his hero pose at
-// frame 82 (~1.37 s). The confetti goes up with him; each landing gets a thud and a tap.
+// fitty_rig, `celebrate` (171 frames at 60 fps, rive/fitty_rig/scene.rml): he crouches, leaves the
+// ground at frame 23 (~0.38 s) and lands at frame 61 (~1.02 s). Since the retime of 2026-12-14
+// (Codex r8: "the squash and the rebound blur together") the impact squash stays on the floor for
+// 200 ms (f61-73), the rebound hop takes 400 ms (f73-97), and he lands in his hero pose at frame 97
+// (~1.62 s) and holds it, with his two pumps, for 800 ms (to f145, where he winks).
+// The confetti goes up with him; each landing gets a thud and a tap.
 const MASCOT_JUMP_MS = 380;
 const MASCOT_LAND_MS = 1015;
-const MASCOT_HERO_MS = 1365;
-// the rebound hop leaves the floor at f66 of celebrate (1100 ms), 85 ms after the landing
-const MASCOT_HOP_MS = MASCOT_LAND_MS + 85;
-/** After the hero landing: his follow-through (the arms settle) before the summary may move on. */
-const MASCOT_REST_MS = 100;
+interface MascotBeats { hop: number; hero: number; hold: number }
+/** The rig: the hop leaves the floor at f73, the hero landing is f97, the hero pose is held to f145 and his wink (f145-158) plays out. */
+const RIG_BEATS: MascotBeats = { hop: 1215, hero: 1615, hold: 1040 };
+/**
+ * The app-drawn mascot (mascot_celebrate: reduced motion, or the rig's file was late) still has
+ * its own, older beats: hop at f66, hero landing at f82. Its sounds stay on those frames; it then
+ * holds its hero pose as long as the rig does, so the summary never cuts it before ~2.4 s.
+ */
+const DRAWN_BEATS: MascotBeats = { hop: 1100, hero: 1365, hold: 1290 };
+/**
+ * The summary's "camera" (Codex r8: "Fitty reads small"). His canvas is sized so the top of his
+ * jump just fits the screen, which left him standing at 32% of a 360 x 790 screen. The camera is
+ * pushed in, about his feet, while he is on the ground (the crouch, the landing squash, the hop
+ * and the hero pose), and eases back out to the full canvas for the jump. How far in depends on
+ * the screen: it stands him at MASCOT_STAND of the screen's height, never more than MASCOT_CAM_MAX
+ * (360 x 790: 36%; a 412 x 915 phone already has him at 38%, so the camera stays out there).
+ */
+const MASCOT_STAND = 0.365;
+const MASCOT_CAM_MAX = 1.12;
+/** His standing height as a share of his canvas's height (415 of the 780 units it shows). */
+const MASCOT_BODY = 415 / 780;
+/** The camera starts out this long before his feet leave the floor, and is fully out before the top of the jump. */
+const MASCOT_CAM_LEAD_MS = 60;
+const CAM_OUT = { duration: 0.26, ease: [0.3, 0, 0.3, 1] as const };
+const CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
+/** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
+export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
 /**
  * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
@@ -457,7 +482,8 @@ const MASCOT_REST_MS = 100;
 // will stand, so the screen never shows a black loading gap (CLAUDE.md s5: bridge, never blank).
 const SUMMARY_CHARGE = (
   <motion.div aria-hidden="true" className="absolute left-1/2" style={{ bottom: '16%', width: '62%', aspectRatio: '1', x: '-50%', borderRadius: '50%',
-    background: 'radial-gradient(circle, rgba(204,255,0,0.30) 0%, rgba(204,255,0,0.10) 38%, rgba(204,255,0,0) 68%)' }}
+    // 30% dimmer than it was (Codex r8: less bloom where he stands)
+    background: 'radial-gradient(circle, rgba(204,255,0,0.21) 0%, rgba(204,255,0,0.07) 38%, rgba(204,255,0,0) 68%)' }}
     initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: [0, 1, 0.7], scale: [0.6, 1.05, 0.95] }} transition={{ duration: 0.5, ease: 'easeOut' }} />
 );
 const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void }> = ({ kind, streak, onLanded }) => {
@@ -472,16 +498,37 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   // on top of the rig's own idle), so he is never a frozen pose while the summary waits for its button.
   const [rested, setRested] = useState(false);
   const tell = useCallback(() => { if (!told.current) { told.current = true; setRested(true); landed.current?.(); } }, []);
+  // the camera: in on him while he is on the ground, out for the jump
+  const [airborne, setAirborne] = useState(false);
   const art = useRiveArt(!RIVE_SCREENS.summary);
+  const box = useRef<HTMLDivElement | null>(null);
+  const [cam, setCam] = useState(1);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const h = box.current?.clientHeight ?? 0;
+      if (!h) return;
+      // his canvas, as the style below sizes it
+      const canvas = Math.min(h * 1.03 - 12, window.innerWidth * 1.6);
+      setCam(Math.max(1, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
+    };
+    fit();
+    // his box changes height as the header and the cards below it take their places
+    const seen = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(fit);
+    if (seen && box.current) seen.observe(box.current);
+    window.addEventListener('resize', fit);
+    return () => { seen?.disconnect(); window.removeEventListener('resize', fit); };
+  }, [art.mode]);
   const fitty = useRef<RiveAssetHandle | null>(null);
   const tier = tierForStreak(streak);
-  const look = tierSuitFilter(tier, 'full', 'dark');
+  // the rig's art is the Day 1-6 lime and has its own tier filters; the app-drawn stand-in keeps the suit's
+  const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : tierRigFilter(tier);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
-    if (skipped || calm) { tell(); return; }
+    if (skipped || calm) { setAirborne(false); tell(); return; }
     // the app-drawn mascot plays the same beats on its own clock
-    if (art.mode === 'fallback') { const id = window.setTimeout(tell, MASCOT_HERO_MS + MASCOT_REST_MS); return () => window.clearTimeout(id); }
+    if (art.mode === 'fallback') { const id = window.setTimeout(tell, MASCOT_HERO_SEEN_MS); return () => window.clearTimeout(id); }
     if (art.mode !== 'rive') return;
+    const beats = art.kind === 'drawn' ? DRAWN_BEATS : RIG_BEATS;
     // Start him and his cues on the same frame, one frame after the screen's first paint: a slow
     // first frame would otherwise hold his clock back while the timers ran on, and the thud
     // would come before his feet.
@@ -493,15 +540,17 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
           window.setTimeout(() => fireConfetti({ particleCount: 36, angle: 90, spread: 70, startVelocity: 30, gravity: 1.1, ticks: 90, decay: 0.9,
             colors: [LIME, GOLD, WHITE], origin: { x: 0.5, y: 0.36 }, scalar: 0.8, disableForReducedMotion: true }), MASCOT_JUMP_MS),
           window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS),
-          window.setTimeout(() => { sfx.land(); void haptic('medium'); }, MASCOT_LAND_MS),
-          window.setTimeout(() => sfxOr('hop', () => {}), MASCOT_HOP_MS),
-          window.setTimeout(() => { sfx.land(true); void haptic('light'); }, MASCOT_HERO_MS),
-          window.setTimeout(tell, MASCOT_HERO_MS + MASCOT_REST_MS),
+          window.setTimeout(() => setAirborne(true), MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),
+          window.setTimeout(() => { sfx.land(); void haptic('medium'); setAirborne(false); }, MASCOT_LAND_MS),
+          window.setTimeout(() => sfxOr('hop', () => {}), beats.hop),
+          window.setTimeout(() => { sfx.land(true); void haptic('light'); }, beats.hero),
+          // his hero pose, the two pumps included, has been seen: the summary may move on
+          window.setTimeout(tell, beats.hero + beats.hold),
         ];
       });
     });
     return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); };
-  }, [art.mode, skipped, calm, tell]);
+  }, [art.mode, art.kind, skipped, calm, tell]);
 
   if (art.mode === 'fallback') {
     return (
@@ -517,12 +566,16 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     // under the header's top edge (the strip below his feet is empty but for his shadow, so
     // the header sits over it), which stands him at about 40-45% of the screen's height on a
     // phone and a tablet alike. The cap keeps the artboard inside the screen's width.
-    <motion.div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped}
+    <motion.div ref={box} className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-cam={cam.toFixed(3)} data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped}
       style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
       transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
-      <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
-        className="pointer-events-none absolute left-1/2" alignBottom
-        style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+      {/* the camera has its own layer (transform only), under the breathing one */}
+      <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
+        style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? 1 : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : CAM_IN}>
+        <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
+          className="pointer-events-none absolute left-1/2" alignBottom
+          style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+      </motion.div>
     </motion.div>
   );
 };

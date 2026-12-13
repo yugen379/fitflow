@@ -173,9 +173,9 @@ const run = async (label, start, dialog, cta, stepAttr) => {
 };
 
 try {
-  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'workout') await run('WORKOUT win (4x CPU)', () => window.__harness.win('workout'), '[data-testid="fitty-victory"]', '[data-testid="fitty-victory-cta"]', 'data-step');
-  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'meal') await run('MEAL mission win (4x CPU)', () => window.__harness.win('meal'), '[data-testid="fitty-victory"]', '[data-testid="fitty-victory-cta"]', 'data-step');
-  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'grand') await run('GRAND FINALE (4x CPU)', () => window.__harness.grand(), '[data-testid="grand-finale"]', '[data-testid="grand-cta"]', 'data-step');
+  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'workout') await run('WORKOUT win (4x CPU)', () => window.__harness.win('workout'), '[data-testid="fitty-victory"]', '[data-testid="fitty-victory-cta"][data-cta="ready"]', 'data-step');
+  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'meal') await run('MEAL mission win (4x CPU)', () => window.__harness.win('meal'), '[data-testid="fitty-victory"]', '[data-testid="fitty-victory-cta"][data-cta="ready"]', 'data-step');
+  if (!process.env.CP_ONLY || process.env.CP_ONLY === 'grand') await run('GRAND FINALE (4x CPU)', () => window.__harness.grand(), '[data-testid="grand-finale"]', '[data-testid="grand-cta"][data-cta="ready"]', 'data-step');
 } finally {
   await browser?.close();
   await vite.close();

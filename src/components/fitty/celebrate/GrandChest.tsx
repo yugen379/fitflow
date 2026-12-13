@@ -23,6 +23,7 @@ import { sfx } from '../winSfx';
 import { PotionIcon } from './AnimatedIcons';
 import { ambient, energyLanded, physIn, physOut, popT, sfxOr, SPRING, springAt, safeStart } from './motionKit';
 import { Odometer } from './Odometer';
+import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './clearPath';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 
 // avoid-ai-design-ignore: M1 M4 (the drop, rattle and staggered reveal are the owner's brief)
@@ -76,6 +77,9 @@ const RIVE_SETTLE = { y: 86, scale: 0.6 };
 const BALLS = 6;
 const BALL_GAP = 60;      // ms between balls
 const BALL_FLIGHT = 550;  // ms per ball, ease-in-out
+/** A flight that goes round the headline is longer: it gets this much time. */
+const BALL_FLIGHT_ROUND = 700;
+const BALL_R = 10;
 
 type Phase = 'drop' | 'ready' | 'rattle' | 'open' | 'hover' | 'flying' | 'done';
 
@@ -87,7 +91,7 @@ const pull = (u: number): number => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2
  * counter, reporting each arrival. Drawn on one canvas; the loop stops when the last
  * ball lands (nothing keeps painting afterwards).
  */
-const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: number) => void; onDone: () => void }> = ({ from, onArrive, onDone }) => {
+const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: number) => void; onDone: () => void; clear?: ReadonlyArray<React.RefObject<HTMLElement | null>> }> = ({ from, onArrive, onDone, clear }) => {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const cbs = useRef({ onArrive, onDone });
   cbs.current = { onArrive, onDone };
@@ -100,12 +104,17 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const r = xpAnchorRect();
-    const to = r && r.width ? { x: r.left + 14, y: r.top + r.height / 2 } : { x: w - 90, y: 34 };
+    // the meter's icon end: a ball never lands on the digits
+    const to = r && r.width ? { x: r.left - METER_INSET_PX, y: r.top + r.height / 2 } : { x: w - 90, y: 34 };
+    // the headline between the orb and the meter: no ball comes within CLEAR_PX of its words (Codex r8)
+    const boxes = (clear ?? []).map((c) => textBox(c.current)).filter((b): b is Box => !!b);
     // each ball starts from a slightly different point on the orb and bends its own way
     const starts = Array.from({ length: BALLS }, (_, i) => {
       const a = (i / BALLS) * Math.PI * 2;
-      return { x: from.x + Math.cos(a) * 18, y: from.y + Math.sin(a) * 18, bend: (i % 2 ? 1 : -1) * (40 + i * 10) };
+      const s = { x: from.x + Math.cos(a) * 18, y: from.y + Math.sin(a) * 18 };
+      return { ...s, bend: (i % 2 ? 1 : -1) * (40 + i * 10), route: clearRoute(s, to, boxes, CLEAR_PX + BALL_R * 1.4, w, i * 2) };
     });
+    const flight = starts.some((s) => s.route) ? BALL_FLIGHT_ROUND : BALL_FLIGHT;
     let arrived = 0;
     let raf = 0;
     let done = 0;
@@ -114,16 +123,18 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
       const ms = now - t0;
       g.clearRect(0, 0, w, h);
       for (let i = 0; i < BALLS; i += 1) {
-        const u = (ms - i * BALL_GAP) / BALL_FLIGHT;
+        const u = (ms - i * BALL_GAP) / flight;
         if (u < 0 || u >= 1) continue;
         const e = pull(u);
         const s = starts[i];
         const cx = (s.x + to.x) / 2 + s.bend, cy = Math.min(s.y, to.y) - 60;
-        const x = (1 - e) ** 2 * s.x + 2 * (1 - e) * e * cx + e * e * to.x;
-        const y = (1 - e) ** 2 * s.y + 2 * (1 - e) * e * cy + e * e * to.y;
-        drawEnergySprite(g, x, y, 10 * (1 - 0.35 * e));
+        const p = s.route ? s.route(e) : {
+          x: (1 - e) ** 2 * s.x + 2 * (1 - e) * e * cx + e * e * to.x,
+          y: (1 - e) ** 2 * s.y + 2 * (1 - e) * e * cy + e * e * to.y,
+        };
+        drawEnergySprite(g, p.x, p.y, BALL_R * (1 - 0.45 * e));
       }
-      while (arrived < BALLS && ms >= arrived * BALL_GAP + BALL_FLIGHT) {
+      while (arrived < BALLS && ms >= arrived * BALL_GAP + flight) {
         cbs.current.onArrive(arrived);
         arrived += 1;
       }
@@ -136,6 +147,8 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); window.clearTimeout(done); };
+    // the headline is read once, as the balls leave
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from]);
   return <canvas ref={canvas} className="pointer-events-none fixed inset-0 h-full w-full" style={{ zIndex: 20 }} aria-hidden="true" />;
 };
@@ -233,6 +246,10 @@ export const GrandChest: React.FC<{
   const opened = useRef(false);
   const timers = useRef<number[]>([]);
   useEffect(() => () => { timers.current.forEach((id) => window.clearTimeout(id)); }, []);
+  // the headline the flying balls stay clear of
+  const kicker = useRef<HTMLParagraphElement | null>(null);
+  const title = useRef<HTMLHeadingElement | null>(null);
+  const clearOf = useRef([kicker, title]).current;
 
   // the drop: one clean bounce, a 3 px nudge and a thump when it touches down
   // (the Rive chest drops by itself; the thump waits for the frame it touches down)
@@ -339,22 +356,24 @@ export const GrandChest: React.FC<{
           nudge) is carried along with it, and it slid across the title for a moment (review 2026-12-13). */}
       {reward && createPortal(
         <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" data-testid="grand-energy-pill" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 170 }}>
-          {/* each ball that lands bumps the meter 1.25 -> 1.0 and rolls it up */}
-          <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
-            initial={still || !arrived ? false : { scale: 1.25 }} animate={{ scale: 1 }} transition={POP}>
-            <EnergyIcon size={20} />
+          {/* each ball that lands rolls the meter up */}
+          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}>
+            {/* the icon takes the bump; the total rolls up in place, so it reads while it counts (Codex r8) */}
+            <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
+              <EnergyIcon size={20} />
+            </motion.span>
             <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
-          </motion.p>
+          </p>
         </div>,
         document.body,
       )}
 
       {/* The top row (48 px) belongs to the Energy counter; the title starts 24 px under it, so the
           two never crowd each other (review 2026-12-13). The finale pads 56 px above this. */}
-      <p className="mt-7 text-[13px] font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
+      <p ref={kicker} className="mt-7 text-[13px] font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
       {/* It opens by itself, so the line says so (a tap on the chest still opens it sooner). It comes
           in with the chest, not over Rive's splash; its line is kept from the start */}
-      <motion.h2 key={!started && !still ? 'wait' : isOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
+      <motion.h2 ref={title} key={!started && !still ? 'wait' : isOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
         className="mt-2 font-display text-[28px] font-bold text-center leading-tight" style={{ color: WHITE, visibility: started || still ? undefined : 'hidden' }}>
         {isOpen ? t('Rewards unlocked') : t('Opening…')}
       </motion.h2>
@@ -440,7 +459,7 @@ export const GrandChest: React.FC<{
         {reward === undefined ? t('Getting your rewards…') : phase === 'ready' && !still ? t('Tap the chest!') : ''}
       </p>
 
-      {phase === 'flying' && flyFrom && <BallFlight from={flyFrom} onArrive={onArrive} onDone={onDone} />}
+      {phase === 'flying' && flyFrom && <BallFlight from={flyFrom} onArrive={onArrive} onDone={onDone} clear={clearOf} />}
     </motion.div>
   );
 };
