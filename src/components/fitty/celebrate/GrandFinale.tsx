@@ -43,6 +43,8 @@ const WHITE = '#FFFFFF';
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
+/** The flash ring out of the crown stops short of the Super Streak count above it: 2.9 x 80 px with its 6 px stroke keeps 24 px clear of the count (Codex r10 evidence; it went to 4.5 x and crossed it). */
+const RING_SCALE = 2.9;
 /** The crown has burst and settled, the headline has been read for a good second and the last firework (CROWN_MS + 800) is falling as the chest comes in (review 2026-12-13: no long hold before the chest). */
 const LOCKUP_SETTLE_MS = 3200;
 /** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then 1.1 s on them (Codex r8: a
@@ -119,15 +121,17 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   const crown = useAnimationControls();
   useEffect(() => {
     if (still) return;
+    // the crown's beats are chained on its entrance: none may start after the lockup unmounts (a page error in motion)
+    let live = true;
     const id = window.setTimeout(() => { setSnapped(true); sfx.upgrade(2); }, SNAP_MS);
     const beat = window.setTimeout(() => {
-      void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown));
+      void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => { if (live) void revealBeats(crown); });
     }, CROWN_MS - 120);
     const chime = window.setTimeout(() => { sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); }, CROWN_MS);
     const stopFw = fireworks();
     // a light tap as each badge lands (90 ms apart), the heavy one on the snap, success on the burst
     const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [SNAP_MS, 'heavy'], [CROWN_MS + 120, 'success']]);
-    return () => { window.clearTimeout(id); window.clearTimeout(beat); window.clearTimeout(chime); stopFw(); stop(); };
+    return () => { live = false; window.clearTimeout(id); window.clearTimeout(beat); window.clearTimeout(chime); stopFw(); stop(); };
   }, [still, crown]);
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (
@@ -158,7 +162,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
             {!still && (
               <motion.span className="pointer-events-none absolute block rounded-full" aria-hidden="true"
                 style={{ width: 80, height: 80, border: `6px solid ${GOLD}` }}
-                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 4.5, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
+                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: RING_SCALE, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
             )}
             <motion.div className="relative" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}>
               <BadgeCrest kind="trifecta" streak={master} size={170} state={still ? 'idle' : 'pulse'} />

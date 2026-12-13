@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { ArrowUp } from 'lucide-react';
 import { buzz, haptic } from '../../lib/haptics';
@@ -110,7 +110,6 @@ const ChestScreenImpl: React.FC<{
   /** CONTINUE was pressed while the chest was still paying: the meter takes the whole amount now, with no flight. */
   rush?: boolean;
 }> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt, rush = false }) => {
-  const hold = flyNow === false;
   // the quest chest's own, shorter clock (see QUEST_REWARD_MS)
   const quest = paid !== undefined;
   const REWARD_AT = quest ? QUEST_REWARD_MS : REWARD_MS;
@@ -119,6 +118,24 @@ const ChestScreenImpl: React.FC<{
   const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
   // Live: a tap-to-skip settles this screen in place (it is not remounted, so the Rive chest keeps playing).
   const still = useCalmNow();
+  // The quest chest's "+N" has counted and been held (COUNT_HOLD_MS): only then do its balls fly. The stage's
+  // clock (flyNow) assumes the count started on time; on a busy phone it starts late, and the flight cut its
+  // hold to 200 ms (Codex r10 evidence). A second past flyNow the balls go whatever the count is doing.
+  const [amountHeld, setAmountHeld] = useState(false);
+  const heldTimer = useRef(0);
+  const onAmountDone = useCallback(() => {
+    if (heldTimer.current) return;
+    heldTimer.current = window.setTimeout(() => setAmountHeld(true), COUNT_HOLD_MS);
+  }, []);
+  useEffect(() => () => window.clearTimeout(heldTimer.current), []);
+  const [flyLate, setFlyLate] = useState(false);
+  useEffect(() => {
+    if (flyNow !== true) return;
+    const id = window.setTimeout(() => setFlyLate(true), 1000);
+    return () => window.clearTimeout(id);
+  }, [flyNow]);
+  const flying = flyNow === true && (amountHeld || flyLate || rush || still);
+  const hold = flyNow === false || (flyNow === true && !flying);
   // Quest chests (bronze / silver / gold) play the reward_chest scene: drawn by the app (no
   // splash), or the .riv when RIVE_SCREENS.questChest is on. The daily Basic / Good Day
   // chest keeps its own ChestArt.
@@ -230,14 +247,14 @@ const ChestScreenImpl: React.FC<{
   useEffect(() => {
     // rushed: the amount is in the meter already; say so at once (the flight is not waited for)
     if (open && rush && !flownOnce.current) { flownOnce.current = true; flown.current?.(); return; }
-    if (!open || flyNow !== true) return;
+    if (!open || !flying) return;
     if (staticScene) { setArrived(XP_FLIGHTS); if (!flownOnce.current) { flownOnce.current = true; flown.current?.(); } return; }
     const id = window.setTimeout(() => setArrived(XP_FLIGHTS), 1600);
     return () => window.clearTimeout(id);
-  }, [open, flyNow, staticScene, rush]);
+  }, [open, flying, staticScene, rush]);
   useEffect(() => {
-    if (flyNow === true && arrived >= XP_FLIGHTS && !flownOnce.current) { flownOnce.current = true; flown.current?.(); }
-  }, [arrived, flyNow]);
+    if (flying && arrived >= XP_FLIGHTS && !flownOnce.current) { flownOnce.current = true; flown.current?.(); }
+  }, [arrived, flying]);
 
   const onArrive = (n: number) => {
     setArrived((a) => Math.max(a, n + 1));
@@ -372,14 +389,14 @@ const ChestScreenImpl: React.FC<{
             <div className="pointer-events-none absolute inset-x-0 top-[6%] flex flex-col items-center" style={{ zIndex: 21 }}>
               {/* its room is kept from the first frame of the reward (the balls stay clear of it before
                   it shows), and it comes in without a bounce: the number holds still while it counts */}
-              <div ref={amountBox} className="flex h-12 min-w-[9rem] items-center justify-center" data-testid="chest-amount">
+              <div ref={amountBox} className="flex h-12 min-w-[9rem] items-center justify-center" data-testid="chest-amount" data-flying={quest ? flying : undefined}>
               {amount && (
                 <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }}
                   transition={still ? { duration: 0 } : SPRING}
                   className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
                   <motion.span className="inline-block" style={{ originY: 0.6 }} {...idleSwell(idle, IDLE_PHASE_S)}>
                     <Gleam on={idle} color={stamp === 10 ? STAMP[10] : LIME} phase={IDLE_PHASE_S}>
-                      <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} total="chest:amount" />
+                      <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} total="chest:amount" onDone={quest ? onAmountDone : undefined} />
                     </Gleam>
                   </motion.span>
                 </motion.p>

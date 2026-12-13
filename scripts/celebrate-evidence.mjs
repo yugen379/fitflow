@@ -30,7 +30,7 @@
 //  e) Every screen's main button is usable (enabled, opaque, on screen) by 2000 ms. A screen that is
 //     over sooner (the 900 ms quick jump of a later win) is reported as exempt, not passed.
 //
-// Each check has a CONTROL that must make it FAIL: a particle injected into a total's box, the
+// Each check has a CONTROL that must make it FAIL: the old spark bug put back (icon sparks falling across the number below), the
 // Odometer's hidden sizer digits made visible (two layers), the screen frozen 1.5 s (a still of it laid
 // over it), a 150 ms busy loop, the button clock moved to 2.6 s. Each control proves it was applied.
 //
@@ -41,7 +41,8 @@
 // Needs zz-preview/ (the owner's phone demo, kept out of git). The server is its own (port 5320, its
 // own Vite cache), so it never disturbs the demo the phone is using on 5299.
 
-import { createServer as createViteServer } from 'vite';
+import { build, createServer as createViteServer, preview } from 'vite';
+import { readdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -57,6 +58,8 @@ const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'celebrate-evidence')
 const PORT = Number(arg('port', 5320));
 const ONLY_MISSIONS = arg('missions', '') ? MISSIONS.filter((m) => arg('missions', '').split(',').includes(m.kind)) : MISSIONS;
 const TRACE = process.argv.includes('--trace');
+const PROD = process.argv.includes('--prod');
+const REPEAT = Number(arg('repeat', 1));
 const PROFILE = process.argv.includes('--profile');
 const W = 360; const H = 790; const DPR = 3; const CPU = 4;
 const CLEAR = 24;
@@ -80,8 +83,12 @@ mkdirSync(OUT, { recursive: true });
 
 // ── controls: source changes made in the Vite transform, for one run only ──
 const CONTROLS = {
-  // a) a particle sitting inside every total's own box
-  clear: [{ file: /celebrate[\\/]Odometer\.tsx$/, from: '<span className="sr-only">{prefix}', to: '<span aria-hidden="true" className="pointer-events-none absolute block rounded-full" style={{ left: \'40%\', top: \'40%\', width: 6, height: 6, background: \'#fff\' }} /><span className="sr-only">{prefix}' }],
+  // a) the old bug, made sure: the summary icons' sparks fly down onto the number under them, and keep
+  //    doing it (a one-off 0.5 s burst can fall between two frames of a page this busy)
+  clear: [
+    { file: /celebrate[\\/]AnimatedIcons\.tsx$/, from: 'const a = Math.PI + 0.5 + (n > 1 ? (i / (n - 1)) : 0.5) * (Math.PI - 1);', to: 'const a = Math.PI / 2 + (i - n / 2) * 0.08;' },
+    { file: /celebrate[\\/]AnimatedIcons\.tsx$/, from: 'transition={{ duration: 0.5, delay: delay + 0.22, ease: physOut }}', to: 'transition={{ duration: 0.5, delay: delay + 0.22, ease: physOut, repeat: Infinity }}' },
+  ],
   // b) two digit layers: the box's hidden sizer digits made visible under the live value
   value: [{ file: /celebrate[\\/]Odometer\.tsx$/, from: 'className="invisible whitespace-nowrap"', to: 'className="whitespace-nowrap"' }],
   // e) the button's clock moved past 2 s
@@ -242,9 +249,28 @@ const vite = await createViteServer({
   plugins: [plugin],
 });
 await vite.listen();
-const URL = `http://127.0.0.1:${PORT}/zz-preview/qa/flow.html`;
+const DEV_URL = `http://127.0.0.1:${PORT}/zz-preview/qa/flow.html`;
+let pageURL = DEV_URL;
+/** The same demo as a production build (React's production build, no dev checks, no probe: import.meta.env.DEV is false), served by vite preview. */
+const prodServer = async () => {
+  const out = path.join(os.tmpdir(), 'ff-celebrate-prod');
+  // the dev server set NODE_ENV=development for this process, and a build then keeps import.meta.env.DEV true
+  const env0 = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  await build({ configFile: path.join(ROOT, 'zz-preview/vite.qa.mjs'), root: ROOT, cacheDir: path.join(os.tmpdir(), 'ff-celebrate-vite'), logLevel: 'error', mode: 'production',
+    build: { outDir: out, emptyOutDir: true, sourcemap: false, rollupOptions: { input: path.join(ROOT, 'zz-preview/qa/flow.html') } } });
+  process.env.NODE_ENV = env0;
+  // the production build must not carry the dev-only probe
+  const leaked = readdirSync(path.join(out, 'assets')).filter((f) => f.endsWith('.js') && readFileSync(path.join(out, 'assets', f), 'utf8').includes('__fxProbe'));
+  if (leaked.length) throw new Error(`the production build carries the dev-only probe: ${leaked.join(', ')}`);
+  const pv = await preview({ configFile: path.join(ROOT, 'zz-preview/vite.qa.mjs'), root: ROOT, logLevel: 'error', build: { outDir: out }, preview: { port: PORT + 1, host: '127.0.0.1', strictPort: true } });
+  return { pv, out, url: `http://127.0.0.1:${PORT + 1}/zz-preview/qa/flow.html` };
+};
 const launch = async () => {
-  const args = ['--autoplay-policy=no-user-gesture-required', '--lang=en-US'];
+  // --disable-gpu-compositing: headless Chrome otherwise ticks rAF at the laptop panel's 144 Hz (every gap a
+  // multiple of 6.9 ms), so every rAF loop would do 2.4x a 60 Hz phone's work. With software compositing it
+  // ticks at 60 Hz, and WebGL (Rive) still runs on the real GPU (ANGLE D3D11); raster stays off the main thread.
+  const args = ['--autoplay-policy=no-user-gesture-required', '--lang=en-US', '--disable-gpu-compositing'];
   // real Chrome first: Playwright's own Chromium cannot play the H.264 jump clip, and the stage would fall back to its still
   for (const channel of ['chrome', 'msedge', undefined]) {
     try { return { b: await chromium.launch(channel ? { channel, args } : { args }), channel: channel || 'chromium' }; } catch { /* next */ }
@@ -252,6 +278,14 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const { b: browser, channel } = await launch();
+
+/** A fixed busy loop and idle frames, under the throttle: a run on a machine that is busy elsewhere shows up here. */
+const CALIBRATE = () => new Promise((done) => {
+  let x = 0; for (let i = 0; i < 2e6; i += 1) x += Math.sqrt(i); /* once to warm the JIT, then timed */ const t = performance.now(); for (let i = 0; i < 2e6; i += 1) x += Math.sqrt(i); const busy = performance.now() - t;
+  const g = []; let prev = 0;
+  const f = (now) => { if (prev) g.push(now - prev); prev = now; if (g.length < 60) requestAnimationFrame(f); else { g.sort((a, b) => a - b); done({ busyMs: Math.round(busy), idleP50: Math.round(g[30] * 10) / 10, idleMax: Math.round(g[59] * 10) / 10, x: x > 0 }); } };
+  requestAnimationFrame(f);
+});
 
 /** One run of the demo. kind: 'pace' | 'evidence'. */
 const run = async ({ kind, missions = MISSIONS, linger, onScreen, ctl = null }) => {
@@ -261,15 +295,16 @@ const run = async ({ kind, missions = MISSIONS, linger, onScreen, ctl = null }) 
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true, locale: 'en-US' });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e.stack || e).split('\n').slice(0, 4).join(' | ').slice(0, 400)));
+  page.on('pageerror', (e) => errors.push(String(e.stack || e).split('\n').slice(0, 12).join(' | ').slice(0, 400)));
   await page.addInitScript(PACE_INSTRUMENT);
   if (kind === 'evidence') await page.addInitScript(EVIDENCE_INSTRUMENT);
   const cdp = await ctx.newCDPSession(page);
-  await page.goto(URL, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(pageURL, { waitUntil: 'load', timeout: 120000 });
   await page.waitForSelector('[data-testid="demo-menu"]', { timeout: 120000 });
   // the demo's own warm-up (3 s in: the audio engine, the confetti cannon, the Rive files), as on a phone that opened the app a moment ago
   await sleep(4000);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
+  const calib = [await page.evaluate(CALIBRATE)];
   const trace = [];
   if (PROFILE) await page.evaluate(() => { window.__paceMarks = true; });
   if (TRACE || PROFILE) { cdp.on('Tracing.dataCollected', (d) => trace.push(...d.value)); await cdp.send('Tracing.start', { traceConfig: { includedCategories: TRACE ? ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'cc', 'v8', 'blink.user_timing'] : ['blink.user_timing'] } }); }
@@ -302,12 +337,13 @@ const run = async ({ kind, missions = MISSIONS, linger, onScreen, ctl = null }) 
   if (TRACE || PROFILE) { const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; }
   const profile = PROFILE ? (await cdp.send('Profiler.stop')).profile : null;
   const ev = kind === 'evidence' ? await page.evaluate(() => window.__ev) : null;
+  calib.push(await page.evaluate(CALIBRATE).catch(() => null));
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
   await ctx.close();
   control = null;
   if (ctl) vite.moduleGraph.invalidateAll();
   if (err) throw err;
-  return { pace, ev, shots, taps, errors, profile, trace: TRACE ? traceSummary(trace) : null, marks: trace.filter((e) => /^ff:/.test(e.name) && (e.ph === 'R' || e.ph === 'I' || e.ph === 'n' || e.ph === 'b' || e.ph === 'X' || true)).map((e) => [e.name.slice(3), e.ts]).sort((a, b) => a[1] - b[1]) };
+  return { calib, pace, ev, shots, taps, errors, profile, trace: TRACE ? traceSummary(trace) : null, marks: trace.filter((e) => /^ff:/.test(e.name) && (e.ph === 'R' || e.ph === 'I' || e.ph === 'n' || e.ph === 'b' || e.ph === 'X' || true)).map((e) => [e.name.slice(3), e.ts]).sort((a, b) => a[1] - b[1]) };
 };
 
 // ── analysis ──
@@ -447,7 +483,7 @@ const pacingChecks = (pace, label, { assert = true } = {}) => {
   table.forEach(info);
   if (!assert) return { stats, screens, big };
   for (const [s, v] of Object.entries(stats)) if (s !== 'ALL') check(`${label} ${s}: p95 <= 33 ms, no gap > 100 ms`, v.p95 <= 33.4 && v.max <= 100, `p50 ${v.p50} p95 ${v.p95} max ${v.max}, ${v.frames} frames`);
-  check(`${label} the rAF clock is a 60 Hz one (p50 12-18.5 ms: frames are not being dropped wholesale)`, stats.ALL && stats.ALL.p50 >= 12 && stats.ALL.p50 <= 18.5, `p50 ${stats.ALL?.p50}`);
+  check(`${label} the rAF clock is a 60 Hz one (flow p50 15-18.5 ms)`, stats.ALL && stats.ALL.p50 >= 15 && stats.ALL.p50 <= 18.5, `p50 ${stats.ALL?.p50}`);
   for (const t of pace.taps) check(`${label} tap-to-settle "${t.text}" on ${t.step} <= 250 ms`, t.settleMs !== null && t.settleMs >= 0 && t.settleMs <= 250, `${t.settleMs} ms`);
   return { stats, screens, big };
 };
@@ -488,15 +524,28 @@ const frozenChecks = (frozen, label) => {
 try {
   // ── d) + e) pacing, no capture ──
   if (ONLY === 'all' || ONLY === 'pace') {
-    section(`Pacing run (${channel}, ${W}x${H} DPR ${DPR}, CPU x${CPU}; rAF logger + PerformanceObserver only, no screenshots)`);
-    const r = await run({ kind: 'pace', linger: 1200, missions: ONLY_MISSIONS });
+    let prod = null;
+    if (PROD) { prod = await prodServer(); pageURL = prod.url; }
+    section(`Pacing run (${PROD ? 'production build' : 'dev server'}, ${channel}, ${W}x${H} DPR ${DPR}, CPU x${CPU}; rAF logger + PerformanceObserver only, no screenshots; ${REPEAT} run(s), the median one is judged)`);
+    const runs = [];
+    for (let i = 0; i < REPEAT; i += 1) {
+      const one = await run({ kind: 'pace', linger: 1200, missions: ONLY_MISSIONS });
+      const st = gapStats(one.pace.gaps);
+      info(`run ${i + 1}: flow p95 ${st.ALL?.p95} max ${st.ALL?.max}; calibration before ${JSON.stringify(one.calib[0])} after ${JSON.stringify(one.calib[1])}`);
+      runs.push({ one, p95: st.ALL?.p95 ?? Infinity, per: Object.fromEntries(Object.entries(st).map(([k, v]) => [k, [v.p50, v.p95, v.max]])) });
+    }
+    const r = [...runs].sort((a, b) => a.p95 - b.p95)[Math.floor((runs.length - 1) / 2)].one;
+    if (prod) { await prod.pv.close(); pageURL = DEV_URL; }
+    const [c0, c1] = r.calib;
+    check('pace run: the machine was not busy elsewhere (idle frames at 60 Hz before and after, the fixed busy loop within 1.5x)', !!c0 && !!c1 && c0.idleP50 >= 15 && c0.idleP50 <= 18.5 && c1.idleP50 >= 15 && c1.idleP50 <= 18.5 && Math.max(c0.busyMs, c1.busyMs) / Math.max(1, Math.min(c0.busyMs, c1.busyMs)) <= 1.5, `before ${JSON.stringify(c0)} after ${JSON.stringify(c1)}`);
     const v = pacingChecks(r.pace, 'pace');
     ctaChecks(r.pace, 'cta');
     check('the first win played the real jump clip (the video advanced, no still fallback)', r.pace.video.max > 3 && !r.pace.video.still, `video reached ${r.pace.video.max.toFixed(1)} s, still=${r.pace.video.still}`);
     check('pace run: no page errors', r.errors.length === 0, r.errors.slice(0, 2).join(' | '));
     if (r.profile) { report.profile = topSelf(r.profile); report.profileBy = perStep(r.profile, r.marks); }
     if (r.trace) report.trace = r.trace;
-    report.pace = { gaps: r.pace.gaps, steps: r.pace.steps, stats: v.stats, perMission: missionStats(r.pace.gaps), screens: v.screens, bigGaps: v.big, taps: r.pace.taps, loaf: r.pace.loaf, video: r.pace.video, errors: r.errors };
+    report.paceRuns = runs.map((x) => ({ p95: x.p95, per: x.per, calib: x.one.calib }));
+    report.pace = { build: PROD ? 'production' : 'dev', gaps: r.pace.gaps, steps: r.pace.steps, stats: v.stats, perMission: missionStats(r.pace.gaps), screens: v.screens, bigGaps: v.big, taps: r.pace.taps, loaf: r.pace.loaf, video: r.pace.video, errors: r.errors };
     save();
   }
   // ── a) b) c) evidence, with probes and screenshots ──
@@ -518,12 +567,12 @@ try {
   // ── controls: each must make its check fail ──
   if (ONLY === 'all' || ONLY === 'controls') {
     const one = [MISSIONS[0]];
-    section('CONTROL a: a particle inside every total box');
+    section('CONTROL a: the summary icon sparks falling across their numbers again (the old bug)');
     {
       const r = await run({ kind: 'evidence', missions: one, linger: 300, ctl: 'clear' });
       const applied = [...hits].some((h) => h.startsWith('clear:'));
       const n = Object.keys(r.ev.intr).length;
-      check('CONTROL clear: applied, and the clear-zone check FAILS', applied && n > 0, `applied=${applied}, ${n} intrusions`);
+      check('CONTROL clear: applied, and the clear-zone check FAILS', applied && n > 0, `applied=${applied}, ${n} intrusions; closest sparks ${JSON.stringify(Object.fromEntries(Object.entries(r.ev.closest).filter(([k]) => /spark/.test(k))))}; seen ${JSON.stringify(r.ev.seenSrc)}`);
     }
     section('CONTROL b: two digit layers in every total');
     {

@@ -45,7 +45,11 @@ export const PACE_INSTRUMENT = () => {
     if (!d) return cur();
     const ph = d.querySelector('[data-phase]');
     const q = d.querySelector('[data-fly]');
-    return [cur(), d.getAttribute('data-skipped'), ph ? ph.getAttribute('data-phase') : '', q ? `${q.getAttribute('data-fly')}${q.getAttribute('data-flown')}` : ''].join('|');
+    // the quest chest's balls leave when the chest says so (data-flying: after its +N has been held), not on the stage's clock
+    const fq = d.querySelector('[data-flying]');
+    // a finale that is leaving fades out (it unmounts 320 ms later): the fade is the answer the user sees
+    const fading = g && Number(getComputedStyle(g).opacity) < 0.98 ? 'fading' : '';
+    return [cur(), fading, d.getAttribute('data-skipped'), ph ? ph.getAttribute('data-phase') : '', q ? `${fq ? fq.getAttribute('data-flying') : q.getAttribute('data-fly')}${q.getAttribute('data-flown')}` : ''].join('|');
   };
   window.__sig = sig;
   let last = null; let rec = null; let prev = 0; let pending = null;

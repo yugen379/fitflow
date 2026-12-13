@@ -5,7 +5,7 @@
 //   gleam   a light sweeps through a total's own glyphs (clipped to the text, never a box)
 //   pulse   a soft ring leaves the reward, the energy it holds
 // Transform, opacity and a text-clipped background only; nothing here runs under reduced motion.
-import React, { createContext } from 'react';
+import React, { createContext, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { physOut, reducedMotion, SINE } from './motionKit';
 
@@ -52,12 +52,17 @@ export const gleamProps = ({ color, phase }: GleamLook) => ({
  * never draws a box over the black). `color` is the text's own colour; the light is white.
  */
 export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, className, style, children }) => {
-  if (!on || !live()) return <span className={className} style={{ ...style, color }}>{children}</span>;
-  const look = { color, phase };
+  // One element tree whether it gleams or not: switching between two trees remounted the children, and a
+  // count inside (the chest's "+N", the Grand Chest's +100) started over from 0 the moment the idle life
+  // began (Codex r10 evidence: the final value held 60-150 ms, then counted again).
+  const gleam = on && live();
+  const look = useMemo(() => ({ color, phase }), [color, phase]);
   const g = gleamProps(look);
   return (
-    <GleamCtx.Provider value={look}>
-      <motion.span data-gleam="on" className={className} style={{ ...style, ...g.style }} initial={g.initial} animate={g.animate} transition={g.transition}>
+    <GleamCtx.Provider value={gleam ? look : null}>
+      <motion.span data-gleam={gleam ? 'on' : undefined} className={className}
+        style={gleam ? { ...style, ...g.style } : { ...style, color }}
+        initial={false} animate={gleam ? g.animate : { backgroundPosition: '100% 0%' }} transition={gleam ? g.transition : { duration: 0 }}>
         {children}
       </motion.span>
     </GleamCtx.Provider>
