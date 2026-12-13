@@ -27,7 +27,7 @@ import { PROMOTE_COUNT, leagueWeekKey, rankRows, type LeagueRow } from '../../..
 import { watchLeagueGroup, watchLeagueStatus } from '../../../services/leagueService';
 import { sfx } from '../winSfx';
 import { EnergyIcon } from '../EnergyOrb';
-import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S, idleSwell } from './IdleFx';
+import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S } from './IdleFx';
 
 // avoid-ai-design-ignore: M1 M4 (the lifted, climbing row is the owner's brief)
 
@@ -180,7 +180,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
         <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
-          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} total="league:gain" /> {t('Energy')}</>}
+          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} pop={false} total="league:gain" /> {t('Energy')}</>}
         </Gleam>
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>
@@ -261,8 +261,9 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
             <motion.p initial={still ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
               transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
               className="font-display text-[26px] font-extrabold leading-tight tabular-nums" style={{ originX: 0 }}>
-              <motion.span className="inline-block" style={{ originX: 0 }} {...idleSwell(idle, 0, 1.06)}>
-                <Gleam on={idle} color={rose ? LIME : WHITE}>
+              {/* settled, the result only gleams: the line itself does not swell (Codex r10: moving numbers read as busy) */}
+              <motion.span className="inline-block" style={{ originX: 0 }}>
+                <Gleam on={idle} color={rose ? LIME : WHITE} every={IDLE_CYCLE_S * 2}>
                   {rose
                     ? t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })
                     : t('Holding #{rank}', { rank: table.afterRank })}

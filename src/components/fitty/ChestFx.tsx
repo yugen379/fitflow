@@ -54,8 +54,9 @@ const star = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, co
 };
 
 const TWINKLES = [
-  [0.14, 0.28], [0.84, 0.2], [0.9, 0.55], [0.1, 0.62], [0.24, 0.12],
-  [0.7, 0.1], [0.8, 0.8], [0.18, 0.84], [0.05, 0.45], [0.95, 0.36],
+  // none in the top quarter: the chest's name sits just above the box, and nothing twinkles within CLEAR_PX of it
+  [0.14, 0.36], [0.86, 0.32], [0.9, 0.55], [0.1, 0.62], [0.2, 0.3],
+  [0.74, 0.28], [0.8, 0.8], [0.18, 0.84], [0.05, 0.45], [0.95, 0.4],
 ] as const;
 const SWOOSH = 0.55;
 

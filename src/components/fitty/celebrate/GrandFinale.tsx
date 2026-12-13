@@ -16,7 +16,9 @@
 // now, the chest says so and offers a retry instead of showing made-up numbers.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
-import { fireConfetti, warmConfetti } from './confettiWorker';
+import { warmConfetti } from './confettiWorker';
+import { ParticleCanvas, Rays, useStage, World } from './stage/Stage';
+import type { StageEngine } from './stage/engine';
 import { Flame, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBackHandler } from '../../../lib/backButton';
@@ -43,11 +45,19 @@ const WHITE = '#FFFFFF';
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
-/** The crown has burst and settled, the headline has been read for a good second and the last firework (CROWN_MS + 800) is falling as the chest comes in (review 2026-12-13: no long hold before the chest). */
-const LOCKUP_SETTLE_MS = 3200;
-/** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then 1.1 s on them (Codex r8: a
- *  post-reveal hold of 0.9-1.2 s; it was 1.8 s). Its button is up from BOOST_CTA_MS for anyone who reads faster. */
-const BOOST_BEAT_MS = 2100;
+/** The crown has burst, its last pop (CROWN_MS + 800) has gone out and the headline and its pill are in by
+ *  about 2.2 s: the lockup leaves within 0.8 s of that (Codex r10: no resolved panel sits longer). */
+const LOCKUP_SETTLE_MS = 2850;
+/** A screen leaves with motion before the next one comes in: it is gone this long before the step changes. */
+const EXIT_MS = 170;
+/** The leaving screen: a stiff, critically damped spring (settled inside EXIT_MS), back and away from the one coming in. */
+const EXIT_SPRING = { type: 'spring', stiffness: 1100, damping: 66, mass: 1 } as const;
+/** The light of an impact (pale gold: a saturated colour at low alpha on black reads as brown). */
+const RAY_LIGHT = '#FFF3C4';
+/** G3: the potion has burst (0.6 s) and its three lines are in (about 1.15 s); it leaves 0.8 s after that
+ *  (Codex r10: no resolved panel sits longer; it was 2.1 s). With the exit the beat is 2.1 s end to end.
+ *  Its button is up from BOOST_CTA_MS for anyone who reads faster. */
+const BOOST_BEAT_MS = 1950;
 /** The boost's button shows as its lines land (the beat is shorter than CTA_AT_MS + a usable moment). */
 const BOOST_CTA_MS = 1000;
 /** When each screen's button shows (ms after it starts). */
@@ -88,19 +98,32 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
   );
 };
 
-const fireworks = (): (() => void) => {
-  const ids: number[] = [];
-  // the follow-through: three restrained bursts in lime and gold, then one lift from the crown.
-  // They live and fall only as far as the crest (short ticks, light gravity): the confetti layer
-  // is above the screen, so anything that fell further crossed the headline (phone review, 2026-12-13).
-  const shot = (x: number, y: number) => fireConfetti({ particleCount: 30, spread: 360, startVelocity: 18, gravity: 0.5, ticks: 90,
-    colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.75, shapes: ['circle'], disableForReducedMotion: true });
-  [[0.25, 0.24, 250], [0.75, 0.2, 520], [0.5, 0.14, 800]].forEach(([x, y, at], i) => {
-    ids.push(window.setTimeout(() => { shot(x, y); sfxOr('fireworkPop', () => {}, i); }, CROWN_MS + at));
-  });
-  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 60, spread: 80, startVelocity: 40, gravity: 0.6, ticks: 110,
-    colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.5 }, scalar: 0.85, disableForReducedMotion: true }), CROWN_MS + 120));
-  return () => ids.forEach((id) => window.clearTimeout(id));
+// The crown's follow-through, on the lockup's own stage (it was a full-screen confetti cannon above the
+// page, which fell across the headline and was still falling over the chest). One burst from the
+// crown on its impact frame, then three small pops around it, each with its sound. Every particle
+// lives inside the crest's box, is depth-sorted around the crown, and is never drawn within 24 px
+// of the flame's count, the headline or its pill.
+const POPS: ReadonlyArray<readonly [number, number, number]> = [[0.2, 0.26, 250], [0.8, 0.22, 520], [0.5, 0.1, 800]];
+const crownBurst = (stage: StageEngine, w: number): void => {
+  const c = { x: w / 2, y: w / 2 };
+  stage.push(0);
+  stage.shake(0.6);
+  stage.punch(0, -150);
+  stage.plate.rest(0.34);
+  stage.plate.flare(1.2);
+  stage.burst({ kind: 'shard', n: 16, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [260, 560], size: [4.5, 6.5], colors: GRAND_CONFETTI,
+    life: [0.7, 1.1], gravity: 520, drag: 2.6, z: [0.6, 1.4], scatter: 46 });
+  stage.burst({ kind: 'spark', n: 20, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [520, 1150], size: [2, 3.2], colors: GRAND_CONFETTI,
+    life: [0.28, 0.5], gravity: 300, drag: 3.2, z: [0.6, 1.45], scatter: 40 });
+};
+const crownPop = (stage: StageEngine, w: number, n: number): void => {
+  const [x, y] = POPS[n];
+  stage.shake(0.12);
+  stage.plate.flare(0.25);
+  stage.burst({ kind: 'spark', n: 10, x: w * x, y: w * y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [180, 460], size: [1.8, 2.8], colors: GRAND_CONFETTI,
+    life: [0.3, 0.55], gravity: 420, drag: 3, z: [0.6, 1.4], scatter: 6 });
+  stage.burst({ kind: 'shard', n: 4, x: w * x, y: w * y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [120, 300], size: [3.5, 5], colors: GRAND_CONFETTI,
+    life: [0.5, 0.8], gravity: 520, drag: 2.6, z: [0.6, 1.4], scatter: 6 });
 };
 
 /** From the screen edges: workout from the left, steps from the right, nutrition from the bottom. */
@@ -117,24 +140,42 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   const [snapped, setSnapped] = useState(still);
   // the crown: anticipation squash -> 1.14x burst -> settle, on the snap
   const crown = useAnimationControls();
+  // ── The stage: the crest's box is the World (camera, light, particles); the flame, the headline and its pill are UI ──
+  const flameBox = useRef<HTMLDivElement | null>(null);
+  const headline = useRef<HTMLHeadingElement | null>(null);
+  const pill = useRef<HTMLParagraphElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  const stage = useStage(still, useRef([flameBox, headline, pill]).current);
+  useEffect(() => { if (still) stage.plate.snap(0.34); }, [still, stage]);
   useEffect(() => {
     if (still) return;
-    const id = window.setTimeout(() => { setSnapped(true); sfx.upgrade(2); }, SNAP_MS);
-    const beat = window.setTimeout(() => {
-      void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown));
-    }, CROWN_MS - 120);
-    const chime = window.setTimeout(() => { sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); }, CROWN_MS);
-    const stopFw = fireworks();
+    const w = () => box.current?.clientWidth ?? 300;
+    // every cue of the beat is on the stage's one timeline: a state, its sound and its motion start in the same frame
+    const offs = [
+      // anticipation: as the three badges close on their seats the camera creeps in
+      stage.at(SNAP_MS - 420, () => stage.push(0.035)),
+      stage.at(SNAP_MS, () => { setSnapped(true); sfx.upgrade(2); stage.shake(0.3); stage.plate.rest(0.16); }),
+      stage.at(CROWN_MS - 120, () => { void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => revealBeats(crown)); }),
+      stage.at(CROWN_MS, () => { sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); }),
+      // impact: the crown bursts to 1.14x, the camera lets go and shakes, the light flares, the foil leaves
+      stage.at(CROWN_MS + 120, () => crownBurst(stage, w())),
+      // follow-through: three pops around the crown, each smaller than the burst, each with its sound
+      ...POPS.map(([, , at], i) => stage.at(CROWN_MS + at, () => { crownPop(stage, w(), i); sfxOr('fireworkPop', () => {}, i); })),
+    ];
     // a light tap as each badge lands (90 ms apart), the heavy one on the snap, success on the burst
     const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [SNAP_MS, 'heavy'], [CROWN_MS + 120, 'success']]);
-    return () => { window.clearTimeout(id); window.clearTimeout(beat); window.clearTimeout(chime); stopFw(); stop(); };
-  }, [still, crown]);
+    return () => { offs.forEach((off) => off()); stop(); };
+  }, [still, crown, stage]);
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center" data-testid="grand-lockup">
-      <SuperFlame streak={master} still={still} />
+      <div ref={flameBox}><SuperFlame streak={master} still={still} /></div>
       {/* 36dvh: on a short screen (a phone browser with its bars) the headline and the pill keep their gaps */}
-      <div className="relative mt-2 flex shrink-0 items-center justify-center" style={{ width: 'min(88vw, 340px, 36dvh)', aspectRatio: '1 / 1' }}>
+      <div ref={box} className="relative mt-2 shrink-0" style={{ width: 'min(88vw, 340px, 36dvh)', aspectRatio: '1 / 1' }}>
+      <World stage={stage} origin="50% 50%" className="absolute inset-0 flex items-center justify-center" data-testid="grand-lockup-world">
+        {/* back: dark until the crown lands, then one flare of rays that rests low behind it */}
+        <Rays stage={stage} color={RAY_LIGHT} size="118%" style={{ left: '50%', top: '50%' }} />
+        <ParticleCanvas stage={stage} depth="back" bleed={36} />
         {/* Fitty behind, powering up, with the burst */}
         <div className="absolute inset-0 opacity-90">
           <FittyVideo charge="full" tier={tierForStreak(master)} theme="dark" react="power" reactKey={1} interactive={false} className="w-full h-full" />
@@ -165,13 +206,16 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
             </motion.div>
           </>
         )}
+        {/* front: the foil and sparks nearer than the crown */}
+        <ParticleCanvas stage={stage} depth="front" bleed={36} />
+      </World>
       </div>
-      <motion.h2 initial={still ? false : { opacity: 0, scale: 0.8, y: 12 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1], y: 0 }}
+      <motion.h2 ref={headline} initial={still ? false : { opacity: 0, scale: 0.8, y: 12 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1], y: 0 }}
         transition={still ? { duration: 0 } : { scale: { duration: 0.42, times: [0, 0.55, 1], ease: [physOut, physOut], delay: CROWN_MS / 1000 + 0.3 }, opacity: springAt(CROWN_MS / 1000 + 0.3), y: springAt(CROWN_MS / 1000 + 0.3) }}
         className="mt-4 font-display text-[34px] font-extrabold leading-[1.05] text-center" style={{ color: WHITE }}>
         {t('ALL DAILY MISSIONS COMPLETE!')}
       </motion.h2>
-      <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : CROWN_MS / 1000 + 0.3 + STAGGER)}
+      <motion.p ref={pill} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : CROWN_MS / 1000 + 0.3 + STAGGER)}
         className="mt-3 mb-4 rounded-[10px] px-4 py-2 text-[15px] font-bold leading-snug text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
         {t('Trifecta Lockup & Super Streak Ignited!')}
       </motion.p>
@@ -245,10 +289,21 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
 
   const boostOn = !!reward && reward.boostUntil > Date.now();
   const order: Step[] = ['lockup', 'chest', ...(boostOn ? ['boost' as const] : []), 'league'];
+  // One hero at a time: the screen on stage leaves with motion (EXIT_MS), and only then does the step
+  // change and the next one come in. Nothing of one beat is still on screen under the next. A still
+  // screen (reduced motion) just changes.
+  const [exiting, setExiting] = useState(false);
+  const exitTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(exitTimer.current), []);
   const next = useCallback(() => {
     const i = order.indexOf(step);
-    if (i >= order.length - 1) leave(); else setStep(order[i + 1]);
-  }, [order, step, leave]);
+    if (i >= order.length - 1) { leave(); return; }
+    if (exiting) return;
+    const to = order[i + 1];
+    if (pref) { setStep(to); return; }
+    setExiting(true);
+    exitTimer.current = window.setTimeout(() => { setExiting(false); setStep(to); }, EXIT_MS);
+  }, [order, step, leave, exiting, pref]);
   // once per chest screen: a skip remount reports the claim again and must not skip the next screen too
   const claimedOnce = useRef(false);
   const claimed = useCallback(() => {
@@ -359,10 +414,11 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
       </button>
 
       <SkipContext.Provider value={skipped}>
-      {/* each screen slides in on the spring; its parts cascade in themselves (no whole-screen fade) */}
+      {/* each screen slides in on the spring; its parts cascade in themselves (no whole-screen fade).
+          It leaves the other way, back and away, before the next one mounts: the two are never on screen together */}
       {/* the chest screen settles in place on a skip: its Rive canvas must not start over */}
       <motion.div key={skipped && step !== 'chest' ? `${step}:skipped` : step} className="flex w-full max-w-md flex-1 min-h-0 flex-col items-center"
-        initial={still ? false : { x: 40 }} animate={{ x: 0 }} transition={SPRING}>
+        initial={still ? false : { x: 40 }} animate={exiting ? { x: -36, scale: 0.96, opacity: 0 } : { x: 0, scale: 1, opacity: 1 }} transition={exiting ? EXIT_SPRING : SPRING}>
         {step === 'lockup' && <Lockup streaks={streaks} master={master} still={still} />}
         {step === 'chest' && (
           <>
@@ -383,8 +439,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
         {ctaShown && (
           // the entrance on the wrapper, the press on the button: the rebound never waits on the entrance delay
           <motion.div key={`${step}-${reward === null}${skipped ? ':now' : ''}`} className="w-full"
-            initial={still ? false : { y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-            transition={springAt(still || auto || ctaKind === 'early' ? 0 : 0.2)}>
+            initial={still ? false : { y: 80, opacity: 0 }} animate={exiting ? { y: 24, opacity: 0 } : { y: 0, opacity: 1 }}
+            transition={exiting ? EXIT_SPRING : springAt(still || auto || ctaKind === 'early' ? 0 : 0.2)}>
             <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta" data-cta={ctaKind}>
               {label}
             </motion.button>

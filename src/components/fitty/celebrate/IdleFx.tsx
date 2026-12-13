@@ -5,7 +5,7 @@
 //   gleam   a light sweeps through a total's own glyphs (clipped to the text, never a box)
 //   pulse   a soft ring leaves the reward, the energy it holds
 // Transform, opacity and a text-clipped background only; nothing here runs under reduced motion.
-import React, { createContext } from 'react';
+import React, { createContext, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { physOut, reducedMotion, SINE } from './motionKit';
 
@@ -31,10 +31,10 @@ export const idleSwell = (on: boolean, phase = 0, peak = 1.07) => (on && live()
 
 /** The gleam's look and clock, for text that draws itself (Odometer's live value: a text-clipped
  *  background does not reach through its transformed box, so it wears the gleam on its own text). */
-export interface GleamLook { color: string; phase: number }
+export interface GleamLook { color: string; phase: number; /** Seconds between two sweeps (default: one idle cycle). */ every?: number }
 export const GleamCtx = createContext<GleamLook | null>(null);
 /** The style and motion that make a piece of text gleam. */
-export const gleamProps = ({ color, phase }: GleamLook) => ({
+export const gleamProps = ({ color, phase, every = IDLE_CYCLE_S }: GleamLook) => ({
   style: {
     color: 'transparent',
     backgroundImage: `linear-gradient(100deg, ${color} 0%, ${color} 38%, #FFFFFF 50%, ${color} 62%, ${color} 100%)`,
@@ -44,20 +44,24 @@ export const gleamProps = ({ color, phase }: GleamLook) => ({
   } as React.CSSProperties,
   initial: { backgroundPosition: '100% 0%' },
   animate: { backgroundPosition: ['100% 0%', '0% 0%'] },
-  transition: { duration: 0.6, ease: SINE, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.6, delay: phase },
+  transition: { duration: 0.6, ease: SINE, repeat: Infinity, repeatDelay: Math.max(0, every - 0.6), delay: phase },
 });
 
 /**
  * A light that sweeps through the glyphs of a total (the text itself takes the gradient, so the sweep
  * never draws a box over the black). `color` is the text's own colour; the light is white.
  */
-export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, className, style, children }) => {
-  if (!on || !live()) return <span className={className} style={{ ...style, color }}>{children}</span>;
-  const look = { color, phase };
+export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; every?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, every, className, style, children }) => {
+  const lit = on && live();
+  const look = useMemo(() => ({ color, phase, every }), [color, phase, every]);
   const g = gleamProps(look);
+  // One tree whether it is lit or not: the number inside is never remounted when the gleam starts or
+  // stops. (It used to be: a "+25" that had finished counting went back to "+0" and counted again the
+  // moment the screen went idle, and once more when the idle ended.)
   return (
-    <GleamCtx.Provider value={look}>
-      <motion.span data-gleam="on" className={className} style={{ ...style, ...g.style }} initial={g.initial} animate={g.animate} transition={g.transition}>
+    <GleamCtx.Provider value={lit ? look : null}>
+      <motion.span data-gleam={lit ? 'on' : undefined} className={className} style={lit ? { ...style, ...g.style } : { ...style, color }}
+        initial={false} animate={lit ? g.animate : { backgroundPosition: '100% 0%' }} transition={lit ? g.transition : { duration: 0 }}>
         {children}
       </motion.span>
     </GleamCtx.Provider>
