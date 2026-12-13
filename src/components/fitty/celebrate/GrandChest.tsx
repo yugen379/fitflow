@@ -12,7 +12,7 @@
 // Every number on it is what the server paid (claimTrifecta); nothing is invented.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useAnimationControls } from 'motion/react';
+import { motion } from 'motion/react';
 import { fireConfetti } from './confettiWorker';
 import { t } from '../../../i18n/i18n';
 import { buzz, haptic } from '../../../lib/haptics';
@@ -21,9 +21,11 @@ import { drawEnergySprite, EnergyIcon, EnergyOrb } from '../EnergyOrb';
 import { XP_ANCHOR, xpAnchorRect } from '../xpAnchor';
 import { sfx } from '../winSfx';
 import { PotionIcon } from './AnimatedIcons';
-import { ambient, energyLanded, physIn, physOut, popT, sfxOr, SPRING, springAt, safeStart } from './motionKit';
+import { ambient, energyLanded, physIn, physOut, sfxOr, SPRING } from './motionKit';
 import { Odometer } from './Odometer';
-import { Gleam, idleHop, IDLE_PHASE_S, idleSwell } from './IdleFx';
+import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S, idleSwell } from './IdleFx';
+import { Hero, ParticleCanvas, Rays, useRig, useStage, World } from './stage/Stage';
+import { bindChestParts, chestBurst, chestHop, chestLand, chestRattle, chestWindup, type ChestSpot } from './stage/chestBeats';
 import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './clearPath';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 
@@ -36,7 +38,21 @@ const MUTED = 'rgba(255,255,255,0.6)';
 /** The reward captions: a solid tone, so a chest sparkle passing behind one cannot wash it out. */
 const CAPTION = '#C9CED4';
 const POP = SPRING;
-const RISE = SPRING;
+// A reward leaving the chest has weight: it rises on a heavy spring (0.5 s, damping ratio 0.45: it
+// passes its seat and comes back) and swells on a lighter one. No durations, no easing curves.
+const RISE = { type: 'spring', stiffness: 200, damping: 14.5, mass: 1.3 } as const;
+const SWELL = { type: 'spring', stiffness: 420, damping: 13, mass: 0.9 } as const;
+/** The light of an impact (pale gold: a saturated colour at low alpha on black reads as brown). */
+const RAY_LIGHT = '#FFF3C4';
+/** The drop comes in under the title: the world fades in from 16 px to 40 px down its box (24 px clear of the title, 8 px above the box). */
+const WORLD_FADE = 'linear-gradient(to bottom, transparent 16px, #000 40px)';
+/** The numbers gleam this often once they have settled (s). */
+const GLEAM_EVERY_S = IDLE_CYCLE_S * 2;
+/** The scene's ground line and the chest's mouth, as shares of the artboard's height (460). */
+const RIVE_GROUND_Y = 390 / 460;
+const RIVE_MOUTH_Y = 212 / 460;
+/** While it waits to open, the closed chest twitches at these moments (ms after it lands): it wants out. */
+const TWITCH_MS = [420, 860];
 /** One restrained burst when the lid opens. */
 export const GRAND_CONFETTI = [LIME, GOLD, WHITE];
 
@@ -223,7 +239,7 @@ export const GrandChest: React.FC<{
     // A trigger that lands while the state machine blends in or out of a rattle is lost (a
     // tap-to-skip can open at any moment). The drawn chest is asked once more, past the
     // longest blend (80 ms): by then it is in `open` and ignores it, or it opens now.
-    if (art.kind === 'drawn') timers.current.push(window.setTimeout(() => riveChest.current?.fire('open'), OPEN_AGAIN_MS));
+    if (art.kind === 'drawn') timers.current.push(stage.at(OPEN_AGAIN_MS, () => riveChest.current?.fire('open')));
   };
   const [riveBox] = useState(() => {
     const w = Math.round(Math.min(RIVE_BODY_PX / RIVE_BODY_X, window.innerWidth * 1.2));
@@ -243,39 +259,76 @@ export const GrandChest: React.FC<{
   // the lid's burst (1.14x) has played: the chest settles lower so the rewards rise above it
   const [burstDone, setBurstDone] = useState(still);
   const [flyFrom, setFlyFrom] = useState<{ x: number; y: number } | null>(null);
-  const nudge = useAnimationControls();
   const orbAt = useRef<HTMLDivElement | null>(null);
   const ready = !!reward;
   const opened = useRef(false);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => { timers.current.forEach((id) => window.clearTimeout(id)); }, []);
-  // the headline the flying balls stay clear of
+  // the headline the flying balls, the coins and the sparks stay clear of
   const kicker = useRef<HTMLParagraphElement | null>(null);
   const title = useRef<HTMLHeadingElement | null>(null);
+  const rewards = useRef<HTMLDivElement | null>(null);
   const clearOf = useRef([kicker, title]).current;
+  // ── The stage: one clock for the cues, the springs, the camera and the particles ──
+  const stage = useStage(still, useRef([kicker, title, rewards]).current);
+  const rig = useRig(stage);
+  const box = useRef<HTMLDivElement | null>(null);
+  const artRoot = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { bindChestParts(rig, () => artRoot.current); }, [rig]);
+  /** Where the chest stands in the stage's box right now (read when a beat fires, never per frame). */
+  const spot = (): ChestSpot => {
+    const w = box.current?.clientWidth ?? 320;
+    const h = box.current?.clientHeight ?? 360;
+    if (!riveOn) return { x: w / 2, mouth: h * 0.58 - 60, ground: h * 0.58 + 96 };
+    return { x: w / 2, mouth: h * 0.58 + (RIVE_MOUTH_Y - RIVE_BODY_Y) * riveBox.h, ground: h * 0.58 + (RIVE_GROUND_Y - RIVE_BODY_Y) * riveBox.h };
+  };
+  const timers = useRef<Array<() => void>>([]);
+  useEffect(() => () => { timers.current.forEach((off) => off()); }, []);
 
   // the drop: one clean bounce, a 3 px nudge and a thump when it touches down
   // (the Rive chest drops by itself; the thump waits for the frame it touches down)
   useEffect(() => {
     if (still || !started || phase !== 'drop') return;
     const landAt = rive ? RIVE_LAND_MS : LAND_MS;
-    const land = window.setTimeout(() => {
-      // the heavy drop: a short screen shake as it touches down
-      void safeStart(nudge, { x: [0, -5, 4, -2, 0], y: [0, 6, -2, 1, 0], transition: { duration: 0.3, ease: physOut } });
+    const land = stage.at(landAt, () => {
+      // the heavy drop: the world is pushed down and comes back, the body squashes, grit skips out along the floor
+      const at = spot();
+      stage.particles.ground = at.ground;
+      chestLand(stage, rig, at, GOLD, true);
       sfx.pop(2);
       setPhase('ready');
-    }, landAt);
+    });
+    // the lid and the lock are found (and given their own layers) before it lands
+    const prime = stage.at(60, () => rig.prime());
     const stop = buzz([[landAt, 'heavy']]);
-    return () => { window.clearTimeout(land); stop(); };
+    return () => { land(); prime(); stop(); };
     // phase is read only to stop a second drop: it leaves 'drop' inside this effect's own timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [still, started, rive, nudge]);
+  }, [still, started, rive, stage, rig]);
+
+  // Anticipation, all through the wait before it opens: the camera creeps in, the light comes up
+  // behind it, and twice the closed chest twitches (its lid and lock chatter on their own springs).
+  useEffect(() => {
+    if (still || phase !== 'ready') return;
+    stage.push(0.02);
+    stage.plate.rest(0.2);
+    const offs = TWITCH_MS.map((ms, n) => stage.at(ms, () => {
+      stage.shake(0.1);
+      rig.hit({ tilt: n ? -70 : 56, stretch: -1.3, hop: n ? 120 : 0, lid: 220 + n * 90, hang: n ? 170 : -140 });
+    }));
+    return () => offs.forEach((off) => off());
+  }, [phase, still, stage, rig]);
+  // a skipped or still chest: no push-in or crouch is left held, the light rests behind the open chest
+  useEffect(() => {
+    if (!still) return;
+    stage.camera.push(0);
+    rig.crouch(0);
+    stage.plate.snap(0.3);
+  }, [still, stage, rig]);
 
   // Tap to skip (the screen is not remounted, so the Rive chest keeps playing): drop
   // whatever beat was running and go straight to the open chest and its rewards.
   useEffect(() => {
     if (!still) return;
-    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current.forEach((off) => off());
     timers.current = [];
     setPhase((p) => {
       if (p !== 'drop' && p !== 'rattle' && p !== 'open') return p;
@@ -288,8 +341,10 @@ export const GrandChest: React.FC<{
     if (opened.current || !ready) return;
     opened.current = true;
     if (still) { fireLid(); setRisen(true); setBurstDone(true); setPhase('hover'); onOpened(); return; }
-    const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
+    // every cue of the opening is on the stage's timeline: the state, the sound, the tap and the motion of a beat start in one frame
+    const later = (ms: number, fn: () => void) => { timers.current.push(stage.at(ms, fn)); };
     setPhase('rattle');
+    chestWindup(stage, rig, true);
     const feel = ['light', 'medium', 'heavy'] as const;
     // the Rive chest: three real rattles, each fired with its sound and tap, then the lid
     const rattleAt = (n: number) => (rive ? n * RIVE_TICK_GAP_MS : SQUASH_MS + n * RATTLE_MS);
@@ -297,12 +352,17 @@ export const GrandChest: React.FC<{
     [0, 1, 2].forEach((n) => later(rattleAt(n), () => {
       if (rive && n === 0) riveChest.current?.fire('shake');
       sfxOr('chestShake', () => sfx.drumroll(n), n); void haptic(feel[n]);
+      chestRattle(stage, rig, n);
     }));
     if (rive) later(RIVE_OPEN_AT_MS, fireLid);
     later(popAt, () => {
       setPhase('open');
       sfxOr('chestOpen', () => sfx.blast());
       void haptic('success');
+      // impact: the camera lets go of its push-in and shakes, the body stretches and tilts, the lid flaps past open, the coins leave
+      const at = spot();
+      stage.particles.ground = at.ground;
+      chestBurst(stage, rig, at, GOLD, true);
       // the Rive chest throws its own confetti: still one burst, not two
       if (!rive) fireConfetti({ particleCount: 40, angle: 90, spread: 62, startVelocity: 34, gravity: 1.1, ticks: 72, decay: 0.9,
         colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true });
@@ -312,7 +372,13 @@ export const GrandChest: React.FC<{
     later(popAt + HOVER_AFTER_MS, () => { setPhase('hover'); onOpened(); });
     // fireLid reads refs only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, still, rive, onOpened]);
+  }, [ready, still, rive, onOpened, stage, rig]);
+
+  // settle: while the rewards hover and the screen waits for CLAIM REWARDS, the open chest hops a little and lands with weight
+  useEffect(() => {
+    if (phase !== 'hover' || still) return;
+    return stage.every(IDLE_CYCLE_S * 1000, () => chestHop(rig, 0.8), 500);
+  }, [phase, still, stage, rig]);
 
   // tap it, or it opens by itself 1.2 s after landing (once the server has answered)
   useEffect(() => {
@@ -334,6 +400,8 @@ export const GrandChest: React.FC<{
   const onDone = useCallback(() => { setPhase('done'); onClaimed(); }, [onClaimed]);
 
   const isOpen = phase === 'open' || phase === 'hover' || phase === 'flying' || phase === 'done';
+  // a skipped chest passes through 'ready' for one frame on its way to open: its title does not flick back to "Opening…"
+  const titleOpen = isOpen || (still && ready && phase === 'ready');
   const chest = reward?.chest ?? 0;
   const before = reward ? Math.max(0, reward.points - reward.chest - reward.bonus) : 0;
   const shown = before + Math.round((chest * arrived) / BALLS);
@@ -355,10 +423,11 @@ export const GrandChest: React.FC<{
         : still ? { duration: 0 } : phase === 'open' && !burstDone ? { ...SPRING, stiffness: 520 } : SPRING;
 
   return (
-    <motion.div animate={nudge} className="relative flex w-full flex-1 min-h-0 flex-col items-center" data-testid="grand-chest" data-phase={phase} data-art={art.mode} data-art-kind={art.kind}>
+    <div className="relative flex w-full flex-1 min-h-0 flex-col items-center" data-testid="grand-chest" data-phase={phase} data-art={art.mode} data-art-kind={art.kind}>
+      {/* ── UI layer: the meter, the kicker and the title. Outside the World: the camera never moves them, no particle is drawn near them. ── */}
       {/* The Energy counter, top right: untouched until CLAIM REWARDS. It is drawn on the page itself,
-          not inside this screen: a fixed element inside a moving parent (the slide-in, the landing
-          nudge) is carried along with it, and it slid across the title for a moment (review 2026-12-13). */}
+          not inside this screen: a fixed element inside a moving parent (the slide-in) is carried along
+          with it, and it slid across the title for a moment (review 2026-12-13). */}
       {reward && createPortal(
         <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" data-testid="grand-energy-pill" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 170 }}>
           {/* each ball that lands rolls the meter up */}
@@ -367,9 +436,9 @@ export const GrandChest: React.FC<{
             <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
               <EnergyIcon size={20} />
             </motion.span>
-            <Gleam on={idle} color={LIME} phase={2 * IDLE_PHASE_S} className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5">
               <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} total="grand:meter" /> <span className="text-sm font-semibold">{t('Energy')}</span>
-            </Gleam>
+            </span>
           </p>
         </div>,
         document.body,
@@ -380,81 +449,97 @@ export const GrandChest: React.FC<{
       <p ref={kicker} className="mt-7 text-[13px] font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
       {/* It opens by itself, so the line says so (a tap on the chest still opens it sooner). It comes
           in with the chest, not over Rive's splash; its line is kept from the start */}
-      <motion.h2 ref={title} key={!started && !still ? 'wait' : isOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
+      <motion.h2 ref={title} key={!started && !still ? 'wait' : titleOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
         className="mt-2 font-display text-[28px] font-bold text-center leading-tight" style={{ color: WHITE, visibility: started || still ? undefined : 'hidden' }}>
-        {isOpen ? t('Rewards unlocked') : t('Opening…')}
+        {titleOpen ? t('Rewards unlocked') : t('Opening…')}
       </motion.h2>
 
-      <div className="relative mt-2 w-full flex-1 min-h-0" style={{ minHeight: 340 }}
+      <div ref={box} className="relative mt-2 w-full flex-1 min-h-0" style={{ minHeight: 340 }}
         onClick={phase === 'ready' ? open : undefined} role={phase === 'ready' && ready ? 'button' : undefined}
         aria-label={phase === 'ready' && ready ? t('Open the Grand Chest') : undefined}>
-        <Light phase={phase} still={still} />
+        {/* ── The World: light, particles behind, the chest, particles in front. The camera moves these and
+            nothing else. It fades in under the title, so the drop never crosses it. ── */}
+        <div className="absolute inset-0" style={{ maskImage: WORLD_FADE, WebkitMaskImage: WORLD_FADE, maskSize: '300vw 300vh', WebkitMaskSize: '300vw 300vh', maskPosition: '50% 0', WebkitMaskPosition: '50% 0', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }}>
+        <World stage={stage} origin="50% 58%" className="absolute inset-0" data-testid="grand-chest-world">
+          {/* back: the one soft gold light, and a fan of rays that comes up through the wait and flares when the lid goes */}
+          <Light phase={phase} still={still} />
+          <Rays stage={stage} color={RAY_LIGHT} size={Math.round(riveBox.w * 0.9)} style={{ left: '50%', top: burstDone && isOpen ? '70%' : '52%' }} />
+          <ParticleCanvas stage={stage} depth="back" />
 
-        {/* the chest, center stage; once open it settles lower so the rewards rise above it */}
-        <div className="absolute left-1/2 flex justify-center" style={{ top: '58%', width: 0 }}>
-          {riveOn ? (
-            // One canvas from the drop to the open idle (never remounted): the file plays the
-            // drop, the rattles, the lid burst, its rays and confetti. Only the settle is ours:
-            // once open it sits lower and smaller so the rewards rise above it.
-            <motion.div className="shrink-0" data-testid="grand-chest-rive"
-              style={{ width: riveBox.w, height: riveBox.h, marginTop: -riveBox.h * RIVE_BODY_Y, transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }}
-              initial={false} animate={burstDone && isOpen ? RIVE_SETTLE : { y: 0, scale: 1 }}
-              transition={still ? { duration: 0 } : SPRING}>
-              {/* the press: a tap compresses it before it opens */}
-              <motion.div className="h-full w-full" whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
-                {/* while it waits, the open chest hops a little each cycle (its canvas is held still: this is the wrapper) */}
-                <motion.div className="h-full w-full" style={{ transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }} {...idleHop(idle, 0, 10)}>
-                  <RiveAsset ref={riveChest} name="reward_chest" fallback={null} placeholder={null} {...art.props}
-                    bools={{ isLegendary: true }} style={{ width: '100%', height: '100%' }} />
+          {/* mid: the chest, center stage; once open it settles lower so the rewards rise above it */}
+          <div className="absolute left-1/2 flex justify-center" style={{ top: '58%', width: 0 }}>
+            {riveOn ? (
+              // One canvas from the drop to the open idle (never remounted): the scene plays the
+              // drop, the rattles, the lid burst and its rays. The rig adds the weight: squash on
+              // the landing, the crouch before the lid, the stretch and tilt after it, and the lid
+              // and lock trailing on their own springs. Once open it sits lower and smaller so the
+              // rewards rise above it.
+              <motion.div className="shrink-0" data-testid="grand-chest-rive"
+                style={{ width: riveBox.w, height: riveBox.h, marginTop: -riveBox.h * RIVE_BODY_Y, transformOrigin: `50% ${RIVE_BODY_Y * 100}%` }}
+                initial={false} animate={burstDone && isOpen ? RIVE_SETTLE : { y: 0, scale: 1 }}
+                transition={still ? { duration: 0 } : SPRING}>
+                {/* the press: a tap compresses it before it opens */}
+                <motion.div className="h-full w-full" whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
+                  <Hero rig={rig} origin={`50% ${RIVE_GROUND_Y * 100}%`} className="h-full w-full">
+                    <div ref={artRoot} className="h-full w-full">
+                      <RiveAsset ref={riveChest} name="reward_chest" fallback={null} placeholder={null} {...art.props}
+                        bools={{ isLegendary: true }} style={{ width: '100%', height: '100%' }} />
+                    </div>
+                  </Hero>
                 </motion.div>
               </motion.div>
-            </motion.div>
-          ) : (
-            <motion.div className="shrink-0" style={{ marginTop: -118, originY: 0.9 }}
-              initial={still ? false : { y: '-110vh' }}
-              animate={chestAnim} transition={chestTrans}>
-              {/* the press: a tap compresses it before it opens */}
-              <motion.div whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
-                <motion.div style={{ originY: 0.9 }} {...idleHop(idle, 0, 10)}><ChestArt size={236} open={isOpen} tier={2} still={still} /></motion.div>
+            ) : (
+              <motion.div className="shrink-0" style={{ marginTop: -118, originY: 0.9 }}
+                initial={still ? false : { y: '-110vh' }}
+                animate={chestAnim} transition={chestTrans}>
+                {/* the press: a tap compresses it before it opens */}
+                <motion.div whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
+                  <Hero rig={rig} origin="50% 90%"><ChestArt size={236} open={isOpen} tier={2} still={still} /></Hero>
+                </motion.div>
               </motion.div>
-            </motion.div>
-          )}
+            )}
+          </div>
+          {/* the Rive chest bursts with its own rays */}
+          {phase === 'open' && !riveOn && <Pop />}
+          {/* front: coins, foil and sparks nearer than the chest, stretched along their way */}
+          <ParticleCanvas stage={stage} depth="front" />
+        </World>
         </div>
 
         {phase === 'open' && (
-          <>
-            <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,246,200,0.95) 0%, rgba(255,215,0,0.45) 22%, rgba(255,215,0,0) 58%)', zIndex: 30 }} aria-hidden="true"
-              // a gold burst from the lid, not a full-screen white wash (half-faded white over black reads as a grey frame)
-              initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: [0, 1, 0], scale: [0.7, 1.15, 1.3] }} transition={{ duration: BLOOM_S, times: [0, 0.35, 1], ease: physOut }} />
-            {/* the Rive chest bursts with its own rays */}
-            {!riveOn && <Pop />}
-          </>
+          <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,246,200,0.95) 0%, rgba(255,215,0,0.45) 22%, rgba(255,215,0,0) 58%)', zIndex: 30 }} aria-hidden="true"
+            // a gold burst from the lid, not a full-screen white wash (half-faded white over black reads as a grey frame)
+            initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: [0, 1, 0], scale: [0.7, 1.15, 1.3] }} transition={{ duration: BLOOM_S, times: [0, 0.35, 1], ease: physOut }} />
         )}
 
-        {/* the rewards rise out of the chest, one after the other, and bob */}
+        {/* the rewards rise out of the chest, one after the other, each on a heavy spring, and bob */}
         {risen && (
           // clear of the chest's rays and sparkles below them, and above every particle layer but the flight
-          <div className="absolute inset-x-0 flex items-end justify-center gap-10" style={{ top: '3%', zIndex: 5 }} data-testid="grand-rewards">
+          <div className="absolute inset-x-0 flex justify-center" style={{ top: '3%', zIndex: 5 }}>
+          {/* the two rewards and their lines are one block no coin or spark is drawn near */}
+          <div ref={rewards} className="flex items-end justify-center gap-10" data-testid="grand-rewards">
             <motion.div className="flex flex-col items-center"
-              initial={still ? false : { y: 140, opacity: 0, scale: 0.8 }} animate={{ y: 0, opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
-              transition={still ? { duration: 0 } : { y: RISE, opacity: RISE, scale: popT(0.12) }}>
+              initial={still ? false : { y: 150, opacity: 0, scale: 0.6 }} animate={{ y: 0, opacity: 1, scale: 1 }}
+              transition={still ? { duration: 0 } : { y: RISE, opacity: SPRING, scale: { ...SWELL, delay: 0.06 } }}>
               <motion.div ref={orbAt} className="flex h-[104px] w-[104px] items-center justify-center"
-                animate={still || gone ? { scale: gone ? 0 : 1, opacity: gone ? 0 : 1 } : { y: [0, -4, 0, 4, 0] }}
-                transition={gone ? { duration: 0.2, ease: physIn } : still ? { duration: 0 } : ambient(2.4)}>
+                // CLAIM REWARDS: it swells (anticipation), then it is gone into the balls that fly
+                animate={still || gone ? { scale: gone ? (still ? 0 : [1, 1.22, 0]) : 1, opacity: gone ? (still ? 0 : [1, 1, 0]) : 1 } : { y: [0, -4, 0, 4, 0] }}
+                transition={gone ? { duration: still ? 0 : 0.26, times: still ? undefined : [0, 0.45, 1], ease: still ? undefined : [physOut, physIn] } : still ? { duration: 0 } : ambient(2.4)}>
                 {/* its heartbeat while it waits (no ring: one would cross the "+N" under it) */}
                 <motion.div {...idleSwell(idle, 0, 1.1)}><EnergyOrb size={92} /></motion.div>
               </motion.div>
-              <motion.p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }} {...idleSwell(idle, IDLE_PHASE_S)}>
-                <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
+              {/* settled, the amount only gleams (a light through its own glyphs, every other cycle): the number itself never moves */}
+              <p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }}>
+                <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S} every={GLEAM_EVERY_S}>
                   <Odometer value={chest} prefix="+" delay={0.25} calm={still} total="grand:amount" />
                 </Gleam>
-              </motion.p>
+              </p>
               <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }} data-total-label="grand:amount">{t('Energy')}</p>
             </motion.div>
             {boost && (
               <motion.div className="flex flex-col items-center"
-                initial={still ? false : { y: 140, opacity: 0, scale: 0.8 }} animate={{ y: 0, opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
-                transition={still ? { duration: 0 } : { y: springAt(0.18), opacity: springAt(0.18), scale: popT(0.3) }}>
+                initial={still ? false : { y: 150, opacity: 0, scale: 0.6 }} animate={{ y: 0, opacity: 1, scale: 1 }}
+                transition={still ? { duration: 0 } : { y: { ...RISE, delay: 0.16 }, opacity: { ...SPRING, delay: 0.16 }, scale: { ...SWELL, delay: 0.22 } }}>
                 <motion.div className="flex h-[104px] w-[104px] items-center justify-center"
                   animate={still ? undefined : { y: [0, 4, 0, -4, 0] }} transition={still ? undefined : ambient(2.4)}>
                   <PotionIcon size={92} still={still} />
@@ -463,6 +548,7 @@ export const GrandChest: React.FC<{
                 <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }}>{t('XP Boost')}</p>
               </motion.div>
             )}
+          </div>
           </div>
         )}
       </div>
@@ -473,6 +559,6 @@ export const GrandChest: React.FC<{
       </p>
 
       {phase === 'flying' && flyFrom && <BallFlight from={flyFrom} onArrive={onArrive} onDone={onDone} clear={clearOf} />}
-    </motion.div>
+    </div>
   );
 };
