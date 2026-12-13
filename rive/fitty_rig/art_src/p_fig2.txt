@@ -1,0 +1,22 @@
+Redraw this exact same character (the attached reference image) as a clean, high-resolution game-rigging "model sheet" figure. Do NOT redesign him: keep the identical character, identical armour design, identical proportions, identical painting style and identical green.
+
+Character (must match the reference exactly): a slim athletic humanoid in glossy black / dark-graphite faceted cybernetic armour with glowing green energy lines; a glowing green X-shaped reactor core on the chest with a green shield-shaped plate below it; a smooth, solid, completely SEALED black helmet-mask with a pointed crest line on the forehead and exactly two small glowing green slanted eyes. The mask has NO mouth, NO teeth, NO nose, NO face features other than the two eyes.
+
+Pose (new, neutral rig pose, straight-on front view, perfectly symmetric, standing upright):
+- head straight, facing the viewer
+- both arms straight (elbows not bent), held away from the body at about 40 degrees from vertical so there is a clear wide gap of background between each arm and the torso; hands open and relaxed, fingers together pointing down-outward, nothing in the hands
+- both legs straight (knees not bent), standing with feet apart about shoulder width so there is a clear gap of background between the legs from the crotch down to the feet; feet flat, toes forward
+- the whole body visible from the top of the head to the soles of the feet, centred, with margin on all sides; nothing cropped
+
+Remove everything that is not his body: NO ribbons, NO swirling bands, NO floating shards, NO particles, NO sparks, NO smoke, NO aura around him, NO ground, NO shadow, NO scenery.
+
+Lighting for readability: keep the armour black/graphite, but add a subtle, crisp cool-grey/soft-green rim light along the outer edges of the armour plates (helmet, shoulders, arms, torso sides, legs) so the full silhouette would read clearly on a black screen at small size. The glow stays ON the body (energy lines, core, eyes); it must not bleed into the background.
+
+Background: one perfectly flat, uniform, solid pure magenta colour (#FF00FF) everywhere, with no gradient, no vignette, no texture. No text, no letters, no logo, no watermark, no signature, no border, no frame.
+
+Extra fidelity notes (important):
+- Rendering style must be the reference's style: a semi-realistic, glossy, polished 3D-render / digital-painting look with soft reflections on the black armour and luminous translucent green energy. NOT a comic, NOT cel-shaded, NO black ink outlines around shapes.
+- Build must be the reference's build: slim, lean and athletic with a narrow waist, slender arms and slender legs (not bulky, no thick thighs, no heavy boots). Small sleek feet like the reference.
+- The green energy should be as rich as in the reference: bright glowing X core on the chest, glowing seams down the abdomen, thighs, shins, forearms and shoulders.
+- The lower half of the mask is one smooth plain sealed plate: no nose shape, no jaw line that looks like a mouth, no grille.
+- The figure should fill about 90% of the image height. Maximum image resolution and sharpness.

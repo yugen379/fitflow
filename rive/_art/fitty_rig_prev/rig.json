@@ -1,0 +1,37 @@
+{
+ "offset":[30,240],
+ "bones":[
+  {"id":"8:1","name":"Pelvis","parent":null,"start":[210,224],"end":[210,186]},
+  {"id":"8:2","name":"Spine","parent":"8:1","end":[210,140]},
+  {"id":"8:3","name":"Chest","parent":"8:2","end":[210,92]},
+  {"id":"8:4","name":"Neck","parent":"8:3","end":[210,80]},
+  {"id":"8:5","name":"Head","parent":"8:4","end":[210,20]},
+  {"id":"8:10","name":"UpperR","parent":"8:3","root":true,"start":[261,104],"end":[296,152]},
+  {"id":"8:11","name":"ForeR","parent":"8:10","end":[322,200]},
+  {"id":"8:12","name":"HandR","parent":"8:11","end":[341,247]},
+  {"id":"8:13","name":"RibR1","parent":"8:11","root":true,"start":[292,168],"end":[325,168]},
+  {"id":"8:14","name":"RibR2","parent":"8:13","end":[360,170]},
+  {"id":"8:15","name":"RibR3","parent":"8:14","end":[400,172]},
+  {"id":"8:20","name":"UpperL","parent":"8:3","root":true,"start":[159,104],"end":[124,152]},
+  {"id":"8:21","name":"ForeL","parent":"8:20","end":[98,200]},
+  {"id":"8:22","name":"HandL","parent":"8:21","end":[79,247]},
+  {"id":"8:23","name":"RibL1","parent":"8:21","root":true,"start":[128,168],"end":[95,168]},
+  {"id":"8:24","name":"RibL2","parent":"8:23","end":[60,170]},
+  {"id":"8:25","name":"RibL3","parent":"8:24","end":[20,172]},
+  {"id":"8:30","name":"ThighR","parent":null,"start":[234,222],"end":[232,305]},
+  {"id":"8:31","name":"ShinR","parent":"8:30","end":[224,372]},
+  {"id":"8:32","name":"FootR","parent":"8:31","end":[220,410]},
+  {"id":"8:40","name":"ThighL","parent":null,"start":[186,222],"end":[187,305]},
+  {"id":"8:41","name":"ShinL","parent":"8:40","end":[196,392]},
+  {"id":"8:42","name":"FootL","parent":"8:41","end":[200,440]}
+ ],
+ "parts":[
+  {"name":"torso","bones":["8:1","8:2","8:3"],"startExt":20,"endExt":38,"across":5,"R":95,"jw":[60,70],"hw":[20,22],"gap":20},
+  {"name":"arm_r","bones":["8:10","8:11","8:12"],"startExt":29,"endExt":11,"across":3,"R":55,"jw":[26,18],"hw":[16,9],"gap":18},
+  {"name":"arm_l","bones":["8:20","8:21","8:22"],"startExt":29,"endExt":11,"across":3,"R":55,"jw":[26,18],"hw":[16,9],"gap":18},
+  {"name":"ribbons_r","bones":["8:13","8:14","8:15"],"startExt":32,"endExt":14,"across":5,"R":90,"jw":[40,40],"hw":[16,16],"gap":18,"plainJoints":true},
+  {"name":"ribbons_l","bones":["8:23","8:24","8:25"],"startExt":32,"endExt":14,"across":5,"R":90,"jw":[40,40],"hw":[16,16],"gap":18,"plainJoints":true},
+  {"name":"leg_r","bones":["8:30","8:31","8:32"],"startExt":36,"endExt":30,"across":5,"R":95,"jw":[44,24],"hw":[24,11],"gap":22},
+  {"name":"leg_l","bones":["8:40","8:41","8:42"],"startExt":36,"endExt":18,"across":5,"R":95,"jw":[44,24],"hw":[24,11],"gap":22}
+ ]
+}
