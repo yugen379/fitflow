@@ -275,6 +275,9 @@ const debris = (g: CanvasRenderingContext2D, r: number, t: number, alpha: number
 export interface EnergyLook {
   /** 0..1: how bright and busy it is. */
   charge?: number;
+  /** 0..1: how strong the orbiting ribbons and shards are (1 by default). Lowered once a
+   *  reward is readable, so the loops do not keep crossing the chest under it. */
+  ribbons?: number;
 }
 
 /**
@@ -294,7 +297,8 @@ export const paintEnergyOrb = (g: CanvasRenderingContext2D, cx: number, cy: numb
   g.globalAlpha = alpha;
   halo(g, core, 2.1 + 0.12 * breath, 0.16 + 0.38 * charge + 0.05 * breath);
   const bands = bandsAt(r, t);
-  const loop = alpha * (0.5 + 0.5 * charge);
+  const orbit = clamp01(look.ribbons ?? 1);
+  const loop = alpha * (0.5 + 0.5 * charge) * orbit;
   ribbons(g, bands, false, r, loop);
   sphere(g, core, t, charge, alpha);
   bolt(g, core, t, charge, alpha);
@@ -303,7 +307,7 @@ export const paintEnergyOrb = (g: CanvasRenderingContext2D, cx: number, cy: numb
   g.lineJoin = 'round';
   ribbons(g, bands, true, r, loop);
   arcs(g, core, t, charge, alpha);
-  debris(g, r, t, alpha * (0.4 + 0.6 * charge));
+  debris(g, r, t, alpha * (0.4 + 0.6 * charge) * orbit);
   g.restore();
 };
 

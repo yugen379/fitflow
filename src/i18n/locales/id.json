@@ -598,7 +598,6 @@
   "Energy": "Energi",
   "Energy (kJ)": "Energi (kJ)",
   "Energy added. Streak protected for today.": "Energi ditambahkan. Streak terlindungi hari ini.",
-  "Energy earned": "Energi didapat",
   "Energy shown in {unit}": "Energi ditampilkan dalam {unit}",
   "Energy unit": "Satuan energi",
   "Enter a password.": "Masukkan kata sandi.",
@@ -2127,7 +2126,6 @@
   "XP banks when you finish": "XP tersimpan saat kamu selesai",
   "XP banks when you finish the workout.": "XP tersimpan saat kamu menyelesaikan latihan.",
   "XP earned": "XP diperoleh",
-  "XP earned today": "XP diperoleh hari ini",
   "XP syncs when you are online": "XP disinkronkan saat Anda online",
   "Year": "Tahun",
   "Yearly": "Tahunan",
@@ -2410,5 +2408,10 @@
   "≈ {price}/mo · one payment a year": "≈ {price}/bln · sekali bayar setahun",
   "≈ {price}/mo · save {pct}%": "≈ {price}/bln · hemat {pct}%",
   "▲ PROMOTION ZONE": "▲ ZONA PROMOSI",
-  "1 day to {medal}": "1 hari lagi menuju {medal}"
+  "1 day to {medal}": "1 hari lagi menuju {medal}",
+  "Chest bonus Energy": "Energi bonus peti",
+  "Energy earned today": "Energi didapat hari ini",
+  "Energy syncs when you are online": "Energi disinkronkan saat Anda online",
+  "Daily Energy limit reached": "Batas Energi harian tercapai",
+  "League XP is the Energy you earn this week.": "XP liga adalah Energi yang kamu dapat minggu ini."
 }

@@ -598,7 +598,6 @@
   "Energy": "ऊर्जा",
   "Energy (kJ)": "ऊर्जा (kJ)",
   "Energy added. Streak protected for today.": "एनर्जी जुड़ गई। आज की स्ट्रीक सुरक्षित है।",
-  "Energy earned": "मिली एनर्जी",
   "Energy shown in {unit}": "ऊर्जा {unit} में दिखाई गई",
   "Energy unit": "ऊर्जा की यूनिट",
   "Enter a password.": "पासवर्ड डालें।",
@@ -2127,7 +2126,6 @@
   "XP banks when you finish": "खत्म करने पर XP जुड़ता है",
   "XP banks when you finish the workout.": "वर्कआउट खत्म करने पर XP जुड़ता है।",
   "XP earned": "अर्जित XP",
-  "XP earned today": "आज अर्जित XP",
   "XP syncs when you are online": "ऑनलाइन होने पर XP सिंक होगा",
   "Year": "साल",
   "Yearly": "सालाना",
@@ -2410,5 +2408,10 @@
   "≈ {price}/mo · one payment a year": "≈ {price}/महीना · साल में एक बार पेमेंट",
   "≈ {price}/mo · save {pct}%": "≈ {price}/महीना · {pct}% बचाएँ",
   "▲ PROMOTION ZONE": "▲ प्रमोशन ज़ोन",
-  "1 day to {medal}": "{medal} तक 1 दिन"
+  "1 day to {medal}": "{medal} तक 1 दिन",
+  "Chest bonus Energy": "चेस्ट की बोनस ऊर्जा",
+  "Energy earned today": "आज मिली ऊर्जा",
+  "Energy syncs when you are online": "ऑनलाइन होने पर ऊर्जा सिंक होगी",
+  "Daily Energy limit reached": "आज की ऊर्जा सीमा पूरी हो गई",
+  "League XP is the Energy you earn this week.": "लीग XP वही ऊर्जा है जो आप इस हफ्ते कमाते हैं।"
 }

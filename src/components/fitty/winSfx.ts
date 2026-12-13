@@ -1,4 +1,4 @@
-// Reward-screen sounds. Six real UI sounds from Pixabay (public/sounds, licences in
+// Reward-screen sounds. Sixteen real UI sounds from Pixabay (public/sounds, licences in
 // public/sounds/LICENSES.md) are decoded once into AudioBuffers by warmSfx, so a play is a
 // buffer start with no fetch or decode. Until a file is ready, or if it fails to load, the
 // short synthesised version plays instead. All follow the same mute switch as the victory clip.
@@ -29,11 +29,15 @@ export const warmSfx = (): void => {
   loadSamples();
 };
 
-// ── The six sound files ────────────────────────────────────────────────────
+// ── The sound files ────────────────────────────────────────────────────────
 // gain: levels the files to one loudness (measured RMS -17 to -26 dB) and sits them with the
 // synth; offset: skips a quiet lead-in so the hit lands on the animation frame; max: cut (with a
 // short fade) so a long tail never runs into the next screen.
-type SampleName = 'card_pop' | 'flame_ignite' | 'badge_clang' | 'chest_shake' | 'chest_open' | 'energy_collect';
+// The ten added 2026-12-13 were trimmed to their onset, peak-normalised to -3 dBFS and saved as
+// mono 96 kbps, so their gain alone puts them at the level of the first six (about -21 dB).
+type SampleName = 'card_pop' | 'flame_ignite' | 'badge_clang' | 'chest_shake' | 'chest_open' | 'energy_collect'
+  | 'fitty_launch' | 'fitty_land' | 'fitty_hop' | 'hero_sparkle' | 'league_surge' | 'boost_power'
+  | 'firework_pop' | 'odometer_tick' | 'combo_stamp' | 'perfect_day';
 const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> = {
   card_pop: { gain: 0.42, offset: 0.015, max: 0.45 },
   flame_ignite: { gain: 0.5, offset: 0.12, max: 0.85 },
@@ -41,6 +45,16 @@ const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> 
   chest_shake: { gain: 0.62, offset: 0.03, max: 1.0 },
   chest_open: { gain: 0.8, offset: 0.015, max: 2.0 },
   energy_collect: { gain: 0.42, offset: 0.02, max: 0.85 },
+  fitty_launch: { gain: 0.6, offset: 0, max: 0.42 },
+  fitty_land: { gain: 0.8, offset: 0, max: 0.42 },
+  fitty_hop: { gain: 0.5, offset: 0, max: 0.5 },
+  hero_sparkle: { gain: 0.6, offset: 0, max: 0.9 },
+  league_surge: { gain: 0.55, offset: 0, max: 1.25 },
+  boost_power: { gain: 0.55, offset: 0, max: 0.75 },
+  firework_pop: { gain: 0.45, offset: 0, max: 0.45 },
+  odometer_tick: { gain: 0.45, offset: 0, max: 0.07 },
+  combo_stamp: { gain: 0.85, offset: 0.02, max: 0.32 },
+  perfect_day: { gain: 0.6, offset: 0, max: 1.8 },
 };
 const buffers: Partial<Record<SampleName, AudioBuffer>> = {};
 let loading = false;
@@ -58,8 +72,8 @@ const loadSamples = (): void => {
   });
 };
 
-/** Plays a decoded file now. False when it is not ready, so the caller plays its synth. */
-const sample = (name: SampleName, rate = 1, level = 1): boolean => {
+/** Plays a decoded file now (cut at `cut` s when given). False when it is not ready, so the caller plays its synth. */
+const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean => {
   if (!soundWanted()) return true; // muted: nothing at all, not even the fallback
   const buf = buffers[name];
   if (!buf || !ctx) { warmSfx(); return false; }
@@ -71,9 +85,9 @@ const sample = (name: SampleName, rate = 1, level = 1): boolean => {
     src.playbackRate.value = rate;
     const g = ctx.createGain();
     const now = ctx.currentTime;
-    const len = Math.min(max, buf.duration - offset) / rate;
+    const len = Math.min(cut ?? max, max, buf.duration - offset) / rate;
     g.gain.setValueAtTime(gain * level, now);
-    g.gain.setValueAtTime(gain * level, now + Math.max(0, len - 0.12));
+    g.gain.setValueAtTime(gain * level, now + Math.max(0, len - Math.min(0.12, len * 0.4)));
     g.gain.linearRampToValueAtTime(0.0001, now + len);
     src.connect(g).connect(ctx.destination);
     src.start(now, offset);
@@ -115,31 +129,48 @@ export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) 
 };
 
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
+let lastTick = 0;
 
 export const sfx = {
   /** One note per item landing, each higher than the last. */
   pop: (step: number) => {
     if (!sample('card_pop', 1 + 0.06 * Math.min(step, 8))) tone(SCALE[Math.min(step, SCALE.length - 1)], 0, 0.16, 'triangle', 0.16);
   },
-  /** Fitty lands: a short low thud (softer for the small second landing). */
-  land: (soft = false) => tone(soft ? 190 : 150, 0, soft ? 0.1 : 0.15, 'sine', soft ? 0.09 : 0.16, soft ? 90 : 56),
+  /** Fitty lands: a short low thud. soft is the small second landing into his hero pose, so it
+   *  also carries the hero sparkle (it is only called at that frame). */
+  land: (soft = false) => {
+    if (soft) {
+      if (!sample('fitty_land', 1.12, 0.6)) tone(190, 0, 0.1, 'sine', 0.09, 90);
+      sample('hero_sparkle', 1, 0.75);
+      return;
+    }
+    if (!sample('fitty_land')) tone(150, 0, 0.15, 'sine', 0.16, 56);
+  },
   /** Chest taps: each one 10% higher than the last, to build up to the opening. */
   tap: (n: number) => { if (!sample('chest_shake', 1 + 0.08 * n, 0.8 + 0.1 * n)) tone(220 * 1.1 ** n, 0, 0.12, 'square', 0.09, 140 * 1.1 ** n); },
-  fill: () => tone(300, 0, 0.45, 'sine', 0.12, 900),
-  chime: () => { [0, 1, 2, 3].forEach((i) => tone(SCALE[i], i * 0.07, 0.4, 'triangle', 0.13)); },
+  /** A bar filling (quest tasks every 480 ms, the league climb): a rising power-up, cut short. */
+  fill: () => { if (!sample('boost_power', 1, 0.8, 0.4)) tone(300, 0, 0.45, 'sine', 0.12, 900); },
+  /** The general reward ding (XP in, quest done, crown, league crossed); quiet, as it often shares a frame. */
+  chime: () => { if (!sample('hero_sparkle', 1.06, 0.7)) [0, 1, 2, 3].forEach((i) => tone(SCALE[i], i * 0.07, 0.4, 'triangle', 0.13)); },
   shake: () => { if (!sample('chest_shake')) [0, 0.09, 0.18, 0.27].forEach((at) => tone(140, at, 0.07, 'square', 0.07)); },
   /** A lightning strike: a hard downward snap. */
-  zap: () => { tone(1800, 0, 0.09, 'sawtooth', 0.09, 180); tone(900, 0.05, 0.12, 'square', 0.06, 120); },
-  /** One pulse of the battery charging; call with a rising n. */
-  charge: (n: number) => { tone(180 * 1.12 ** n, 0, 0.11, 'sawtooth', 0.07, 360 * 1.12 ** n); },
+  zap: () => {
+    if (sample('firework_pop', 1.15, 0.85)) return;
+    tone(1800, 0, 0.09, 'sawtooth', 0.09, 180); tone(900, 0.05, 0.12, 'square', 0.06, 120);
+  },
+  /** One pulse of the battery charging; call with a rising n. A short click, as the pulses come fast. */
+  charge: (n: number) => { if (!sample('odometer_tick', 1 + 0.06 * Math.min(n, 12), 1.2)) tone(180 * 1.12 ** n, 0, 0.11, 'sawtooth', 0.07, 360 * 1.12 ** n); },
   /** An XP orb arriving at the counter. */
   orb: (n: number) => { if (!sample('energy_collect', 1 + 0.04 * Math.min(n, 10))) tone(880 * 1.06 ** n, 0, 0.09, 'sine', 0.13, 1320 * 1.06 ** n); },
   /** The chest jumps up a rarity; level 1 or 2. */
-  upgrade: (level: number) => { [0, 2, 4].forEach((i, k) => tone(SCALE[i] * (1 + 0.25 * level), k * 0.05, 0.28, 'triangle', 0.14)); },
+  upgrade: (level: number) => {
+    if (sample('combo_stamp', 1 + 0.06 * level, 0.9 + 0.1 * level)) return;
+    [0, 2, 4].forEach((i, k) => tone(SCALE[i] * (1 + 0.25 * level), k * 0.05, 0.28, 'triangle', 0.14));
+  },
   /** The streak catching fire. */
   ignite: () => { if (!sample('flame_ignite')) { tone(90, 0, 0.5, 'sawtooth', 0.1, 520); tone(520, 0.18, 0.45, 'triangle', 0.12, 1040); } },
-  stickerIn: () => { tone(360, 0, 0.14, 'sine', 0.12, 760); },
-  stickerOut: () => { tone(620, 0, 0.12, 'sine', 0.07, 300); },
+  stickerIn: () => { if (!sample('fitty_launch', 1.1, 0.7)) tone(360, 0, 0.14, 'sine', 0.12, 760); },
+  stickerOut: () => { if (!sample('fitty_launch', 0.85, 0.45)) tone(620, 0, 0.12, 'sine', 0.07, 300); },
   /** The Grand Chest's drumroll: one burst of fast hits per rattle, each higher (n = 0, 1, 2). */
   drumroll: (n: number) => {
     if (sample('chest_shake', 1 + 0.1 * n, 0.85 + 0.15 * n)) return;
@@ -170,4 +201,30 @@ export const sfx = {
   chestOpen: (): void => sfx.open(),
   /** One energy ball landing in the meter; n climbs per ball. */
   energyCollect: (n = 0): void => sfx.orb(n),
+  // Moments added 2026-12-13, each with its own file; a screen calls them through sfxOr(name, …).
+  /** Fitty leaves the ground: a soft whoosh. */
+  launch: (): void => { if (!sample('fitty_launch')) tone(260, 0, 0.22, 'sine', 0.08, 720); },
+  /** Fitty's small rebound hop off the ground. */
+  hop: (): void => { if (!sample('fitty_hop')) tone(330, 0, 0.16, 'sine', 0.1, 660); },
+  /** Fitty settles into his hero pose: a short sparkle. */
+  heroPose: (): void => { if (!sample('hero_sparkle')) [3, 4, 5].forEach((n, i) => tone(SCALE[n], i * 0.05, 0.3, 'triangle', 0.1)); },
+  /** The x5 / x10 combo stamp slamming down; level 0, 1, 2 gets heavier. */
+  comboStamp: (level = 0): void => {
+    if (!sample('combo_stamp', 1 - 0.05 * level, 1 + 0.1 * level)) tone(120, 0, 0.16, 'square', 0.1, 50);
+  },
+  /** Promoted to a new league: the rising surge. */
+  leagueSurge: (): void => { if (!sample('league_surge')) [0, 2, 4, 6].forEach((n, i) => tone(SCALE[n], i * 0.08, 0.4, 'triangle', 0.13)); },
+  /** The 2x boost switching on. */
+  boost: (): void => { if (!sample('boost_power')) tone(200, 0, 0.5, 'sawtooth', 0.08, 900); },
+  /** One light firework burst; n varies the pitch a little so a volley does not repeat. */
+  fireworkPop: (n = 0): void => { if (!sample('firework_pop', 0.94 + 0.06 * (n % 3), 0.8)) tone(900, 0, 0.12, 'triangle', 0.06, 200); },
+  /** One odometer digit rolling past; at most one every 40 ms, so a fast roll stays a clean rattle. */
+  tick: (n = 0): void => {
+    const now = Date.now();
+    if (now - lastTick < 40) return;
+    lastTick = now;
+    if (!sample('odometer_tick', 1 + 0.02 * Math.min(n, 15))) tone(1400, 0, 0.03, 'square', 0.04);
+  },
+  /** The Perfect Day fanfare (under 2 s). */
+  perfectDay: (): void => { if (!sample('perfect_day')) [0, 2, 4, 6].forEach((n, i) => tone(SCALE[n], i * 0.1, 0.5, 'triangle', 0.13)); },
 };

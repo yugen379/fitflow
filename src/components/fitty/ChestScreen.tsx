@@ -328,7 +328,8 @@ export const ChestScreen: React.FC<{
 
         {reward && (
           <>
-            <div className="pointer-events-none absolute inset-x-0 top-[6%] flex flex-col items-center">
+            {/* above the full-screen energy canvas (z 20): the amount is never under a particle */}
+            <div className="pointer-events-none absolute inset-x-0 top-[6%] flex flex-col items-center" style={{ zIndex: 21 }}>
               {amount && (
                 <motion.p initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: still ? 1 : [0.8, 1.12, 1], opacity: 1 }}
                   transition={still ? { duration: 0 } : { scale: popT(0), opacity: SPRING }}
@@ -372,8 +373,9 @@ export const ChestScreen: React.FC<{
             )}
             <div ref={floor} className="absolute left-1/2 top-[74%] h-0 w-0" aria-hidden="true" />
             <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt((AMOUNT_MS - REWARD_MS) / 1000)}
-              className="pointer-events-none absolute inset-x-0 top-[86%] text-center text-sm font-bold" style={{ color: WHITE }}>
-              {paid !== undefined ? t('Energy earned') : t('XP earned today')}
+              className="pointer-events-none absolute inset-x-0 top-[90%] text-center text-sm font-bold" style={{ color: WHITE, zIndex: 21 }} data-testid="chest-caption">
+              {/* a quest chest pays on top of the log's own Energy (the summary card): say so */}
+              {paid !== undefined ? t('Chest bonus Energy') : t('Energy earned today')}
             </motion.p>
           </>
         )}

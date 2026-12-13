@@ -126,6 +126,7 @@ import { FittyVictoryWatcher } from '/src/components/fitty/FittyVictoryWatcher.t
 import { FittySticker } from '/src/components/fitty/FittySticker.tsx';
 import { celebrateTask } from '/src/components/fitty/fittyVictory.ts';
 import { say } from '/src/components/fitty/winSfx.ts';
+import { resolveBack } from '/src/lib/backButton.ts';
 import champ from '/src/assets/fitty/voice/champ.mp3';
 import goodjob from '/src/assets/fitty/voice/goodjob.mp3';
 import clip from '/src/assets/fitty/video/fitty-victory-v3.mp4';
@@ -142,6 +143,8 @@ window.__harness = {
     h(FittyVictoryWatcher, { uid: 'proof', streak: 3, points: 0 }))),
   win: (kind) => celebrateTask(kind, kind === 'workout' ? { minutes: 20, kcal: 160, sets: 12 } : { steps: 8000, km: 6, kcal: 300 }),
   shout: () => say(champ),
+  // Android Back pressed n times before React can re-render (what a spammed Back does)
+  back: (n) => Array.from({ length: n }, () => resolveBack()),
   unmount: () => { root?.unmount(); root = null; },
 };
 window.__ready = true;
@@ -344,6 +347,32 @@ try {
     }, spedStill);
     check('B5 the end still matches the restored clip\'s last frame', diff.own < 4, `mean diff ${diff.own.toFixed(2)}/255`);
     check('CONTROL: the sped-up clip\'s still is measurably further from it', diff.sped > diff.own * 1.5, `mean diff ${diff.sped.toFixed(2)}/255`);
+    await page.close();
+  }
+
+  // B6. Android Back spammed during a celebration (phone review, 2026-12-13): each burst
+  // closes the one win that is up, never the next one waiting, and the page is never left blank.
+  {
+    const { page, errors } = await openHarness();
+    await page.evaluate(() => { window.__harness.watcher(); window.__harness.win('workout'); window.__harness.win('steps'); });
+    await stepIs(page, 'clip', 5000);
+    const kindUp = () => page.evaluate(() => document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-kind') ?? null);
+    const first = await kindUp();
+    const burst1 = await page.evaluate(() => window.__harness.back(3));
+    await page.waitForTimeout(600);
+    const second = await kindUp();
+    check('B6 Back x3 in one burst is consumed by the celebration every time (never minimises the app mid-win)', burst1.every((r) => r === 'handler'), burst1.join(', '));
+    check('B6 Back x3 closes only the win that is up: the next win in line still plays', first === 'workout' && second === 'steps', `${first} -> ${second}`);
+    await page.evaluate(() => window.__harness.back(3));
+    await page.waitForTimeout(600);
+    const after = await page.evaluate(() => ({
+      stages: document.querySelectorAll('[data-testid="fitty-victory"]').length,
+      root: !!document.getElementById('root'), overflow: document.body.style.overflow,
+      next: window.__harness.back(1)[0],
+    }));
+    check('B6 more Back presses close the celebration cleanly: no stage left, the page scrolls again', after.stages === 0 && after.root && after.overflow !== 'hidden', JSON.stringify(after));
+    check('B6 with nothing open, Back falls through to the app (router fallback / minimise), not to a dead handler', after.next !== 'handler', after.next);
+    check('B6 zero page errors', errors.length === 0, errors.join('; '));
     await page.close();
   }
 

@@ -67,14 +67,16 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
 
 const fireworks = (): (() => void) => {
   const ids: number[] = [];
-  // the follow-through: three restrained bursts in lime and gold, then one lift from the crown
-  const shot = (x: number, y: number) => fireConfetti({ particleCount: 30, spread: 360, startVelocity: 22, gravity: 0.7, ticks: 140,
+  // the follow-through: three restrained bursts in lime and gold, then one lift from the crown.
+  // They live and fall only as far as the crest (short ticks, light gravity): the confetti layer
+  // is above the screen, so anything that fell further crossed the headline (phone review, 2026-12-13).
+  const shot = (x: number, y: number) => fireConfetti({ particleCount: 30, spread: 360, startVelocity: 18, gravity: 0.5, ticks: 90,
     colors: GRAND_CONFETTI, origin: { x, y }, scalar: 0.75, shapes: ['circle'], disableForReducedMotion: true });
   [[0.25, 0.24, 250], [0.75, 0.2, 520], [0.5, 0.14, 800]].forEach(([x, y, at]) => {
     ids.push(window.setTimeout(() => shot(x, y), CROWN_MS + at));
   });
-  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 60, spread: 80, startVelocity: 40, gravity: 0.9, ticks: 200,
-    colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true }), CROWN_MS + 120));
+  ids.push(window.setTimeout(() => fireConfetti({ particleCount: 60, spread: 80, startVelocity: 40, gravity: 0.6, ticks: 110,
+    colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.5 }, scalar: 0.85, disableForReducedMotion: true }), CROWN_MS + 120));
   return () => ids.forEach((id) => window.clearTimeout(id));
 };
 
@@ -108,7 +110,8 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center" data-testid="grand-lockup">
       <SuperFlame streak={master} still={still} />
-      <div className="relative mt-2 flex items-center justify-center" style={{ width: 'min(88vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
+      {/* 36dvh: on a short screen (a phone browser with its bars) the headline and the pill keep their gaps */}
+      <div className="relative mt-2 flex shrink-0 items-center justify-center" style={{ width: 'min(88vw, 340px, 36dvh)', aspectRatio: '1 / 1' }}>
         {/* Fitty behind, powering up, with the burst */}
         <div className="absolute inset-0 opacity-90">
           <FittyVideo charge="full" tier={tierForStreak(master)} theme="dark" react="power" reactKey={1} interactive={false} className="w-full h-full" />
@@ -146,7 +149,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         {t('ALL DAILY MISSIONS COMPLETE!')}
       </motion.h2>
       <motion.p initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springAt(still ? 0 : CROWN_MS / 1000 + 0.3 + STAGGER)}
-        className="mt-3 rounded-[10px] px-4 py-2 text-sm font-bold text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
+        className="mt-3 mb-4 rounded-[10px] px-4 py-2 text-sm font-bold text-center" style={{ background: GOLD, color: '#0A0D0C' }}>
         {t('Trifecta Lockup & Super Streak Ignited!')}
       </motion.p>
     </div>

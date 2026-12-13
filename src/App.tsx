@@ -114,6 +114,14 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     });
   }, [pathname, navigate]);
 
+  // A claimed Grand Finale ends on Home: the Perfect Day state (gold rings, the banner)
+  // is its last screen (owner spec, Grand Screen 5), wherever the last mission was finished.
+  React.useEffect(() => {
+    const onGrandDone = () => { if (pathname !== '/') navigate('/'); };
+    window.addEventListener('fitty:grand-done', onGrandDone);
+    return () => window.removeEventListener('fitty:grand-done', onGrandDone);
+  }, [pathname, navigate]);
+
   // Warm the bottom-nav destinations once the app is up. Deliberately after
   // auth resolves: before that the user may still be looking at a spinner, and
   // speculative chunks must never compete with the screen they are waiting for.

@@ -15,6 +15,8 @@ import { warmRive } from './rive/RiveAsset';
 import { warmSfx } from '../winSfx';
 
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
+/** Sent when a claimed Grand Finale closes: the app lands on Home, where the Perfect Day state is (Grand Screen 5). */
+export const GRAND_DONE_EVENT = 'fitty:grand-done';
 const shownKey = (uid: string) => `ff_grand_shown_${uid}`;
 const read = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -70,6 +72,7 @@ export const GrandFinaleHost: React.FC = () => {
     if (claimed) { write(shownKey(uid), today); write(`ff_grand_${uid}`, today); }
     else forget(`ff_grand_${uid}`); // the victory stage may offer it again today
     setOpen(false);
+    if (claimed) window.dispatchEvent(new Event(GRAND_DONE_EVENT));
   }, [uid]);
   if (!open || !uid) return null;
   return <GrandFinale onClose={close} />;

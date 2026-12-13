@@ -122,6 +122,11 @@ const RISE = 0.7;
 const FLY_AT = 1.65;
 const FLY_GAP = 0.1;
 const FLIGHT = 0.45; // the last one lands at 2.8s, before the Continue button
+/** The hero's orbiting ribbons calm down once the amount is readable (phone review, 2026-12-13:
+ *  the loops kept crossing the chest and its label). They ease from full to this share. */
+const CALM_AT = 1.3;
+const CALM_FOR = 0.7;
+const CALM_RIBBONS = 0.22;
 
 /**
  * Full screen. The energy bursts out of `floor`, the hero orb rises and hovers
@@ -221,7 +226,8 @@ export const XpFountain: React.FC<{
     }
 
     behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
-    if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1 });
+    const calm = Math.max(0, Math.min(1, (time - CALM_AT) / CALM_FOR));
+    if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick), time, { charge: 1, ribbons: 1 - (1 - CALM_RIBBONS) * calm * calm * (3 - 2 * calm) });
     front.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
     flying.forEach(({ x, y, size, alpha }) => {
       ctx.globalAlpha = alpha;

@@ -230,7 +230,7 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
         initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: textDelay }}>
         {medalLabel(m.name)}
       </motion.p>
-      <motion.h2 className="relative z-10 mt-1 max-w-sm px-2 text-center font-display text-2xl font-extrabold uppercase leading-tight tracking-tight" style={{ color: WHITE }}
+      <motion.h2 className="relative z-10 mt-1 max-w-sm px-5 text-center font-display text-2xl font-extrabold uppercase leading-tight tracking-tight" style={{ color: WHITE, textWrap: 'balance' }}
         initial={calm ? false : { opacity: 0, y: 16, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ ...SPRING, delay: textDelay + 0.09 }}>
         {badgeTitle(kind, unlocked)}

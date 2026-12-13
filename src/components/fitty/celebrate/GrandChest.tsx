@@ -29,6 +29,8 @@ const LIME = '#CCFF00';
 const GOLD = '#FFB800';
 const WHITE = '#FFFFFF';
 const MUTED = 'rgba(255,255,255,0.6)';
+/** The reward captions: a solid tone, so a chest sparkle passing behind one cannot wash it out. */
+const CAPTION = '#C9CED4';
 const POP = SPRING;
 const RISE = SPRING;
 /** One restrained burst when the lid opens. */
@@ -65,7 +67,7 @@ const RIVE_BODY_X = 0.46;
 /** Width of the chest body on screen, like the drawn Grand Chest it replaces. */
 const RIVE_BODY_PX = 216;
 /** Once open it sits lower and smaller than the drawn chest did: its lid stands up, and must clear the reward labels. */
-const RIVE_SETTLE = { y: 62, scale: 0.6 };
+const RIVE_SETTLE = { y: 86, scale: 0.6 };
 const BALLS = 6;
 const BALL_GAP = 60;      // ms between balls
 const BALL_FLIGHT = 550;  // ms per ball, ease-in-out
@@ -334,7 +336,7 @@ export const GrandChest: React.FC<{
           <motion.p key={arrived} className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}
             initial={still || !arrived ? false : { scale: 1.25 }} animate={{ scale: 1 }} transition={POP}>
             <EnergyIcon size={20} />
-            <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} />
+            <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} /> <span className="text-sm font-semibold">{t('Energy')}</span>
           </motion.p>
         </div>
       )}
@@ -390,7 +392,8 @@ export const GrandChest: React.FC<{
 
         {/* the rewards rise out of the chest, one after the other, and bob */}
         {risen && (
-          <div className="absolute inset-x-0 flex items-end justify-center gap-10" style={{ top: '20%', zIndex: 1 }}>
+          // clear of the chest's rays and sparkles below them, and above every particle layer but the flight
+          <div className="absolute inset-x-0 flex items-end justify-center gap-10" style={{ top: '3%', zIndex: 5 }} data-testid="grand-rewards">
             <motion.div className="flex flex-col items-center"
               initial={still ? false : { y: 140, opacity: 0, scale: 0.8 }} animate={{ y: 0, opacity: 1, scale: still ? 1 : [0.8, 1.12, 1] }}
               transition={still ? { duration: 0 } : { y: RISE, opacity: RISE, scale: popT(0.12) }}>
@@ -402,7 +405,7 @@ export const GrandChest: React.FC<{
               <p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }}>
                 <Odometer value={chest} prefix="+" delay={0.25} calm={still} />
               </p>
-              <p className="mt-1 text-sm font-semibold" style={{ color: MUTED }}>{t('Energy')}</p>
+              <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }}>{t('Energy')}</p>
             </motion.div>
             {boost && (
               <motion.div className="flex flex-col items-center"
@@ -413,7 +416,7 @@ export const GrandChest: React.FC<{
                   <PotionIcon size={92} still={still} />
                 </motion.div>
                 <p className="mt-2 font-display text-4xl font-bold leading-none" style={{ color: GOLD }}>2x</p>
-                <p className="mt-1 text-sm font-semibold" style={{ color: MUTED }}>{t('XP Boost')}</p>
+                <p className="mt-1 text-sm font-semibold" style={{ color: CAPTION }}>{t('XP Boost')}</p>
               </motion.div>
             )}
           </div>

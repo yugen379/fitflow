@@ -121,6 +121,8 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
           ? t('Grand Chest +{a} · Trifecta Bonus +{b} land in your weekly total.', { a: chest, b: bonus })
           : t('Trifecta Bonus lands in your weekly total.')}
       </p>
+      {/* the league keeps its own score name: say it is the same Energy, counted for the week */}
+      <p className="mt-1 text-xs" style={{ color: DIM }} data-testid="grand-league-unit">{t('League XP is the Energy you earn this week.')}</p>
 
       {loading && <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Loading your league…')}</p>}
       {!loading && !table && (
@@ -139,7 +141,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                 transition={{ layout: { ...SPRING, stiffness: 240, damping: 26, delay: passed ? STAGGER * i : 0 }, opacity: springAt(still ? 0 : 0.3 + STAGGER * i), y: springAt(still ? 0 : 0.3 + STAGGER * i) }}
                 className="relative" style={{ zIndex: r.me ? 2 : 1 }}>
-                <motion.div className="relative flex h-14 items-center gap-3 rounded-[8px] px-3"
+                <motion.div className="relative flex h-12 items-center gap-3 rounded-[8px] px-3"
                   animate={r.me ? meBeat : undefined}
                   style={{ background: r.me ? '#101418' : 'transparent' }}>
                   {/* the lift's drop shadow: a fixed shadow faded in and out (opacity only, never an animated box-shadow) */}

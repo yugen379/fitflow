@@ -122,7 +122,7 @@ export default defineConfig(({mode}) => {
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'reward-assets',
-                expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 180 },
                 cacheableResponse: { statuses: [200] }
               }
             },

@@ -224,7 +224,8 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
     const col = column.current;
     if (!box || !col) return;
     const fit = () => setEmblem((e) => {
-      const rest = col.offsetHeight - e;
+      // + 16: the last line keeps a gap above the button on a short screen (it sat on it at 622 px tall)
+      const rest = col.offsetHeight - e + 16;
       const next = Math.max(EMBLEM_MIN, Math.min(EMBLEM, Math.floor(box.clientHeight - rest)));
       return Math.abs(next - e) < 1 ? e : next;
     });
@@ -485,13 +486,13 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
     );
   }
   return (
-    <div className="mx-auto min-h-0 flex-1 flex items-center justify-center" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
-      {/* the same box as the clip Fitty; the taller canvas hangs above it so the jump has headroom */}
-      <div className="relative" style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
-        <RiveAsset ref={fitty} name="mascot_celebrate" fallback={null} placeholder={null} {...art.props}
-          className="pointer-events-none absolute bottom-0 left-1/2"
-          style={{ position: 'absolute', height: '128%', aspectRatio: '480 / 600', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
-      </div>
+    // He fills the room above the header, standing on its floor: the 480 x 720 artboard keeps the
+    // top third free for the jump, so the whole arc (crouch, launch, hero V) plays inside the
+    // screen at any height, and he stands as large as that arc allows (phone review, 2026-12-13).
+    <div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
+      <RiveAsset ref={fitty} name="mascot_celebrate" fallback={null} placeholder={null} {...art.props}
+        className="pointer-events-none absolute bottom-0 left-1/2"
+        style={{ position: 'absolute', height: 'min(100%, 135vw)', aspectRatio: '480 / 720', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
     </div>
   );
 };
@@ -523,8 +524,8 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
     let live = true;
     stats?.xp?.then((r) => {
       if (!live) return;
-      if (!r) setXpNote(t('XP syncs when you are online'));
-      else if (r.capped && !r.awarded) setXpNote(t('Daily XP limit reached'));
+      if (!r) setXpNote(t('Energy syncs when you are online'));
+      else if (r.capped && !r.awarded) setXpNote(t('Daily Energy limit reached'));
       setXp(r?.awarded ?? 0);
     }).catch(() => { if (live) setXp(0); });
     return () => { live = false; };
@@ -538,7 +539,8 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
       : t('Step Goal Smashed!');
   const n = (v: number | undefined) => (v === undefined ? null : v);
   const cards: Array<{ key: string; icon: (delay: number) => React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
-    { key: 'xp', icon: (d) => <BoltIcon size={22} color={GOLD} delay={d} />, value: xp, prefix: '+', label: 'XP', gold: true },
+    // the server's award for this log, in the one reward currency: the Energy the chest screens count up
+    { key: 'xp', icon: (d) => <BoltIcon size={22} color={GOLD} delay={d} />, value: xp, prefix: '+', label: t('Energy'), gold: true },
     ...(kind === 'workout' ? [
       { key: 'done', icon: (d) => <TargetCheckIcon size={22} color={LIME} delay={d} />, value: n(completion), suffix: '%', label: t('Completed') },
       { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },

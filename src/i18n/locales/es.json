@@ -598,7 +598,6 @@
   "Energy": "Energía",
   "Energy (kJ)": "Energía (kJ)",
   "Energy added. Streak protected for today.": "Energía añadida. Racha protegida por hoy.",
-  "Energy earned": "Energía ganada",
   "Energy shown in {unit}": "Energía mostrada en {unit}",
   "Energy unit": "Unidad de energía",
   "Enter a password.": "Ingresa una contraseña.",
@@ -2127,7 +2126,6 @@
   "XP banks when you finish": "La XP se suma al terminar",
   "XP banks when you finish the workout.": "La XP se suma al terminar el entrenamiento.",
   "XP earned": "XP ganados",
-  "XP earned today": "XP ganados hoy",
   "XP syncs when you are online": "Los XP se sincronizan cuando tengas conexión",
   "Year": "Año",
   "Yearly": "Anual",
@@ -2410,5 +2408,10 @@
   "≈ {price}/mo · one payment a year": "≈ {price}/mes · un pago al año",
   "≈ {price}/mo · save {pct}%": "≈ {price}/mes · ahorra {pct}%",
   "▲ PROMOTION ZONE": "▲ ZONA DE ASCENSO",
-  "1 day to {medal}": "1 día para {medal}"
+  "1 day to {medal}": "1 día para {medal}",
+  "Chest bonus Energy": "Energía extra del cofre",
+  "Energy earned today": "Energía ganada hoy",
+  "Energy syncs when you are online": "La Energía se sincroniza cuando tengas conexión",
+  "Daily Energy limit reached": "Límite diario de Energía alcanzado",
+  "League XP is the Energy you earn this week.": "Los XP de liga son la Energía que ganas esta semana."
 }

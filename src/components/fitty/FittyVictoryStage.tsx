@@ -312,7 +312,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const step = remaining[0] ?? steps[steps.length - 1];
   const last = remaining.length <= 1;
   // Leaving with the whole mission done opens the Grand Finale, once a day.
+  // Closes once. Android Back (or Escape) pressed again before React has taken the screen
+  // away must not also close the next win waiting behind it (phone review, 2026-12-13).
+  const closed = useRef(false);
   const onClose = useCallback(() => {
+    if (closed.current) return;
+    closed.current = true;
     leave();
     if (!uid || read(`ff_grand_${uid}`) === today) return;
     // The log that finished the last mission (a meal included) goes straight into the
