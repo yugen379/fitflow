@@ -1,11 +1,17 @@
 // The "All 3 Missions Complete" Grand Finale (owner spec, 2026-12-13).
 //   G1 Trifecta lockup: the workout, nutrition and steps badges fly in from the
 //      left, bottom and right and snap into the Trifecta Crown; the master streak
-//      flame goes Super; confetti and fireworks behind Fitty. -> OPEN GRAND CHEST
+//      flame goes Super; confetti and fireworks behind Fitty.
 //   G2 Grand Chest (+N Energy, 2x XP potion; balls fly only on CLAIM REWARDS)
 //   G3 2x XP BOOST ACTIVATED! (only when the server really started one)
 //   G4 Weekly league surge
 //   G5 is Home itself: the dialog fades away onto it.
+// Owner (2026-12-13, after the phone review: "fewer screens and taps"): the finale is one
+// sequence with two taps. G1 plays and moves into the chest by itself (the chest's own
+// "Tap the chest!" is the opening; it also opens itself); CLAIM REWARDS is the first tap; G3
+// plays and moves on by itself; CONTINUE on the league is the second, and goes Home. A tap
+// anywhere hurries a self-playing beat. Nothing past the chest runs before the server has
+// answered the claim, and nothing but the user ever closes the finale.
 // Every reward number comes from claimTrifecta; if the server cannot pay right
 // now, the chest says so and offers a retry instead of showing made-up numbers.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,12 +40,22 @@ import { Odometer } from './Odometer';
 
 const GOLD = '#FFD700';
 const WHITE = '#FFFFFF';
+type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
 /** The crown has burst and settled and the last firework (CROWN_MS + 800, ~2.3 s of particles) has fallen: the lockup is still. */
 const LOCKUP_SETTLE_MS = 4300;
+/** G3: the potion has burst (0.6 s) and its three lines are in (1 s); then time to read them. */
+const BOOST_BEAT_MS = 2800;
+/** Reduced motion: a self-playing beat is a still screen, read from scratch. */
+const CALM_BEAT_MS = 2400;
+/** A tap settles the beat; it moves on this soon after, so its settled pose is still seen. */
+const HURRY_HOLD_MS = 450;
+/** A tap that lands just after a beat moved on by itself was meant for the beat before. */
+const TAP_GUARD_MS = 350;
+/** The beats that play and move on by themselves. The chest and the league wait for the user. */
+const AUTO_BEAT: Partial<Record<Step, number>> = { lockup: LOCKUP_SETTLE_MS, boost: BOOST_BEAT_MS };
 
-type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -222,23 +238,32 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     claimedOnce.current = true;
     window.setTimeout(next, still ? 0 : 350);
   }, [next, still]);
-  // OPEN GRAND CHEST stays locked (dimmed, not tappable) until the lockup has settled;
-  // a tap anywhere settles it and unlocks the button at once.
-  const [lockupSettled, setLockupSettled] = useState(false);
-  useEffect(() => {
-    if (step !== 'lockup' || still) return;
-    const id = window.setTimeout(() => setLockupSettled(true), LOCKUP_SETTLE_MS);
-    return () => window.clearTimeout(id);
-  }, [step, still]);
-  const locked = step === 'lockup' && !still && !lockupSettled;
-  const onBackgroundTap = (e: React.MouseEvent) => {
-    if (skipped || pref || !isSkipTap(e.target)) return;
-    setSkippedStep(step);
-  };
-
   // a tap meant for one screen must not also skip the next
   const movedAt = useRef(0);
   useEffect(() => { movedAt.current = Date.now(); }, [step]);
+  // The lockup and the boost play, hold and move on by themselves: the lockup once its crown
+  // and fireworks have settled, the boost once it has been read. A tap anywhere settles the
+  // beat and moves on shortly after. They only ever step forward, never out of the finale.
+  const auto = AUTO_BEAT[step] !== undefined;
+  const nextNow = useRef(next);
+  nextNow.current = next;
+  useEffect(() => {
+    const beat = AUTO_BEAT[step];
+    if (beat === undefined || leaving) return;
+    const id = window.setTimeout(() => nextNow.current(), skipped ? HURRY_HOLD_MS : pref ? CALM_BEAT_MS : beat);
+    return () => window.clearTimeout(id);
+  }, [step, skipped, pref, leaving]);
+  const onBackgroundTap = (e: React.MouseEvent) => {
+    if (!isSkipTap(e.target)) return;
+    if (auto) {
+      if (Date.now() - movedAt.current < TAP_GUARD_MS) return;
+      // a second tap (or any tap on a still screen) moves on now
+      if (skipped || pref) next(); else setSkippedStep(step);
+      return;
+    }
+    if (skipped || pref) return;
+    setSkippedStep(step);
+  };
   const press = () => {
     if (Date.now() - movedAt.current < 500) return;
     if (step === 'chest') {
@@ -249,10 +274,9 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     next();
   };
 
-  const label = step === 'lockup' ? t('OPEN GRAND CHEST')
-    : step === 'chest' ? (reward === null ? t('Try again') : t('CLAIM REWARDS'))
-      : t('CONTINUE');
-  const ctaShown = step !== 'chest' || reward === null || (opened && !claim);
+  const label = step === 'chest' ? (reward === null ? t('Try again') : t('CLAIM REWARDS')) : t('CONTINUE');
+  // no button on a beat that plays by itself; the chest shows its own once it is open
+  const ctaShown = !auto && (step !== 'chest' || reward === null || (opened && !claim));
 
   // the Escape key, the page behind not scrolling
   useEffect(() => {
@@ -307,10 +331,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
           // the entrance on the wrapper, the press on the button: the rebound never waits on the entrance delay
           <motion.div key={`${step}-${reward === null}${skipped ? ':now' : ''}`} className="w-full"
             initial={still ? false : { y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-            transition={springAt(still ? 0 : step === 'lockup' ? CROWN_MS / 1000 + 0.6 : 0.2)}>
-            <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta"
-              disabled={locked} aria-disabled={locked} data-locked={locked ? 'true' : 'false'}
-              style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked ? 'none' : undefined }}>
+            transition={springAt(still ? 0 : 0.2)}>
+            <motion.button {...PRESS} type="button" onClick={press} className="btn-slab h-[52px] w-full" data-testid="grand-cta">
               {label}
             </motion.button>
           </motion.div>

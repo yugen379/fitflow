@@ -1271,7 +1271,6 @@
   "Nutrition per 100g": "Pemakanan setiap 100g",
   "Nutrition targets saved": "Sasaran pemakanan disimpan",
   "OFF": "MATI",
-  "OPEN GRAND CHEST": "BUKA PETI AGUNG",
   "Obliques": "Oblik",
   "Ocean Crosser": "Perentas Lautan",
   "Off": "Mati",
@@ -2195,7 +2194,6 @@
   "Your full history": "Sejarah penuh anda",
   "Your full history, not just the last 7 days": "Sejarah penuh anda, bukan hanya 7 hari terakhir",
   "Your goal weight": "Berat badan sasaran anda",
-  "Your league opens as soon as the server counts this XP.": "Liga anda dibuka sebaik sahaja pelayan mengira XP ini.",
   "Your meal plans will respect these.": "Pelan makan anda akan mematuhi pilihan ini.",
   "Your move.": "Giliran anda.",
   "Your muscles are thirsty.": "Otot awak dahaga.",
@@ -2413,5 +2411,7 @@
   "Energy earned today": "Tenaga diperoleh hari ini",
   "Energy syncs when you are online": "Tenaga disegerakkan apabila anda dalam talian",
   "Daily Energy limit reached": "Had Tenaga harian dicapai",
-  "League XP is the Energy you earn this week.": "XP liga ialah Tenaga yang anda peroleh minggu ini."
+  "+{n} Energy": "+{n} Tenaga",
+  "Your league rank is the Energy you earn this week.": "Kedudukan liga anda ialah Tenaga yang anda peroleh minggu ini.",
+  "Your league opens as soon as the server counts this Energy.": "Liga anda dibuka sebaik sahaja pelayan mengira Tenaga ini."
 }

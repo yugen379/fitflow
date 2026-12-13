@@ -142,12 +142,11 @@ const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revive
       .observe(document.body, { childList: true, subtree: true });
   });
   await page.evaluate((o) => window.__harness.open(o), { streak, missed, revived, kind });
-  // The activity flow (owner spec 2026-12-13) puts its summary and own streak first: tap through to the master streak screen.
-  for (let i = 0; i < 20; i += 1) {
+  // The activity flow (owner spec 2026-12-13) puts its summary and own streak first; they play and move on by themselves: wait for the master streak screen, never tap (a late tap would land on Claim reward).
+  for (let i = 0; i < 40; i += 1) {
     const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step').catch(() => null);
     if (step === 'streak') break;
     if (process.env.PW_DEBUG) console.log('step', step, await page.evaluate(() => String(window.__closed) + ' ' + document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-steps') + ' ' + document.querySelector('[data-testid="fitty-victory-cta"]')?.textContent));
-    if (step === 'summary' || step === 'catStreak') await page.click('[data-testid="fitty-victory-cta"]', { timeout: 3000 }).catch((e) => { if (process.env.PW_DEBUG) console.log('step clickerr', e.message.split('\n').slice(0, 6).join(' / ')); });
     await page.waitForTimeout(600);
   }
   await page.waitForSelector('[data-testid="fitty-victory"][data-step="streak"] [data-testid="win-streak"]', { timeout: 20000 });
@@ -243,14 +242,17 @@ const claimCase = async () => {
   await waitBar(page);
   await settle(page);
   const seen = [];
-  for (let i = 0; i < 3; i += 1) {
+  // one tap, on Claim reward; the badge after it plays and moves on to the chest by itself
+  for (let i = 0; i < 80; i += 1) {
     const closed = await page.evaluate(() => window.__closed);
     if (closed) { seen.push('closed'); break; }
     const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step');
-    seen.push(step);
-    if (step === 'quest') break;
-    await page.click('[data-testid="fitty-victory-cta"]');
-    await page.waitForTimeout(700);
+    if (seen.at(-1) !== step) {
+      seen.push(step);
+      if (step === 'quest') break;
+      if (step === 'streak') await page.click('[data-testid="fitty-victory-cta"]');
+    }
+    await page.waitForTimeout(150);
   }
   await ctx.close();
   return seen;

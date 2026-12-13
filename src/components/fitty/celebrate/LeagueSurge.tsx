@@ -4,6 +4,10 @@
 // lifts off the list with a shadow, slides up past the people it overtook and
 // locks into its new rank, with a chime if it crosses into the promotion zone.
 // Real league data only (league_status + league_groups, read like the League page).
+// One unit on this screen (phone review, 2026-12-13: "+200 XP" beside "League XP is the
+// Energy you earn" read as two currencies). The league counts the same points the chests
+// just paid as Energy (functions/src/leagues.ts adds every xp_awards entry of the week, the
+// trifecta one included), so the gain, the rows and the note all say Energy.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { physOut, revealBeats, sfxOr, SPRING, springAt, STAGGER } from './motionKit';
@@ -14,6 +18,7 @@ import { safeUnsubscribe } from '../../../lib/firestore';
 import { PROMOTE_COUNT, leagueWeekKey, rankRows, type LeagueRow } from '../../../lib/leagueUtils';
 import { watchLeagueGroup, watchLeagueStatus } from '../../../services/leagueService';
 import { sfx } from '../winSfx';
+import { EnergyIcon } from '../EnergyOrb';
 
 // avoid-ai-design-ignore: M1 M4 (the lifted, climbing row is the owner's brief)
 
@@ -114,19 +119,19 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
         className="text-[13px] font-bold uppercase tracking-[0.14em]" style={{ color: DIM }}>{t('Weekly League')}</motion.p>
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
-        {still ? t('+{n} XP', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} /> XP</>}
+        {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} /> {t('Energy')}</>}
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>
         {0 < chest && 0 < bonus
           ? t('Grand Chest +{a} · Trifecta Bonus +{b} land in your weekly total.', { a: chest, b: bonus })
           : t('Trifecta Bonus lands in your weekly total.')}
       </p>
-      {/* the league keeps its own score name: say it is the same Energy, counted for the week */}
-      <p className="mt-1 text-xs" style={{ color: DIM }} data-testid="grand-league-unit">{t('League XP is the Energy you earn this week.')}</p>
+      {/* what the league ranks: the Energy of this week, nothing else */}
+      <p className="mt-1 text-xs" style={{ color: DIM }} data-testid="grand-league-unit">{t('Your league rank is the Energy you earn this week.')}</p>
 
       {loading && <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Loading your league…')}</p>}
       {!loading && !table && (
-        <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Your league opens as soon as the server counts this XP.')}</p>
+        <p className="mt-8 text-sm" style={{ color: DIM }}>{t('Your league opens as soon as the server counts this Energy.')}</p>
       )}
       {table && (
         <motion.ol className="relative mt-6">
@@ -162,8 +167,9 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   <span className="min-w-0 flex-1 truncate text-base" style={{ color: r.me ? LIME : WHITE, fontWeight: r.me ? 800 : 500 }}>
                     {r.me ? t('You') : r.name}
                   </span>
-                  <span className="text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
-                    {r.me && !still ? <Odometer value={r.points} from={table.beforeRows.find((x) => x.me)?.points ?? r.points} pop={climbed} /> : r.points.toLocaleString()} XP
+                  <span className="flex items-center gap-1 text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
+                    <EnergyIcon size={13} />
+                    {r.me && !still ? <Odometer value={r.points} from={table.beforeRows.find((x) => x.me)?.points ?? r.points} pop={climbed} /> : r.points.toLocaleString()}
                   </span>
                 </motion.div>
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}

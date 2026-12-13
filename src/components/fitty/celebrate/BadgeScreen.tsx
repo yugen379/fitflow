@@ -3,13 +3,18 @@
 // diamond 30+), wearing its category's icon (steps, workout, meal). On a medal day (3, 7, 14, 30) the old shell rattles, cracks and bursts,
 // and the new medal drops in. Other days: it evolves in place (squash, burst, settle) with
 // particles to show it stayed charged. A pill shows the days to the next medal.
+// The medal has its own three beats (phone review, 2026-12-13: "it reads as a static card"):
+//   drop + flip   it falls in spinning on its edge and hits the floor of its box
+//   clang         the hit: a squash, the evolve burst, the sound and the tap on one frame
+//   shine sweep   one band of light crosses its face as it settles
+// All of it on a wrapper around the crest (transforms and opacity): the crest art is untouched.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { useAuth } from '../../../hooks/useAuth';
 import { sfx } from '../winSfx';
-import { physOut, useCalm, useSkip } from './motionKit';
+import { physIn, physOut, useCalm, useSkip } from './motionKit';
 import { BadgeCrest, MEDAL_MILESTONES, SPRING, medalLabel, medalPalette, medalTier, nextMedal, type CrestState } from './BadgeCrest';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 import { markBadgeOwned, type CatKind } from './categoryStreaks';
@@ -27,6 +32,13 @@ const RIVE_CREST = 264;
 // The medal colour changes on the snap; the clang and the tap land on the burst.
 const EVOLVE_SNAP_MS = 135;
 const EVOLVE_BURST_MS = 230;
+/** An ordinary day: the medal's fall ends, and it clangs, this long after it appears. */
+const CLANG_MS = 380;
+/** A medal day: the old shell has cracked and the new medal turns over on this beat. */
+const TURN_MS = 1350;
+/** The band of light crosses the face this long after the clang. */
+const SHEEN_AFTER_MS = 300;
+const SHEEN_S = 0.55;
 /** badge_crest's categoryIndex: which icon the medal wears. */
 export const CATEGORY_INDEX: Record<CatKind, number> = { steps: 0, workout: 1, meal: 2 };
 
@@ -132,7 +144,17 @@ const nextFloorGap = (streak: number): number => {
   return streak + next.daysLeft - floor;
 };
 
-export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: boolean }> = ({ kind, streak, unlocked }) => {
+/** One band of light across the medal's face, clipped to its disc. Sits beside the crest, never inside its art. */
+const Sheen: React.FC = () => (
+  <span className="pointer-events-none absolute left-1/2 top-1/2 block overflow-hidden" aria-hidden="true" data-testid="badge-sheen"
+    style={{ width: CREST, height: CREST, marginLeft: -CREST / 2, marginTop: -CREST / 2, clipPath: 'circle(40% at 50% 50%)', zIndex: 2 }}>
+    <motion.span className="absolute inset-y-0 left-0 block" style={{ width: '34%', background: WHITE, skewX: -20 }}
+      initial={{ x: '-160%', opacity: 0 }} animate={{ x: '420%', opacity: [0, 0.5, 0.5, 0] }}
+      transition={{ x: { duration: SHEEN_S, ease: physOut }, opacity: { duration: SHEEN_S, times: [0, 0.15, 0.7, 1], ease: physOut } }} />
+  </span>
+);
+
+export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: boolean; onLanded?: () => void }> = ({ kind, streak, unlocked, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   // This screen is not remounted by a skip (its Rive canvas would start over): it settles in place.
@@ -150,6 +172,11 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
   const rive = art.mode === 'rive';
   const crest = useRef<RiveAssetHandle | null>(null);
   const rattle = useAnimationControls();
+  // the medal's own motion (drop + flip, the hit, the turn on a medal day), on a wrapper around the crest
+  const medal = useAnimationControls();
+  const [sheen, setSheen] = useState(false);
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
   // the medal the Rive crest wears from its first frame: yesterday's on a medal day
   const [firstTier] = useState(() => medalTier(milestone && !calm ? before : streak));
 
@@ -159,9 +186,14 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
   // The beats start when the crest is on screen (after Rive's splash, or at once with the SVG).
   useEffect(() => {
     if (!started) return;
-    if (calm) { void haptic('success'); return; }
+    // a still screen (reduced motion) has landed as it appears
+    if (calm) { void haptic('success'); landed.current?.(); return; }
     if (skipped) {
       // tap to skip: the new medal, settled, no burst
+      medal.stop();
+      medal.set({ y: 0, rotateY: 0, scaleX: 1, scaleY: 1, opacity: 1 });
+      setSheen(false);
+      landed.current?.();
       setPhase('new');
       crest.current?.setNumber('tierColorIndex', medalTier(streak));
       rattle.stop();
@@ -176,22 +208,40 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
       at(burstAt - EVOLVE_BURST_MS, () => { crest.current?.fire('evolve'); });
       if (tier !== undefined) at(burstAt - EVOLVE_BURST_MS + EVOLVE_SNAP_MS, () => { crest.current?.setNumber('tierColorIndex', tier); });
     };
+    // the hit: the medal squashes on the floor of its box and springs back
+    const hit = () => { void medal.start({ scaleY: [1, 0.86, 1.06, 1], scaleX: [1, 1.1, 0.97, 1], transition: { duration: 0.32, times: [0, 0.3, 0.65, 1], ease: physOut } }); };
+    // the SVG crest (the art could not load) has its own drop: only the hit and the sheen are added to it
+    const falls = art.mode !== 'fallback';
+    if (!falls) medal.set({ opacity: 1 });
+    if (falls) {
+      // it falls in under gravity, spinning on its edge; a medal day's old shell just drops flat
+      medal.set({ y: -240, rotateY: milestone ? 0 : -540, opacity: 0, scaleX: 1, scaleY: 1 });
+      void medal.start({ y: 0, rotateY: 0, opacity: 1,
+        transition: { y: { duration: (milestone ? 300 : CLANG_MS) / 1000, ease: physIn }, rotateY: { duration: 0.52, ease: physOut }, opacity: { duration: 0.12, ease: physOut } } });
+    }
     if (milestone) {
+      if (falls) at(300, () => { hit(); void haptic('light'); });
       at(500, () => {
         setPhase('crack'); sfx.shake(); void haptic('medium');
         // the old medal rattles harder and harder before it turns (the SVG crest has its own crack)
         if (rive) void rattle.start({ rotate: [0, -4, 4, -6, 6, -8, 8, 0], transition: { duration: 0.6, ease: physOut } });
       });
-      evolve(1350, medalTier(streak));
-      at(1350, () => { setPhase('new'); sfx.badgeClang(); void haptic('heavy'); });
+      evolve(TURN_MS, medalTier(streak));
+      // the new medal turns over once as the colour changes, and clangs
+      at(TURN_MS - 130, () => { void medal.start({ rotateY: [0, 360], transition: { duration: 0.5, ease: physOut } }).then(() => medal.set({ rotateY: 0 })); });
+      at(TURN_MS, () => { setPhase('new'); sfx.badgeClang(); void haptic('heavy'); hit(); });
+      at(TURN_MS + SHEEN_AFTER_MS, () => setSheen(true));
       at(1750, () => { void haptic('success'); });
+      at(TURN_MS + 950, () => landed.current?.());
     } else {
       // the evolve burst lands ~0.4s in
-      evolve(380);
-      at(380, () => { sfx.badgeClang(); void haptic('heavy'); });
+      evolve(CLANG_MS);
+      at(CLANG_MS, () => { sfx.badgeClang(); void haptic('heavy'); hit(); });
+      at(CLANG_MS + SHEEN_AFTER_MS, () => setSheen(true));
+      at(CLANG_MS + 950, () => landed.current?.());
     }
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [calm, milestone, started, rive, skipped, streak, rattle]);
+  }, [calm, milestone, started, rive, skipped, streak, rattle, medal, art.mode]);
 
   const crestState: CrestState = settled ? 'idle' : phase === 'crack' ? 'crack' : phase === 'old' ? 'idle' : milestone ? 'drop' : unlocked ? 'drop' : 'pulse';
   const showStreak = phase === 'new' ? streak : before;
@@ -209,7 +259,9 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
             style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', background: `radial-gradient(closest-side, transparent 80%, ${m.hi} 93%, transparent 100%)` }}
             initial={{ scale: 0.5, opacity: 0.6 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ ...SPRING, stiffness: 120 }} />
         )}
-        <div className="relative z-[1]">
+        {/* hidden until its fall starts, so it is never seen at rest for a frame first */}
+        <motion.div className="relative z-[1]" initial={calm ? false : { opacity: 0 }} animate={medal} style={{ transformPerspective: 700, originY: 0.9 }} data-testid="badge-medal">
+          {sheen && !settled && <Sheen />}
           {art.mode === 'fallback' ? (
             <BadgeCrest key={phase === 'new' ? 'new' : 'old'} kind={kind} streak={showStreak} size={CREST} state={crestState} />
           ) : (
@@ -222,7 +274,7 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
                 style={{ position: 'absolute', width: RIVE_CREST, height: RIVE_CREST, marginLeft: -RIVE_CREST / 2, marginTop: -RIVE_CREST / 2 }} />
             </motion.div>
           )}
-        </div>
+        </motion.div>
       </div>
       {/* the words come in with the crest, not over Rive's splash; their space is kept from the start */}
       <div key={started ? 'go' : 'wait'} className="flex w-full flex-col items-center" style={{ visibility: started ? undefined : 'hidden' }}>

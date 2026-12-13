@@ -1271,7 +1271,6 @@
   "Nutrition per 100g": "प्रति 100g न्यूट्रिशन",
   "Nutrition targets saved": "न्यूट्रिशन टारगेट सेव हो गए",
   "OFF": "बंद",
-  "OPEN GRAND CHEST": "ग्रैंड संदूक खोलें",
   "Obliques": "ऑब्लीक्स",
   "Ocean Crosser": "समुद्र पार",
   "Off": "बंद",
@@ -2195,7 +2194,6 @@
   "Your full history": "आपकी पूरी हिस्ट्री",
   "Your full history, not just the last 7 days": "आपकी पूरी हिस्ट्री, सिर्फ़ पिछले 7 दिन नहीं",
   "Your goal weight": "आपका लक्ष्य वज़न",
-  "Your league opens as soon as the server counts this XP.": "सर्वर के यह XP गिनते ही आपकी लीग खुल जाएगी।",
   "Your meal plans will respect these.": "आपके मील प्लान इनका ध्यान रखेंगे।",
   "Your move.": "अब आपकी बारी।",
   "Your muscles are thirsty.": "तुम्हारी मांसपेशियाँ प्यासी हैं।",
@@ -2413,5 +2411,7 @@
   "Energy earned today": "आज मिली ऊर्जा",
   "Energy syncs when you are online": "ऑनलाइन होने पर ऊर्जा सिंक होगी",
   "Daily Energy limit reached": "आज की ऊर्जा सीमा पूरी हो गई",
-  "League XP is the Energy you earn this week.": "लीग XP वही ऊर्जा है जो आप इस हफ्ते कमाते हैं।"
+  "+{n} Energy": "+{n} ऊर्जा",
+  "Your league rank is the Energy you earn this week.": "लीग में आपकी रैंक इस हफ्ते कमाई गई ऊर्जा से तय होती है।",
+  "Your league opens as soon as the server counts this Energy.": "सर्वर के यह ऊर्जा गिनते ही आपकी लीग खुल जाएगी।"
 }

@@ -1271,7 +1271,6 @@
   "Nutrition per 100g": "Nutrición por 100g",
   "Nutrition targets saved": "Objetivos de nutrición guardados",
   "OFF": "APAGADO",
-  "OPEN GRAND CHEST": "ABRIR GRAN COFRE",
   "Obliques": "Oblicuos",
   "Ocean Crosser": "Cruzaocéanos",
   "Off": "Desactivado",
@@ -2195,7 +2194,6 @@
   "Your full history": "Tu historial completo",
   "Your full history, not just the last 7 days": "Tu historial completo, no solo los últimos 7 días",
   "Your goal weight": "Tu peso meta",
-  "Your league opens as soon as the server counts this XP.": "Tu liga se abre en cuanto el servidor cuente este XP.",
   "Your meal plans will respect these.": "Tus planes de comidas los respetarán.",
   "Your move.": "Tu turno.",
   "Your muscles are thirsty.": "Tus músculos tienen sed.",
@@ -2413,5 +2411,7 @@
   "Energy earned today": "Energía ganada hoy",
   "Energy syncs when you are online": "La Energía se sincroniza cuando tengas conexión",
   "Daily Energy limit reached": "Límite diario de Energía alcanzado",
-  "League XP is the Energy you earn this week.": "Los XP de liga son la Energía que ganas esta semana."
+  "+{n} Energy": "+{n} de Energía",
+  "Your league rank is the Energy you earn this week.": "Tu puesto en la liga es la Energía que ganas esta semana.",
+  "Your league opens as soon as the server counts this Energy.": "Tu liga se abre en cuanto el servidor cuente esta Energía."
 }

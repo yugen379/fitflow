@@ -8,7 +8,7 @@ import { Flame } from 'lucide-react';
 import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { sfx } from '../winSfx';
-import { CategoryFlame } from './CategoryFlame';
+import { CategoryFlame, FLAME_ANTICIPATION_MS } from './CategoryFlame';
 import { crestPalette } from './BadgeCrest';
 import { TIER_CHECK } from '../tierArt';
 import { tierForStreak } from '../fittyTier';
@@ -22,9 +22,12 @@ const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
 const LINE = 'rgba(255,255,255,0.10)';
 const POP = SPRING;
-const IGNITE_MS = 550;
-const MASTER_MS = 800;
-const STAMP_MS = 1150;
+// the flame shivers and crouches first (its anticipation), then catches on this beat
+const IGNITE_MS = FLAME_ANTICIPATION_MS;
+const MASTER_MS = IGNITE_MS + 250;
+const STAMP_MS = IGNITE_MS + 600;
+/** Today's circle has stamped and settled: the beat has landed (the stage may move on). */
+const LANDED_MS = STAMP_MS + 450;
 
 
 export const catStreakLine = (kind: CatKind, n: number): string => (
@@ -57,7 +60,7 @@ const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }
   );
 };
 
-export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: boolean }> = ({ data, masterIgnite = false }) => {
+export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: boolean; onLanded?: () => void }> = ({ data, masterIgnite = false, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   const [lit, setLit] = useState(calm);
@@ -70,13 +73,17 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
   const uid = profile?.uid;
   useEffect(() => { if (uid) markCatSeen(uid, data.kind); }, [uid, data.kind]);
 
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
   const timers = useRef<number[]>([]);
   useEffect(() => {
-    if (calm) { void haptic('success'); return; }
+    // a still screen (reduced motion, or settled by a tap) has landed as it appears
+    if (calm) { void haptic('success'); landed.current?.(); return; }
     const at = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
     at(IGNITE_MS, () => { setLit(true); sfxOr('flameIgnite', () => sfx.ignite()); void haptic('heavy'); });
     if (masterIgnite) at(MASTER_MS, () => { setMaster(true); sfx.pop(3); void haptic('medium'); });
     at(STAMP_MS, () => { setStamped(true); sfx.pop(6); void haptic('medium'); });
+    at(LANDED_MS, () => landed.current?.());
     const ids = timers.current;
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [calm, masterIgnite]);
@@ -94,17 +101,18 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
         </motion.div>
       )}
       <CategoryFlame kind={data.kind} streak={data.count} lit={lit} size={180} calm={calm} />
-      <motion.p className="mt-1 font-display font-bold tabular-nums leading-none" style={{ fontSize: 84 }}
+      {/* the count, the line and the week sit above the flame's sparks and embers */}
+      <motion.p className="relative z-10 mt-1 font-display font-bold tabular-nums leading-none" style={{ fontSize: 84 }}
         initial={calm ? false : { opacity: 0, scale: 0.8 }}
         animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
         transition={!calm && lit ? popT(0.42, 0.34) : SPRING}>
         <Odometer from={data.prev} to={data.count} lit={lit} ink={c.bright} />
       </motion.p>
-      <motion.h2 className="mt-3 max-w-sm px-2 text-center font-display text-2xl font-bold" style={{ color: WHITE }}
+      <motion.h2 className="relative z-10 mt-3 max-w-sm px-2 text-center font-display text-2xl font-bold" style={{ color: WHITE }}
         initial={calm ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...POP, delay: calm ? 0 : IGNITE_MS / 1000 + 0.1 }}>
         {catStreakLine(data.kind, data.count)}
       </motion.h2>
-      <div className="mt-7 flex w-full max-w-sm gap-1 px-1" data-testid="cat-week">
+      <div className="relative z-10 mt-7 flex w-full max-w-sm gap-1 px-1" data-testid="cat-week">
         {data.week.map((d, i) => {
           const on = d.state === 'done' && (i !== today || stamped);
           return (

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
@@ -442,6 +442,8 @@ const MASCOT_LAND_MS = 1015;
 const MASCOT_HERO_MS = 1365;
 // the rebound hop leaves the floor at f66 of celebrate (1100 ms), 85 ms after the landing
 const MASCOT_HOP_MS = MASCOT_LAND_MS + 85;
+/** After the hero landing: his follow-through (the arms settle) before the summary may move on. */
+const MASCOT_REST_MS = 450;
 
 /**
  * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
@@ -451,16 +453,25 @@ const MASCOT_HOP_MS = MASCOT_LAND_MS + 85;
  * the app-drawn mascot (the mascot_celebrate scene, same beats) plays instead.
  * Reduced motion shows him standing still.
  */
-const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, streak }) => {
+const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void }> = ({ kind, streak, onLanded }) => {
   const calm = useCalm();
   const skipped = useSkip();
+  // Timing hook for the stage (the summary is a self-playing beat): he is back on his feet,
+  // in his hero pose. Reported once; at once when he only stands (a skip, reduced motion).
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
+  const told = useRef(false);
+  const tell = useCallback(() => { if (!told.current) { told.current = true; landed.current?.(); } }, []);
   const art = useRiveArt(!RIVE_SCREENS.summary);
   const fitty = useRef<RiveAssetHandle | null>(null);
   const tier = tierForStreak(streak);
   const look = tierSuitFilter(tier, 'full', 'dark');
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
-    if (art.mode !== 'rive' || skipped || calm) return;
+    if (skipped || calm) { tell(); return; }
+    // the app-drawn mascot plays the same beats on its own clock
+    if (art.mode === 'fallback') { const id = window.setTimeout(tell, MASCOT_HERO_MS + MASCOT_REST_MS); return () => window.clearTimeout(id); }
+    if (art.mode !== 'rive') return;
     // Start him and his cues on the same frame, one frame after the screen's first paint: a slow
     // first frame would otherwise hold his clock back while the timers ran on, and the thud
     // would come before his feet.
@@ -475,11 +486,12 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
           window.setTimeout(() => { sfx.land(); void haptic('medium'); }, MASCOT_LAND_MS),
           window.setTimeout(() => sfxOr('hop', () => {}), MASCOT_HOP_MS),
           window.setTimeout(() => { sfx.land(true); void haptic('light'); }, MASCOT_HERO_MS),
+          window.setTimeout(tell, MASCOT_HERO_MS + MASCOT_REST_MS),
         ];
       });
     });
     return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); };
-  }, [art.mode, skipped, calm]);
+  }, [art.mode, skipped, calm, tell]);
 
   if (art.mode === 'fallback') {
     return (
@@ -491,13 +503,14 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
     );
   }
   return (
-    // He fills the room above the header, standing on its floor: the 480 x 720 artboard keeps the
-    // top third free for the jump, so the whole arc (crouch, launch, hero V) plays inside the
-    // screen at any height, and he stands as large as that arc allows (phone review, 2026-12-13).
+    // He is the hero: the 480 x 720 artboard runs from the very top of the screen down to just
+    // under the header's top edge (the strip below his feet is empty but for his shadow, so
+    // the header sits over it), which stands him at about 40-45% of the screen's height on a
+    // phone and a tablet alike. The cap keeps the artboard inside the screen's width.
     <div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
       <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={null} {...art.props}
-        className="pointer-events-none absolute bottom-0 left-1/2"
-        style={{ position: 'absolute', height: 'min(100%, 135vw)', aspectRatio: '480 / 720', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+        className="pointer-events-none absolute left-1/2"
+        style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 148vw)', aspectRatio: '480 / 720', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
     </div>
   );
 };
@@ -510,11 +523,11 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number }> = ({ kind, stre
  * A tap-to-skip settles the header and cards (they remount in their final pose) while
  * Fitty stays as he is: his canvas is never remounted.
  */
-export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = (props) => {
+export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
-      <SummaryMascot kind={props.kind} streak={props.streak} />
+      <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} />
       <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} />
     </div>
   );

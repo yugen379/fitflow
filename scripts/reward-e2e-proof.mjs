@@ -10,6 +10,13 @@
 // the .riv state machines (SKIP while no .riv is published), the six real sounds, the
 // Bezier energy flights, tap-anywhere-to-skip, the flame colours, console errors, and
 // frame timing.
+// Since 2026-12-13 (phone review: "too many screens and taps") a flow plays by itself:
+// its summary, streak and badge are beats that move on without a button, the chest pays
+// into the Energy pill by itself, and ONE CONTINUE ends it; the Grand Finale takes two
+// taps (CLAIM REWARDS, CONTINUE). The proof therefore watches the beats from inside the
+// page (every frame), counts the taps it needs, and ends with two extra runs: a CONTROL
+// with the self-playing beats switched off (the one-tap check must FAIL) and a reduced
+// motion run (still one tap, the claim still made once).
 //
 //   node scripts/reward-e2e-proof.mjs          (npm run proof:reward)
 //   RW_DEBUG=1 for step-by-step logging, RW_HEADED=1 to watch it.
@@ -131,7 +138,7 @@ const STUBS = {
 const Q = { workout: 15, meal: 20, steps: 25 };
 export const comboToday = () => 1;
 export const claimFullDay = async () => null;
-export const claimQuestChest = async (_uid, kind) => { await new Promise((r) => setTimeout(r, 250)); window.__rw.points += Q[kind] || 0; (window.__claims ||= []).push(kind); return { awarded: Q[kind] || 0, points: window.__rw.points }; };
+export const claimQuestChest = async (_uid, kind) => { await new Promise((r) => setTimeout(r, window.__questDelay ?? 250)); if (window.__questFail) throw new Error('offline'); window.__rw.points += Q[kind] || 0; (window.__claims ||= []).push(kind); return { awarded: Q[kind] || 0, points: window.__rw.points }; };
 export const claimTrifecta = async () => { await new Promise((r) => setTimeout(r, 500)); window.__rw.points += 200; (window.__claims ||= []).push('trifecta'); return { chest: 100, bonus: 100, points: window.__rw.points, boostUntil: Date.now() + 30 * 60000 }; };
 export const boostActiveUntil = () => 0;
 export const awardXp = async () => null;`,
@@ -166,9 +173,20 @@ const STUB_OF = [
   [/(^|\/)services\/dataService(\.ts)?$/, 'data'],
   [/(^|\/)services\/reviewService(\.ts)?$/, 'review'],
 ];
+// CONTROL: the beats wait for a button again, as before the self-playing flow.
+const CONTROL = { file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'const autoNow = isAutoBeat && !finalBeat && pausedStep !== step;', to: 'const autoNow = false;' };
+let controlOn = false;
+let controlHit = false;
 const plugin = {
   name: 'reward-e2e-proof',
   enforce: 'pre',
+  transform(code, id) {
+    if (!controlOn || !CONTROL.file.test(id.split('?')[0])) return null;
+    const src = code.replace(/\r\n/g, '\n');
+    if (!src.includes(CONTROL.from)) return null;
+    controlHit = true;
+    return src.replace(CONTROL.from, CONTROL.to);
+  },
   resolveId(source, importer) {
     if (source === 'virtual:rw-harness') return '\0rw-harness';
     // a stand-in's own `export * from` reaches the real module
@@ -252,13 +270,134 @@ const INSTRUMENTS = () => {
       return o.apply(this, a);
     };
   }
+  // every tap the run makes, and what it landed on
+  W.__taps = [];
+  W.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('button,[role="button"]') : null;
+    W.__taps.push({ t: performance.now(), step: W.__curStep(), on: b ? (b.getAttribute('data-testid') || b.textContent.trim().slice(0, 24)) : 'background' });
+  }, true);
+  // raw painted colours, as the node side's colorsIn / drawnColorsIn / canvasColorsIn read them
+  W.__rawColors = (s) => {
+    const out = [];
+    document.querySelectorAll(s).forEach((root) => {
+      root.querySelectorAll('*').forEach((el) => {
+        const cs = getComputedStyle(el);
+        if (el instanceof SVGElement) {
+          for (const p of ['fill', 'stroke']) { const v = cs[p]; if (v && !v.startsWith('url') && v !== 'none') out.push(v); }
+          if (el.tagName.toLowerCase() === 'stop') out.push(cs.stopColor || el.getAttribute('stop-color'));
+        } else {
+          out.push(cs.backgroundColor);
+          const bg = cs.backgroundImage; if (bg && bg !== 'none') for (const m of bg.matchAll(/rgba?\([^)]+\)|#[0-9a-f]{3,8}/gi)) out.push(m[0]);
+        }
+      });
+    });
+    return out;
+  };
+  W.__rawDrawn = (s) => {
+    const out = [];
+    document.querySelectorAll(s + ' [data-drawn="playing"] svg').forEach((leaf) => {
+      if (Number(getComputedStyle(leaf).opacity) <= 0.5) return;
+      leaf.querySelectorAll('*').forEach((el) => {
+        const cs = getComputedStyle(el);
+        if (el.tagName.toLowerCase() === 'stop') { if (Number(cs.stopOpacity) > 0.5) out.push(cs.stopColor); return; }
+        for (const p of ['fill', 'stroke']) { const v = cs[p]; if (v && !v.startsWith('url') && v !== 'none') out.push(v); }
+      });
+    });
+    return out;
+  };
+  W.__rawCanvas = (s) => {
+    const cv = document.querySelector(s + ' canvas');
+    if (!cv || !cv.width || !cv.height) return [];
+    const N = 20;
+    const c = document.createElement('canvas'); c.width = N; c.height = N;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(cv, cv.width * 0.2, cv.height * 0.2, cv.width * 0.6, cv.height * 0.6, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data;
+    const out = [];
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) out.push('rgb(' + d[i] + ', ' + d[i + 1] + ', ' + d[i + 2] + ')');
+    return out;
+  };
+  // The beats play by themselves now, so each one is sampled from inside the page, on its
+  // own clock, the moment it has landed (a node-side poll would miss a 2 s beat).
+  W.__stepLog = []; W.__samples = {};
+  const ctaNow = () => {
+    const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+    if (!b) return { present: false, hidden: true };
+    let op = 1;
+    for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+    return { present: true, text: b.textContent.trim(), hidden: b.disabled || op < 0.5, auto: b.getAttribute('data-auto') };
+  };
+  const onBeat = (cur) => {
+    const [kind, step] = cur.split(':');
+    if (kind === 'G' || !step) return;
+    const rec = (W.__samples[kind] ||= {});
+    const still = () => W.__curStep() === cur;
+    if (step === 'summary') {
+      const poll = setInterval(() => {
+        if (!still()) { clearInterval(poll); return; }
+        const f = document.querySelector('[data-rive-name="fitty_rig"][data-rive="playing"] canvas, [data-drawn-name="mascot_celebrate"][data-drawn="playing"]');
+        if (f) { rec.fitty = document.querySelector('[data-testid="win-summary-fitty"]')?.getAttribute('data-art-kind') ?? null; clearInterval(poll); }
+      }, 50);
+      setTimeout(() => { if (still()) rec.ctaSummary = ctaNow(); }, 300);
+      setTimeout(() => { if (still()) rec.odoSummary = W.__odometers('[data-testid="win-summary"]'); }, 1200);
+    }
+    if (step === 'catStreak') {
+      setTimeout(() => {
+        if (!still()) return;
+        rec.flames = ['[data-testid^="cat-flame-"]', '[data-testid="master-ignite"]'].map((sel) => ({ sel, colors: W.__rawColors(sel) }));
+        rec.odoCat = W.__odometers('[data-testid="cat-streak"]');
+        const w = document.querySelector('[data-testid="cat-week"]');
+        rec.tracker = w ? { items: w.children.length, letters: (w.textContent || '').replace(/\s+/g, '') } : null;
+        rec.ctaStreak = ctaNow();
+        // particles behind the words: the flame's layer is under the count and the line
+        const flame = document.querySelector('[data-testid^="cat-flame-"]');
+        const line = document.querySelector('[data-testid="cat-streak"] h2');
+        rec.flameZ = flame && line ? { flame: getComputedStyle(flame).zIndex, line: getComputedStyle(line).zIndex } : null;
+      }, 1300);
+    }
+    if (step === 'badge') {
+      let newAt = 0;
+      const poll = setInterval(() => {
+        if (!still()) { clearInterval(poll); return; }
+        const el = document.querySelector('[data-testid="badge-screen"]');
+        const art = el?.getAttribute('data-art');
+        if (!el || (art !== 'rive' && art !== 'fallback')) return;
+        rec.sheen ||= !!document.querySelector('[data-testid="badge-sheen"]');
+        if (el.getAttribute('data-phase') !== 'new') return;
+        if (!newAt) { newAt = performance.now(); return; }
+        if (performance.now() - newAt < 800) return;
+        clearInterval(poll);
+        const kindOf = el.getAttribute('data-art-kind');
+        const sel = '[data-testid="badge-screen"] [data-testid^="crest-"]';
+        const crest = document.querySelector(sel);
+        let icons = [];
+        if (crest) {
+          const layers = [...crest.querySelectorAll('[data-n^="Icon"]')].filter((l) => l.getAttribute('data-n') !== 'Icon');
+          icons = !layers.length ? ['Icon' + crest.getAttribute('data-testid').slice(6).replace(/^./, (c) => c.toUpperCase())]
+            : layers.filter((l) => [...l.querySelectorAll('svg')].some((v) => Number(getComputedStyle(v).opacity) > 0.5)).map((l) => l.getAttribute('data-n'));
+        }
+        const m = document.querySelector('[data-testid="badge-medal"]');
+        rec.badge = { art, kind: kindOf, raw: kindOf === 'drawn' ? W.__rawDrawn(sel) : art === 'rive' ? W.__rawCanvas(sel) : W.__rawColors(sel), icons,
+          milestone: el.getAttribute('data-milestone'), cta: ctaNow(), sheen: !!rec.sheen || !!document.querySelector('[data-testid="badge-sheen"]'),
+          title: el.querySelector('h2')?.textContent?.trim() ?? null, rest: m ? getComputedStyle(m).transform : null };
+      }, 40);
+    }
+  };
   // per-frame bookkeeping: frame counter, frame times, card reveals, DOM ball positions
   W.__frame = 0; W.__ft = null;
   let last = 0;
+  let lastStep = 'home';
   const tick = (now) => {
     W.__frame += 1;
     if (W.__ft && last) W.__ft.push(now - last);
+    if (last && now - last > 30) (W.__gaps ||= []).push({ t: Math.round(now), d: Math.round(now - last), step: W.__curStep() });
     last = now;
+    const cur = W.__curStep();
+    if (cur !== lastStep) { lastStep = cur; W.__stepLog.push({ t: now, step: cur }); onBeat(cur); }
+    // the quest chest sends its Energy to the pill by itself: track the balls from that frame on
+    if (W.__autoTrack && !W.__trackCanvas && document.querySelector('[data-testid="win-quest-chest"][data-fly="true"]')) {
+      W.__canvasDraws = []; W.__domBalls = []; W.__trackCanvas = true; W.__flyAt = now;
+    }
     const cards = document.querySelector('[data-testid="win-summary-cards"]');
     if (cards) {
       const kind = document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-kind') || '?';
@@ -484,8 +623,8 @@ const frameStats = (deltas) => {
 };
 const startFrames = () => page.evaluate(() => { window.__ft = []; });
 const stopFrames = () => page.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; });
-const flightPaths = async () => {
-  const { draws, dom } = await page.evaluate(() => ({ draws: window.__canvasDraws, dom: window.__domBalls }));
+const flightPaths = async (pg = page) => {
+  const { draws, dom } = await pg.evaluate(() => ({ draws: window.__canvasDraws, dom: window.__domBalls }));
   const paths = new Map();
   // canvas: the i-th draw call of a canvas in each frame is one particle
   const perFrame = new Map();
@@ -513,7 +652,7 @@ const flightPaths = async () => {
 const resetFlights = () => page.evaluate(() => { window.__canvasDraws = []; window.__domBalls = []; window.__trackCanvas = true; });
 const stopFlights = () => page.evaluate(() => { window.__trackCanvas = false; });
 /** The top-right Energy meter: a test id if there is one, else a number at the top right. */
-const meterValue = () => page.evaluate(() => {
+const meterValue = (pg = page) => pg.evaluate(() => {
   const byId = document.querySelector('[data-testid*="energy-meter"],[data-testid*="energy-pill"],[data-testid*="energy-counter"],[data-testid*="meter"]');
   const valueOf = (e) => (e.querySelector('.sr-only')?.textContent ?? e.textContent ?? '');
   const pick = byId ? [byId] : [...document.querySelectorAll('[data-testid="fitty-victory"] .sr-only,[data-testid="grand-finale"] .sr-only')].map((e) => e.parentElement).filter((e) => {
@@ -536,131 +675,162 @@ const flameSamples = [];
 const flameFrom = new Map();
 const sampleFlames = async () => { for (const sel of ['[data-testid^="cat-flame-"]', '[data-testid="master-ignite"]', '[data-testid="grand-super-flame"]']) for (const c of await colorsIn(page, sel)) { flameSamples.push(c); flameFrom.set(c, sel); } };
 const soundsOnDisk = Object.fromEntries(SOUNDS.map((n) => [n, existsSync(`public/sounds/${n}.mp3`) ? statSync(`public/sounds/${n}.mp3`).size : 0]));
+const tapsNow = (pg = page) => pg.evaluate(() => window.__taps.length);
+const perfNow = (pg = page) => pg.evaluate(() => performance.now());
 
 /**
- * Plays one activity flow to its end. Records every step seen; on request, taps the
- * background on a step to test tap-to-skip; measures the stat-card stagger and frames.
+ * Plays one activity flow to its end, tapping only when the flow shows a button (the fewest
+ * taps it allows). The beats are logged and sampled inside the page (INSTRUMENTS). On
+ * request, taps the background on a beat to test tap-to-hurry; measures frames.
  */
-const runFlow = async (kind, { skipOn = null, frames = false } = {}) => {
-  const seen = [];
-  const res = { kind, seen, skip: null, frames: null, flights: [], meter: [], badge: null, cats: null, odometer: {}, tracker: null };
+const runFlow = async (kind, { skipOn = null, frames = false, pg = page } = {}) => {
+  const res = { kind, seen: [], beats: [], skip: null, frames: null, flights: [], meter: [], closed: false, taps: 0, tapped: [], testTaps: 0 };
   const t0 = Date.now();
-  await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 20000 }).catch(() => {});
-  if (frames) await startFrames();
-  let lastStep = null; let stuck = 0;
-  while (Date.now() - t0 < 90000) {
-    const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step', { timeout: 1000 }).catch(() => null);
-    if (step === null) { if (lastStep !== null) break; await sleep(200); continue; }
-    if (step !== lastStep) {
-      seen.push(step); lastStep = step; stuck = 0;
-      dbg(kind, 'step', step);
-      if (step === 'summary') {
-        if (skipOn === 'summary') {
-          const before = await ctaState(false);
-          const pt = await backgroundPoint('[data-testid="fitty-victory"]');
-          if (pt) await page.mouse.click(pt.x, pt.y);
-          await sleep(150);
-          const after = await ctaState(false);
-          const cards1 = await page.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
-          await sleep(700);
-          const cards2 = await page.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
-          res.skip = { step, pt, before, after, settled: cards1.length > 0 && cards1.join() === cards2.join() && cards1.every((c) => Number(c.split('|')[0]) > 0.95) };
-        } else {
-          await sleep(1800);
-        }
-        if (frames) res.frames = frameStats(await stopFrames());
-        res.odometer.summary = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="win-summary"]');
-        // Fitty is the bendable rig (fitty_rig.riv); the drawn mascot_celebrate scene is his fallback.
-        // Stay on the summary until one of them is on screen, so the run proves which one plays.
-        // CONTINUE itself never waits for him.
-        res.fitty = await page.waitForSelector('[data-rive-name="fitty_rig"][data-rive="playing"] canvas, [data-drawn-name="mascot_celebrate"][data-drawn="playing"]', { timeout: 9000 })
-          .then(() => page.getAttribute('[data-testid="win-summary-fitty"]', 'data-art-kind')).catch(() => 'not seen');
-        await sleep(900); // his celebrate jump
-      }
-      if (step === 'catStreak') {
-        await sleep(1400);
-        await sampleFlames();
-        res.odometer.catStreak = await page.evaluate((sel) => window.__odometers(sel), '[data-testid="cat-streak"]');
-        res.tracker = await page.evaluate(() => {
-          const w = document.querySelector('[data-testid="cat-week"]');
-          if (!w) return null;
-          const txt = (w.textContent || '').replace(/\s+/g, '');
-          return { items: w.children.length, letters: txt, todayDone: !!w.querySelector('[data-today="true"][data-done="true"],[data-state="done"]:last-child,[data-testid*="check"]') };
-        });
-      }
-      if (step === 'badge') {
-        // the beats start when the crest is on screen (after Rive's splash); a milestone cracks the old shell first
-        const art = await artReady(page, '[data-testid="badge-screen"]');
-        await sleep(2200);
-        const kind = await artKind(page, '[data-testid="badge-screen"]');
-        const colors = kind === 'drawn'
-          ? await drawnColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
-          : art === 'rive'
-            ? await canvasColorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]')
-            : await colorsIn(page, '[data-testid="badge-screen"] [data-testid^="crest-"]');
-        const classes = {}; for (const c of colors) { const k = classOf(c); classes[k] = (classes[k] || 0) + 1; }
-        const cta = await ctaState(false);
-        // which category icon the crest shows: the drawn scene's icon layer, or the SVG crest's own kind
-        const icons = await page.evaluate(() => {
-          const crest = document.querySelector('[data-testid="badge-screen"] [data-testid^="crest-"]');
-          if (!crest) return [];
-          const layers = [...crest.querySelectorAll('[data-n^="Icon"]')].filter((l) => l.getAttribute('data-n') !== 'Icon');
-          if (!layers.length) return [`Icon${crest.getAttribute('data-testid').slice(6).replace(/^./, (c) => c.toUpperCase())}`];
-          return layers.filter((l) => [...l.querySelectorAll('svg')].some((v) => Number(getComputedStyle(v).opacity) > 0.5)).map((l) => l.getAttribute('data-n'));
-        });
-        res.badge = { art, kind, colors: [...new Set(colors)], classes, icons, cta: cta.text, milestone: await page.getAttribute('[data-testid="badge-screen"]', 'data-milestone').catch(() => null) };
-      }
-      if (step === 'quest') {
-        res.meter.push({ at: 'quest-start', m: await meterValue() });
-        if (skipOn === 'quest') {
-          const before = await ctaState(false);
-          const pt = await backgroundPoint('[data-testid="fitty-victory"]');
-          if (pt) await page.mouse.click(pt.x, pt.y);
-          await sleep(200);
-          res.skip = { step, pt, before, after: await ctaState(false), settled: true };
-        }
-        if (frames) await startFrames();
-      }
+  const tapsFrom = await tapsNow(pg);
+  await pg.waitForSelector('[data-testid="fitty-victory"]', { timeout: 20000 }).catch(() => {});
+  if (frames) await pg.evaluate(() => { window.__ft = []; });
+  const cta = () => pg.evaluate(() => {
+    const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+    if (!b) return { present: false };
+    const r = b.getBoundingClientRect();
+    let op = 1;
+    for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+    return { present: true, text: b.textContent.trim(), usable: !b.disabled && op > 0.9 && r.bottom <= innerHeight + 2 && r.top >= 0 && r.height > 30, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const bgPoint = () => pg.evaluate(() => {
+    const root = document.querySelector('[data-testid="fitty-victory"]');
+    if (!root) return null;
+    const r = root.getBoundingClientRect();
+    for (const [fx, fy] of [[0.06, 0.5], [0.94, 0.5], [0.06, 0.3], [0.94, 0.3], [0.5, 0.16], [0.06, 0.7]]) {
+      const x = r.left + r.width * fx; const y = r.top + r.height * fy;
+      const el = document.elementFromPoint(x, y);
+      if (el && root.contains(el) && !el.closest('button,a,[role="button"]')) return { x, y };
     }
-    // drive on
-    if (step === 'clip') { await sleep(500); stuck += 1; if (stuck > 30) { await clickCta(false, 2000); } continue; }
-    if (step === 'quest') {
-      const s = await ctaState(false);
-      if (!s.usable) { await sleep(150); stuck += 1; if (stuck > 120) break; continue; }
-      const label = s.text;
-      if (/claim|continue/i.test(label) && !/tap/i.test(label)) {
-        await resetFlights();
-        await clickCta(false);
-        for (let i = 0; i < 30; i += 1) { await sleep(150); res.meter.push({ at: `fly${i}`, m: await meterValue() }); if (!(await page.$('[data-testid="fitty-victory"]'))) break; }
-        await stopFlights();
-        res.flights = await flightPaths();
-        if (frames) res.frames = { ...(res.frames || {}), chest: frameStats(await stopFrames()) };
+    return null;
+  });
+  let lastStep = null; let framesOpen = frames; let questAt = 0; let tracking = false; let summaryAt = 0;
+  while (Date.now() - t0 < 90000) {
+    const step = await pg.getAttribute('[data-testid="fitty-victory"]', 'data-step', { timeout: 500 }).catch(() => null);
+    if (step === null) { if (lastStep !== null) break; await sleep(100); continue; }
+    if (step !== lastStep) {
+      dbg(kind, 'step', step);
+      // the summary's frames: from the flow's first frame until the summary has moved on
+      if (lastStep === 'summary' && framesOpen) { framesOpen = false; res.frames = frameStats(await pg.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; })); }
+      lastStep = step;
+      if (step === 'summary') summaryAt = Date.now();
+      if (step === 'summary' && skipOn === 'summary') {
+        await sleep(450); // some of it has played: the cards are still on their way in
+        const pt = await bgPoint();
+        const before = await pg.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => Number(getComputedStyle(c).opacity)));
+        const tapAt = await perfNow(pg);
+        if (pt) { await pg.mouse.click(pt.x, pt.y); res.testTaps += 1; }
+        await sleep(120);
+        const cards = await pg.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
+        const still = (await pg.getAttribute('[data-testid="fitty-victory"]', 'data-step').catch(() => null)) === 'summary';
+        // it moves on by itself shortly after, with no button
+        let movedMs = null;
+        for (let i = 0; i < 40 && movedMs === null; i += 1) {
+          await sleep(50);
+          const now = await pg.evaluate(() => window.__stepLog[window.__stepLog.length - 1]);
+          if (!/:summary$/.test(now.step)) movedMs = Math.round(now.t - tapAt);
+        }
+        res.skip = { step, pt, before, settled: still && cards.length === 3 && cards.every((c) => Number(c.split('|')[0]) > 0.95 && !/\u2026/.test(c)), movedMs };
         continue;
       }
-      await clickCta(false); await sleep(450);
-      continue;
+      if (step === 'quest') {
+        questAt = await perfNow(pg);
+        res.meter.push({ at: 'quest-start', m: await meterValue(pg) });
+        await pg.evaluate(() => { window.__trackCanvas = false; window.__autoTrack = true; window.__flyAt = null; });
+        tracking = true;
+        if (frames) await pg.evaluate(() => { window.__ft = []; });
+        if (skipOn === 'quest') {
+          await sleep(400);
+          const pt = await bgPoint();
+          const tapAt = await perfNow(pg);
+          if (pt) { await pg.mouse.click(pt.x, pt.y); res.testTaps += 1; }
+          res.skip = { step, pt, tapAt, openMs: null, usableMs: null };
+          for (let i = 0; i < 20 && res.skip.openMs === null; i += 1) {
+            if (await pg.evaluate(() => document.querySelector('[data-testid="win-chest"]')?.getAttribute('data-open') === 'true')) res.skip.openMs = Math.round((await perfNow(pg)) - tapAt);
+            else await sleep(25);
+          }
+        }
+      }
     }
-    const clicked = await clickCta(false, 8000);
-    if (!clicked) { stuck += 1; if (stuck > 3) break; }
-    await sleep(650);
+    // while the summary's cards cascade the page is left alone (the cascade is timed per frame)
+    if (step === 'summary' && Date.now() - summaryAt < 1500) { await sleep(150); continue; }
+    const c = await cta();
+    if (step === 'quest') {
+      res.meter.push({ at: 'fly', m: await meterValue(pg) });
+      if (!c.usable) { await sleep(120); continue; }
+      // CONTINUE is up: every ball has landed in the pill
+      const now = await perfNow(pg);
+      res.questMs = Math.round(now - questAt);
+      if (res.skip?.step === 'quest') res.skip.usableMs = Math.round(now - res.skip.tapAt);
+      if (tracking) { tracking = false; res.flewAt = await pg.evaluate(() => { window.__trackCanvas = false; window.__autoTrack = false; return window.__flyAt; }); res.flights = await flightPaths(pg); }
+      if (frames) res.frames = { ...(res.frames || {}), chest: frameStats(await pg.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; })) };
+      res.meter.push({ at: 'landed', m: await meterValue(pg) });
+    }
+    // a button is up: the flow waits for the user here (the jump's own button is optional, it plays through)
+    if (c.usable && step !== 'clip') { res.tapped.push(`${step} "${c.text}"`); await pg.mouse.click(c.x, c.y); await sleep(700); continue; }
+    await sleep(100);
   }
-  res.cats = await page.evaluate((k) => window.__cardReveal[k] || null, kind);
-  res.closed = !(await page.$('[data-testid="fitty-victory"]'));
+  res.closed = !(await pg.$('[data-testid="fitty-victory"]'));
+  // this flow's beats: the last unbroken run of this kind in the page's own beat log (the flow
+  // may have opened before this function was called)
+  const all = await pg.evaluate(() => window.__stepLog);
+  let end = all.length - 1;
+  while (end >= 0 && !all[end].step.startsWith(`${kind}:`)) end -= 1;
+  let start = end;
+  while (start > 0 && all[start - 1].step.startsWith(`${kind}:`)) start -= 1;
+  res.beats = end < 0 ? [] : all.slice(start, end + 1).map((e, i) => {
+    const next = all[start + i + 1];
+    return { step: e.step.split(':')[1], ms: next ? Math.round(next.t - e.t) : null };
+  });
+  res.seen = res.beats.map((b) => b.step);
+  res.taps = (await tapsNow(pg)) - tapsFrom - res.testTaps;
+  res.samples = await pg.evaluate((k) => window.__samples[k] || {}, kind);
+  for (const f of res.samples.flames ?? []) for (const c of f.colors.map(toHex).filter(Boolean)) { flameSamples.push(c); flameFrom.set(c, f.sel); }
+  if (res.samples.badge) {
+    const colors = res.samples.badge.raw.map(toHex).filter(Boolean);
+    const classes = {}; for (const c of colors) { const k = classOf(c); classes[k] = (classes[k] || 0) + 1; }
+    res.badge = { ...res.samples.badge, colors: [...new Set(colors)], classes };
+  }
+  res.cats = await pg.evaluate((k) => window.__cardReveal[k] || null, kind);
+  res.fitty = res.samples.fitty ?? 'not seen';
+  // a frame that took over 100 ms while the cards were arriving (see the cascade check)
+  res.hitch = res.cats ? await pg.evaluate(({ k, a, b }) => (window.__gaps || []).filter((x) => x.step === `${k}:summary` && x.t >= a && x.t <= b + 60 && x.d > 100), { k: kind, a: res.cats.seenAt, b: Math.max(...res.cats.at.filter((x) => x != null), res.cats.seenAt + 1200) }) : [];
+  dbg(kind, JSON.stringify({ beats: res.beats, taps: res.taps, tapped: res.tapped, questMs: res.questMs, skip: res.skip }));
   return res;
 };
 
+const beatMs = (r, step) => r.beats.find((b) => b.step === step)?.ms ?? null;
+let hitchSkipped = false; // allowed once a page: the first full play only
 const reportFlow = (r, label) => {
   const flow = r.seen.filter((s) => s !== 'clip');
-  check(`${label}: screens 1-4 run in order (summary > category streak > badge > quest chest)`, flow.join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > ') || 'nothing');
+  check(`${label}: beats 1-4 run in order (summary > category streak > badge > quest chest)`, flow.join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > ') || 'nothing');
+  // the taps
+  check(`${label}: ONE tap finishes the flow: the final CONTINUE, after the chest has paid`, r.taps === 1 && r.tapped.length === 1 && /^quest "continue"$/i.test(r.tapped[0]), `${r.taps} tap(s): ${r.tapped.join(' ; ') || 'none'}`);
+  const auto = ['summary', 'catStreak', 'badge'];
+  const hidden = [r.samples.ctaSummary, r.samples.ctaStreak, r.samples.badge?.cta];
+  check(`${label}: summary, streak and badge play and move on by themselves (no button on them)`, hidden.every((c) => c && c.hidden) && auto.every((b) => beatMs(r, b) !== null),
+    `buttons hidden: ${hidden.map((c) => (c ? c.hidden : 'not sampled')).join(', ')}`);
+  const slow = auto.filter((b) => r.skip?.step !== b && (beatMs(r, b) < 1500 || beatMs(r, b) > 4500));
+  check(`${label}: each self-playing beat lands and holds (1.5-4.5 s), then moves on`, slow.length === 0, r.beats.map((b) => `${b.step} ${b.ms === null ? '-' : (b.ms / 1000).toFixed(1)} s`).join(', '));
   // stagger
   const at = r.cats?.at ?? [];
   const gaps = at.slice(1).map((t, i) => (t != null && at[i] != null ? Math.round(t - at[i]) : null));
   check(`${label}: 3 stat cards`, at.length === 3, `cards ${at.length}`);
-  if (r.skip?.step === 'summary') skip(`${label}: stat cards cascade ~90 ms apart`, 'this run skipped the summary on purpose (tap-to-skip test)');
+  if (r.skip?.step === 'summary') skip(`${label}: stat cards cascade ~90 ms apart`, 'this run hurried the summary on purpose (tap-to-hurry test)');
+  // The first full play of Fitty's jump in a page links Rive's GL shaders once (one frame of 100-160 ms, about
+  // 0.8 s in; the workout run above hurries past it, so it lands here). The cards are timed per frame, so
+  // that one frame hides their gap; the cascade is then judged on the missions after it.
+  else if (r.hitch?.length && !hitchSkipped) { hitchSkipped = true; skip(`${label}: stat cards cascade ~90 ms apart`, `one ${r.hitch[0].d} ms frame (Rive's first shader link) fell inside the cascade; judged on the next mission`); }
   else check(`${label}: stat cards cascade ~90 ms apart (60-140 ms), never together`, gaps.length === 2 && gaps.every((g) => g != null && g >= 60 && g <= 140), `gaps ${JSON.stringify(gaps)}`);
-  check(`${label}: summary numbers use an odometer roller`, (r.odometer.summary ?? 0) > 0, `odometer els ${r.odometer.summary ?? 0}`);
-  check(`${label}: category streak rolls on an odometer`, (r.odometer.catStreak ?? 0) > 0, `odometer els ${r.odometer.catStreak ?? 0}`);
-  check(`${label}: 7-day tracker (M T W T F S S) is on the category streak screen`, !!r.tracker && r.tracker.items >= 7, JSON.stringify(r.tracker));
+  if (r.skip?.step === 'summary') skip(`${label}: summary numbers use an odometer roller`, 'the hurried summary shows its settled numbers');
+  else check(`${label}: summary numbers use an odometer roller`, (r.samples.odoSummary ?? 0) > 0, `odometer els ${r.samples.odoSummary ?? 0}`);
+  check(`${label}: category streak rolls on an odometer`, (r.samples.odoCat ?? 0) > 0, `odometer els ${r.samples.odoCat ?? 0}`);
+  check(`${label}: 7-day tracker (M T W T F S S) is on the category streak beat`, !!r.samples.tracker && r.samples.tracker.items >= 7, JSON.stringify(r.samples.tracker));
+  check(`${label}: the flame's sparks and embers sit behind the count and the line`, !!r.samples.flameZ && Number(r.samples.flameZ.line) > Number(r.samples.flameZ.flame), JSON.stringify(r.samples.flameZ));
   // badge
   const want = MEDAL_FOR(CAT_COUNT[r.kind]);
   const cls = r.badge?.classes ?? {};
@@ -669,15 +839,16 @@ const reportFlow = (r, label) => {
   const medalOk = exact ? wearsMedal(r.badge?.colors ?? [], want) : want === 'diamond' ? (cls.silver > 0 || cls.other > 0) && !cls.violet : (cls[want] ?? 0) >= 2;
   check(`${label}: badge wears the ${want} medal colour (streak ${CAT_COUNT[r.kind]})`, medalOk, `${JSON.stringify(cls)} ${(r.badge?.colors ?? []).slice(0, 8).join(' ')}`);
   check(`${label}: badge wears the ${r.kind} icon, and only that one`, (r.badge?.icons ?? []).join() === ICON_FOR[r.kind], (r.badge?.icons ?? []).join(' ') || 'none');
-  check(`${label}: badge button reads EQUIP & CONTINUE`, /equip\s*&\s*continue/i.test(r.badge?.cta ?? ''), r.badge?.cta ?? 'none');
+  check(`${label}: badge is named ("... BADGE UNLOCKED!")`, /BADGE UNLOCKED!/i.test(r.badge?.title ?? ''), r.badge?.title ?? 'none');
+  check(`${label}: the medal has its own motion: it drops in, and a band of light sweeps it after the clang`, !!r.badge?.sheen, `sheen ${r.badge?.sheen}`);
   // flights + meter
   const best = r.flights[0];
-  check(`${label}: energy balls fly from the chest (a moving ball was drawn)`, !!best, `${r.flights.length} paths`);
+  check(`${label}: energy balls fly from the chest by themselves (a moving ball was drawn, no tap)`, !!best, `${r.flights.length} paths`);
   check(`${label}: ...along a curved (Bezier) arc, not a straight line`, !!best && best.dev > 15, best ? `max deviation ${best.dev}px over ${best.len}px` : 'no path');
   const m0 = r.meter.find((x) => x.m)?.m; const m1 = [...r.meter].reverse().find((x) => x.m)?.m;
   check(`${label}: ...into the top-right Energy meter`, !!best && !!m0 && Math.hypot(best.endX - m0.x, best.endY - m0.y) < 70, best && m0 ? `ball ends ${best.endX},${best.endY}; meter ${m0.x},${m0.y}` : `meter ${JSON.stringify(m0)}`);
-  check(`${label}: the meter value goes up as they land`, !!m0 && !!m1 && m1.value > m0.value, `${m0?.value} -> ${m1?.value}`);
-  check(`${label}: the flow closes after the chest`, r.closed);
+  check(`${label}: the meter value goes up as they land, before CONTINUE shows`, !!m0 && !!m1 && m1.value > m0.value, `${m0?.value} -> ${m1?.value}`);
+  check(`${label}: the flow closes on that one CONTINUE`, r.closed);
 };
 
 // ════════════════════════════════════════════════════════════════════════
@@ -685,10 +856,9 @@ section('Mission 1: workout 1/1');
 await page.evaluate(() => window.__do.workout());
 const w = await runFlow('workout', { skipOn: 'summary', frames: true });
 reportFlow(w, 'workout');
-check('tap-anywhere-to-skip (summary): the background tap hit the stage, not a button', !!w.skip?.pt, JSON.stringify(w.skip?.pt));
-check('tap-anywhere-to-skip (summary): CONTINUE is usable within 150 ms of the tap', !!w.skip?.after?.usable, `before ${JSON.stringify(w.skip?.before)} after ${JSON.stringify(w.skip?.after)}`);
-check('tap-anywhere-to-skip (summary): the cards are at their settled state at once', !!w.skip?.settled);
-check('...and the skip is real: CONTINUE was not usable yet before the tap', w.skip?.before?.usable === false, JSON.stringify(w.skip?.before));
+check('tap-anywhere-to-hurry (summary): the background tap hit the stage, not a button', !!w.skip?.pt, JSON.stringify(w.skip?.pt));
+check('tap-anywhere-to-hurry (summary): the cards are at their settled state at once (they were still arriving)', !!w.skip?.settled && (w.skip?.before ?? []).some((o) => o < 0.95), `before ${JSON.stringify(w.skip?.before)}`);
+check('tap-anywhere-to-hurry (summary): the beat then moves on by itself within 1 s, its settled pose seen first (>= 300 ms)', w.skip?.movedMs >= 300 && w.skip?.movedMs <= 1000, `${w.skip?.movedMs} ms after the tap`);
 check('Screen 5: back on Home after mission 1 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
 check('Screen 5: Home shows the workout done crest', await page.evaluate(() => document.querySelectorAll('[data-testid="rw-home"] [data-testid="mission-badge"]').length >= 1));
 
@@ -703,11 +873,11 @@ const quiet2 = await noRewardOnScreen(4500);
 check('meal 2 of 3: no reward screen and no chest', quiet2.length === 0, quiet2.join(', ') || 'quiet');
 for (let i = 0; i < 12 && (await stepNow()) !== 'home'; i += 1) { await page.locator('[data-testid="log-chest"] button').last().click({ timeout: 1500 }).catch(() => {}); await sleep(600); }
 await page.evaluate(() => window.__do.meal(3));
-await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 15000 }).catch(() => {});
 check('meal 3 of 3: the meal flow starts', !!(await page.$('[data-testid="fitty-victory"][data-kind="meal"]')), await stepNow());
 const m = await runFlow('meal', { skipOn: 'quest' });
 reportFlow(m, 'meal');
-check('tap-anywhere-to-skip (quest chest): CONTINUE/claim is usable within 200 ms', !!m.skip?.after?.usable, `before ${JSON.stringify(m.skip?.before)} after ${JSON.stringify(m.skip?.after)}`);
+check('tap-anywhere-to-hurry (quest chest): the chest opens within 300 ms of the tap', m.skip?.openMs !== null && m.skip?.openMs <= 300, `${m.skip?.openMs} ms`);
+check('tap-anywhere-to-hurry (quest chest): the Energy still flies to the pill, then CONTINUE is usable (within 3 s)', m.skip?.usableMs !== null && m.skip?.usableMs <= 3000 && m.flights.length > 0, `${m.skip?.usableMs} ms, ${m.flights.length} paths`);
 check('Screen 5: back on Home after mission 2 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
 
 section('Mission 3: steps (partial must stay quiet), then the goal');
@@ -719,6 +889,8 @@ await page.waitForSelector('[data-testid="fitty-victory"]', { timeout: 20000 }).
 check('steps 8,500 / 8,000: the steps flow starts (from Home\'s own goal watcher)', !!(await page.$('[data-testid="fitty-victory"][data-kind="steps"]')), await stepNow());
 const s = await runFlow('steps', { frames: true });
 reportFlow(s, 'steps');
+check('...and the hurry is real: untapped, the summary holds at least 0.8 s longer', beatMs(s, 'summary') - beatMs(w, 'summary') >= 800, `hurried ${beatMs(w, 'summary')} ms, untapped ${beatMs(s, 'summary')} ms`);
+check('...and the chest hurry is real: untapped, CONTINUE comes at least 0.8 s later', s.questMs - (m.questMs ?? 0) >= 800, `hurried ${m.questMs} ms, untapped ${s.questMs} ms`);
 check('frame timing, steps summary: p95 <= 16.7 ms', s.frames?.p95 <= 16.7, JSON.stringify(s.frames));
 check('frame timing, workout summary: p95 <= 16.7 ms', w.frames?.p95 <= 16.7, JSON.stringify(w.frames));
 
@@ -731,11 +903,14 @@ if (await page.$('[data-testid="grand-finale"]')) {
   // G1
   await page.waitForSelector('[data-testid="grand-finale"][data-step="lockup"]', { timeout: 5000 }).catch(() => {});
   grand.seen.push('lockup');
-  const g1before = await ctaState(true);
+  const g1at = Date.now();
+  const tapsG = await tapsNow();
+  await sleep(1300); // the badges have snapped into the crown
+  const g1cta = await ctaState(true);
+  // a tap anywhere hurries the lockup: it settles, then moves into the chest
   const pt = await backgroundPoint('[data-testid="grand-finale"]');
   if (pt) await page.mouse.click(pt.x, pt.y);
   await sleep(150);
-  const g1after = await ctaState(true);
   const g1 = await page.evaluate(() => ({
     title: document.querySelector('[data-testid="grand-finale"] h2')?.textContent?.trim(),
     crests: [...document.querySelectorAll('[data-testid="grand-lockup"] [data-testid^="crest-"]')].map((e) => e.getAttribute('data-testid')),
@@ -745,20 +920,17 @@ if (await page.$('[data-testid="grand-finale"]')) {
   check('G1: "ALL DAILY MISSIONS COMPLETE!"', g1.title === 'ALL DAILY MISSIONS COMPLETE!', g1.title);
   check('G1: three category badges plus the Trifecta Crown Shield', ['crest-workout', 'crest-meal', 'crest-steps', 'crest-trifecta'].every((c) => g1.crests.includes(c)), g1.crests.join(' '));
   check('G1: the Master flame is in its completed (Super) state', g1.flame);
-  check('G1: tap-anywhere-to-skip unlocks OPEN GRAND CHEST at once', g1after.usable && /open grand chest/i.test(g1after.text ?? ''), `before ${JSON.stringify(g1before)} after ${JSON.stringify(g1after)}`);
-  check('G1: ...and that skip is real (the button was still on its way)', g1before.usable === false, JSON.stringify(g1before));
+  check('G1: no button: the lockup plays by itself', !g1cta.present, JSON.stringify(g1cta));
+  const g1moved = await page.waitForSelector('[data-testid="grand-finale"][data-step="chest"]', { timeout: 8000 }).then(() => Date.now() - g1at, () => null);
+  check('G1: tap-anywhere-to-hurry moves it into the Grand Chest, with no button (before its own 4.3 s are up)', g1moved !== null && g1moved < 3200, `${g1moved} ms`);
   // G2
-  await clickCta(true);
   await page.waitForSelector('[data-testid="grand-finale"][data-step="chest"]', { timeout: 6000 }).catch(() => {});
   grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
   await startFrames();
   const meterG0 = await meterValue();
-  // the chest drops (after Rive's splash), then is tapped open (or opens by itself)
+  // the chest drops (after Rive's splash) and opens by itself (a tap on it only opens it sooner)
   grand.art = await artReady(page, '[data-testid="grand-chest"]');
   grand.kind = await artKind(page, '[data-testid="grand-chest"]');
-  await page.waitForSelector('[data-testid="grand-chest"][data-phase="ready"]', { timeout: 6000 }).catch(() => {});
-  await sleep(300);
-  await page.locator('[data-testid="grand-chest"]').click({ timeout: 2000 }).catch(() => {});
   let g2 = null;
   for (let i = 0; i < 40; i += 1) {
     const st = await ctaState(true);
@@ -800,10 +972,14 @@ if (await page.$('[data-testid="grand-finale"]')) {
   check('G3: "2x XP BOOST ACTIVATED!" with 30 minutes of double XP', /2x XP BOOST ACTIVATED!/.test(g3) && /30/.test(g3), g3.slice(0, 120));
   const boostColors = await colorsIn(page, '[data-testid="grand-boost"]');
   check('G3: the boost bottle is lime/gold, no purple', !boostColors.some((c) => classOf(c) === 'violet'), [...new Set(boostColors)].slice(0, 8).join(' '));
-  await sleep(900);
-  await clickCta(true);
+  const g3cta = await ctaState(true);
+  check('G3: no button: the boost plays by itself', !g3cta.present, JSON.stringify(g3cta));
   // G4
-  await page.waitForSelector('[data-testid="grand-finale"][data-step="league"]', { timeout: 6000 }).catch(() => {});
+  const g3log = () => page.evaluate(() => window.__stepLog.filter((e) => e.step === 'G:boost' || e.step === 'G:league'));
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="league"]', { timeout: 8000 }).catch(() => {});
+  const g3beat = await g3log();
+  const boostMs = g3beat.length === 2 ? Math.round(g3beat[1].t - g3beat[0].t) : null;
+  check('G3: ...holds long enough to read (2-4 s), then moves on to the league by itself', boostMs !== null && boostMs >= 2000 && boostMs <= 4000, `${boostMs} ms`);
   grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
   const myRow = () => page.evaluate(() => {
     const you = [...document.querySelectorAll('[data-testid="grand-league"] span')].find((e) => e.children.length === 0 && (e.textContent || '').trim() === 'You');
@@ -817,7 +993,8 @@ if (await page.$('[data-testid="grand-finale"]')) {
   const g4 = await page.evaluate(() => ({ text: document.querySelector('[data-testid="grand-league"]')?.textContent ?? '', line: !!document.querySelector('[data-testid="grand-promotion-line"]') }));
   const chime = (await page.evaluate(() => window.__sfx)).some((x) => x.step === 'G:league');
   check('G4: the league board with the PROMOTION ZONE line', g4.line && /PROMOTION ZONE/i.test(g4.text), g4.line ? 'line' : 'no line');
-  check('G4: +100 Bonus XP', /\+\s*100/.test(g4.text), g4.text.slice(0, 100));
+  check('G4: +100 Bonus, counted as Energy like the chest that paid it (no second currency name)', /\+\s*100/.test(g4.text) && /\+200/.test(g4.text) && /Energy/.test(g4.text) && !/XP/.test(g4.text), g4.text.slice(0, 160));
+  check('G4: says what the league ranks, in one short line', /Your league rank is the Energy you earn this week\./.test(g4.text), g4.text.slice(0, 200));
   check('G4: the user\'s row climbs past competitors', y0 != null && y1 != null && y1 < y0 - 20, `${y0} -> ${y1}`);
   check('G4: a chime plays on the league screen', chime);
   await clickCta(true);
@@ -829,6 +1006,8 @@ if (await page.$('[data-testid="grand-finale"]')) {
     crests: document.querySelectorAll('[data-testid="rw-home"] [data-testid="mission-badge"]').length,
   }));
   check('G1-G4 ran in order', grand.seen.join(' > ') === 'lockup > chest > boost > league', grand.seen.join(' > '));
+  const gTaps = (await page.evaluate((n) => window.__taps.slice(n), tapsG)).filter((x) => x.on !== 'background');
+  check('the whole Grand Finale takes TWO taps: CLAIM REWARDS, then CONTINUE', gTaps.length === 2 && gTaps.every((x) => x.on === 'grand-cta') && gTaps[0].step === 'G:chest' && gTaps[1].step === 'G:league', gTaps.map((x) => `${x.step} ${x.on}`).join(' ; '));
   check('G5: back on the Perfect Day Home', (await stepNow()) === 'home', await stepNow());
   check(`G5: footer banner reads exactly "${BANNER}"`, g5.banner === BANNER, g5.banner ?? 'none');
   check('G5: all three missions show their done crest', g5.crests >= 3, `${g5.crests}`);
@@ -898,6 +1077,63 @@ if (httpErr.length) console.log(`  ${C.d}failed requests: ${[...new Set(httpErr)
 check('zero console errors across the whole day', errs.length === 0, errs.length ? `${errs.length}: ${errs.slice(0, 3).join(' | ').slice(0, 300)}` : 'none');
 check('every server reward was claimed once (15, 20, 25, Grand Chest)', await page.evaluate(() => (window.__claims || []).join(',')) === 'workout,meal,steps,trifecta',
   await page.evaluate(() => (window.__claims || []).join(',')));
+
+// ════════════════════════════════════════════════════════════════════════
+section('Taps: reduced motion, and the CONTROL');
+/** A fresh day in its own page: one workout flow (a later win's quick jump, not the 10 s clip). */
+const soloRun = async (reduce, quest = {}) => {
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: reduce ? 'reduce' : 'no-preference' });
+  await c2.addInitScript(INSTRUMENTS);
+  const pg = await c2.newPage();
+  const errs = [];
+  pg.on('pageerror', (e) => errs.push(e.message));
+  await pg.goto(`${base}/rw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await pg.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  await pg.waitForSelector('[data-testid="rw-home"]', { timeout: 30000 });
+  await sleep(800);
+  await pg.evaluate((q) => {
+    if (q.delay) window.__questDelay = q.delay;
+    if (q.fail) window.__questFail = true;
+    const d = new Date();
+    localStorage.setItem('ff_win_clip_proof', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    window.__do.workout();
+  }, quest);
+  const r = await runFlow('workout', { pg });
+  const claims = await pg.evaluate(() => (window.__claims || []).join(','));
+  await c2.close();
+  return { r, claims, errs };
+};
+{
+  const { r, claims, errs } = await soloRun(true);
+  check('reduced motion: the same beats, in order, as still screens', r.seen.filter((x) => x !== 'clip').join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > '));
+  check('reduced motion: still ONE tap (no extra taps for a still flow)', r.taps === 1 && /^quest "continue"$/i.test(r.tapped[0] ?? ''), `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+  check('reduced motion: every still beat stays up long enough to read (>= 1.8 s)', ['summary', 'catStreak', 'badge'].every((b) => beatMs(r, b) >= 1800), r.beats.map((b) => `${b.step} ${b.ms}`).join(', '));
+  check('reduced motion: the quest chest was claimed once, and the flow closed', claims === 'workout' && r.closed, claims);
+  check('reduced motion: zero page errors', errs.length === 0, errs[0]);
+}
+{
+  // the server is slow to confirm the quest chest: nothing is paid on screen before it answers
+  const { r, claims, errs } = await soloRun(false, { delay: 4000 });
+  const q = r.beats.findIndex((b) => b.step === 'quest');
+  const before = r.beats.slice(0, q).reduce((a, b) => a + (b.ms ?? 0), 0);
+  check('slow claim (4 s): the chest step only appears once the server has confirmed it', q > 0 && before >= 4000, `quest after ${before} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
+  check('slow claim (4 s): the badge holds for it, nothing closes, and it is still ONE tap', r.taps === 1 && /^quest /.test(r.tapped[0] ?? '') && r.closed && claims === 'workout', `${r.taps} tap(s): ${r.tapped.join(' ; ')} claims ${claims}`);
+  check('slow claim (4 s): zero page errors', errs.length === 0, errs[0]);
+}
+{
+  // the claim fails: no chest and no Energy shown; the badge becomes the last beat, with its button
+  const { r, claims, errs } = await soloRun(false, { fail: true });
+  check('failed claim: no chest step and no claim recorded', !r.seen.includes('quest') && claims === '', `${r.seen.join(' > ')} claims "${claims}"`);
+  check('failed claim: the badge keeps its button and one tap closes the flow', r.taps === 1 && /^badge /.test(r.tapped[0] ?? '') && r.closed, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+  check('failed claim: zero page errors', errs.length === 0, errs[0]);
+}
+controlOn = true;
+vite.moduleGraph.invalidateAll();
+{
+  const { r } = await soloRun(false);
+  check('CONTROL (self-playing beats switched off): the one-tap check FAILS, every beat needs its button again', controlHit && r.taps >= 4, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+}
+controlOn = false;
 
 await browser.close();
 await vite.close();
