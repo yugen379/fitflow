@@ -89,7 +89,7 @@ const RIVE_SMALL = 0.5;
 /** The chest box starts 8 px under the chest's name: its art fades in from 16 px to 40 px down it (24 px clear of the name). */
 const ART_FADE = 'linear-gradient(to bottom, transparent 16px, #000 40px)';
 
-export const ChestScreen: React.FC<{
+const ChestScreenImpl: React.FC<{
   /** XP paid today, the combo included: exactly what the counter gains. */
   xpToday: number; total?: number; taps: number; open: boolean; onTap?: () => void;
   streak?: number; earned?: ChestLevel;
@@ -461,3 +461,6 @@ export const ChestScreen: React.FC<{
     </motion.div>
   );
 };
+
+/** Memoised (Codex r10 evidence): the stage re-renders on its own clocks (the button, the beat); this screen's props do not change then. */
+export const ChestScreen = React.memo(ChestScreenImpl);

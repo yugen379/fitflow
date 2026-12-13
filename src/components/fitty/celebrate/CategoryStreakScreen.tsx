@@ -45,7 +45,7 @@ const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }
   <RollingNumber value={to} from={from} lit={lit} ink={ink} delay={0.08} />
 );
 
-export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: boolean; onLanded?: () => void }> = ({ data, masterIgnite = false, onLanded }) => {
+const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boolean; onLanded?: () => void }> = ({ data, masterIgnite = false, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   const [lit, setLit] = useState(calm);
@@ -123,3 +123,6 @@ export const CategoryStreakScreen: React.FC<{ data: CatStreak; masterIgnite?: bo
     </div>
   );
 };
+
+/** Memoised (Codex r10 evidence): the stage re-renders on its own clocks (the button, the beat); this screen's props do not change then. */
+export const CategoryStreakScreen = React.memo(CategoryStreakScreenImpl);

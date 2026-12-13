@@ -588,7 +588,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
  * A tap-to-skip settles the header and cards (they remount in their final pose) while
  * Fitty stays as he is: his canvas is never remounted.
  */
-export const SummaryScreen: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void }> = ({ onLanded, ...props }) => {
+const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
@@ -667,7 +667,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
 const MEAL_GOAL = 3;
 
 /** Screen 4's quest card: the day's quest for this activity, its bar filling to where it now is. */
-export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, meals = 0, still }) => {
+const QuestStripImpl: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, meals = 0, still }) => {
   const task = mission?.tasks.find((x) => x.id === kind);
   // The meal quest is the meal mission (owner file, 2026-12-13): 3 of 3 meals logged.
   const target = kind === 'meal' ? MEAL_GOAL : task?.target ?? 1;
@@ -690,3 +690,9 @@ export const QuestStrip: React.FC<{ kind: CatKind; mission: Mission | null; meal
     </div>
   );
 };
+
+/** Memoised (Codex r10 evidence): the stage re-renders on its own clocks (the button, the beat); this screen's props do not change then. */
+export const SummaryScreen = React.memo(SummaryScreenImpl);
+
+/** Memoised (Codex r10 evidence): the stage re-renders on its own clocks (the button, the beat); this screen's props do not change then. */
+export const QuestStrip = React.memo(QuestStripImpl);

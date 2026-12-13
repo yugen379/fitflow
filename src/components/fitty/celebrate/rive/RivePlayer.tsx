@@ -43,6 +43,8 @@ const dpr = (): number => Math.min(2, window.devicePixelRatio || 1);
 // "playing" on its first coloured frame.
 const GREY_HOLD_MS = 500;
 const PROBE_ROWS = 24;
+/** The probe reads the canvas back at most this often (ms). */
+const PROBE_EVERY_MS = 120;
 /** The artwork was not seen this long after loading: go on as if it were (never hold a screen for ever). */
 const PLAYING_TIMEOUT_MS = 5000;
 
@@ -131,8 +133,14 @@ const RivePlayerImpl = (
       if (vm) queued.forEach((op) => op(vm));
       playingRef.current();
     };
+    let sampledAt = -Infinity;
     const look = () => {
       let art = !g || performance.now() - started > PLAYING_TIMEOUT_MS;
+      // Reading the canvas back syncs with the GPU (Codex r10 evidence: 0.2-0.5 s of main thread per
+      // screen when it ran every frame). It is sampled every PROBE_EVERY_MS: the splash lasts ~2.3 s,
+      // so it is still seen many times, and the first artwork frame is found within one interval.
+      if (!art && performance.now() - sampledAt < PROBE_EVERY_MS) { raf = window.requestAnimationFrame(look); return; }
+      sampledAt = performance.now();
       if (!art && g && canvas.width > 0 && canvas.height > 0) {
         try {
           g.clearRect(0, 0, 1, PROBE_ROWS);

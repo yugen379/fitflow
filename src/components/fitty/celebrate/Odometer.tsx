@@ -14,8 +14,14 @@ export const COUNT_MS = 700;
 /** The final value is held this long before the next beat (Codex r9: 300-500 ms). */
 export const COUNT_HOLD_MS = 350;
 
-const fmt = (v: number, decimals: number): string =>
-  v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+// One formatter per decimals (Codex r10 evidence: toLocaleString built a new Intl formatter on every
+// frame of every count, ~0.7 s of main thread over the flow at 4x throttle). Same output.
+const FORMATS = new Map<number, Intl.NumberFormat>();
+const fmt = (v: number, decimals: number): string => {
+  let f = FORMATS.get(decimals);
+  if (!f) { f = new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); FORMATS.set(decimals, f); }
+  return f.format(v);
+};
 
 /** Ballistic ease-out: fast at first, slows onto the final value. */
 const ease = (u: number): number => 1 - (1 - u) ** 3;
@@ -60,10 +66,12 @@ export const Odometer: React.FC<{
     const startAt = performance.now() + delay * 1000;
     const step = (now: number) => {
       if (now < startAt) { raf = requestAnimationFrame(step); return; }
-      if (!t0) t0 = now;
+      // dev only: the evidence harness times each count from its first frame to its final value
+      if (!t0) { t0 = now; if (import.meta.env.DEV && text.current) text.current.dataset.counting = '1'; }
       const u = Math.min(1, (now - t0) / duration);
       const n = u >= 1 ? to : Math.round(was + (to - was) * ease(u));
       if (n !== shown.current || u >= 1) { shown.current = n; write(n); }
+      if (import.meta.env.DEV && u >= 1 && text.current) text.current.dataset.counting = '0';
       if (u < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);

@@ -6,6 +6,7 @@ import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { drawEnergySprite, paintEnergyOrb } from './EnergyOrb';
 import { xpAnchorRect } from './xpAnchor';
 import { CLEAR_PX, METER_INSET_PX, clearRoute, textBox, type Box } from './celebrate/clearPath';
+import { fxProbe } from './celebrate/fxProbe';
 
 /** Draws in CSS pixels. Return false once nothing moves any more, to stop the loop. */
 type Draw = (ctx: CanvasRenderingContext2D, time: number, width: number, height: number, canvas: HTMLCanvasElement) => boolean | void;
@@ -127,6 +128,12 @@ const FLIGHT = 0.45; // the last one lands at 2.8s, before the Continue button
 const FLIGHT_ROUND = 0.6;
 /** A ball's drawn edge, glow included, in units of the fountain's ball radius (the sprite is 1.33 x the size asked, the biggest ball 1.1). */
 const BALL_EDGE = 1.5;
+/** The evidence probe's radius for a sprite: the whole painted square's half-side (a 128 px sprite of a 40 px ball), its faintest glow included. */
+const SPRITE_EDGE = 1.6;
+/** The evidence probe's radius for the hero orb: its sphere and orbiting ribbons. */
+const HERO_EDGE = 1.25;
+/** The fountain re-reads the layout (its canvas, the floor, the text it keeps clear of) this many frames apart. */
+const MEASURE_EVERY = 6;
 /** A routed ball runs up the screen this far in from its edge (small by then: about 7 px across its glow). */
 const RAIL_PX = 11;
 /** The hero's orbiting ribbons calm down once the amount is readable (phone review, 2026-12-13:
@@ -166,20 +173,33 @@ export const XpFountain: React.FC<{
   const flyAt = useRef(hold ? Infinity : FLY_AT);
   const targets = useRef<Array<{ x: number; y: number }>>([]);
   const routes = useRef<Array<((u: number) => { x: number; y: number }) | null>>([]);
+  const frameN = useRef(0);
+  // the layout this canvas last read (MEASURE_EVERY): its box, the floor, and the text to keep clear of in its own space
+  const measured = useRef<{ at: number; box: DOMRect; ground: DOMRect | null; boxes: Box[] } | null>(null);
   const ref = useCanvas((ctx, time, w, h, canvas) => {
     if (!holding.current && flyAt.current === Infinity) flyAt.current = time + 0.05;
     const FLY = flyAt.current;
-    const box = canvas.getBoundingClientRect();
-    const ground = floor.current?.getBoundingClientRect();
+    // Layout is read every MEASURE_EVERY frames, and on any frame a ball takes off (its route is
+    // decided then), not on every frame (Codex r10 evidence: the reads forced a style and layout pass
+    // per frame while the screen's springs were writing). The text barely moves in 100 ms.
+    frameN.current += 1;
+    const takeoff = !holding.current && targets.current.length < XP_FLIGHTS && time >= FLY + targets.current.length * FLY_GAP;
+    let m = measured.current;
+    if (!m || takeoff || frameN.current - m.at >= MEASURE_EVERY) {
+      const cb = canvas.getBoundingClientRect();
+      const inCanvas: Box[] = [];
+      clear?.forEach((c) => { const b = textBox(c.current); if (b) inCanvas.push({ left: b.left - cb.left, right: b.right - cb.left, top: b.top - cb.top, bottom: b.bottom - cb.top }); });
+      m = { at: frameN.current, box: cb, ground: floor.current?.getBoundingClientRect() ?? null, boxes: inCanvas };
+      measured.current = m;
+    }
+    // the text the balls stay clear of, in this canvas's own space
+    const { box, boxes, ground } = m;
     const fx = ground ? ground.left - box.left : w / 2;
     const fy = ground ? ground.top - box.top : h * 0.62;
     const big = Math.max(36, Math.min(52, w * 0.13));
     const r = Math.max(9, Math.min(15, w * 0.034));
     const jump = Math.min(200, h * 0.22);
     const rest = fy - big * 1.45; // where the hero hovers
-    // the text the balls stay clear of, in this canvas's own space
-    const boxes: Box[] = [];
-    clear?.forEach((c) => { const b = textBox(c.current); if (b) boxes.push({ left: b.left - box.left, right: b.right - box.left, top: b.top - box.top, bottom: b.bottom - box.top }); });
     // nothing rises past this line: the lowest text above the hero, and its clear room
     const ceiling = boxes.filter((b) => b.bottom < rest).reduce((y, b) => Math.max(y, b.bottom + CLEAR_PX + r * BALL_EDGE), -Infinity);
 
@@ -282,6 +302,15 @@ export const XpFountain: React.FC<{
         ctx.globalAlpha = 1;
       }
     } else pulseFrom.current = null;
+    // dev only: what is painted this frame, in viewport px, for the evidence harness
+    const probe = fxProbe();
+    if (probe) {
+      const at = (src: string, x: number, y: number, rad: number, a = 1) => probe({ src, x: x + box.left, y: y + box.top, r: rad, a });
+      behind.forEach(([x, y, size]) => at('fountain', x, y, size * SPRITE_EDGE));
+      front.forEach(([x, y, size]) => at('fountain', x, y, size * SPRITE_EDGE));
+      flying.forEach(({ x, y, size, alpha }) => at('flight', x, y, size * SPRITE_EDGE, alpha));
+      if (0 < rise) at('hero', fx, heroY, big * (0.2 + 0.8 * back) * HERO_EDGE);
+    }
     behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));
     const calm = Math.max(0, Math.min(1, (time - CALM_AT) / CALM_FOR));
     if (0 < rise) paintEnergyOrb(ctx, fx, heroY, big * (0.2 + 0.8 * back) * (1 + 0.07 * kick + 0.09 * beat), time, { charge: 1, ribbons: 1 - (1 - CALM_RIBBONS) * calm * calm * (3 - 2 * calm) });

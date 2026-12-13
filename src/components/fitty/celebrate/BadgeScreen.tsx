@@ -169,7 +169,7 @@ const Sheen: React.FC<{ crest: number }> = ({ crest: CREST }) => (
   </span>
 );
 
-export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: boolean; onLanded?: () => void }> = ({ kind, streak, unlocked, onLanded }) => {
+const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boolean; onLanded?: () => void }> = ({ kind, streak, unlocked, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   // This screen is not remounted by a skip (its Rive canvas would start over): it settles in place.
@@ -317,3 +317,6 @@ export const BadgeScreen: React.FC<{ kind: CatKind; streak: number; unlocked: bo
     </div>
   );
 };
+
+/** Memoised (Codex r10 evidence): the stage re-renders on its own clocks (the button, the beat); this screen's props do not change then. */
+export const BadgeScreen = React.memo(BadgeScreenImpl);
