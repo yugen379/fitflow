@@ -137,6 +137,9 @@ export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) 
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
 let lastTick = 0;
 
+/** sfx.thump() (fitty_land at 0.7x) is heard about this long after it starts: a cue that must be heard on a frame starts it this much earlier. */
+export const THUMP_LEAD_MS = 40;
+
 export const sfx = {
   /** One note per item landing, each higher than the last. */
   pop: (step: number) => {

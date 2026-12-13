@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowUp } from 'lucide-react';
 import { buzz, haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
-import { sfx } from './winSfx';
+import { sfx, THUMP_LEAD_MS } from './winSfx';
 import { ChestArt } from './ChestArt';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
@@ -210,13 +210,15 @@ export const ChestScreen: React.FC<{
     const land = riveArt.mode === 'rive' ? RIVE_LAND_MS : 150;
     const off = stageFx.at(land, () => {
       // a bright pop with a low thump under it (proof:sfxsync: the drop's touchdown)
-      sfx.pop(2); sfx.thump();
+      sfx.pop(2);
       const at = spot();
       stageFx.particles.ground = at.ground;
       chestLand(stageFx, rig, at, metal);
     });
+    // the low thump (fitty_land slowed to 0.7x) is heard THUMP_LEAD_MS into its slice: it starts that much before the touchdown
+    const thump = stageFx.at(Math.max(0, land - THUMP_LEAD_MS), () => sfx.thump());
     const stop = buzz([[land, 'medium']]);
-    return () => { off(); stop(); };
+    return () => { off(); thump(); stop(); };
     // the landing is played once per chest art; spot and metal are read when it fires
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riveArt.mode]);

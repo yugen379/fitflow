@@ -19,7 +19,7 @@ import { buzz, haptic } from '../../../lib/haptics';
 import { ChestArt } from '../ChestArt';
 import { drawEnergySprite, EnergyIcon, EnergyOrb } from '../EnergyOrb';
 import { XP_ANCHOR, xpAnchorRect } from '../xpAnchor';
-import { sfx } from '../winSfx';
+import { sfx, THUMP_LEAD_MS } from '../winSfx';
 import { PotionIcon } from './AnimatedIcons';
 import { ambient, energyLanded, physIn, physOut, sfxOr, SPRING } from './motionKit';
 import { Odometer } from './Odometer';
@@ -300,13 +300,15 @@ export const GrandChest: React.FC<{
       const at = spot();
       stage.particles.ground = at.ground;
       chestLand(stage, rig, at, GOLD, true);
-      sfx.pop(2); sfx.thump();
+      sfx.pop(2);
       setPhase('ready');
     });
     // the lid and the lock are found (and given their own layers) before it lands
     const prime = stage.at(60, () => rig.prime());
+    // the low thump is heard THUMP_LEAD_MS into its slice: it starts that much before the touchdown (proof:sfxsync)
+    const thump = stage.at(Math.max(0, landAt - THUMP_LEAD_MS), () => sfx.thump());
     const stop = buzz([[landAt, 'heavy']]);
-    return () => { land(); prime(); stop(); };
+    return () => { land(); prime(); thump(); stop(); };
     // phase is read only to stop a second drop: it leaves 'drop' inside this effect's own timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, started, rive, stage, rig]);

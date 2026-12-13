@@ -467,9 +467,14 @@ export class StageEngine {
   /** Seconds on this stage's clock. */
   now(): number { return this.t + (performance.now() - this.wall) / 1000; }
 
-  /** A cue on the timeline, `ms` from now. Returns its cancel. */
+  /** Wall-clock seconds. Cues are due on the wall clock, not on the clamped physics clock: a slow frame
+   *  (the first frame of a heavy screen can take 100+ ms) must not leave a cue - and the sound and tap it
+   *  carries - late against the DOM, video and drawn animations that run on real time (proof:sfxsync). */
+  private wallNow(): number { return performance.now() / 1000; }
+
+  /** A cue on the timeline, `ms` from now (wall clock). Returns its cancel. */
   at(ms: number, run: () => void, every = 0): () => void {
-    const cue: Cue = { at: this.now() + ms / 1000, run, every };
+    const cue: Cue = { at: this.wallNow() + ms / 1000, run, every };
     this.cues.push(cue);
     this.arm();
     return () => { this.cues = this.cues.filter((c) => c !== cue); };
@@ -508,7 +513,7 @@ export class StageEngine {
 
   private due(): void {
     if (!this.cues.length) return;
-    const now = this.now();
+    const now = this.wallNow();
     const run = this.cues.filter((c) => c.at <= now).sort((a, b) => a.at - b.at);
     if (!run.length) return;
     this.cues = this.cues.filter((c) => c.at > now);
@@ -523,7 +528,7 @@ export class StageEngine {
     window.clearTimeout(this.timer);
     if (!this.cues.length) return;
     const next = Math.min(...this.cues.map((c) => c.at));
-    this.timer = window.setTimeout(() => this.due(), Math.max(0, (next - this.now()) * 1000) + 34);
+    this.timer = window.setTimeout(() => this.due(), Math.max(0, (next - this.wallNow()) * 1000) + 34);
   }
 }
 
