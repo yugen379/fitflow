@@ -16,6 +16,9 @@ type Op = (vm: ViewModelInstance) => void;
 
 // One layout object for every player: useRive must not see a new one each render.
 const LAYOUT = new Layout({ fit: Fit.Contain, alignment: Alignment.Center });
+// Bottom-aligned: a canvas taller than its artboard leaves headroom above it, so art that
+// leaves the artboard (Fitty's raised hands at the top of his jump) is drawn, not cut.
+const LAYOUT_BOTTOM = new Layout({ fit: Fit.Contain, alignment: Alignment.BottomCenter });
 
 // Measured (laptop, Chrome): the first Rive instance of a page session stalls the main
 // thread once, for about 1.3 s, on its first artwork frame, as the splash ends; later
@@ -48,7 +51,7 @@ const PLAYING_TIMEOUT_MS = 5000;
 const LOAD_TIMEOUT_MS = 8000;
 
 const RivePlayerImpl = (
-  { buffer, stateMachine, numbers, bools, className, style, ariaLabel, onReady, onPlaying, onFail }: RivePlayerProps,
+  { buffer, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: RivePlayerProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const pending = useRef<Op[]>([]);
@@ -69,7 +72,7 @@ const RivePlayerImpl = (
     stateMachines: stateMachine,
     autoplay: true,
     autoBind: true,
-    layout: LAYOUT,
+    layout: alignBottom ? LAYOUT_BOTTOM : LAYOUT,
     onLoadError: () => failRef.current('rive runtime could not load the file'),
   }, { useDevicePixelRatio: true, customDevicePixelRatio: ratio });
 

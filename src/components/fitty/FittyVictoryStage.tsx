@@ -606,7 +606,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     void shareWin(shareText);
   };
   // no button on a beat that plays by itself, nor on the chest until its Energy has landed
-  const ctaHidden = autoNow || (step === 'quest' && !flown);
+  // The jump clip of a mission plays by itself (it already moved on by itself): no button, so it
+  // reads as the first beat and the mission stays one tap (a tap anywhere still skips it).
+  const ctaHidden = autoNow || (step === 'quest' && !flown) || (step === 'clip' && !!cat);
   // the beats of this flow, for the progress ticks (the jump is not one of them)
   const beats: Step[] = cat ? steps.filter((s) => s !== 'clip') : [];
   const beatAt = beats.indexOf(step);

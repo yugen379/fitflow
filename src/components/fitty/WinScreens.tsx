@@ -453,6 +453,13 @@ const MASCOT_REST_MS = 450;
  * the app-drawn mascot (the mascot_celebrate scene, same beats) plays instead.
  * Reduced motion shows him standing still.
  */
+// While the rig loads (a first open, before the idle warm-up), an energy glow charges where he
+// will stand, so the screen never shows a black loading gap (CLAUDE.md s5: bridge, never blank).
+const SUMMARY_CHARGE = (
+  <motion.div aria-hidden="true" className="absolute left-1/2" style={{ bottom: '16%', width: '62%', aspectRatio: '1', x: '-50%', borderRadius: '50%',
+    background: 'radial-gradient(circle, rgba(204,255,0,0.30) 0%, rgba(204,255,0,0.10) 38%, rgba(204,255,0,0) 68%)' }}
+    initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: [0, 1, 0.7], scale: [0.6, 1.05, 0.95] }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+);
 const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void }> = ({ kind, streak, onLanded }) => {
   const calm = useCalm();
   const skipped = useSkip();
@@ -508,9 +515,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     // the header sits over it), which stands him at about 40-45% of the screen's height on a
     // phone and a tablet alike. The cap keeps the artboard inside the screen's width.
     <div className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-art={art.mode} data-art-kind={art.kind}>
-      <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={null} {...art.props}
-        className="pointer-events-none absolute left-1/2"
-        style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 148vw)', aspectRatio: '480 / 720', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+      <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
+        className="pointer-events-none absolute left-1/2" alignBottom
+        style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
     </div>
   );
 };

@@ -93,6 +93,8 @@ export interface RiveAssetProps {
   style?: CSSProperties;
   /** Accessible label; the canvas is decorative (aria-hidden) when omitted. */
   ariaLabel?: string;
+  /** Pin the artboard to the canvas bottom (headroom above it for art that leaves the artboard). */
+  alignBottom?: boolean;
   /** True: nothing is loaded and `fallback` is rendered as it is. */
   disabled?: boolean;
   /** True: the app's own drawn art plays instead of the .riv (same handle, no Rive runtime). */
@@ -117,6 +119,7 @@ export interface RivePlayerProps {
   className?: string;
   style?: CSSProperties;
   ariaLabel?: string;
+  alignBottom?: boolean;
   onReady: () => void;
   onPlaying: () => void;
   onFail: (reason: string) => void;
@@ -248,7 +251,7 @@ export const useRiveArt = (off = false, drawn = true): { mode: RiveArtMode; kind
 type Status = 'loading' | 'splash' | 'playing' | 'failed';
 
 const RiveAssetImpl = (
-  { name, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
+  { name, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const url = src ?? urlOf(name);
@@ -319,6 +322,7 @@ const RiveAssetImpl = (
             numbers={numbers}
             bools={bools}
             ariaLabel={ariaLabel}
+            alignBottom={alignBottom}
             style={{ width: '100%', height: '100%', opacity: status === 'loading' ? 0 : 1 }}
             onReady={() => {
               setStatus((st) => (st === 'loading' ? 'splash' : st));
