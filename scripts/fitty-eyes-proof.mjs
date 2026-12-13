@@ -1,0 +1,622 @@
+#!/usr/bin/env node
+// Fitty's face on the summary beat: are his eyes a real emotional signal at phone size?
+//
+// Codex (2026-12-14, 8.5/10): "the visor eyes are tiny against the torso at phone scale, so the
+// claimed eye moods/wink are not a strong emotional signal". Its numbers, which this proof holds:
+//   - his body stands at 32-38% of the viewport's height
+//   - the face's high-contrast eye region is at least 24 CSS px high, clear of bloom and particles
+//   - each eye mood is visibly distinct for at least 150 ms
+//   - the hero pose is held 700-900 ms, and the wink plays inside that hold
+//   - 24 px between him and the reward totals and the button
+//   - bloom: no brighter than the rig before this change (the -30% of round 6 is kept)
+//   - and the new eyes cost no frame rate (frames drawn on the real clock, against the old rig)
+//
+// How: the REAL win flow (FittyVictoryWatcher > FittyVictoryStage > SummaryScreen, the real
+// fitty_rig.riv) runs in headless Chrome at 360 x 790, device pixel ratio 3, on a stepped clock
+// (Playwright's page.clock): the page is moved on 50 ms at a time and a screenshot is taken at each
+// step, so the samples are exactly 50 ms apart whatever the machine's speed. Time 0 is the frame
+// the app fires the rig's `celebrate` (data-celebrate-at on the summary's Fitty box).
+// Everything is measured from the screenshots' pixels, never from a data attribute:
+//   - "eye pixels": the emissive lens cores, near-white with a lime tint (the chest reactor is
+//     the only other such light; the eyes are the pair above it, inside the head's width)
+//   - a frame's mood: classified from the two lenses' lit height, area and outline
+//
+// CONTROL: the same run with the rig as it was before this change (git show 92b6bf5:public/
+// animations/fitty_rig.riv). The eye-height, mood and wink checks must go red on it.
+//
+//   node scripts/fitty-eyes-proof.mjs [--frames <dir>] [--riv <file>] [--no-control] [--json <file>] [--vw 412 --vh 915]
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createServer as createViteServer } from 'vite';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+
+const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
+let passCount = 0;
+let failCount = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) passCount += 1; else failCount += 1;
+  console.log(`  ${cond ? `${C.g}PASS${C.x}` : `${C.r}FAIL${C.x}`} ${name}${detail ? ` ${C.d}(${detail})${C.x}` : ''}`);
+};
+const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const FRAMES_DIR = arg('--frames');
+const RIV_FILE = arg('--riv');
+const JSON_OUT = arg('--json');
+const NO_CONTROL = process.argv.includes('--no-control');
+
+const VW = Number(arg('--vw') ?? 360), VH = Number(arg('--vh') ?? 790), DPR = 3;
+const STEP_MS = 50;
+const PORT = 5197;
+/** The rig before this change: the control. */
+const OLD_COMMIT = '92b6bf5';
+
+// ── the harness: the real watcher and stage, stand-in services (as scripts/reward-e2e-proof.mjs) ──
+const HARNESS = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import '/src/index.css';
+import { FittyVictoryWatcher } from '/src/components/fitty/FittyVictoryWatcher.tsx';
+import { celebrateTask } from '/src/components/fitty/fittyVictory.ts';
+const h = React.createElement;
+const streak = Number(new URLSearchParams(location.search).get('streak') || 3);
+try {
+  localStorage.clear();
+  localStorage.setItem('ff_stickers', 'off');
+  // today's jump clip has been seen: the win opens with the quick hit, then the summary
+  const d = new Date(); const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (!location.search.includes('full=1')) {
+    localStorage.setItem('ff_win_clip_proof', day);
+    localStorage.setItem('ff_win_clip_proof_iso', d.toISOString().slice(0, 10));
+  }
+} catch {}
+window.__win = () => celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) });
+createRoot(document.getElementById('root')).render(h(FittyVictoryWatcher, { uid: 'proof', streak, points: 485 }));
+window.__ready = true;
+`;
+const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head>
+<body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:fe-harness"></script></body></html>`;
+const STUBS = {
+  auth: "const profile = { uid: 'proof', points: 485, streak: 3, goal: 'fat_loss', weight: 72, displayName: 'Proof', stepGoal: 8000 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false }); export default useAuth;",
+  xp: `export * from '/src/services/xpService.ts';
+export const comboToday = () => 1;
+export const claimFullDay = async () => null;
+export const claimQuestChest = async () => ({ awarded: 15, points: 500 });
+export const claimTrifecta = async () => null;
+export const boostActiveUntil = () => 0;
+export const awardXp = async () => null;`,
+  cat: `export * from '/src/components/fitty/celebrate/categoryStreaks.ts';
+const week = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: 'done' }; });
+const one = (kind) => ({ kind, count: 3, prev: 2, week: week(), firstToday: true, everBadge: true });
+export const loadCatStreak = async (_p, kind) => one(kind);
+export const warmCatStreaks = () => {};
+export const loadAllCatStreaks = async () => ({ workout: one('workout'), meal: one('meal'), steps: one('steps') });`,
+  win: `export * from '/src/components/fitty/winData.ts';
+const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: i === 1 ? 'missed' : 'done' }; });
+export const loadWinData = async () => ({ week, meals: 0, mission: null });`,
+  data: `export * from '/src/services/dataService.ts';
+export const checkAndUpdateStreak = async () => null;
+export const getDailySummary = async () => null;`,
+  review: 'export const maybeAskForReview = async () => {};',
+};
+const STUB_OF = [
+  [/(^|\/)useAuth(\.tsx?)?$/, 'auth'],
+  [/(^|\/)services\/xpService(\.ts)?$/, 'xp'],
+  [/categoryStreaks(\.ts)?$/, 'cat'],
+  [/(^|\/)winData(\.ts)?$/, 'win'],
+  [/(^|\/)services\/dataService(\.ts)?$/, 'data'],
+  [/(^|\/)services\/reviewService(\.ts)?$/, 'review'],
+];
+/** Which rig file the server hands out: null = the one on disk. */
+let rivBytes = RIV_FILE ? readFileSync(resolve(RIV_FILE)) : null;
+const plugin = {
+  name: 'fitty-eyes-proof',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    if (source === 'virtual:fe-harness') return '\0fe-harness';
+    if (importer && importer.startsWith('\0fe-')) return null;
+    for (const [re, name] of STUB_OF) if (re.test(source)) return `\0fe-${name}`;
+    return null;
+  },
+  load(id) {
+    if (id === '\0fe-harness') return HARNESS;
+    if (id.startsWith('\0fe-')) return STUBS[id.slice(4)] ?? null;
+    return null;
+  },
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      if (rivBytes && req.url?.split('?')[0].endsWith('/animations/fitty_rig.riv')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.end(rivBytes);
+      }
+      if (!req.url?.startsWith('/fe-harness.html')) return next();
+      res.setHeader('Content-Type', 'text/html');
+      res.end(await server.transformIndexHtml(req.url, HTML));
+    });
+  },
+};
+
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+  // its own dependency cache: another proof (or worktree) rebuilding the shared one mid-run answers 504
+  cacheDir: join(tmpdir(), 'fitflow-fitty-eyes-vite') });
+await vite.listen();
+const base = `http://127.0.0.1:${PORT}`;
+const launch = async () => {
+  const args = ['--autoplay-policy=no-user-gesture-required'];
+  for (const channel of ['chrome', 'msedge', undefined]) {
+    try { return await chromium.launch(channel ? { channel, headless: true, args } : { headless: true, args }); } catch { /* next */ }
+  }
+  throw new Error('no browser');
+};
+const browser = await launch();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── pixels ──
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** An emissive lens core: near-white with a lime tint (the lime glow around it has almost no blue). */
+const isCore = (r, g, b) => g >= 225 && r >= 190 && b >= 110;
+/** Lens light of any kind: the core or its lime rim. */
+const isEmissive = (r, g, b) => g >= 200 && lum(r, g, b) >= 150;
+/** WCAG relative luminance, 0-1. */
+const relLum = (r, g, b) => { const c = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b); };
+/** Any light at all (the screen is pure black). */
+const isLit = (r, g, b) => lum(r, g, b) >= 28;
+/** Armour or light: brighter than the aura's faint haze. */
+const isBody = (r, g, b) => lum(r, g, b) >= 16;
+
+const decode = async (png) => {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { d: data, w: info.width, h: info.height };
+};
+
+/**
+ * One capture of the summary beat.
+ * @returns frames [{ t, png }] every 50 ms from just before `celebrate` until the summary leaves, and the page's geometry.
+ */
+const capture = async ({ label, streak = 3, until = 3000, clock = true, onFrame = null }) => {
+  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+  // Motion hands opacity fades to the Web Animations API, which runs on the compositor's real clock,
+  // not the stepped one: without it Motion animates them in script, on the page's (stepped) clock.
+  if (clock) await ctx.addInitScript(() => { try { delete Element.prototype.animate; } catch { /* keep */ } });
+  if (clock) await page.clock.install({ time: new Date('2026-12-14T10:00:00') });
+  const tick = async (ms) => { if (clock) await page.clock.runFor(ms); else await sleep(ms); };
+  await page.goto(`${base}/fe-harness.html?streak=${streak}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  const pump = async (fn, what, max = 25000) => {
+    const end = Date.now() + max;
+    for (;;) {
+      if (await page.evaluate(fn)) return;
+      if (Date.now() > end) throw new Error(`${label}: timed out waiting for ${what}${errors.length ? ` | ${errors.join(' | ')}` : ''}`);
+      await tick(16); await sleep(15);
+    }
+  };
+  await pump(() => window.__ready === true, 'the harness');
+  // from here the page's clock only moves when the proof moves it
+  if (clock) await page.clock.pauseAt(new Date('2026-12-14T10:05:00'));
+  // the watcher warms the rig, its player and the wasm 3 s in
+  await tick(3200); await sleep(1500);
+  await page.evaluate(() => window.__win());
+  await pump(() => document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-step') === 'summary', 'the summary');
+  await pump(() => !!document.querySelector('[data-testid="win-summary-fitty"]')?.getAttribute('data-celebrate-at')
+    , 'the rig to fire celebrate');
+  const state = () => page.evaluate(() => {
+    const box = document.querySelector('[data-testid="win-summary-fitty"]');
+    const at = Number(box?.getAttribute('data-celebrate-at') || NaN);
+    const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };
+    const text = (el) => { if (!el) return null; const g = document.createRange(); g.selectNodeContents(el); const b = g.getBoundingClientRect(); return b.width ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : r(el); };
+    const cta = document.querySelector('[data-testid="fitty-victory-cta"]');
+    return {
+      now: performance.now(), at,
+      step: document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-step') ?? null,
+      canvas: r(box?.querySelector('canvas') ?? null),
+      kind: box?.getAttribute('data-art-kind') ?? null,
+      cam: Number(box?.getAttribute('data-cam') || 1),
+      airborne: document.querySelector('[data-testid="win-summary-camera"]')?.getAttribute('data-airborne') === 'true',
+      title: text(document.querySelector('[data-testid="win-summary"] h2')),
+      totals: [...document.querySelectorAll('[data-testid="win-summary"] [data-total]')].map((e) => r(e.closest('p') ?? e)),
+      cards: r(document.querySelector('[data-testid="win-summary-cards"]')),
+      cta: cta ? { ...r(cta), opacity: Number(getComputedStyle(cta.closest('[style*="opacity"]') ?? cta).opacity) } : null,
+    };
+  });
+  const frames = [];
+  // wait for the fire (two animation frames after the art is on screen)
+  for (let i = 0; i < 400; i += 1) { const s = await state(); if (Number.isFinite(s.at)) break; await tick(4); await sleep(5); }
+  for (;;) {
+    const s = await state();
+    if (!Number.isFinite(s.at)) throw new Error(`${label}: the rig never fired celebrate (no data-celebrate-at)`);
+    const t = s.now - s.at;
+    if (s.step !== 'summary' || t > until) break;
+    const png = await page.screenshot({ type: 'png' });
+    const f = { t, png, s };
+    frames.push(f);
+    if (onFrame) await onFrame(f, page);
+    await tick(STEP_MS);
+  }
+  await ctx.close();
+  return { label, frames, errors };
+};
+
+// ── analysis ──
+/** Connected blobs of pixels that pass `test`, in a box of the frame (device px). 8-connected with a 2 px bridge. */
+const blobs = (img, x0, y0, x1, y1, test) => {
+  const w = x1 - x0, h = y1 - y0;
+  const mark = new Uint8Array(w * h);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { const i = ((y + y0) * img.w + (x + x0)) * 4; if (test(img.d[i], img.d[i + 1], img.d[i + 2])) mark[y * w + x] = 1; }
+  const out = [];
+  const stack = [];
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    if (mark[y * w + x] !== 1) continue;
+    mark[y * w + x] = 2; stack.push(x, y);
+    const b = { x0: x, y0: y, x1: x, y1: y, n: 0, px: [] };
+    while (stack.length) {
+      const cy = stack.pop(), cx = stack.pop();
+      b.n += 1; b.px.push(cx + x0, cy + y0);
+      if (cx < b.x0) b.x0 = cx; if (cx > b.x1) b.x1 = cx; if (cy < b.y0) b.y0 = cy; if (cy > b.y1) b.y1 = cy;
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || mark[ny * w + nx] !== 1) continue;
+        mark[ny * w + nx] = 2; stack.push(nx, ny);
+      }
+    }
+    out.push({ x0: b.x0 + x0, y0: b.y0 + y0, x1: b.x1 + x0 + 1, y1: b.y1 + y0 + 1, n: b.n, px: b.px });
+  }
+  return out;
+};
+
+/** Smallest lens blob that counts as an eye, in CSS px squared (a shut wink is a thin arch of about 20). */
+const EYE_MIN_AREA = 7;
+/** A lens: a blob of core light at least this big, in CSS px squared, on a dark ground. */
+const LENS_MIN_AREA = 40;
+
+/**
+ * The two eyes in a frame, from its pixels: blobs of lens-core light that sit on a dark ground
+ * (the visor), side by side. Returns { L, R, region } in CSS px (L is the viewer's left), each
+ * eye with its box, lit area and outline; an eye that is not there (shut) is null.
+ */
+const findEyes = (img, s) => {
+  const P = DPR;
+  const top = 10 * P, bottom = Math.floor((s.title ? s.title.top - 4 : VH * 0.66) * P);
+  const all = blobs(img, 0, top, img.w, bottom, isCore).filter((b) => b.n / (P * P) >= EYE_MIN_AREA);
+  const px = (x, y) => { const i = (y * img.w + x) * 4; return [img.d[i], img.d[i + 1], img.d[i + 2]]; };
+  // the ground: the ring 3-5 CSS px outside the blob's box must be dark, mostly (the visor plate, the black screen)
+  const ground = (b) => {
+    let dark = 0, n = 0, sum = 0;
+    const m0 = 3 * P, m1 = 5 * P;
+    for (let y = b.y0 - m1; y < b.y1 + m1; y += 2) for (let x = b.x0 - m1; x < b.x1 + m1; x += 2) {
+      if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+      if (x >= b.x0 - m0 && x < b.x1 + m0 && y >= b.y0 - m0 && y < b.y1 + m0) continue;
+      const [r, g, bl] = px(x, y); const l = lum(r, g, bl); n += 1; sum += l; if (l < 40) dark += 1;
+    }
+    return { dark: n ? dark / n : 0, lum: n ? sum / n : 0 };
+  };
+  const cand = all.map((b) => ({ ...b, g: ground(b), cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, area: b.n / (P * P) }))
+    // the sound button's icon and the beat ticks are not him
+    .filter((b) => !(b.cx / P > VW - 60 && b.cy / P < 60));
+  const lenses = cand.filter((b) => b.area >= LENS_MIN_AREA && b.g.dark >= 0.3).sort((a, b) => b.area - a.area);
+  if (!lenses.length) return { L: null, R: null, region: null, lenses: 0 };
+  const a = lenses[0];
+  // its partner: level with it, one lens-width away, the biggest such blob (a shut eye is a thin arch)
+  const mate = cand.filter((b) => b !== a && Math.abs(b.cy - a.cy) <= 16 * P && Math.abs(b.cx - a.cx) >= 8 * P && Math.abs(b.cx - a.cx) <= 30 * P && (b.area >= LENS_MIN_AREA || b.g.dark >= 0.3))
+    .sort((x, y) => y.area - x.area)[0] ?? null;
+  const emissive = (x, y) => { if (x < 0 || y < 0 || x >= img.w || y >= img.h) return false; const [r, g, bl] = px(x, y); return isEmissive(r, g, bl); };
+  // the lens with its lit rim: the core's box, grown while the next row or column still has rim light (3 CSS px at most)
+  const withRim = (b) => {
+    const o = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+    const rowHas = (y) => { for (let x = o.x0; x < o.x1; x += 1) if (emissive(x, y)) return true; return false; };
+    const colHas = (x) => { for (let y = o.y0; y < o.y1; y += 1) if (emissive(x, y)) return true; return false; };
+    for (let i = 0; i < 3 * P && rowHas(o.y0 - 1); i += 1) o.y0 -= 1;
+    for (let i = 0; i < 3 * P && rowHas(o.y1); i += 1) o.y1 += 1;
+    for (let i = 0; i < 3 * P && colHas(o.x0 - 1); i += 1) o.x0 -= 1;
+    for (let i = 0; i < 3 * P && colHas(o.x1); i += 1) o.x1 += 1;
+    return o;
+  };
+  const shape = (b) => {
+    if (!b) return null;
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const lit = withRim(b);
+    // a pupil: the middle of the lens is not lens light
+    let mid = 0, hole = 0;
+    for (let y = Math.round(b.y0 + h * 0.36); y < b.y0 + h * 0.66; y += 1) for (let x = Math.round(b.x0 + w * 0.36); x < b.x0 + w * 0.66; x += 1) { mid += 1; const [r, g, bl] = px(x, y); if (!isCore(r, g, bl)) hole += 1; }
+    // the outline, column by column
+    const colTop = new Int32Array(w).fill(1e9), colBot = new Int32Array(w).fill(-1);
+    for (let i = 0; i < b.px.length; i += 2) { const x = b.px[i] - b.x0, y = b.px[i + 1]; if (y < colTop[x]) colTop[x] = y; if (y > colBot[x]) colBot[x] = y; }
+    const at = (arr, f) => { const c = Math.min(w - 1, Math.max(0, Math.round(f * (w - 1)))); return arr[c]; };
+    return {
+      left: lit.x0 / P, top: lit.y0 / P, right: lit.x1 / P, bottom: lit.y1 / P, w: (lit.x1 - lit.x0) / P, h: (lit.y1 - lit.y0) / P, coreH: h / P, area: b.area, fill: b.n / (w * h),
+      pupil: mid ? hole / mid : 0,
+      // how far the top edge drops from a quarter in to three quarters in (px, + = lower on the right)
+      topSlope: (at(colTop, 0.78) - at(colTop, 0.22)) / P,
+      // how far the middle of the bottom edge sits above its two ends (px, + = an arch)
+      arch: ((at(colBot, 0.12) + at(colBot, 0.88)) / 2 - at(colBot, 0.5)) / P,
+      ground: b.g.lum,
+    };
+  };
+  const [l, r] = !mate ? (a.cx < img.w / 2 ? [a, null] : [null, a]) : a.cx < mate.cx ? [a, mate] : [mate, a];
+  const L = shape(l), R = shape(r);
+  const both = [L, R].filter(Boolean);
+  const region = { left: Math.min(...both.map((e) => e.left)), top: Math.min(...both.map((e) => e.top)), right: Math.max(...both.map((e) => e.right)), bottom: Math.max(...both.map((e) => e.bottom)) };
+  // the ground the lenses read against: everything in the eye region (2 px around it) that is not lens or rim light
+  const dark = [];
+  let coreSum = 0, coreN = 0;
+  for (let y = Math.round((region.top - 2) * P); y < (region.bottom + 2) * P; y += 1) for (let x = Math.round((region.left - 2) * P); x < (region.right + 2) * P; x += 1) {
+    if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+    const [r, g, bl] = px(x, y);
+    if (isCore(r, g, bl)) { coreSum += relLum(r, g, bl); coreN += 1; } else if (!isEmissive(r, g, bl)) dark.push(relLum(r, g, bl));
+  }
+  dark.sort((u, v) => u - v);
+  const groundLum = dark.length ? dark[Math.floor(dark.length * 0.5)] : 0;
+  const groundP90 = dark.length ? dark[Math.floor(dark.length * 0.9)] : 0;
+  const coreLum = coreN ? coreSum / coreN : 0;
+  return { L, R, region: { ...region, w: region.right - region.left, h: region.bottom - region.top }, lenses: lenses.length,
+    groundLum, groundP90, contrast: (coreLum + 0.05) / (groundLum + 0.05), contrastP90: (coreLum + 0.05) / (groundP90 + 0.05) };
+};
+
+// ── run ──
+const dump = async (dir, run) => {
+  mkdirSync(dir, { recursive: true });
+  for (const f of run.frames) writeFileSync(join(dir, `${run.label}_${String(Math.round(f.t)).padStart(5, '0')}.png`), f.png);
+};
+
+
+/** What one frame shows of him, from its pixels. */
+const measure = async (f) => {
+  const img = await decode(f.png);
+  const P = DPR;
+  const eyes = findEyes(img, f.s);
+  const cx = eyes.region ? (eyes.region.left + eyes.region.right) / 2 : VW / 2;
+  const floorMax = Math.floor(((f.s.title ? f.s.title.top : VH * 0.66) - 2) * P);
+  const litAt = (x, y) => { const i = (y * img.w + x) * 4; return lum(img.d[i], img.d[i + 1], img.d[i + 2]) >= 45; };
+  const rowLit = (y, xa, xb) => { let n = 0; for (let x = Math.max(0, Math.round(xa * P)); x < Math.min(img.w, Math.round(xb * P)); x += 1) if (litAt(x, y)) n += 1; return n / P; };
+  // head top: the first row with 3 px of armour or light in the 40 px over his face
+  let headTop = null;
+  for (let y = 10 * P; y < floorMax; y += 1) if (rowLit(y, cx - 20, cx + 20) >= 3) { headTop = y / P; break; }
+  // soles: the last such row under either leg
+  let soles = null;
+  for (let y = floorMax; y > 10 * P; y -= 1) if (rowLit(y, cx - 62, cx - 14) >= 3 || rowLit(y, cx + 14, cx + 62) >= 3) { soles = y / P; break; }
+  // his raised arm: armour beside and above his head, on the viewer's right
+  let armUp = 0;
+  if (eyes.region) {
+    const y0 = Math.max(10 * P, Math.round((eyes.region.top - 52) * P)), y1 = Math.round((eyes.region.top - 12) * P);
+    for (let y = y0; y < y1; y += 2) armUp += rowLit(y, cx + 30, cx + 80) * 2 / P;
+  }
+  // haze: dim green light (the aura, the core's bloom, the glow of the ribbons), summed over his part of the screen
+  let haze = 0;
+  for (let y = 10 * P; y < floorMax; y += 2) for (let x = 0; x < img.w; x += 2) {
+    const i = (y * img.w + x) * 4; const r = img.d[i], g = img.d[i + 1], b = img.d[i + 2]; const l = lum(r, g, b);
+    if (l >= 5 && l < 70 && g > r * 1.2 && g > b * 1.5) haze += l;
+  }
+  return { t: f.t, eyes, headTop, soles, body: headTop !== null && soles !== null ? soles - headTop : null, armUp, haze: haze / 1e3, s: f.s };
+};
+
+/**
+ * The mood a frame shows, from the two lenses' shapes alone (CSS px at 360 x 790):
+ *   shut        no lens is lit (the blink on the impact)
+ *   wink        one lens open, the other shut to a thin arch or gone
+ *   wide        both open, each with a pin-point pupil in its middle
+ *   determined  the top edges cut steeply down toward the nose (the lids' V)
+ *   happy       two low arches: the bottom edge's middle sits above its ends
+ *   proud       two flat-topped bands, half open, no arch
+ *   normal      both fully open, no pupil
+ *   between     a frame inside a change from one to the next
+ */
+const moodOf = (eyes) => {
+  const { L, R } = eyes;
+  const open = (e) => !!e && e.h >= 20;
+  if (!L && !R) return 'shut';
+  if (open(L) !== open(R)) { const shut = open(L) ? R : L; return !shut || shut.h <= 12 ? 'wink' : 'between'; }
+  if (!L || !R) return 'between';
+  const slope = (L.topSlope - R.topSlope) / 2;
+  const arch = (L.arch + R.arch) / 2;
+  const fill = (L.fill + R.fill) / 2;
+  const h = (L.h + R.h) / 2;
+  if (open(L) && L.pupil >= 0.35 && R.pupil >= 0.35) return 'wide';
+  if (slope >= 3.8 && fill < 0.69 && L.pupil < 0.2 && R.pupil < 0.2) return 'determined';
+  if (open(L)) return L.pupil < 0.15 && R.pupil < 0.15 && fill >= 0.74 ? 'normal' : 'between';
+  if (h >= 8 && h < 20 && arch >= 1.2 && fill < 0.73) return 'happy';
+  if (h >= 8 && h < 20 && arch < 0.8 && fill >= 0.73 && slope < 3) return 'proud';
+  return 'between';
+};
+
+/** Runs of the same value, as { v, from, to, n } (times of the first and last sample). */
+const runsOf = (list, key) => {
+  const out = [];
+  for (const m of list) { const v = key(m); const last = out[out.length - 1]; if (last && last.v === v) { last.to = m.t; last.n += 1; } else out.push({ v, from: m.t, to: m.t, n: 1 }); }
+  return out;
+};
+const r0 = (n) => (n === null || n === undefined || Number.isNaN(n) ? 'none' : Math.round(n));
+const r1 = (n) => (n === null || n === undefined || Number.isNaN(n) ? 'none' : (Math.round(n * 10) / 10).toFixed(1));
+
+/** Everything the checks need from one run. */
+const analyse = async (run) => {
+  const ms = [];
+  for (const f of run.frames) { const m = await measure(f); m.mood = moodOf(m.eyes); ms.push(m); }
+  const gaps = ms.slice(1).map((m, i) => m.t - ms[i].t);
+  // he stands, arms down: just after the start, and after the clip
+  const standing = ms.filter((m) => m.body !== null && ((m.t >= 50 && m.t <= 150) || m.t >= 2550));
+  const bodyPct = standing.map((m) => (m.body / VH) * 100);
+  // the floor: where his soles are while he stands (frame 0 is left out: the screen before is still fading under him)
+  const floor = Math.max(...ms.filter((m) => m.t >= 50 && m.t <= 200 && m.soles !== null).map((m) => m.soles));
+  // the hero hold: back on the floor with his arm up, after the hop
+  const hero = runsOf(ms.filter((m) => m.t >= 1300), (m) => (m.soles !== null && Math.abs(m.soles - floor) <= 4 && m.armUp >= 100 ? 'hold' : 'no')).filter((r) => r.v === 'hold').sort((a, b) => b.n - a.n)[0] ?? null;
+  const moods = runsOf(ms, (m) => m.mood);
+  const longest = (v, from = -1e9, to = 1e9) => moods.filter((r) => r.v === v && r.to >= from && r.from <= to).sort((a, b) => b.n - a.n)[0] ?? null;
+  const withEyes = ms.filter((m) => m.eyes.region);
+  const openFrames = ms.filter((m) => m.mood === 'normal' || m.mood === 'wide');
+  const lit = (v) => { const fs = ms.filter((m) => m.mood === v && m.eyes.region); return fs.length ? fs.reduce((a, m) => a + m.eyes.region.h, 0) / fs.length : null; };
+  const inHold = hero ? ms.filter((m) => m.t >= hero.from && m.t <= hero.to) : [];
+  const canvasBottom = Math.max(...ms.map((m) => m.s.canvas?.bottom ?? 0));
+  const totalsTop = Math.min(...ms.flatMap((m) => m.s.totals.map((b) => b.top)));
+  const ctaTop = Math.min(...ms.filter((m) => m.s.cta).map((m) => m.s.cta.top));
+  const solesMax = Math.max(...ms.filter((m) => m.t >= 50 && m.soles !== null).map((m) => m.soles));
+  const hazeMean = ms.filter((m) => m.t >= 300 && m.t <= 2400).reduce((a, m, _, l) => a + m.haze / l.length, 0);
+  return {
+    ms, gaps, bodyPct, standingPx: standing.map((m) => m.body), hero, moods, longest, withEyes, lit,
+    rest: ms[0]?.eyes.region?.h ?? null,
+    openMin: openFrames.length ? Math.min(...openFrames.map((m) => m.eyes.region.h)) : null,
+    holdMax: inHold.filter((m) => m.eyes.region).length ? Math.max(...inHold.filter((m) => m.eyes.region).map((m) => m.eyes.region.h)) : null,
+    contrastMin: withEyes.length ? Math.min(...withEyes.map((m) => m.eyes.contrast)) : null,
+    groundMax: withEyes.length ? Math.max(...withEyes.map((m) => m.eyes.groundLum)) : null,
+    canvasBottom, totalsTop, ctaTop, solesMax, hazeMean, hazeHold: inHold.length ? inHold.reduce((a, m) => a + m.haze / inHold.length, 0) : null,
+    kind: ms[0]?.s.kind ?? null, errors: run.errors,
+  };
+};
+
+const MOODS = ['wide', 'determined', 'happy', 'wink', 'proud'];
+/** 4 samples 50 ms apart: the mood is on screen from the first to the last, 150 ms, and longer by up to 100. */
+const MIN_SAMPLES = 4;
+const report = (a) => {
+  const line = a.moods.filter((r) => r.v !== 'between').map((r) => `${r.v} ${r0(r.from)}-${r0(r.to)}`).join(', ');
+  console.log(`  ${C.d}moods seen: ${line || 'none'}${C.x}`);
+  console.log(`  ${C.d}lit eye height (CSS px): at rest ${r1(a.rest)}, ${['normal', ...MOODS].map((v) => `${v} ${r1(a.lit(v))}`).join(', ')}${C.x}`);
+};
+
+const main = async () => {
+  console.log(`\n${C.b}Fitty's eyes on the summary beat${C.x}  ${C.d}${VW} x ${VH} CSS px, device pixel ratio ${DPR}, one screenshot every ${STEP_MS} ms${C.x}\n`);
+  const run = await capture({ label: RIV_FILE ? 'custom' : 'new' });
+  if (FRAMES_DIR) await dump(FRAMES_DIR, run);
+  const a = await analyse(run);
+  console.log(`${C.c}A. The capture${C.x}`);
+  check('the bendable rig played (fitty_rig.riv, not the drawn stand-in)', a.kind === 'rive', String(a.kind));
+  check(`a screenshot every ${STEP_MS} ms, from the frame celebrate fires until the summary leaves`, a.ms.length >= 50 && Math.max(...a.gaps) <= STEP_MS + 0.5 && Math.min(...a.gaps) >= STEP_MS - 0.5 && a.ms[0].t <= 5,
+    `${a.ms.length} frames, ${r0(a.ms[0].t)}-${r0(a.ms[a.ms.length - 1].t)} ms, gaps ${r1(Math.min(...a.gaps))}-${r1(Math.max(...a.gaps))} ms`);
+  check('zero page errors', a.errors.length === 0, a.errors.slice(0, 2).join(' | '));
+
+  console.log(`\n${C.c}B. His size and the room around him${C.x}`);
+  check('standing, his body is 32-38% of the viewport height', a.bodyPct.length >= 6 && Math.min(...a.bodyPct) >= 32 && Math.max(...a.bodyPct) <= 38,
+    `${r1(Math.min(...a.bodyPct))}-${r1(Math.max(...a.bodyPct))}% (${r0(Math.min(...a.standingPx))}-${r0(Math.max(...a.standingPx))} px of ${VH}), ${a.bodyPct.length} standing frames`);
+  check('24 px or more between him and the reward totals', a.totalsTop - Math.max(a.canvasBottom, a.solesMax) >= 24, `his canvas ends at ${r0(a.canvasBottom)}, his soles at ${r0(a.solesMax)}, the totals start at ${r0(a.totalsTop)}`);
+  check('24 px or more between him and the button', a.ctaTop - Math.max(a.canvasBottom, a.solesMax) >= 24, `the button starts at ${r0(a.ctaTop)}`);
+
+  console.log(`\n${C.c}C. The eye region${C.x}`);
+  report(a);
+  check('at rest (both lenses open) the lit eye region is at least 24 CSS px high', a.rest !== null && a.rest >= 24, `${r1(a.rest)} px`);
+  check('every open-eyed frame of the clip (normal, wide) is at least 24 CSS px high', a.openMin !== null && a.openMin >= 24, `smallest ${r1(a.openMin)} px`);
+  check('in the hero hold the eye region reaches 24 CSS px (the wink\'s open lens)', a.holdMax !== null && a.holdMax >= 24, `tallest ${r1(a.holdMax)} px`);
+  check('the lenses read against a dark ground in every frame: contrast 7:1 or more (clear of bloom)', a.contrastMin !== null && a.contrastMin >= 7,
+    `lowest ${r1(a.contrastMin)}:1; brightest ground ${a.groundMax === null ? 'none' : (a.groundMax * 100).toFixed(1)}% luminance`);
+
+  console.log(`\n${C.c}D. The moods${C.x}`);
+  for (const v of MOODS) {
+    const r = a.longest(v);
+    check(`${v}: visibly its own shape for 150 ms or more`, !!r && r.n >= MIN_SAMPLES, r ? `${r.n} samples in a row, ${r0(r.from)}-${r0(r.to)} ms` : 'never seen');
+  }
+  const order = a.moods.filter((r) => r.v !== 'between' && r.n >= 2).map((r) => r.v).filter((v, i, l) => v !== l[i - 1]).join(' > ');
+  check('the sequence: wide, determined, happy, wide, shut (impact), happy, wink, proud', /wide > determined > happy > wide > shut > happy > wink > proud/.test(order), order);
+
+  console.log(`\n${C.c}E. The hero hold and the wink${C.x}`);
+  const hold = a.hero ? a.hero.to - a.hero.from : 0;
+  check('the hero pose (on the floor, arm up) is held 700-900 ms', !!a.hero && hold >= 700 && hold <= 900, a.hero ? `${r0(a.hero.from)}-${r0(a.hero.to)} ms = ${r0(hold)} ms` : 'not found');
+  const wink = a.hero ? a.longest('wink', a.hero.from, a.hero.to) : null;
+  check('the wink plays inside that hold, start to finish', !!wink && !!a.hero && wink.from >= a.hero.from + 50 && wink.to <= a.hero.to - 50 && wink.n >= MIN_SAMPLES,
+    wink ? `wink ${r0(wink.from)}-${r0(wink.to)} ms, hold ${r0(a.hero.from)}-${r0(a.hero.to)} ms` : 'no wink in the hold');
+
+  // ── the confetti, on the real clock (its worker does not follow the stepped one) ──
+  console.log(`\n${C.c}F. Particles${C.x}`);
+  const eyeBoxes = a.ms.filter((m) => m.eyes.region).map((m) => ({ t: m.t, ...m.eyes.region }));
+  const conf = await confettiRun(eyeBoxes);
+  const pace = await confettiRun(eyeBoxes, false);
+  console.log(`  ${C.d}frames on the real clock, celebrate to 3 s: ${pace.frames}, gap p95 ${r1(pace.gapP95)} ms, longest ${r1(pace.gapMax)} ms; longest before celebrate ${r1(pace.openGap)} ms${C.x}`);
+  check('confetti was fired and seen', conf.seen > 0, `${conf.samples} samples, ${conf.seen} with confetti on screen`);
+  check('no confetti piece ever comes within 8 px of the eye region', conf.seen > 0 && conf.hits === 0, `${conf.hits} samples with a piece there; closest ${r0(conf.closest)} px`);
+  const winkAt = a.longest('wink')?.from ?? null;
+  check('the confetti is gone 200 ms or more before the wink (its frames follow the machine, so the time moves a little)', conf.seen > 0 && winkAt !== null && conf.lastSeen <= winkAt - 200, `last piece at ${r0(conf.lastSeen)} ms, wink from ${r0(winkAt)} ms`);
+
+  // ── CONTROL: the rig as it was ──
+  let old = null;
+  if (!NO_CONTROL && !RIV_FILE) {
+    console.log(`\n${C.c}G. CONTROL: the same run with the rig before this change (${OLD_COMMIT}: the small eye images)${C.x}`);
+    rivBytes = execFileSync('git', ['show', `${OLD_COMMIT}:public/animations/fitty_rig.riv`], { maxBuffer: 64 * 1024 * 1024 });
+    const oldRun = await capture({ label: 'old' });
+    const oldPace = await confettiRun(eyeBoxes, false);
+    console.log(`  ${C.d}old rig, frames on the real clock: ${oldPace.frames}, gap p95 ${r1(oldPace.gapP95)} ms, longest ${r1(oldPace.gapMax)} ms; longest before celebrate ${r1(oldPace.openGap)} ms${C.x}`);
+    rivBytes = null;
+    if (FRAMES_DIR) await dump(FRAMES_DIR, oldRun);
+    old = await analyse(oldRun);
+    report(old);
+    check('CONTROL: the old rig played', old.kind === 'rive' && old.ms.length >= 50, `${old.ms.length} frames`);
+    check('CONTROL: the old eyes FAIL the 24 px check', !(old.rest !== null && old.rest >= 24), `at rest ${r1(old.rest)} px`);
+    check('CONTROL: the old eyes FAIL the hero-hold eye region check', !(old.holdMax !== null && old.holdMax >= 24), `tallest in the hold ${r1(old.holdMax)} px`);
+    const oldMoods = MOODS.filter((v) => { const r = old.longest(v); return !!r && r.n >= MIN_SAMPLES; });
+    check('CONTROL: the old eyes FAIL the mood checks (fewer than 5 moods read)', oldMoods.length < MOODS.length, `read: ${oldMoods.join(', ') || 'none'}`);
+    const oldWink = old.hero ? old.longest('wink', old.hero.from, old.hero.to) : null;
+    check('CONTROL: the old wink FAILS the in-hold check', !(oldWink && old.hero && oldWink.from >= old.hero.from + 50 && oldWink.to <= old.hero.to - 50 && oldWink.n >= MIN_SAMPLES), oldWink ? `wink ${r0(oldWink.from)}-${r0(oldWink.to)}` : 'no wink read in the hold');
+    console.log(`\n${C.c}H. Bloom, against that rig${C.x}`);
+    check('his haze (aura, core bloom, ribbon glow) is no brighter than before, over the clip', a.hazeMean <= old.hazeMean * 1.02, `now ${r0(a.hazeMean)}, before ${r0(old.hazeMean)} (${r0((a.hazeMean / old.hazeMean - 1) * 100)}%)`);
+    // the same 800 ms of the clip in both runs (the old rig's hold cannot be found from its eyes)
+    const oldHold = a.hero ? old.ms.filter((m) => m.t >= a.hero.from && m.t <= a.hero.to) : [];
+    const oldHazeHold = oldHold.length ? oldHold.reduce((n, m) => n + m.haze / oldHold.length, 0) : null;
+    // The lenses must not cost frames: with a clip on each lid (4 more clips) this read 85 frames against 303.
+    check('he draws as many frames as before on the real clock (the new eyes cost no frame rate): 85% or more of the old rig\'s', pace.frames >= oldPace.frames * 0.85, `now ${pace.frames} frames (gap p95 ${r1(pace.gapP95)} ms), before ${oldPace.frames} (gap p95 ${r1(oldPace.gapP95)} ms), celebrate to 3 s`);
+    check('nor in the hero hold', a.hazeHold !== null && oldHazeHold !== null && a.hazeHold <= oldHazeHold * 1.02, `now ${r0(a.hazeHold)}, before ${r0(oldHazeHold)} (${oldHazeHold ? r0((a.hazeHold / oldHazeHold - 1) * 100) : 'none'}%)`);
+  }
+  if (JSON_OUT) {
+    const pack = (x) => x && ({ bodyPct: [Math.min(...x.bodyPct), Math.max(...x.bodyPct)], rest: x.rest, openMin: x.openMin, holdMax: x.holdMax, contrastMin: x.contrastMin, hero: x.hero, hazeMean: x.hazeMean, hazeHold: x.hazeHold,
+      moods: x.moods, lit: Object.fromEntries(['normal', ...MOODS].map((v) => [v, x.lit(v)])), frames: x.ms.map((m) => ({ t: m.t, mood: m.mood, region: m.eyes.region, L: m.eyes.L, R: m.eyes.R, body: m.body, soles: m.soles, armUp: m.armUp, haze: m.haze, contrast: m.eyes.contrast })) });
+    writeFileSync(resolve(JSON_OUT), JSON.stringify({ now: pack(a), before: pack(old), confetti: conf }, null, 1));
+  }
+  console.log(`\n${failCount ? C.r : C.g}${C.b}${passCount}/${passCount + failCount} passed${C.x}`);
+};
+
+/**
+ * The confetti on the real clock: its canvas is read back every animation frame while the clip plays.
+ * `eyeBoxes` are the eye regions the stepped run measured, by time.
+ */
+async function confettiRun(eyeBoxes, probeOn = true, full = false) {
+  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/fe-harness.html?streak=3${full ? '&full=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  await sleep(4500);
+  await page.evaluate(({ boxes, probeOn }) => {
+    window.__conf = { samples: 0, seen: 0, hits: 0, lastSeen: -1, closest: 1e9, gaps: [], openGap: 0 };
+    let last = performance.now();
+    const probe = document.createElement('canvas'); probe.width = 180; probe.height = 395; // half CSS size
+    const g = probe.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      requestAnimationFrame(tick);
+      const nowT = performance.now(); const gap = nowT - last; last = nowT;
+      const box = document.querySelector('[data-testid="win-summary-fitty"]');
+      const at = Number(box?.getAttribute('data-celebrate-at') || NaN);
+      const cv = [...document.querySelectorAll('body > canvas')].find((c) => c.style.zIndex === '170');
+      if (!Number.isFinite(at)) { if (gap > window.__conf.openGap) window.__conf.openGap = gap; return; }
+      const t = performance.now() - at;
+      if (t > 3000) return;
+      window.__conf.gaps.push(gap);
+      if (!cv || !probeOn) return;
+      g.clearRect(0, 0, 180, 395);
+      try { g.drawImage(cv, 0, 0, 180, 395); } catch { return; }
+      const d = g.getImageData(0, 0, 180, 395).data;
+      const eye = boxes.reduce((best, b) => (Math.abs(b.t - t) < Math.abs(best.t - t) ? b : best), boxes[0]);
+      let any = false, hit = false;
+      for (let y = 0; y < 395; y += 1) for (let x = 0; x < 180; x += 1) {
+        if (d[(y * 180 + x) * 4 + 3] < 40) continue;
+        any = true;
+        const px = x * 2, py = y * 2;
+        const dx = Math.max(eye.left - px, 0, px - eye.right), dy = Math.max(eye.top - py, 0, py - eye.bottom);
+        const dist = Math.hypot(dx, dy);
+        if (dist < window.__conf.closest) window.__conf.closest = dist;
+        if (dist < 8) hit = true;
+      }
+      window.__conf.samples += 1;
+      if (any) { window.__conf.seen += 1; window.__conf.lastSeen = t; }
+      if (hit) window.__conf.hits += 1;
+    };
+    requestAnimationFrame(tick);
+    window.__win();
+  }, { boxes: eyeBoxes, probeOn });
+  await page.waitForFunction(() => { const b = document.querySelector('[data-testid="win-summary-fitty"]'); const at = Number(b?.getAttribute('data-celebrate-at') || NaN); return Number.isFinite(at) && performance.now() - at > 3000; }, null, { timeout: 60000 }).catch(() => {});
+  const out = await page.evaluate(() => window.__conf);
+  await ctx.close();
+  const g = out.gaps.slice(1).sort((x, y) => x - y);
+  return { ...out, gaps: undefined, frames: g.length, gapP95: g.length ? g[Math.floor(g.length * 0.95)] : null, gapMax: g.length ? g[g.length - 1] : null };
+}
+
+try { await main(); } finally { await browser.close(); await vite.close(); }
+process.exit(failCount ? 1 : 0);
