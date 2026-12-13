@@ -1121,8 +1121,11 @@ if (await page.$('[data-testid="grand-finale"]')) {
   const openPhase = phases.find((p) => /open|burst|pop|reveal/i.test(p.v ?? ''));
   const sfxNow = await page.evaluate(() => window.__sfx);
   const openSnd = sfxNow.find((x) => /chest_open/.test(x.src) && x.step === 'G:chest');
-  check('G2: chest_open.mp3 fires on the lid-burst frame (within 50 ms)', !!openPhase && !!openSnd && Math.abs(openSnd.t - openPhase.t) <= 50,
-    openPhase && openSnd ? `delta ${Math.round(openSnd.t - openPhase.t)} ms (phase "${openPhase.v}")` : `phases ${phases.map((p) => p.v).join('>')}; sound ${openSnd ? 'yes' : 'no'}`);
+  // chest_open.mp3 hits CHEST_OPEN_HIT_MS into its file (proof:sfxsync): it is HEARD on the lid-burst frame when it starts that much before
+  const CHEST_OPEN_HIT_MS = 62;
+  const heardAt = openSnd ? openSnd.t + CHEST_OPEN_HIT_MS : NaN;
+  check('G2: chest_open.mp3 is heard on the lid-burst frame (its hit within 50 ms)', !!openPhase && !!openSnd && Math.abs(heardAt - openPhase.t) <= 50,
+    openPhase && openSnd ? `hit delta ${Math.round(heardAt - openPhase.t)} ms (phase "${openPhase.v}")` : `phases ${phases.map((p) => p.v).join('>')}; sound ${openSnd ? 'yes' : 'no'}`);
   // claim -> balls fly
   await resetFlights();
   await clickCta(true);

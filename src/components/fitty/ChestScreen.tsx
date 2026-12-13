@@ -268,7 +268,8 @@ export const ChestScreen: React.FC<{
         const w = box.current?.clientWidth ?? 320; const h = box.current?.clientHeight ?? 370;
         stageFx.burst({ kind: 'spark', n: 10, x: w / 2, y: h * 0.66, angle: -Math.PI / 2, spread: Math.PI * 1.5, speed: [260, 620], size: [2, 3], colors: [LIME, metal, WHITE], life: [0.3, 0.5], gravity: 500, drag: 3.2, z: [0.7, 1.4], scatter: 24 });
       }),
-      at(AMOUNT_AT, () => { setAmount(true); sfx.chime(); }),
+      // "+N" pops: its chime and its tap on the same frame as the mount (proof:sfxsync)
+      at(AMOUNT_AT, () => { setAmount(true); sfx.chime(); void haptic('medium'); }),
       ...(combo >= 5 ? [at(X5_MS, () => { setStamp(5); kick(); sfxOr('comboStamp', () => sfx.upgrade(1), 1); })] : []),
       ...(combo === 10 ? [at(X10_MS, () => { setStamp(10); kick(); sfxOr('comboStamp', () => sfx.upgrade(2), 2); })] : []),
       at((combo === 10 ? X10_MS : combo === 5 ? X5_MS : AMOUNT_AT) + (combo > 1 ? 160 : 0), () => setRolled(true)),
@@ -280,7 +281,6 @@ export const ChestScreen: React.FC<{
     const stop = buzz([
       [LID_MS, 'heavy'],              // the lid flies (the shake's buzz comes from the tap)
       [REWARD_AT - 80, 'success'],    // the white flash peaks
-      [AMOUNT_AT, 'medium'],          // "+N" pops
       ...(combo >= 5 ? [[X5_MS, 'heavy'] as const] : []),
       ...(combo === 10 ? [[X10_MS, 'heavy'] as const, [X10_MS + 90, 'heavy'] as const] : []),
     ]);
