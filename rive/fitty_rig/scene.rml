@@ -1934,7 +1934,12 @@
                     <KeyFrameDouble value="-1.5708" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.5108" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.6208" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-1.5708" frame="57" interpolationType="hold"/>
+                    <!-- body pass 2026-12-15: no frozen torso through the touchdown and rebound. The pelvis leads: folds into the impact (f66),
+                         arches on the push-off (f77), eases through the hop apex; the spine and chest follow 2 and 4 frames behind. -->
+                    <KeyFrameDouble value="-1.5708" frame="57" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.6308" frame="66" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.5308" frame="77" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-1.5808" frame="88" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.5708" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
                     <KeyFrameDouble value="-1.6308" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-1.6558" frame="122" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1951,7 +1956,10 @@
                     <KeyFrameDouble value="0" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.07" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.05" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="57" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="57" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.07" frame="68" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.06" frame="79" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.015" frame="90" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
                     <KeyFrameDouble value="0.07" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.1" frame="124" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1985,7 +1993,10 @@
                     <KeyFrameDouble value="-0.03" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.08" frame="33" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.06" frame="45" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="57" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="57" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.09" frame="70" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="-0.07" frame="81" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.02" frame="92" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
                     <KeyFrameDouble value="0.05" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0.09" frame="117" interpolationType="cubic" interpolatorId="9:1"/>
@@ -2008,7 +2019,10 @@
                     <KeyFrameDouble value="1" frame="85" interpolationType="hold"/>
                     <KeyFrameDouble value="1" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.97" frame="102" interpolationType="cubic" interpolatorId="9:8"/>
-                    <KeyFrameDouble value="1.01" frame="112" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.01" frame="112" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.025" frame="121" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.01" frame="128" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.025" frame="137" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1.01" frame="145" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="1" frame="171"/>
                 </KeyedProperty>
@@ -2070,7 +2084,10 @@
                     <KeyFrameDouble value="0.06" frame="47" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="53" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.06" frame="56" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="62" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="62" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.08" frame="72" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="-0.06" frame="82" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.03" frame="91" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="0" frame="97" interpolationType="cubic" interpolatorId="9:8"/>
                     <KeyFrameDouble value="-0.1" frame="110" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-0.08" frame="115" interpolationType="cubic" interpolatorId="9:7"/>
