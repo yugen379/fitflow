@@ -1048,6 +1048,28 @@ for (let run = 1; run <= RUNS; run += 1) {
   await ctx.close();
 }
 
+// ONE SOURCE OF TRUTH for the tally (Codex r13/r15 "422/422 vs 426/426"): the number of checks this proof prints is
+// made of the beats it measured, so two runs can only print different totals if (a) they measured different beats or
+// (b) the proof itself changed (424 at 6a06778, 426 at fde32d5: each commit added checks). (a) is now a failing check:
+// every day must measure the SAME inventory of beats with the SAME cues; (b) is pinned by printing the proof's own
+// fingerprint and the inventory next to the total, so any N/N quoted can be tied to one proof version.
+section('Beat inventory: every day measured the same beats with the same cues (the tally is one number)');
+const inventoryOf = (rows) => [...new Set(rows.map((r) => `${r.step.split(':')[0] === 'G' ? 'grand' : r.step.split(':')[0]} | ${r.beat} | ${(r.cues ?? []).join('+')} | ${r.haptic ?? '-'}`))].sort();
+const inventoryDiff = (a, b) => [...a.filter((x) => !b.includes(x)).map((x) => `only day A: ${x}`), ...b.filter((x) => !a.includes(x)).map((x) => `only day B: ${x}`)];
+const invByDay = Array.from({ length: RUNS }, (_, i) => inventoryOf(allRows.filter((r) => r.run === i + 1)));
+const invDiffs = invByDay.slice(1).flatMap((inv) => inventoryDiff(invByDay[0], inv));
+const INV_BEATS = invByDay[0].length;
+const INV_SOUNDS = invByDay[0].reduce((n, x) => n + (x.split(' | ')[2] ? x.split(' | ')[2].split('+').length : 0), 0);
+const INV_TAPS = invByDay[0].filter((x) => !x.endsWith('| -')).length;
+check(`all ${RUNS} days measured the same ${INV_BEATS} beats (${INV_SOUNDS} sound cues, ${INV_TAPS} haptic cues)`, RUNS < 2 ? true : invDiffs.length === 0, invDiffs.slice(0, 4).join(' ; ') || 'identical');
+{
+  // CONTROL: one beat dropped from a copy of day 1 (as a run that missed it would) must be reported
+  const dropped = invByDay[0].slice(1);
+  const d = inventoryDiff(invByDay[0], dropped);
+  check('CONTROL: a day missing one beat is caught by the inventory check', d.length === 1, d[0] ?? 'not caught');
+}
+const PROOF_FP = (await import('node:crypto')).createHash('sha1').update(readFileSync(new URL(import.meta.url))).digest('hex').slice(0, 8);
+
 section(`Impacts: |cue - visible impact| <= ${SYNC_MS} ms (worst of ${RUNS} days)`);
 const byBeat = new Map();
 for (const r of allRows) { const k = `${r.step.split(':')[0] === 'G' ? 'grand' : r.step.split(':')[0]} | ${r.beat}`; if (!byBeat.has(k)) byBeat.set(k, []); byBeat.get(k).push(r); }
@@ -1180,7 +1202,7 @@ const anchors = [...new Map(table.map((t) => [t.beat.split(' | ').pop(), t.ancho
 const fileRows = SOUND_FILES.map((n) => `| ${n}.mp3 | ${fileStat[n].peakDb.toFixed(2)} dBFS | ${Math.round(fileStat[n].hitMs)} ms | ${Math.round(fileStat[n].tailMs)} ms | ${Math.round(fileStat[n].releaseMs)} ms${MULTI_HIT.has(n) ? ' (the rule for this fanfare)' : ''} | ${Math.round(fileStat[n].durMs)} ms |`);
 mkdirSync('scripts/.tmp', { recursive: true });
 writeFileSync('scripts/.tmp/sfx-sync-table.md', [
-  `Measured ${new Date().toLocaleDateString('en-CA')}, ${RUNS} day(s). Visual and cue ms: from the screen's start, day 1 (the cue: when its hit is heard, or the tap fires). Delta: cue - visual, the worst of the days.`, '',
+  `Measured ${new Date().toLocaleDateString('en-CA')}, ${RUNS} day(s), proof ${PROOF_FP}, ${INV_BEATS} beats (${INV_SOUNDS} sound cues, ${INV_TAPS} haptic cues). Visual and cue ms: from the screen's start, day 1 (the cue: when its hit is heard, or the tap fires). Delta: cue - visual, the worst of the days.`, '',
   '| Beat | Visual ms | Cue ms | Delta | File | Peak (as played) | Tail (as played) |',
   '| --- | ---: | ---: | ---: | --- | ---: | ---: |', ...rowsOut, '',
   '| Beat | The visual impact, as measured |', '| --- | --- |', ...anchors, '',
@@ -1194,6 +1216,7 @@ await browser.close();
 await vite.close();
 // SFX_ROWS=path: every measured impact row and the control tally as JSON (proof:grandprize judges its Grand Finale rows)
 if (process.env.SFX_ROWS) writeFileSync(process.env.SFX_ROWS, JSON.stringify({ rows: allRows.map(({ step, beat, cls, anchor, missing, cueRows, hap, haptic }) => ({ step, beat, cls, anchor, missing, haptic, hap: hap ? { delta: hap.delta } : null, cueRows: (cueRows || []).map((c) => ({ file: c.file, delta: c.delta })) })), controls: controlTally, pass: passCount, fail: failCount, fails }));
+console.log(`\n${C.d}tally source: proof ${PROOF_FP} (sha1 of scripts/sfx-sync-proof.mjs), ${RUNS} days, ${INV_BEATS} beats / ${INV_SOUNDS} sound cues / ${INV_TAPS} haptic cues${C.x}`);
 console.log(`\n${failCount ? C.r : C.g}${C.b}${passCount}/${passCount + failCount} passed${C.x}${failCount ? `\n${C.r}failed:${C.x}\n  - ${fails.join('\n  - ')}` : ''}`);
 if (process.env.SFX_QUICK) console.log(`${C.y}SFX_QUICK: the muted run and the source control were skipped; this is not a pass${C.x}`);
 process.exit(failCount || process.env.SFX_QUICK ? 1 : 0);
