@@ -193,8 +193,15 @@ const STREAK_FITTY_FIRE_MS = IGNITE_AT - STREAK_FITTY_LIFTOFF_MS;
 /** A rig that starts drawing later than this misses the jump: the ignite never waits for him; he hypes instead. */
 const STREAK_FITTY_LATE_MS = 120;
 const MOOD_DETERMINED = 6;
-const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; height: number }> = ({ tier, calm, height }) => {
+/** His standing height as a share of the flame's box (250 px flame: 180 px Fitty). */
+const STREAK_FITTY_BODY = 0.72;
+/** Where he stands across the flame's box (0 left, 1 right): in front of its lower right. */
+const STREAK_FITTY_X = 0.9;
+/** His soles stand this far above the flame box's bottom edge, so 24 px or more stay clear above the number. */
+const STREAK_FITTY_FLOOR = 26;
+const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; emblem: number }> = ({ tier, calm, emblem }) => {
   const look = rigLook(tier);
+  const [leap, setLeap] = useState(false);
   const art = useRiveArt(false, false);
   const rig = useRef<RiveAssetHandle | null>(null);
   const born = useRef(performance.now());
@@ -208,7 +215,7 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
     const at = (ms: number, run: () => void) => ids.current.push(window.setTimeout(run, Math.max(0, ms)));
     const late = performance.now() - born.current - STREAK_FITTY_FIRE_MS;
     if (late <= STREAK_FITTY_LATE_MS) {
-      at(-late, () => { rig.current?.fire('celebrate'); setMood(0); });
+      at(-late, () => { rig.current?.fire('celebrate'); setMood(0); setLeap(true); });
       // after his hero hold he keeps a happy look while the screen waits
       at(-late + RIG_BEATS.hero + RIG_BEATS.hold, () => setMood(MOOD_HAPPY));
     } else {
@@ -220,9 +227,19 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calm]);
   const still = <FittyRigStill tier={tier} testId="streak-fitty-still" />;
+  // His place: standing in FRONT of the flame's lower right (the ring partly behind him), feet on an implied
+  // floor STREAK_FITTY_FLOOR px above the number. `emblem` is the flame's box; his canvas is 480 x 780 with
+  // the floor 40 units up, and standing he is 440 of its 780 units tall (STREAK_FITTY_BODY of the flame).
+  const canvasH = (emblem * STREAK_FITTY_BODY * 780) / 440;
+  const canvasW = (canvasH * 480) / 780;
+  // the leap: as he leaves the floor (the ignite) he is carried into the flame's heart, and back for the landing
+  const dx = -emblem * (STREAK_FITTY_X - 0.5) * 0.85;
   return (
-    <div className="pointer-events-none absolute" data-testid="streak-fitty" data-art={art.mode} data-mood={mood}
-      style={{ height, aspectRatio: '480 / 780', left: -height * 0.36, bottom: -height * 0.06 }}>
+    <motion.div className="pointer-events-none absolute z-10" data-testid="streak-fitty" data-art={art.mode} data-mood={mood} data-leap={leap}
+      style={{ height: canvasH, width: canvasW, left: emblem * STREAK_FITTY_X - canvasW / 2, bottom: STREAK_FITTY_FLOOR - (canvasH * 40) / 780 }}
+      initial={false}
+      animate={leap && !calm ? { x: [0, 0, dx, dx, 0], scale: [1, 1, 0.92, 0.92, 1] } : { x: 0, scale: 1 }}
+      transition={leap && !calm ? { duration: 1.015, times: [0, 0.36, 0.6, 0.78, 1], ease: 'easeInOut' } : { duration: 0 }}>
       {calm || art.mode === 'fallback' ? still : (
         <>
           {look.keyed && <FittyLensFilter tier={tier} />}
@@ -232,7 +249,7 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
             style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
         </>
       )}
-    </div>
+    </motion.div>
   );
 };
 
@@ -309,7 +326,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   }, []);
 
   return (
-    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect}>
+    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect} style={{ overflowX: 'clip' }}>
       <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={SPRING}>
         <Embers colors={TIER_SPARK[to]} count={30} />
       </motion.div>
@@ -319,7 +336,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
           <div className="absolute left-1/2 top-0" style={{ width: EMBLEM, height: EMBLEM, transform: `translateX(-50%) scale(${emblem / EMBLEM})`, transformOrigin: '50% 0' }}>
             <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} halo={halo} />
           </div>
-          <StreakFitty tier={to} calm={calm} height={Math.round(emblem * 0.78)} />
+          <StreakFitty tier={to} calm={calm} emblem={emblem} />
         </div>
         <motion.p
           initial={calm ? false : { opacity: 0, scale: 0.8 }}
