@@ -122,7 +122,7 @@ import { celebrateTask } from '/src/components/fitty/fittyVictory.ts';
 import { XP_AWARDED_EVENT } from '/src/services/xpService.ts';
 import { setWinStats } from '/src/components/fitty/winStats.ts';
 import { buildMission } from '/src/services/missionUtils.ts';
-import { warmSfx } from '/src/components/fitty/winSfx.ts';
+import { sfx, warmSfx } from '/src/components/fitty/winSfx.ts';
 const h = React.createElement;
 const S = window.__rw = { workouts: 0, meals: 0, steps: 0, points: 485 };
 const mission = () => buildMission({ hour: 18, goal: 'fat_loss', weightKg: 72, calorieTarget: 2000,
@@ -136,6 +136,7 @@ const Home = () => {
     h(TodayMission, { mission: mission(), loading: false, uid: 'proof', caloriesBurned: 310, activeMinutes: 32, onAction: () => {}, streak: 14 }));
 };
 window.__warm = () => warmSfx();
+window.__sfx = sfx;
 window.__do = {
   workout: () => { S.workouts = 1; bump(); celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) }); },
   meal: (n) => {
@@ -216,10 +217,13 @@ const CONTROLS = {
     { cls: 'clipTap', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "if (due) void haptic(due);", to: "if (due) { const d = due; window.setTimeout(() => { void haptic(d); }, 120); }" },
     { cls: 'burstChime', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);", to: "const onQuickBurst = useCallback(() => { window.setTimeout(() => { void haptic('success'); sfx.chime(); }, 120); }, []);" },
   ],
+  // the one-frame guard in winSfx.sample() switched off
+  noguard: [{ file: /fitty[\\/]winSfx\.ts$/, from: '    const stack = stackGain(name);\n    if (stack === null) return true;\n    level *= stack;\n', to: '' }],
   shift: [{ file: /celebrate[\\/]BadgeScreen\.tsx$/, from: 'at(CLANG_MS, () => { sfx.badgeClang(); void haptic(\'heavy\'); hit(); });', to: 'at(CLANG_MS, () => { hit(); }); at(CLANG_MS + 120, () => { sfx.badgeClang(); void haptic(\'heavy\'); });' }],
 };
 let controlOn = false;
 const controlTally = [];
+let guardTally = null;
 const controlHits = new Set();
 const plugin = {
   name: 'sfx-sync-proof',
@@ -851,8 +855,9 @@ const impactsOf = (raw) => {
     if (vf.length > 5) clipCues.forEach((c, i) => add(`footage hit ${i + 1} (${c.s.toFixed(2)} s into the clip)`, st, vf.find((f) => f.media >= c.s - 0.002)?.t ?? null, 'the footage frame at the authored hit, as presented (requestVideoFrameCallback)', [], c.name, 'clipTap'));
     const bf = (raw.vframes ?? []).filter((f) => f.step === st && f.name === 'win-burst' && f.y != null);
     if (bf.length > 3) {
+      // it is bright from its first frame (about half its peak): a quarter of the peak keeps the anchor off that edge
       const peak = Math.max(...bf.map((f) => f.y));
-      add('the burst flashes (a quick win)', st, bf.find((f) => f.y >= peak / 2)?.t ?? null, "the burst video's light first reaches half its peak (from black), as presented", ['hero_sparkle'], 'success', 'burstChime');
+      add('the burst flashes (a quick win)', st, bf.find((f) => f.y >= peak / 4)?.t ?? null, "the burst video's first presented frame at a quarter of its peak light or more (from black)", ['hero_sparkle'], 'success', 'burstChime');
     }
   }
   // every odometer: each digit place's first change in a run of counting (a run ends after 400 ms with no change),
@@ -1117,6 +1122,34 @@ if (!process.env.SFX_QUICK) {
   controlHits.clear();
 }
 
+section('CONTROL: the one-frame guard: three card_pops, three ticks and a chime started in one task (a stall\'s worth)');
+if (!process.env.SFX_QUICK) {
+  const res = {};
+  for (const mode of ['guard', 'noguard']) {
+    controlOn = mode === 'noguard' ? 'noguard' : false;
+    controlHits.clear();
+    vite.moduleGraph.invalidateAll();
+    const { page, ctx } = await openPage();
+    await page.evaluate(() => window.__warm());
+    await page.waitForFunction((n) => new Set(window.__decoded.map((u) => u.split('/').pop())).size >= n, SOUND_FILES.length, { timeout: 30000 }).catch(() => {});
+    await sleep(1500);
+    const from = await page.evaluate(() => window.__plays.length);
+    await page.evaluate(() => { for (let i = 0; i < 3; i += 1) window.__sfx.pop(i); for (let i = 0; i < 3; i += 1) window.__sfx.tick(i); window.__sfx.chime(); });
+    await sleep(800);
+    const plays = await page.evaluate((n) => window.__plays.slice(n), from);
+    const mix = await page.evaluate((p) => window.__measureMix(p), plays);
+    res[mode] = { n: plays.length, peak: mix?.peakDb ?? null, hit: controlHits.size };
+    await ctx.close();
+  }
+  controlOn = false;
+  controlHits.clear();
+  check(`the one-frame guard: the stack plays one card_pop, one tick and the chime, and the bus stays at or under ${PEAK_DBFS} dBFS`, res.guard.n === 3 && res.guard.peak != null && res.guard.peak <= PEAK_DBFS, `${res.guard.n} plays, ${res.guard.peak?.toFixed(2)} dBFS`);
+  // (disclosed: without the guard this stack peaks under -1 dBFS too, so the control asserts what the guard does,
+  // seven plays down to three and the bus 3 dB or more quieter, not that the limit depends on it)
+  check('CONTROL: with the guard switched off in the real winSfx source, the same stack plays all 7, at least 3 dB louder on the bus', res.noguard.hit === 1 && res.noguard.n === 7 && res.noguard.peak != null && res.guard.peak != null && res.noguard.peak - res.guard.peak >= 3, `${res.noguard.n} plays, ${res.noguard.peak?.toFixed(2)} dBFS (with the guard ${res.guard.peak?.toFixed(2)} dBFS)`);
+  guardTally = res;
+}
+
 section('CONTROL: the badge clang and its tap moved 120 ms late in the source');
 if (!process.env.SFX_QUICK) {
   controlOn = 'shift';
@@ -1153,6 +1186,7 @@ writeFileSync('scripts/.tmp/sfx-sync-table.md', [
   '| File | Peak | Hit | Tail (hit to -50 dBFS) | Release (last hit to -50 dBFS) | Length |', '| --- | ---: | ---: | ---: | ---: | ---: |', ...fileRows, '',
   `SFX bus peak, all plays mixed: ${worstMix ? `${worstMix.peakDb.toFixed(2)} dBFS` : 'n/a'}`,
   '', '| Control class (cues moved 120 ms late in the source) | Impacts off by more than 50 ms |', '| --- | ---: |', ...controlTally.map((c) => `| ${c.cls} | ${c.off} of ${c.of} |`),
+  ...(guardTally ? ['', `One-frame guard (3 card_pop + 3 odometer_tick + 1 hero_sparkle in one task): with it ${guardTally.guard.n} plays, ${guardTally.guard.peak?.toFixed(2)} dBFS; without it ${guardTally.noguard.n} plays, ${guardTally.noguard.peak?.toFixed(2)} dBFS.`] : []),
 ].join('\n'));
 
 await browser.close();

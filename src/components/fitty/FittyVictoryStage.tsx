@@ -192,20 +192,43 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the footage frame by frame, so each buzz lands with the picture.
+  // Follow the footage frame by frame, so each buzz lands with the picture: on the frame presented at its
+  // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
+  // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
+  // (proof:sfxsync). Where that callback is missing, the clock read every frame.
   useEffect(() => {
     if (still) return;
     let next = 0;
     let frame = 0;
-    const tick = () => {
-      const now = video.current?.currentTime ?? 0;
+    let vfc = 0;
+    let live = true;
+    const due = (now: number) => {
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
+    };
+    type Rvfc = HTMLVideoElement & { requestVideoFrameCallback: (cb: (now: number, md: { mediaTime: number }) => void) => number; cancelVideoFrameCallback: (id: number) => void };
+    const onFrame = (_: number, md: { mediaTime: number }) => {
+      if (!live) return;
+      due(md.mediaTime);
+      const v = video.current as Rvfc | null;
+      if (v) vfc = v.requestVideoFrameCallback(onFrame);
+    };
+    const tick = () => {
+      if (!live) return;
+      const v = video.current;
+      const r = v as unknown as Partial<Rvfc> | null;
+      if (r && typeof r.requestVideoFrameCallback === 'function') { vfc = r.requestVideoFrameCallback(onFrame); return; }
+      due(v?.currentTime ?? 0);
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      live = false;
+      window.cancelAnimationFrame(frame);
+      const v = video.current as Rvfc | null;
+      if (v && vfc && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(vfc);
+    };
   }, [still]);
 
   return (
