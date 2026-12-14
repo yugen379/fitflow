@@ -119,7 +119,7 @@ const CONTROLS = {
   cta: [{ file: /celebrate[\\/]motionKit\.ts$/, from: 'export const CTA_AT_MS = 1600;', to: 'export const CTA_AT_MS = 2600;' }],
   slowtap: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '  const press = () => {\n', to: '  const press = () => {\n    { const t0 = performance.now(); while (performance.now() - t0 < 400) { /* control: a slow answer */ } }\n' }],
   busy: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'stage.at(SNAP_MS, () => { setSnapped(true);', to: 'stage.at(SNAP_MS, () => { { const t0 = performance.now(); while (performance.now() - t0 < 150) { /* control */ } } setSnapped(true);' }],
-  shift: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'style={{ minHeight: 52 }}>', to: "style={{ minHeight: 52, paddingTop: step === 'league' && !leagueLanded ? 30 : 0 }}>" }],
+  shift: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'style={{ minHeight: 52 }}>', to: "style={{ minHeight: 52, paddingBottom: step === 'league' && !leagueLanded ? 30 : 0 }}>" }],
   viewport: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'className="mt-4 font-display text-[34px]', to: 'className="mt-4 whitespace-nowrap font-display text-[34px]' }],
   contrast: [{ file: /celebrate[\\/]GrandChest\.tsx$/, from: "const MUTED = 'rgba(255,255,255,0.6)';", to: "const MUTED = 'rgba(255,255,255,0.3)';" }],
   fittyStill: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: "import { FittyRigFigure } from '../FittyRigLook';", to: "import { FittyRigFigure, FittyRigStill } from '../FittyRigLook';" },
