@@ -135,7 +135,11 @@ const RivePlayerImpl = (
   const riveRef = useRef<{ pause: () => void } | null>(null);
   // the file parsed at warm time, if it is in (no parse and no image decode on this mount); else the bytes
   const [shared] = useState(() => parsed.get(buffer) ?? null);
-  const { rive, canvas, RiveComponent } = useRive({
+  // The instance is made (and its first frame drawn, ~35 ms on the OPPO) in a task of its own, just after
+  // the screen's mount: in the mount's own task the two made one 100 ms frame on the phone.
+  const [go, setGo] = useState(false);
+  useEffect(() => { const id = window.setTimeout(() => setGo(true), 0); return () => window.clearTimeout(id); }, []);
+  const { rive, canvas, RiveComponent } = useRive(!go ? null : {
     ...(shared ? { riveFile: shared } : { buffer }),
     stateMachines: stateMachine,
     autoplay: true,
