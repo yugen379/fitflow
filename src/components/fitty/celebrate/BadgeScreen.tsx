@@ -78,9 +78,9 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
       <motion.span className="absolute inset-0 block rounded-full"
         // its own layer (perf): the breathing opacity and the scale-in (0.7 to 1, never above) move a
         // rastered texture instead of repainting the gradient every frame
-        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)`, willChange: 'transform, opacity' }}
-        initial={calm ? false : { opacity: 0, scale: 0.7 }}
-        animate={calm ? { opacity: alpha } : { opacity: [alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
+        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
+        initial={{ opacity: 0, scale: calm ? 1 : 0.7 }}
+        animate={calm ? { opacity: alpha } : { opacity: [0, alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
         transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
       <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
         // the sway rotates the rays and their (round, so unchanged) mask as one composited layer: drawn by
@@ -89,7 +89,7 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
         // badge one more full-size mask layer to raster as it mounted (a 100-130 ms frame on the OPPO).
         // Same curve: the mask's `circle` reached the box corner (r = 141.4 in these units), 18% to 68%.
         style={{ willChange: 'transform, opacity' }}
-        initial={calm ? false : { opacity: 0, rotate: -12 }}
+        initial={{ opacity: 0, rotate: calm ? 0 : -12 }}
         animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
         transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>
         <defs>
@@ -206,10 +206,18 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
   // the medal's own motion (drop + flip, the hit, the turn on a medal day), on a wrapper around the crest
   const medal = useAnimationControls();
   const [sheen, setSheen] = useState(false);
+  const [raysReady, setRaysReady] = useState(false);
   const landed = useRef(onLanded);
   landed.current = onLanded;
   // the medal the Rive crest wears from its first frame: yesterday's on a medal day
   const [firstTier] = useState(() => medalTier(milestone && !calm ? before : streak));
+
+  // Let the medal establish its layer before mounting the large rays and gradient layers.
+  useEffect(() => {
+    if (!started) return;
+    const frame = window.requestAnimationFrame(() => setRaysReady(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [started]);
 
   const uid = profile?.uid;
   useEffect(() => { if (uid) markBadgeOwned(uid, kind); }, [uid, kind]);
@@ -288,7 +296,7 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode} data-art-kind={art.kind}>
       <div className="relative flex items-center justify-center" style={{ width: CREST * 1.5, height: CREST * 1.5 }}>
-        {started && <Rays key={shown.name} color={shown.aura} alpha={shown.auraA} calm={settled} crest={CREST} />}
+        {started && raysReady && <Rays key={shown.name} color={shown.aura} alpha={shown.auraA} calm={settled} crest={CREST} />}
         {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.aura, m.hi, ...(m.glints ?? [])]} alpha={m.bitsA} crest={CREST} />}
         {/* the crack bursts into one soft band of the new medal's light */}
         {phase === 'new' && milestone && !settled && (
