@@ -423,7 +423,8 @@ export const GrandChest: React.FC<{
   // a skipped chest passes through 'ready' for one frame on its way to open: its title does not flick back to "Opening…"
   const titleOpen = isOpen || (still && ready && phase === 'ready');
   const chest = reward?.chest ?? 0;
-  const before = reward ? Math.max(0, reward.points - reward.chest - reward.bonus) : 0;
+  // the meter lands on the account's Energy (reward.points, the bonus included): it rises by the chest from points - chest (proof:grandprize)
+  const before = reward ? Math.max(0, reward.points - reward.chest) : 0;
   const shown = before + Math.round((chest * arrived) / BALLS);
   const boost = !!reward && reward.boostUntil > Date.now();
   const gone = phase === 'flying' || phase === 'done';
