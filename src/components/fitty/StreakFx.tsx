@@ -126,13 +126,15 @@ export const IgnitionEmblem: React.FC<{ from: FittyTier; to: FittyTier; lit: boo
     <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }}>
       {lit && !calm && (
         <motion.span initial={{ scale: 0.35, opacity: 1 }} animate={{ scale: 1.35, opacity: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }}
-          className="absolute inset-0 rounded-full" style={{ border: `3px solid ${TIER_INK[to]}` }} />
+          className="absolute inset-0 rounded-full" style={{ border: `3px solid ${TIER_INK[to]}`, willChange: 'transform, opacity' }} />
       )}
       {lit && !calm && evolved && (
         <motion.span initial={{ scale: 0.2, opacity: 0 }} animate={{ scale: 2.2, opacity: [0, 0.9, 0] }} transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
-          className="absolute inset-0 rounded-full" style={{ border: `6px solid ${TIER_INK[to]}` }} />
+          className="absolute inset-0 rounded-full" style={{ border: `6px solid ${TIER_INK[to]}`, willChange: 'transform, opacity' }} />
       )}
-      <motion.div className="absolute inset-0" style={{ originX: 0.5, originY: 0.9 }}
+      {/* the rings and the squash move on their own layers (perf): drawn by JS into the stage's layer they
+          re-rastered it every frame on the phone's GPU */}
+      <motion.div className="absolute inset-0" style={{ originX: 0.5, originY: 0.9, willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, scaleX: 0.6, scaleY: 0.6, y: 30 }}
         animate={calm ? { opacity: 1, scaleX: 1, scaleY: 1, y: 0 } : SQUASH}
         transition={{ duration: BEAT_MS / 1000, times: TIMES, ease: 'easeInOut' }}>

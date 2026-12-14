@@ -80,7 +80,7 @@ export const warmGpu = async (buffer: ArrayBuffer, stateMachine: string, width: 
     canvas.width = Math.max(1, Math.round(width));
     canvas.height = Math.max(1, Math.round(height));
     let r: Rive | null = null;
-    const end = () => { try { r?.cleanup(); } catch { /* already gone */ } canvas.width = 0; canvas.height = 0; done(); };
+    const end = () => { try { r?.cleanup(); } catch { /* already gone */ } canvas.width = 0; canvas.height = 0; performance.mark('fitty-rive-warm'); done(); };
     try {
       r = new Rive({
         riveFile, canvas, stateMachines: stateMachine, autoplay: false, autoBind: true, layout: LAYOUT_BOTTOM,
