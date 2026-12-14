@@ -806,7 +806,8 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
     for (const [fx, fy] of [[0.06, 0.5], [0.94, 0.5], [0.06, 0.3], [0.94, 0.3], [0.5, 0.16], [0.06, 0.7]]) {
       const x = r.left + r.width * fx; const y = r.top + r.height * fy;
       const el = document.elementFromPoint(x, y);
-      if (el && root.contains(el) && !el.closest('button,a,[role="button"]')) return { x, y };
+      // the app's own skip test (motionKit isSkipTap): the tap-to-upgrade chest is [data-no-skip]
+      if (el && root.contains(el) && !el.closest('button,a,input,[role="button"],[data-no-skip]')) return { x, y };
     }
     return null;
   });
