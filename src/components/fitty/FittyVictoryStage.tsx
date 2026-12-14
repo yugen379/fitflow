@@ -14,7 +14,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { warmRive } from './celebrate/rive/RiveAsset';
+import { holdRiveWarm, warmRive } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -508,7 +508,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [step]);
   useBackHandler(true, onClose);
   // the three Rive files and the runtime, while the jump plays (the idle warm-up may not have run yet)
-  useEffect(() => { if (cat) warmRive(); }, [cat]);
+  // the files only: the one-time GPU warm never runs under a celebration (it would freeze a frame of it)
+  useEffect(() => holdRiveWarm(), []);
+  useEffect(() => { if (cat) warmRive({ gpu: false }); }, [cat]);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);

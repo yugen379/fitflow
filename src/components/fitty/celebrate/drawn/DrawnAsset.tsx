@@ -104,7 +104,10 @@ const Layers = memo(({ items, uid, images, rig, chain, base }: {
     if (!c.length) return { ref: undefined, opacity: start === 1 ? undefined : start, willChange: undefined };
     const f: Fade = { el: null, chain: c, base: b, shown: start };
     rig.fades.push(f);
-    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: start, willChange: 'opacity' };
+    // 'transform' too (perf, phone trace): a fading leaf is a layer of its own, and with the hint for
+    // opacity alone the browser re-rasters it at every new scale of the layers moving it (the medal's
+    // drop and squash re-rastered ~20 crest leaves every frame on the OPPO's GPU)
+    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: start, willChange: 'transform, opacity' };
   };
   if (!isLayer(n)) {
     const f = fade(chain, base);

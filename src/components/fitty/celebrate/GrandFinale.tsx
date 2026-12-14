@@ -32,7 +32,7 @@ import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
 import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
 import { CLAIM_DONE_MS, GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
-import { warmRive } from './rive/RiveAsset';
+import { holdRiveWarm, warmRive } from './rive/RiveAsset';
 import { LeagueSurge, useLeagueBoard } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
@@ -286,7 +286,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [pressed, setPressed] = useState(false);
   const asked = useRef(false);
   // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
-  useEffect(() => { warmConfetti(); warmSfx(); warmRive(); }, []);
+  useEffect(() => { warmConfetti(); warmSfx(); warmRive({ gpu: false }); return holdRiveWarm(); }, []);
 
   // Ask the server for the Trifecta as the lockup plays, so the chest is ready.
   const ask = useCallback(() => {

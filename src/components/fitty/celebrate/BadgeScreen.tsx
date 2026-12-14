@@ -75,12 +75,16 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true" style={{ width: size, height: size, transform: 'translate(-50%, -50%)', zIndex: 0 }}>
       <motion.span className="absolute inset-0 block rounded-full"
-        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
+        // its own layer (perf): the breathing opacity and the scale-in (0.7 to 1, never above) move a
+        // rastered texture instead of repainting the gradient every frame
+        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)`, willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, scale: 0.7 }}
         animate={calm ? { opacity: alpha } : { opacity: [alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
         transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
       <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
-        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)' }}
+        // the sway rotates the rays and their (round, so unchanged) mask as one composited layer: drawn by
+        // JS it was repainted every frame (laptop paint-count probe: 40-69 repaints per badge screen)
+        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, rotate: -12 }}
         animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
         transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>
@@ -163,7 +167,7 @@ const nextFloorGap = (streak: number): number => {
 const Sheen: React.FC<{ crest: number }> = ({ crest: CREST }) => (
   <span className="pointer-events-none absolute left-1/2 top-1/2 block overflow-hidden" aria-hidden="true" data-testid="badge-sheen"
     style={{ width: CREST, height: CREST, marginLeft: -CREST / 2, marginTop: -CREST / 2, clipPath: 'circle(40% at 50% 50%)', zIndex: 2 }}>
-    <motion.span className="absolute inset-y-0 left-0 block" style={{ width: '34%', background: WHITE, skewX: -20 }}
+    <motion.span className="absolute inset-y-0 left-0 block" style={{ width: '34%', background: WHITE, skewX: -20, willChange: 'transform, opacity' }}
       initial={{ x: '-160%', opacity: 0 }} animate={{ x: '420%', opacity: [0, 0.5, 0.5, 0] }}
       transition={{ x: { duration: SHEEN_S, ease: physOut }, opacity: { duration: SHEEN_S, times: [0, 0.15, 0.7, 1], ease: physOut } }} />
   </span>
@@ -279,11 +283,11 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
         {/* the crack bursts into one soft band of the new medal's light */}
         {phase === 'new' && milestone && !settled && (
           <motion.span className="pointer-events-none absolute left-1/2 top-1/2 rounded-full" aria-hidden="true"
-            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', background: `radial-gradient(closest-side, transparent 80%, ${m.hi} 93%, transparent 100%)` }}
+            style={{ width: CREST, height: CREST, x: '-50%', y: '-50%', background: `radial-gradient(closest-side, transparent 80%, ${m.hi} 93%, transparent 100%)`, willChange: 'transform, opacity' }}
             initial={{ scale: 0.5, opacity: 0.6 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ ...SPRING, stiffness: 120 }} />
         )}
         {/* hidden until its fall starts, so it is never seen at rest for a frame first */}
-        <motion.div className="relative z-[1]" initial={calm ? false : { opacity: 0 }} animate={medal} style={{ transformPerspective: 700, originY: 0.9 }} data-testid="badge-medal">
+        <motion.div className="relative z-[1]" initial={calm ? false : { opacity: 0 }} animate={medal} style={{ transformPerspective: 700, originY: 0.9, willChange: 'transform, opacity' }} data-testid="badge-medal">
           {sheen && !settled && <Sheen crest={CREST} />}
           {art.mode === 'fallback' ? (
             <BadgeCrest key={phase === 'new' ? 'new' : 'old'} kind={kind} streak={showStreak} size={CREST} state={crestState} />
