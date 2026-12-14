@@ -26,6 +26,15 @@ const fmt = (v: number, decimals: number): string => {
 /** Ballistic ease-out: fast at first, slows onto the final value. */
 const ease = (u: number): number => 1 - (1 - u) ** 3;
 
+/** A pause this long with no change ends a run of counting (its digit places may tick again in the next run). */
+const ROLL_IDLE_MS = 400;
+/** Bit k set: the digit in place k (units = 0) differs between a and b. */
+const placesChanged = (a: number, b: number): number => {
+  let m = 0;
+  for (let k = 0, x = Math.abs(a), y = Math.abs(b); (x || y) && k < 30; k += 1, x = Math.floor(x / 10), y = Math.floor(y / 10)) if (x % 10 !== y % 10) m |= 1 << k;
+  return m;
+};
+
 export const Odometer: React.FC<{
   value: number | null;
   /** Where it counts from the first time (default 0). Later changes count on from the value on screen. */
@@ -62,6 +71,9 @@ export const Odometer: React.FC<{
   useLayoutEffect(() => { write(shown.current); });
   const done = useRef(onDone);
   done.current = onDone;
+  // The digit places that have started to roll in this run of counting (a run ends after ROLL_IDLE_MS with no
+  // change; a new target mid-count does not start a new run, so the meter filling ball by ball is one run).
+  const roll = useRef({ base: 0, mask: 0, last: -Infinity, ticks: 0 });
 
   useEffect(() => {
     if (to === null) return;
@@ -83,6 +95,16 @@ export const Odometer: React.FC<{
       if (!t0) { t0 = Math.min(now, startAt); if (import.meta.env.DEV && text.current) text.current.dataset.counting = '1'; }
       const u = Math.min(1, (now - t0) / duration);
       const n = u >= 1 ? to : Math.round(was + (to - was) * ease(u));
+      if (n !== shown.current) {
+        // One tick for each digit place that changes, on the frame that place first changes on screen (the
+        // units flip on the first frame, the tens a little later, the hundreds as the count crosses them):
+        // the sound follows the digits, never a timer beside them (proof:sfxsync).
+        const r = roll.current;
+        if (now - r.last > ROLL_IDLE_MS) { r.base = shown.current; r.mask = 0; r.ticks = 0; }
+        r.last = now;
+        const fresh = placesChanged(r.base, n) & ~r.mask;
+        if (fresh) { r.mask |= fresh; sfxOr('tick', () => {}, r.ticks); r.ticks += 1; }
+      }
       if (n !== shown.current || u >= 1) { shown.current = n; write(n); }
       if (import.meta.env.DEV && u >= 1 && text.current) text.current.dataset.counting = '0';
       // the pop lands on the frame the final value is written (a timer drifts from it when the page is busy)
@@ -91,17 +113,7 @@ export const Odometer: React.FC<{
       if (u < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    // one tick per digit that changes, a beat apart, as it starts (the sound pack limits them to one per 40 ms)
-    const ids: number[] = [];
-    const digits = Math.max(String(Math.abs(to)).length, 1);
-    let c = 0;
-    for (let k = digits - 1; k >= 0; k -= 1) {
-      if (Math.floor(Math.abs(to) / 10 ** k) === Math.floor(Math.abs(was) / 10 ** k)) { c += 1; continue; }
-      const n = c;
-      ids.push(window.setTimeout(() => sfxOr('tick', () => {}, n), (delay + n * 0.045) * 1000));
-      c += 1;
-    }
-    return () => { live = false; cancelAnimationFrame(raf); ids.forEach((id) => window.clearTimeout(id)); };
+    return () => { live = false; cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [to, calm, delay, pop, duration, scale]);
 

@@ -8,11 +8,26 @@ const FADE = 'radial-gradient(closest-side, #000 66%, transparent)';
 
 // Mount it early with play={false} so it is decoded and starts on the beat.
 // `dim` (0-1) holds its light back where Fitty stands in the middle of it (Codex r8: the burst hid his pose).
-export const BurstClip: React.FC<{ left: number | string; top: number | string; size: number | string; play?: boolean; filter?: string; dim?: number }> = ({ left, top, size, play = true, filter, dim = 1 }) => {
+// `onShow`: called on the frame the burst is first shown (it is bright from its first frame), for the cue that lands on it.
+export const BurstClip: React.FC<{ left: number | string; top: number | string; size: number | string; play?: boolean; filter?: string; dim?: number; onShow?: () => void }> = ({ left, top, size, play = true, filter, dim = 1, onShow }) => {
   const [gone, setGone] = useState(false);
   const video = useRef<HTMLVideoElement | null>(null);
+  const shown = useRef(onShow);
+  shown.current = onShow;
   useEffect(() => {
-    if (play) video.current?.play().catch(() => setGone(true));
+    if (!play) return;
+    const v = video.current;
+    let told = false;
+    const tell = () => { if (!told) { told = true; shown.current?.(); } };
+    // the first frame presented (requestVideoFrameCallback), or its 'playing' event where that is missing
+    const rvfc = v && 'requestVideoFrameCallback' in v ? (v as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(tell) : null;
+    const onPlaying = () => { if (rvfc === null) tell(); };
+    v?.addEventListener('playing', onPlaying);
+    v?.play().catch(() => { setGone(true); tell(); });
+    return () => {
+      v?.removeEventListener('playing', onPlaying);
+      if (rvfc !== null && v && 'cancelVideoFrameCallback' in v) (v as HTMLVideoElement & { cancelVideoFrameCallback: (id: number) => void }).cancelVideoFrameCallback(rvfc);
+    };
   }, [play]);
   if (gone) return null;
   return (

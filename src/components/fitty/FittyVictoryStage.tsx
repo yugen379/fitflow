@@ -30,7 +30,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
-import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
+import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 
@@ -489,8 +489,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return !on;
     });
   };
-  // With no footage to follow, one buzz says the same thing.
-  useEffect(() => { if ((still || quick) && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  // With no footage to follow, one buzz says the same thing: on the burst's first frame (a quick win), at once when still.
+  useEffect(() => { if (still && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);
   // The jump moves on by itself; the reward screens wait for the user.
   useEffect(() => {
     if (step !== 'clip') return;
@@ -577,7 +578,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
       setQuestOpenAt(Date.now());
-      window.setTimeout(() => { sfx.open(); }, QUEST_LID_SFX_MS);
+      // the lid's sound on the lid's own beat, and its heavy tap on the hit inside that sound (the tap was on the chest's clock; proof:sfxsync)
+      window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
     if (still || skipped) {
@@ -665,8 +667,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
-    // the lid goes 150ms in, after the shake (its buzz is on the chest's own clock)
-    window.setTimeout(() => { sfx.open(); }, 150);
+    // the lid goes 150ms in, after the shake: its sound and its heavy tap together
+    window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   // The beats that used to hold a Share button now move on by themselves, so Share stays on
@@ -743,7 +745,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
             {/* 30% dimmer than the clip's own light: his pose stays readable through the burst (Codex r8) */}
-            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
+            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} onShow={onQuickBurst} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}

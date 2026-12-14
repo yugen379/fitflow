@@ -55,6 +55,14 @@ const TAIL_MS = 500;
 const MULTI_HIT = new Set(['perfect_day']);
 const tailOf = (file, st) => (MULTI_HIT.has(file) ? st.releaseMs : st.tailMs);
 const FLOOR_DBFS = -50;
+/** An Energy ball whose last paint is farther than this from the meter's icon end did not reach it (they close at about 2 px/ms there, so this is two to three frames of travel; a ball culled farther out would fail). */
+const BALL_CLOSE_PX = 90;
+/** A lockup badge has landed when it is first this close to its seat. */
+const SEAT_PX = 4;
+/** The Odometer's run of counting ends after this long with no change (celebrate/Odometer.tsx ROLL_IDLE_MS). */
+const ROLL_IDLE_MS = 400;
+/** The same file due twice within this long (one frame) is heard as one sound (winSfx SAME_FRAME_MS). */
+const SAME_FRAME_MS = 10;
 const RUNS = Math.max(1, Number(process.env.SFX_RUNS) || 2);
 const SOUND_FILES = readdirSync('public/sounds').filter((f) => f.endsWith('.mp3')).map((f) => f.replace(/\.mp3$/, '')).sort();
 
@@ -75,6 +83,21 @@ const rigBeats = (() => {
     if (k.v === 0 && prev && prev.v < 0) out.touchdown.push(k.f);
   });
   return out;
+})();
+/** The owner's footage: the hits its taps follow (FittyVictoryStage's CUES: seconds into the clip, and the tap). */
+const clipCues = (() => {
+  const src = readFileSync('src/components/fitty/FittyVictoryStage.tsx', 'utf8');
+  const from = src.indexOf('const CUES');
+  return [...src.slice(from, src.indexOf('];', from)).matchAll(/\[([\d.]+), '(\w+)'\]/g)].map((m) => ({ s: Number(m[1]), name: m[2] }));
+})();
+/** The Grand Finale lockup: each badge's seat (GrandFinale's SEAT, px from the middle) in the order they are drawn (ORDER). */
+const lockup = (() => {
+  const src = readFileSync('src/components/fitty/celebrate/GrandFinale.tsx', 'utf8');
+  const seat = {};
+  for (const m of src.slice(src.indexOf('const SEAT:')).split('\n')[0].matchAll(/(\w+): \{ x: (-?\d+), y: (-?\d+) \}/g)) seat[m[1]] = { x: Number(m[2]), y: Number(m[3]) };
+  const order = src.match(/const ORDER: CatKind\[\] = \[([^\]]+)\]/)[1].split(',').map((s) => s.trim().replace(/'/g, ''));
+  if (Object.keys(seat).length !== 3 || order.length !== 3) throw new Error('GrandFinale SEAT / ORDER not parsed');
+  return { seat, order };
 })();
 /** The drawn chest: object index of each named layer (drawn/scenes/chest.ts). */
 const chestObj = (() => {
@@ -179,9 +202,24 @@ const STUB_OF = [
 ];
 // CONTROL: one cue moved 120 ms late, in the real source (the badge's clang and its heavy tap).
 const CONTROLS = {
+  // CONTROL per class of cue: each one moved 120 ms late in its real source, all on one day; every class must fail
+  classes: [
+    { cls: 'tick', file: /celebrate[\\/]Odometer\.tsx$/, from: "if (fresh) { r.mask |= fresh; sfxOr('tick', () => {}, r.ticks); r.ticks += 1; }", to: "if (fresh) { r.mask |= fresh; const k = r.ticks; window.setTimeout(() => { sfxOr('tick', () => {}, k); }, 120); r.ticks += 1; }" },
+    { cls: 'energy', file: /celebrate[\\/]motionKit\.ts$/, from: "  if (typeof collect === 'function') collect(n); else sfx.orb(n);\n  void haptic(last ? 'success' : 'light');", to: "  window.setTimeout(() => { if (typeof collect === 'function') collect(n); else sfx.orb(n); void haptic(last ? 'success' : 'light'); }, 120);" },
+    { cls: 'firework', file: /celebrate[\\/]GrandFinale\.tsx$/, from: "crownPop(stage, w(), i); sfxOr('fireworkPop', () => {}, i); }", to: "crownPop(stage, w(), i); window.setTimeout(() => { sfxOr('fireworkPop', () => {}, i); }, 120); }" },
+    { cls: 'lockupTap', file: /celebrate[\\/]GrandFinale\.tsx$/, from: "    seated.current.add(k);\n    void haptic('light');", to: "    seated.current.add(k);\n    window.setTimeout(() => { void haptic('light'); }, 120);" },
+    { cls: 'success', file: /celebrate[\\/]GrandFinale\.tsx$/, from: "crownBurst(stage, w()); void haptic('success'); }", to: "crownBurst(stage, w()); window.setTimeout(() => { void haptic('success'); }, 120); }" },
+    { cls: 'success', file: /fitty[\\/]ChestScreen\.tsx$/, from: "        void haptic('success');\n      }),", to: "        window.setTimeout(() => { void haptic('success'); }, 120);\n      })," },
+    { cls: 'success', file: /celebrate[\\/]BoostScreen\.tsx$/, from: "    ringed.current = true;\n    void haptic('success');", to: "    ringed.current = true;\n    window.setTimeout(() => { void haptic('success'); }, 120);" },
+    { cls: 'success', file: /celebrate[\\/]BadgeScreen\.tsx$/, from: "at(CLANG_MS + 260, () => { void haptic('success'); });", to: "at(CLANG_MS + 380, () => { void haptic('success'); });" },
+    { cls: 'xpChime', file: /fitty[\\/]WinScreens\.tsx$/, from: "xpChimed.current = true; sfx.chime(); void haptic('medium'); };", to: "xpChimed.current = true; window.setTimeout(() => { sfx.chime(); void haptic('medium'); }, 120); };" },
+    { cls: 'clipTap', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "if (due) void haptic(due);", to: "if (due) { const d = due; window.setTimeout(() => { void haptic(d); }, 120); }" },
+    { cls: 'burstChime', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);", to: "const onQuickBurst = useCallback(() => { window.setTimeout(() => { void haptic('success'); sfx.chime(); }, 120); }, []);" },
+  ],
   shift: [{ file: /celebrate[\\/]BadgeScreen\.tsx$/, from: 'at(CLANG_MS, () => { sfx.badgeClang(); void haptic(\'heavy\'); hit(); });', to: 'at(CLANG_MS, () => { hit(); }); at(CLANG_MS + 120, () => { sfx.badgeClang(); void haptic(\'heavy\'); });' }],
 };
 let controlOn = false;
+const controlTally = [];
 const controlHits = new Set();
 const plugin = {
   name: 'sfx-sync-proof',
@@ -193,7 +231,7 @@ const plugin = {
       if (!c.file.test(id.split('?')[0])) continue;
       src ??= code.replace(/\r\n/g, '\n');
       if (!src.includes(c.from)) continue;
-      controlHits.add(`${controlOn}:${c.from}`);
+      controlHits.add(`${controlOn}:${c.cls ?? ''}:${c.from}`);
       src = src.replace(c.from, c.to);
     }
     return src;
@@ -221,7 +259,7 @@ const plugin = {
 // ── in-page instruments, installed before any app code runs ──
 const INSTRUMENTS = () => {
   const W = window;
-  W.__plays = []; W.__synth = []; W.__haptics = []; W.__trace = []; W.__dom = {}; W.__stepLog = []; W.__milestone = {};
+  W.__plays = []; W.__synth = []; W.__haptics = []; W.__trace = []; W.__dom = {}; W.__stepLog = []; W.__milestone = {}; W.__frames = [];
   W.__curStep = () => {
     const g = document.querySelector('[data-testid="grand-finale"]');
     if (g) return `G:${g.getAttribute('data-step')}`;
@@ -279,6 +317,52 @@ const INSTRUMENTS = () => {
     }
     W.__trace.push({ t, kind, name, data, step: W.__curStep() });
   };
+  // the energy balls as painted (celebrate/fxProbe.ts, dev only): each flight's leading sprite, and how far it is
+  // from the meter's icon end (the [data-xp-anchor] box's left edge less METER_INSET_PX, where the balls aim)
+  W.__balls = [];
+  let meterAt = -1; let meter = null;
+  W.__fxProbe = (p) => {
+    if (p.i == null || (p.src !== 'flight' && p.src !== 'grand-flight')) return;
+    const t = performance.now();
+    if (t - meterAt > 8) { meterAt = t; const r = document.querySelector('[data-xp-anchor]')?.getBoundingClientRect(); meter = r && r.width ? { x: r.left - 10, y: r.top + r.height / 2 } : null; }
+    W.__balls.push({ t, src: p.src, i: p.i, x: p.x, y: p.y, r: p.r, d: meter ? Math.hypot(p.x - meter.x, p.y - meter.y) : null, step: W.__curStep() });
+  };
+  // every number an odometer shows, as it is written (the text it paints), and every video frame as it is presented
+  W.__digits = []; W.__vframes = [];
+  const odoId = new WeakMap(); let odoN = 0; const lastText = new WeakMap();
+  const seenVideo = new WeakSet();
+  const lum = document.createElement('canvas'); lum.width = 24; lum.height = 24; let lumCtx = null;
+  const watchVideo = (v) => {
+    if (seenVideo.has(v) || typeof v.requestVideoFrameCallback !== 'function') return;
+    seenVideo.add(v);
+    const name = v.dataset.testid || 'video';
+    const onFrame = (now, md) => {
+      let y = null;
+      // the burst's light: the frame's mean luminance (it is screen-blended on black, so light is all it adds)
+      if (name === 'win-burst') {
+        try { lumCtx ||= lum.getContext('2d', { willReadFrequently: true }); lumCtx.drawImage(v, 0, 0, 24, 24); const d = lumCtx.getImageData(0, 0, 24, 24).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; y = s / (d.length / 4); } catch { y = null; }
+      }
+      W.__vframes.push({ t: md.expectedDisplayTime ?? now, media: md.mediaTime, name, y, step: W.__curStep() });
+      if (v.isConnected) v.requestVideoFrameCallback(onFrame);
+    };
+    v.requestVideoFrameCallback(onFrame);
+  };
+  new MutationObserver((recs) => {
+    const t = performance.now();
+    for (const r of recs) {
+      for (const n of r.addedNodes) if (n.nodeType === 1) { if (n.tagName === 'VIDEO') watchVideo(n); else n.querySelectorAll?.('video').forEach(watchVideo); }
+      const el = r.target.nodeType === 3 ? r.target.parentElement : r.target;
+      if (!el || el.getAttribute?.('aria-hidden') !== 'true' || el.classList.contains('invisible')) continue;
+      const odo = el.parentElement;
+      if (!odo || odo.dataset?.testid !== 'odometer') continue;
+      const text = el.textContent || '';
+      // keyed by the odometer, not its text span: a gleam starting mid-count swaps the span for a new one
+      if (lastText.get(odo) === text) continue;
+      lastText.set(odo, text);
+      if (!odoId.has(odo)) odoId.set(odo, (odoN += 1));
+      W.__digits.push({ t, id: odoId.get(odo), total: odo.dataset.total || 'count', text, step: W.__curStep() });
+    }
+  }).observe(document, { subtree: true, childList: true, characterData: true });
   // DOM motion, sampled every frame: [t, scaleX, scaleY, translateX, translateY, opacity, top]
   const SEL = {
     card: '[data-testid="win-summary-cards"] > *',
@@ -289,7 +373,9 @@ const INSTRUMENTS = () => {
     crestRattle: '[data-testid="badge-medal"] > div',
     amount: '[data-testid="chest-amount"] > p',
     amountPop: '[data-testid="chest-amount"] [data-testid="odometer"]',
-    lockupBadge: '[data-testid^="grand-lockup-"]',
+    lockupBadge: '[data-testid="grand-lockup-workout"], [data-testid="grand-lockup-steps"], [data-testid="grand-lockup-meal"]',
+    boostRing: '[data-testid="grand-boost-ring"]',
+    xpOdo: '[data-testid="odometer"][data-total="summary:xp"]',
     crown: '[data-testid="grand-crown"]',
     potion: '[data-testid="grand-boost-potion"]',
     leagueMe: '[data-testid="grand-league-me"]',
@@ -308,17 +394,28 @@ const INSTRUMENTS = () => {
     return [sx, sy, tx, ty, Number(cs.opacity), el.getBoundingClientRect().top, rot, num];
   };
   let lastStep = 'home';
+  // The page's own motion (framer, the stage) updates in rAF callbacks that run after this one, so a read here
+  // sees the frame before. The read waits for a task posted from this frame's rAF: it runs once every callback
+  // of the frame has updated the page, and it is stamped with the frame it shows (the latest frame begun).
+  let frameT = 0;
+  const port = new MessageChannel();
+  port.port1.onmessage = () => sample(frameT);
   const tick = (now) => {
+    frameT = now;
     const cur = W.__curStep();
     if (cur !== lastStep) { lastStep = cur; W.__stepLog.push({ t: now, step: cur }); }
+    if (cur !== 'home') { W.__frames.push(now); port.port2.postMessage(0); }
+    requestAnimationFrame(tick);
+  };
+  const sample = (now) => {
+    const cur = W.__curStep();
     if (cur !== 'home') {
       if (cur.endsWith(':badge')) { const b = document.querySelector('[data-testid="badge-screen"]'); if (b) W.__milestone[cur] = b.dataset.milestone === 'true'; }
       for (const [k, sel] of Object.entries(SEL)) {
         const els = document.querySelectorAll(sel);
-        els.forEach((el, i) => { const key = `${cur}|${k}|${i}`; (W.__dom[key] ||= []).push([now, ...tf(el)]); });
+        els.forEach((el, i) => { const key = `${cur}|${k}|${i}`; const s = (W.__dom[key] ||= []); if (!s.length || s[s.length - 1][0] !== now) s.push([now, ...tf(el)]); });
       }
     }
-    requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 
@@ -423,7 +520,8 @@ const INSTRUMENTS = () => {
 };
 
 // ── node side: driving the day ──
-const vite = await createViteServer({ cacheDir: 'node_modules/.vite-sfxsync', server: { port: 5326, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const PORT = Number(process.env.PROOF_PORT) || 5320;
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxsync-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
 await vite.listen();
 const addr = vite.httpServer?.address();
 const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 5326}`;
@@ -510,7 +608,7 @@ const playDay = async (page) => {
 
 const collect = async (page) => {
   dbg('collecting');
-  const raw = await page.evaluate(() => ({ plays: window.__plays, synth: window.__synth, haptics: window.__haptics, trace: window.__trace, dom: window.__dom, steps: window.__stepLog, badgeMilestone: window.__milestone, decoded: [...new Set(window.__decoded)] }));
+  const raw = await page.evaluate(() => ({ plays: window.__plays, synth: window.__synth, haptics: window.__haptics, trace: window.__trace, dom: window.__dom, steps: window.__stepLog, badgeMilestone: window.__milestone, decoded: [...new Set(window.__decoded)], balls: window.__balls, digits: window.__digits, vframes: window.__vframes, frames: window.__frames }));
   raw.heard = await page.evaluate((p) => window.__measurePlays(p), raw.plays);
   raw.mix = await page.evaluate((p) => window.__measureMix(p), raw.plays);
   return raw;
@@ -585,15 +683,23 @@ const knocks = (lidY, from, until) => {
   }
   return out;
 };
-/** the time a series first crosses `level` (linear between samples) */
+/** the first painted sample at or past `level` (a value between two frames is never on screen, so it is not interpolated) */
 const crossAt = (s, level, from = -Infinity) => {
   for (let i = 1; i < s.length; i += 1) {
     if (s[i].t < from) continue;
     const a = s[i - 1].v - level; const b = s[i].v - level;
     if (a === 0) return s[i - 1].t;
-    if (Math.sign(a) !== Math.sign(b)) return s[i - 1].t + ((s[i].t - s[i - 1].t) * Math.abs(a)) / (Math.abs(a) + Math.abs(b));
+    if (Math.sign(a) !== Math.sign(b)) return s[i].t;
   }
   return null;
+};
+/** the first frame painted at or after t (an authored keyframe is seen on the first frame drawn once it is due) */
+const paintedAt = (raw, t) => {
+  if (t == null) return null;
+  const f = raw.frames ?? [];
+  let lo = 0; let hi = f.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (f[mid] < t - 0.5) lo = mid + 1; else hi = mid; }
+  return lo < f.length ? f[lo] : t;
 };
 const stepStart = (raw, step) => raw.steps.find((e) => e.step === step)?.t ?? null;
 
@@ -604,19 +710,43 @@ const fileOf = (u) => u.split('/').pop().replace(/\.mp3$/, '');
  */
 const impactsOf = (raw) => {
   const out = [];
-  const add = (beat, step, at, anchor, cues, haptic) => { out.push({ beat, step, at: at ?? null, stepAt: stepStart(raw, step), anchor, cues, haptic, missing: at == null }); };
+  const add = (beat, step, at, anchor, cues, haptic, cls = 'impact') => { out.push({ beat, step, at: at ?? null, stepAt: stepStart(raw, step), anchor, cues, haptic, cls, missing: at == null }); };
+  const paints = (step) => raw.trace.filter((e) => e.kind === 'paint' && e.name === 'burst' && e.step === step);
+  // each energy ball reaching the meter: its leading sprite's last painted frame, at the meter's icon end
+  const ballRows = (step, src) => {
+    const bs = (raw.balls ?? []).filter((b) => b.step === step && b.src === src);
+    if (!bs.length) return;
+    const n = Math.max(...bs.map((b) => b.i)) + 1;
+    for (let i = 0; i < n; i += 1) {
+      const mine = bs.filter((b) => b.i === i);
+      const last = mine[mine.length - 1]; const prev = mine[mine.length - 2];
+      // the ball closes on the meter's icon end over its last painted frames; the next frame is the first without
+      // it: it has gone into the meter there
+      const next = last ? (raw.frames ?? []).find((f) => f > last.t + 0.5) : null;
+      const closing = last && prev && last.d != null && prev.d != null && last.d < prev.d;
+      const reaches = closing && next != null && last.d <= BALL_CLOSE_PX;
+      add(`Energy ball ${i + 1} of ${n} reaches the meter`, step, reaches ? next : null, "the first frame without the ball, after it closed on the meter's icon end (its last paint was within " + BALL_CLOSE_PX + " px of it)", ['energy_collect'], i === n - 1 ? 'success' : 'light', 'energy');
+    }
+  };
   const kinds = ['workout', 'meal', 'steps'];
   const drawnFrames = (step) => raw.trace.filter((e) => e.kind === 'drawn' && e.step === step);
   for (const k of kinds) {
     const sum = `${k}:summary`;
     if (stepStart(raw, sum) != null) {
       const fire = raw.trace.find((e) => e.kind === 'rive-fire' && e.step === sum && e.data === 'celebrate');
-      const f2ms = (f) => (fire ? fire.t + (f * 1000) / 60 : null);
+      const f2ms = (f) => (fire ? paintedAt(raw, fire.t + (f * 1000) / 60) : null);
       add('Fitty leaves the floor', sum, f2ms(rigBeats.liftoff[0]), `rig f${rigBeats.liftoff[0]} (Jump.y leaves 0)`, ['fitty_launch'], null);
       add('Fitty lands (impact squash)', sum, f2ms(rigBeats.touchdown[0]), `rig f${rigBeats.touchdown[0]} (Jump.y back to 0)`, ['fitty_land'], 'medium');
       add('Fitty rebound hop', sum, f2ms(rigBeats.liftoff[1]), `rig f${rigBeats.liftoff[1]}`, ['fitty_hop'], null);
       add('Fitty hero landing', sum, f2ms(rigBeats.touchdown[1]), `rig f${rigBeats.touchdown[1]}`, ['fitty_land', 'hero_sparkle'], 'light');
       series(raw, sum, 'card', COL.tx).forEach((s, i) => add(`stat card ${i + 1} lands`, sum, arrive(s, 0, 0.75, 4), 'card reaches its place (translateX 0)', ['card_pop'], 'light'));
+      // the Energy card (when the server awarded some): its count reaches the award and its number pops
+      const xpTxt = (raw.digits ?? []).filter((d) => d.step === sum && d.total === 'summary:xp');
+      const xpTo = xpTxt.length ? Number(xpTxt[xpTxt.length - 1].text.replace(/[^0-9]/g, '')) : 0;
+      if (xpTo > 0) {
+        const pop = (series(raw, sum, 'xpOdo', COL.sx)[0] ?? []).find((p) => p.t > xpTxt[0].t && p.v > 1.01);
+        add('the Energy card counts up to its award', sum, pop?.t ?? null, "the Energy count's final pop starts (its scale leaves 1)", ['hero_sparkle'], 'medium', 'xpChime');
+      }
     }
     const cs = `${k}:catStreak`;
     if (stepStart(raw, cs) != null) {
@@ -637,6 +767,8 @@ const impactsOf = (raw) => {
       if (raw.badgeMilestone?.[bd]) {
         const rt = series(raw, bd, 'crestRattle', COL.rot)[0] ?? [];
         add('old medal starts to rattle (crack)', bd, onset(rt, 0.5), 'crest rotation leaves 0', ['chest_shake'], 'medium');
+        const clang = arrive(md, 0, 0.75, 6);
+        add('new medal lands from its bounce', bd, clang == null ? null : arrive(md.filter((p) => p.t > clang + 80), 0, 0.75, 3), 'medal translateY back to 0 after its first bounce', [], 'success', 'success');
       }
     }
     const q = `${k}:quest`;
@@ -648,9 +780,11 @@ const impactsOf = (raw) => {
       const qLid = fr.map((e) => ({ t: e.t, v: e.v[2] }));
       add('quest chest rattles (first lid knock)', q, qShake == null ? null : knocks(qLid, qShake)[0] ?? null, 'drawn LidClosed.y kicked off its seat', ['chest_shake'], 'heavy');
       void rS;
-      add('quest chest lid bursts', q, arrive(lidSy, 0, 0.05, 0.5), 'drawn LidClosed scaleY reaches 0 (the lid snaps off)', ['chest_open'], null);
+      add('quest chest lid bursts', q, arrive(lidSy, 0, 0.05, 0.5), 'drawn LidClosed scaleY reaches 0 (the lid snaps off)', ['chest_open'], 'heavy');
       const am = series(raw, q, 'amount', COL.op)[0] ?? [];
       add('"+N" appears', q, am.length ? am[0].t : null, '"+N" mounts over the orb', ['hero_sparkle'], 'medium');
+      add('the Energy bursts out of the chest', q, paints(q).find((e) => e.data?.kind === 'spark' && e.data?.n === 10)?.t ?? null, 'the reward sparks are first drawn', [], 'success', 'success');
+      ballRows(q, 'flight');
     }
   }
   // the Grand Finale
@@ -659,6 +793,17 @@ const impactsOf = (raw) => {
     // the three badges snap into the middle and vanish as the crown flashes in where they meet: one impact
     const cr = series(raw, L, 'crown', COL.op)[0] ?? [];
     add('badges meet, the crown flashes in', L, cr.length ? crossAt(cr, 0.1) : null, 'crown opacity crosses 0.1', ['combo_stamp', 'hero_sparkle', 'flame_ignite'], 'heavy');
+    const bx = series(raw, L, 'lockupBadge', COL.tx); const by = series(raw, L, 'lockupBadge', COL.ty);
+    lockup.order.forEach((k, i) => {
+      const seat = lockup.seat[k];
+      const dist = (bx[i] ?? []).map((p, j) => ({ t: p.t, v: Math.hypot(p.v - seat.x, (by[i]?.[j]?.v ?? Infinity) - seat.y) }));
+      add(`${k} badge lands on its seat`, L, dist.find((p) => p.v <= SEAT_PX)?.t ?? null, `badge first within ${SEAT_PX} px of its seat`, [], 'light', 'lockupTap');
+    });
+    const pb = paints(L);
+    add('the crown bursts (foil and sparks)', L, pb.find((e) => e.data?.n === 16 || e.data?.n === 20)?.t ?? null, "the crown burst's first particles are drawn", [], 'success', 'success');
+    const pops = [];
+    for (const e of pb.filter((x) => x.data?.n === 10 || x.data?.n === 4)) if (!pops.length || e.t - pops[pops.length - 1] > 60) pops.push(e.t);
+    [0, 1, 2].forEach((i) => add(`firework ${i + 1} bursts`, L, pops[i] ?? null, "the pop's first particles are drawn", ['firework_pop'], null, 'firework'));
   }
   const G = 'G:chest';
   if (stepStart(raw, G) != null) {
@@ -671,6 +816,7 @@ const impactsOf = (raw) => {
     const ks = shake == null ? [] : knocks(lidY, shake, lidOff);
     ['light', 'medium', 'heavy'].forEach((h, i) => add(`Grand Chest rattle ${i + 1} (lid knock)`, G, ks[i] ?? null, i ? 'drawn LidClosed.y slams back onto its seat' : 'drawn LidClosed.y kicked off its seat', ['chest_shake'], h));
     add('Grand Chest lid bursts', G, open, 'drawn LidClosed scaleY reaches 0', ['chest_open'], 'success');
+    ballRows(G, 'grand-flight');
   }
   const B = 'G:boost';
   if (stepStart(raw, B) != null) {
@@ -679,6 +825,8 @@ const impactsOf = (raw) => {
     const sq = onset(p, 0.01, t0 + 200);
     add('potion squashes (anticipation)', B, sq, 'potion scaleY starts its squash', [], 'light');
     add('potion bursts', B, extreme(p, 'min', t0, t0 + 1200), 'potion squash bottoms out, the burst starts', ['boost_power'], 'heavy');
+    const ring = series(raw, B, 'boostRing', COL.sx)[0] ?? [];
+    add('the boost ring pulses out', B, onset(ring, 0.01, t0 + 300), 'the lime ring starts to grow (its scale leaves 0.7)', [], 'success', 'success');
   }
   const LG = 'G:league';
   if (stepStart(raw, LG) != null) {
@@ -696,6 +844,37 @@ const impactsOf = (raw) => {
     const arrived = climb == null ? null : top.find((p) => p.t > climb && Math.abs(p.v - fin) <= 5)?.t ?? null;
     add('your row locks into its new rank', LG, arrived == null ? null : onset(sy, 0.015, arrived + 100), 'row lock squash starts (scaleY leaves 1)', ['league_surge'], 'success');
     void settle;
+  }
+  // the clip screens: the owner's footage (each tap on the presented frame of its authored hit) and the quick win's burst
+  for (const st of [...new Set(raw.steps.map((e) => e.step))].filter((s) => s.endsWith(':clip'))) {
+    const vf = (raw.vframes ?? []).filter((f) => f.step === st && f.name === 'fitty-victory-video');
+    if (vf.length > 5) clipCues.forEach((c, i) => add(`footage hit ${i + 1} (${c.s.toFixed(2)} s into the clip)`, st, vf.find((f) => f.media >= c.s - 0.002)?.t ?? null, 'the footage frame at the authored hit, as presented (requestVideoFrameCallback)', [], c.name, 'clipTap'));
+    const bf = (raw.vframes ?? []).filter((f) => f.step === st && f.name === 'win-burst' && f.y != null);
+    if (bf.length > 3) {
+      const peak = Math.max(...bf.map((f) => f.y));
+      add('the burst flashes (a quick win)', st, bf.find((f) => f.y >= peak / 2)?.t ?? null, "the burst video's light first reaches half its peak (from black), as presented", ['hero_sparkle'], 'success', 'burstChime');
+    }
+  }
+  // every odometer: each digit place's first change in a run of counting (a run ends after 400 ms with no change),
+  // read from the text it paints; places that first change on one frame are one roll
+  const byEl = new Map();
+  for (const d of raw.digits ?? []) { if (d.step === 'home') continue; if (!byEl.has(d.id)) byEl.set(d.id, []); byEl.get(d.id).push(d); }
+  for (const ds of byEl.values()) {
+    let base = null; let prev = null; let prevT = -Infinity; let rolled = new Set();
+    for (const d of ds) {
+      const dig = d.text.replace(/[^0-9]/g, '');
+      if (!dig) { prev = null; continue; }
+      if (prev == null) { prev = dig; prevT = d.t; base = dig; rolled = new Set(); continue; }
+      if (d.t - prevT > ROLL_IDLE_MS) { base = prev; rolled = new Set(); }
+      const fresh = [];
+      for (let p = 0; p < Math.max(base.length, dig.length); p += 1) {
+        const a = base[base.length - 1 - p] ?? '0'; const b = dig[dig.length - 1 - p] ?? '0';
+        if (a !== b && !rolled.has(p)) fresh.push(p);
+      }
+      fresh.forEach((p) => rolled.add(p));
+      if (fresh.length) add(`${d.step.split(':')[1]} ${d.total} count: a digit place starts to roll`, d.step, d.t, 'the frame a digit place first changes on screen', ['odometer_tick'], null, 'tick');
+      prev = dig; prevT = d.t;
+    }
   }
   return out;
 };
@@ -734,6 +913,7 @@ const pairUp = (raw, impacts) => {
   const haps = raw.haptics.map((h, i) => ({ ...h, i }));
   const rows = impacts.map((im) => ({ ...im, cueRows: [], hap: null }));
   const used = new Set();
+  const usedH = new Set();
   const groups = new Map();
   rows.forEach((r, k) => {
     if (r.at == null) return;
@@ -743,13 +923,17 @@ const pairUp = (raw, impacts) => {
   const chosen = new Map();
   for (const [g, ks] of groups) {
     const [kind, step, name] = g.split('|');
-    const ims = ks.map((k) => ({ at: rows[k].at })).sort((x, y) => x.at - y.at);
-    const order = [...ks].sort((x, y) => rows[x].at - rows[y].at);
+    const sorted = [...ks].sort((x, y) => rows[x].at - rows[y].at);
+    // the same file due twice on one frame is heard as one sound (winSfx SAME_FRAME_MS): those impacts share one play
+    const clusters = [];
+    for (const k of sorted) { const c = clusters[clusters.length - 1]; if (kind === 'c' && c && rows[k].at - rows[c[0]].at <= SAME_FRAME_MS) c.push(k); else clusters.push([k]); }
+    const ims = clusters.map((c) => ({ at: rows[c[0]].at }));
+    const order = clusters;
     const items = kind === 'c'
       ? plays.filter((p) => p.file === name && p.step === step && p.hit != null).map((p) => ({ at: p.hit, p }))
       : haps.filter((h) => h.step === step && h.name === name).map((h) => ({ at: h.t, h }));
     items.sort((x, y) => x.at - y.at);
-    matchInOrder(ims, items).forEach((it, n) => chosen.set(`${kind}|${order[n]}|${name}`, it));
+    matchInOrder(ims, items).forEach((it, n) => order[n].forEach((k) => chosen.set(`${kind}|${k}|${name}`, it)));
   }
   rows.forEach((row, k) => {
     if (row.at == null) return;
@@ -760,11 +944,13 @@ const pairUp = (raw, impacts) => {
     }
     if (row.haptic) {
       const h = chosen.get(`h|${k}|${row.haptic}`)?.h ?? null;
+      if (h) usedH.add(h.i);
       row.hap = { name: row.haptic, delta: h ? Math.round(h.t - row.at) : null };
     }
   });
   const orphans = plays.filter((p) => !used.has(p.i) && p.step !== 'home');
-  return { rows, orphans };
+  const hapOrphans = haps.filter((h) => !usedH.has(h.i) && h.step !== 'home');
+  return { rows, orphans, hapOrphans };
 };
 
 const fmtD = (d) => (d == null ? 'none' : `${d > 0 ? '+' : ''}${d} ms`);
@@ -778,7 +964,8 @@ for (const n of SOUND_FILES) {
   const s = fileStat[n];
   check(`${n}.mp3: peak <= ${PEAK_DBFS} dBFS (no clipping)`, s.peakDb <= PEAK_DBFS, `${s.peakDb.toFixed(2)} dBFS`);
   const multi = MULTI_HIT.has(n);
-  check(`${n}.mp3: audible tail (${multi ? 'a fanfare: last hit' : 'its hit'} to the last sample above ${FLOOR_DBFS} dBFS) under ${TAIL_MS} ms`, tailOf(n, s) < TAIL_MS, `${Math.round(tailOf(n, s))} ms (from the hit ${Math.round(s.tailMs)}, from the last hit ${Math.round(s.releaseMs)}), ${Math.round(s.durMs)} ms long, hit at ${Math.round(s.hitMs)} ms`);
+  if (multi) check(`${n}.mp3 (a fanfare of notes, kept): its release, the final note's hit to the last sample above ${FLOOR_DBFS} dBFS, is at most ${TAIL_MS} ms; its full musical tail is disclosed`, s.releaseMs <= TAIL_MS, `release ${Math.round(s.releaseMs)} ms; full musical tail (first hit to silence) ${Math.round(s.tailMs)} ms, ${Math.round(s.durMs)} ms long`);
+  else check(`${n}.mp3: audible tail (its hit to the last sample above ${FLOOR_DBFS} dBFS) under ${TAIL_MS} ms`, tailOf(n, s) < TAIL_MS, `${Math.round(tailOf(n, s))} ms (from the hit ${Math.round(s.tailMs)}, from the last hit ${Math.round(s.releaseMs)}), ${Math.round(s.durMs)} ms long, hit at ${Math.round(s.hitMs)} ms`);
 }
 const ctl = await p0.evaluate(() => window.__controlBuffers());
 check('CONTROL: a clipped buffer (1.25 x full scale) fails the peak check', !(ctl.clipped.peakDb <= PEAK_DBFS), `${ctl.clipped.peakDb.toFixed(2)} dBFS`);
@@ -800,8 +987,13 @@ const runErrors = [];
  * something else: other browsers, builds) cannot be judged; it is played again, up to BUSY_RETRIES times.
  */
 const BUSY_MEDIAN_MS = 20;
-const BUSY_RETRIES = 3;
+/** ...and 99% of its frames within this (a quiet machine: p99 21-28 ms; another job on the machine: 60-260 ms, with stalls of seconds) */
+const BUSY_P99_MS = 40;
+const BUSY_RETRIES = 6;
+const smoothEnough = (p) => p.median <= BUSY_MEDIAN_MS && p.p99 <= BUSY_P99_MS;
 const pacing = (raw) => {
+  // the frames that sampled a moving element (the same series the 2026-12 baselines were measured on: a quiet
+  // machine gives median 7 ms, p99 21-28 ms)
   const ts = new Set();
   for (const v of Object.values(raw.dom)) for (const r of v) ts.add(r[0]);
   const t = [...ts].sort((a, b) => a - b);
@@ -813,8 +1005,12 @@ const pacing = (raw) => {
 {
   // CONTROL: the pacing gate must catch a busy page (a 30 fps run, like the one that prompted it) and pass a smooth one.
   const series = (step) => ({ dom: { x: Array.from({ length: 200 }, (_, i) => [1000 + i * step]) } });
-  const busy = pacing(series(34.7)).median; const smooth = pacing(series(7)).median;
-  check('CONTROL: the pacing gate flags a page painting every 34.7 ms, and passes one painting every 7 ms', busy > BUSY_MEDIAN_MS && smooth <= BUSY_MEDIAN_MS, `busy median ${busy.toFixed(1)} ms, smooth ${smooth.toFixed(1)} ms`);
+  const busy = pacing(series(34.7)); const smooth = pacing(series(7));
+  check('CONTROL: the pacing gate flags a page painting every 34.7 ms, and passes one painting every 7 ms', !smoothEnough(busy) && smoothEnough(smooth), `busy median ${busy.median.toFixed(1)} ms, smooth ${smooth.median.toFixed(1)} ms`);
+  // a page at 7 ms with a stall every 40 frames (the median alone passed a day like that, run23)
+  const frames = []; let at = 1000; for (let i = 0; i < 400; i += 1) { at += i % 40 === 39 ? 260 : 7; frames.push(at); }
+  const stally = pacing({ dom: { x: frames.map((f) => [f]) } });
+  check('CONTROL: the pacing gate flags a page with a 260 ms stall every 40 frames', !smoothEnough(stally), `median ${stally.median.toFixed(1)} ms, p99 ${stally.p99.toFixed(1)} ms`);
 }
 for (let run = 1; run <= RUNS; run += 1) {
   section(`Day ${run} of ${RUNS}: workout, meal, steps, Grand Finale (sound on)`);
@@ -824,26 +1020,25 @@ for (let run = 1; run <= RUNS; run += 1) {
     done = await playDay(page);
     raw = await collect(page);
     pace = pacing(raw);
-    if (pace.median <= BUSY_MEDIAN_MS || attempt >= BUSY_RETRIES) break;
-    console.log(`  ${C.y}day ${run}: the page painted a frame every ${pace.median.toFixed(1)} ms (median): the machine is busy, so this day is not judged; playing it again${C.x}`);
+    if (smoothEnough(pace) || attempt >= BUSY_RETRIES) break;
+    console.log(`  ${C.y}day ${run}: the page painted a frame every ${pace.median.toFixed(1)} ms (median), p99 ${pace.p99.toFixed(1)} ms: the machine is busy, so this day is not judged; playing it again in 30 s${C.x}`);
     await ctx.close();
+    await sleep(30000);
   }
-  check(`day ${run}: the page ran smoothly enough to judge 50 ms (median frame <= ${BUSY_MEDIAN_MS} ms)`, pace.median <= BUSY_MEDIAN_MS, `median ${pace.median.toFixed(1)} ms, p99 ${pace.p99.toFixed(1)} ms`);
+  check(`day ${run}: the page ran smoothly enough to judge 50 ms (median frame <= ${BUSY_MEDIAN_MS} ms, p99 <= ${BUSY_P99_MS} ms)`, smoothEnough(pace), `median ${pace.median.toFixed(1)} ms, p99 ${pace.p99.toFixed(1)} ms`);
   check(`day ${run}: all four celebrations played to their end`, done.every(Boolean), done.join(', '));
   if (process.env.SFX_DUMP) writeFileSync(process.env.SFX_DUMP.replace(/(\.json)?$/, `-${run}.json`), JSON.stringify(raw));
   if (process.env.SFX_DEBUG === '2') dbg(JSON.stringify({ steps: raw.steps, plays: raw.plays.map((p) => `${Math.round(p.t)} ${fileOf(p.url)} ${p.step}`), haptics: raw.haptics.map((h) => `${Math.round(h.t)} ${h.name} ${h.step}`), fires: raw.trace.filter((e) => e.kind !== 'drawn') }, null, 1));
   check(`day ${run}: every cue was a sound file (no synth fallback: all ${SOUND_FILES.length} files decoded first)`, raw.synth.length === 0 && SOUND_FILES.every((n) => raw.decoded.some((u) => u.endsWith(`/${n}.mp3`))), `${raw.synth.length} synth starts; ${raw.decoded.length} decoded`);
   check(`day ${run}: haptics were captured`, raw.haptics.length > 10, `${raw.haptics.length} haptics`);
-  const { rows, orphans } = pairUp(raw, impactsOf(raw));
+  const { rows, orphans, hapOrphans } = pairUp(raw, impactsOf(raw));
   rows.forEach((r) => { r.run = run; });
   allRows.push(...rows);
   raw.plays.forEach((p, i) => allPlays.push({ ...p, heard: raw.heard[i] }));
   if (!worstMix || (raw.mix && raw.mix.peakDb > worstMix.peakDb)) worstMix = raw.mix;
   runErrors.push(...errors);
-  if (orphans.length) console.log(`  ${C.d}cues with no impact of their own (ticks, collects, chimes): ${[...new Set(orphans.map((o) => `${o.file}@${o.step.split(':')[1]}`))].join(', ')}${C.x}`);
-  const impactClass = ['fitty_land', 'chest_open', 'badge_clang', 'combo_stamp', 'chest_shake', 'flame_ignite', 'league_surge', 'boost_power'];
-  const stray = orphans.filter((o) => impactClass.includes(o.file));
-  check(`day ${run}: every impact-class sound (land, open, clang, stamp, rattle, ignite, surge, boost) belongs to a measured impact`, stray.length === 0, stray.map((o) => `${o.file}@${o.step}`).join(', ') || 'all paired');
+  check(`day ${run}: every sound of the celebrations belongs to a visible impact measured on the picture (${raw.plays.filter((p) => p.step !== 'home').length} plays)`, orphans.length === 0, orphans.map((o) => `${o.file}@${o.step}+${Math.round(o.t - (stepStart(raw, o.step) ?? o.t))}`).join(', ') || 'all paired');
+  check(`day ${run}: every tap of the celebrations belongs to a visible impact measured on the picture (${raw.haptics.filter((h) => h.step !== 'home').length} taps)`, hapOrphans.length === 0, hapOrphans.map((h) => `${h.name}@${h.step}+${Math.round(h.t - (stepStart(raw, h.step) ?? h.t))}`).join(', ') || 'all paired');
   await ctx.close();
 }
 
@@ -883,19 +1078,43 @@ check(`the SFX bus, every play mixed at its real time, stays at or under ${PEAK_
 check('zero page errors on the sound-on days', runErrors.length === 0, runErrors.slice(0, 3).join(' | '));
 
 // ════════════════════════════════════════════════════════════════════════
-section('Sound switched off (ff_victory_sound = off): one mission');
+section('Sound switched off (ff_victory_sound = off): the whole day, every celebration');
 if (!process.env.SFX_QUICK) {
   const { page, ctx } = await openPage('?mute=1');
-  await page.evaluate(() => window.__warm());
-  await sleep(3500);
-  await page.evaluate(() => window.__do.workout());
-  await waitFor(page, () => !!document.querySelector('[data-testid="fitty-victory"]'));
-  const ok = await playThrough(page);
-  const r = await page.evaluate(() => ({ plays: window.__plays.length, synth: window.__synth.length, haptics: window.__haptics.length }));
-  check('muted: the workout celebration played to its end', ok);
-  check('muted: not one sound started (no file, no synth fallback)', r.plays === 0 && r.synth === 0, `${r.plays} plays, ${r.synth} synth`);
-  check('muted: the haptics still play (the sound switch is for sound)', r.haptics > 5, `${r.haptics} haptics`);
+  const done = await playDay(page);
+  const raw = await collect(page);
+  const heard = raw.haptics.filter((h) => h.step !== 'home').length;
+  check('muted: all four celebrations played to their end', done.every(Boolean), done.join(', '));
+  check('muted: not one sound started all day (no file, no synth fallback, no tick, no chime)', raw.plays.length === 0 && raw.synth.length === 0, `${raw.plays.length} plays, ${raw.synth.length} synth`);
+  check('muted: the haptics still play (the sound switch is for sound)', heard > 50, `${heard} taps`);
   await ctx.close();
+}
+
+section('CONTROL: every new class of cue moved 120 ms late in its real source (one day)');
+if (!process.env.SFX_QUICK) {
+  controlOn = 'classes';
+  controlHits.clear();
+  vite.moduleGraph.invalidateAll();
+  let page; let ctx; let raw;
+  for (let attempt = 0; ; attempt += 1) {
+    ({ page, ctx } = await openPage());
+    await playDay(page);
+    raw = await collect(page);
+    if (smoothEnough(pacing(raw)) || attempt >= BUSY_RETRIES) break;
+    await ctx.close();
+    await sleep(30000);
+  }
+  const { rows } = pairUp(raw, impactsOf(raw));
+  check(`CONTROL: all ${CONTROLS.classes.length} shifts were applied to the real source`, controlHits.size === CONTROLS.classes.length, `${controlHits.size} applied`);
+  for (const cls of [...new Set(CONTROLS.classes.map((c) => c.cls))]) {
+    const mine = rows.filter((r) => r.cls === cls && !r.missing);
+    const off = mine.filter((r) => r.cueRows.some((c) => c.delta == null || Math.abs(c.delta) > SYNC_MS) || (r.hap && (r.hap.delta == null || Math.abs(r.hap.delta) > SYNC_MS)));
+    check(`CONTROL: ${cls} cues moved 120 ms late FAIL the 50 ms check`, mine.length > 0 && off.length > 0, `${off.length} of ${mine.length} impacts off`);
+    controlTally.push({ cls, off: off.length, of: mine.length });
+  }
+  await ctx.close();
+  controlOn = false;
+  controlHits.clear();
 }
 
 section('CONTROL: the badge clang and its tap moved 120 ms late in the source');
@@ -933,6 +1152,7 @@ writeFileSync('scripts/.tmp/sfx-sync-table.md', [
   '| Beat | The visual impact, as measured |', '| --- | --- |', ...anchors, '',
   '| File | Peak | Hit | Tail (hit to -50 dBFS) | Release (last hit to -50 dBFS) | Length |', '| --- | ---: | ---: | ---: | ---: | ---: |', ...fileRows, '',
   `SFX bus peak, all plays mixed: ${worstMix ? `${worstMix.peakDb.toFixed(2)} dBFS` : 'n/a'}`,
+  '', '| Control class (cues moved 120 ms late in the source) | Impacts off by more than 50 ms |', '| --- | ---: |', ...controlTally.map((c) => `| ${c.cls} | ${c.off} of ${c.of} |`),
 ].join('\n'));
 
 await browser.close();

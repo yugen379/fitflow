@@ -17,6 +17,7 @@
 // canvases only; nothing here reads layout per frame (the clear zones are measured 4 times a second).
 import { motionValue, type MotionValue } from 'motion/react';
 import { CLEAR_PX, textBox, type Box } from '../clearPath';
+import { traceImpact } from '../impactTrace';
 
 // ── Springs ────────────────────────────────────────────────────────────────
 export interface SpringSpec { mass: number; stiffness: number; damping: number }
@@ -239,6 +240,8 @@ interface Particle {
   kind: ParticleKind; x: number; y: number; vx: number; vy: number; z: number; size: number; color: string;
   life: number; age: number; spin: number; vspin: number; tumble: number; vtumble: number;
   g: number; drag: number; bounce: number; hits: number;
+  /** The burst it came from (the sound-sync proof times each burst by the frame its first particle is drawn). */
+  bid: number;
 }
 /** Particles nearer than this are drawn in front of the hero, the rest behind it. */
 export const DEPTH_SPLIT = 0.92;
@@ -266,6 +269,8 @@ export class Particles {
   private zones: Box[] = [];
   private zoneAge = Infinity;
   private readonly rand = rng(20261214);
+  private bursts = 0;
+  private readonly drawn = new Set<number>();
   /** The ground line, in world px (null: nothing to land on). */
   ground: number | null = null;
   /** The text nothing may cross: measured in the world's own space. */
@@ -289,6 +294,8 @@ export class Particles {
   burst(b: Burst): void {
     const r = this.rand;
     const pick = (range: readonly [number, number]) => range[0] + (range[1] - range[0]) * r();
+    this.bursts += 1;
+    const bid = this.bursts;
     for (let i = 0; i < b.n && this.list.length < MAX_PARTICLES; i += 1) {
       const a = (b.angle ?? -Math.PI / 2) + (r() - 0.5) * (b.spread ?? Math.PI * 2);
       const z = pick(b.z ?? [0.7, 1.3]);
@@ -301,7 +308,7 @@ export class Particles {
         vx: Math.cos(a) * v, vy: Math.sin(a) * v,
         size: pick(b.size) * z, life: pick(b.life ?? [0.7, 1.1]), age: 0,
         spin: r() * Math.PI * 2, vspin: (r() - 0.5) * 16, tumble: r() * Math.PI * 2, vtumble: 6 + r() * 12,
-        g: b.gravity ?? 1500, drag: b.drag ?? 1.2, bounce: b.bounce ?? 0, hits: 0,
+        g: b.gravity ?? 1500, drag: b.drag ?? 1.2, bounce: b.bounce ?? 0, hits: 0, bid,
       });
     }
     // painted back to front; depth never changes, so the order is set once per burst
@@ -389,6 +396,8 @@ export class Particles {
     // depth: what is behind is dimmer
     const a = room * fade * (p.z < DEPTH_SPLIT ? 0.62 : 1);
     if (a <= 0.01) return;
+    // dev only: the frame a burst is first seen (scripts/sfx-sync-proof.mjs times its sound and tap on it)
+    if (import.meta.env.DEV && !this.drawn.has(p.bid)) { this.drawn.add(p.bid); traceImpact('paint', 'burst', { kind: p.kind, n: this.list.filter((q) => q.bid === p.bid).length }); }
     // motion blur: stretched back along its own velocity, by one shutter
     const speed = Math.hypot(p.vx, p.vy);
     const reach = Math.min(speed * SHUTTER, 44 * p.z);

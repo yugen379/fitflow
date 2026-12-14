@@ -286,6 +286,8 @@ const ChestScreenImpl: React.FC<{
         setReward(true);
         const w = box.current?.clientWidth ?? 320; const h = box.current?.clientHeight ?? 370;
         stageFx.burst({ kind: 'spark', n: 10, x: w / 2, y: h * 0.66, angle: -Math.PI / 2, spread: Math.PI * 1.5, speed: [260, 620], size: [2, 3], colors: [LIME, metal, WHITE], life: [0.3, 0.5], gravity: 500, drag: 3.2, z: [0.7, 1.4], scatter: 24 });
+        // the success tap is felt on the frame the Energy bursts out (it was on a timer 80 ms before it; proof:sfxsync)
+        void haptic('success');
       }),
       // "+N" pops: its chime and its tap on the same frame as the mount (proof:sfxsync)
       at(AMOUNT_AT, () => { setAmount(true); sfx.chime(); void haptic('medium'); }),
@@ -298,8 +300,6 @@ const ChestScreenImpl: React.FC<{
     ];
     // The vibration score, on the same clock as the motion above.
     const stop = buzz([
-      [LID_MS, 'heavy'],              // the lid flies (the shake's buzz comes from the tap)
-      [REWARD_AT - 80, 'success'],    // the white flash peaks
       ...(combo >= 5 ? [[X5_MS, 'heavy'] as const] : []),
       ...(combo === 10 ? [[X10_MS, 'heavy'] as const, [X10_MS + 90, 'heavy'] as const] : []),
     ]);

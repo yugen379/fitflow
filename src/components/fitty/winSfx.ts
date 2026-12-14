@@ -78,12 +78,31 @@ const loadSamples = (): void => {
 };
 
 /** Plays a decoded file now (cut at `cut` s when given). False when it is not ready, so the caller plays its synth. */
+/**
+ * Cues that land on one frame (a busy phone can hold several back, then start them together):
+ * the same file twice on one frame is heard as one sound, so the second is not started; from the
+ * third layer on, each new sound is ducked, so the stack stays under -1 dBFS on the bus (proof:sfxsync).
+ */
+const SAME_FRAME_MS = 10;
+const recent: Array<{ name: SampleName; at: number }> = [];
+const stackGain = (name: SampleName): number | null => {
+  const at = performance.now();
+  for (let i = recent.length - 1; i >= 0; i -= 1) if (at - recent[i].at > SAME_FRAME_MS) recent.splice(i, 1);
+  if (recent.some((r) => r.name === name)) return null;
+  const others = recent.length;
+  recent.push({ name, at });
+  return others >= 2 ? 1 / (1 + 0.4 * (others - 1)) : 1;
+};
+
 const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean => {
   if (!soundWanted()) return true; // muted: nothing at all, not even the fallback
   const buf = buffers[name];
   if (!buf || !ctx) { warmSfx(); return false; }
   try {
     if (ctx.state === 'suspended') void ctx.resume();
+    const stack = stackGain(name);
+    if (stack === null) return true;
+    level *= stack;
     const { gain, offset, max } = SAMPLE[name];
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -135,10 +154,12 @@ export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) 
 };
 
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
-let lastTick = 0;
 
-/** sfx.thump() (fitty_land at 0.7x) is heard about this long after it starts: a cue that must be heard on a frame starts it this much earlier. */
-export const THUMP_LEAD_MS = 40;
+/** sfx.thump() (fitty_land at 0.7x) is heard about this long after it starts: a cue that must be heard on a frame starts it this much earlier.
+ *  (40 ms left both chest landings 17-51 ms early on the drawn touchdown; proof:sfxsync.) */
+export const THUMP_LEAD_MS = 20;
+/** chest_open's lid hit is heard about this long after sfx.open() starts it: the lid's heavy tap waits this long. */
+export const OPEN_TAP_MS = 50;
 
 export const sfx = {
   /** One note per item landing, each higher than the last. */
@@ -229,11 +250,8 @@ export const sfx = {
   boost: (): void => { if (!sample('boost_power')) tone(200, 0, 0.5, 'sawtooth', 0.08, 900); },
   /** One light firework burst; n varies the pitch a little so a volley does not repeat. */
   fireworkPop: (n = 0): void => { if (!sample('firework_pop', 0.94 + 0.06 * (n % 3), 0.8)) tone(900, 0, 0.12, 'triangle', 0.06, 200); },
-  /** One odometer digit rolling past; at most one every 40 ms, so a fast roll stays a clean rattle. */
+  /** A digit place of an odometer starts to roll (one tick per place per run of counting, on the frame it changes). */
   tick: (n = 0): void => {
-    const now = Date.now();
-    if (now - lastTick < 40) return;
-    lastTick = now;
     if (!sample('odometer_tick', 1 + 0.02 * Math.min(n, 15))) tone(1400, 0, 0.03, 'square', 0.04);
   },
   /** The Perfect Day fanfare (under 2 s). */

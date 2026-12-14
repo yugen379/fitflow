@@ -695,7 +695,11 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
     cardsIn.current.add(i);
     sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light');
   };
-  useEffect(() => { if (xp && !calm) { sfx.chime(); void haptic('medium'); } }, [xp, calm]);
+  // The Energy card's chime and tap land on the frame its count reaches the award (the count's last frame,
+  // where its number pops; proof:sfxsync). The award arriving from the server is not seen by itself: the
+  // card is still off screen then.
+  const xpChimed = useRef(false);
+  const xpLanded = () => { if (calm || !xp || xpChimed.current) return; xpChimed.current = true; sfx.chime(); void haptic('medium'); };
 
   return (
     <>
@@ -711,7 +715,8 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             {/* the icon hits just after its card lands */}
             {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
-              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} total={`summary:${card.key}`} />
+              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} total={`summary:${card.key}`}
+                onDone={card.key === 'xp' ? xpLanded : undefined} />
             </p>
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>
