@@ -11,7 +11,7 @@
 //   bounce+shine  it bounces twice as one band of light crosses its face (0.4 s), then the
 //                 stage moves on: no unchanged hold (review 2026-12-13: 1.2-1.5 s for the beat)
 // All of it on a wrapper around the crest (transforms and opacity): the crest art is untouched.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
@@ -72,6 +72,7 @@ export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
 const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: number }> = ({ color, alpha, calm, crest: CREST }) => {
   const size = CREST * 1.9;
   const rays = 14;
+  const fade = `badge-rays-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true" style={{ width: size, height: size, transform: 'translate(-50%, -50%)', zIndex: 0 }}>
       <motion.span className="absolute inset-0 block rounded-full"
@@ -84,12 +85,21 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
       <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
         // the sway rotates the rays and their (round, so unchanged) mask as one composited layer: drawn by
         // JS it was repainted every frame (laptop paint-count probe: 40-69 repaints per badge screen)
-        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', willChange: 'transform, opacity' }}
+        // The fall-off is the rays' own fill (perf, phone trace): it was a CSS mask-image, which gave the
+        // badge one more full-size mask layer to raster as it mounted (a 100-130 ms frame on the OPPO).
+        // Same curve: the mask's `circle` reached the box corner (r = 141.4 in these units), 18% to 68%.
+        style={{ willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, rotate: -12 }}
         animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
         transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>
+        <defs>
+          <radialGradient id={fade} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="141.42">
+            <stop offset="0.18" stopColor={color} />
+            <stop offset="0.68" stopColor={color} stopOpacity="0" />
+          </radialGradient>
+        </defs>
         {Array.from({ length: rays }, (_, i) => (
-          <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={color} opacity={i % 2 ? alpha * 0.45 : alpha * 0.8}
+          <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={`url(#${fade})`} opacity={i % 2 ? alpha * 0.45 : alpha * 0.8}
             transform={`rotate(${(360 / rays) * i})`} />
         ))}
       </motion.svg>

@@ -528,7 +528,9 @@ export const GrandChest: React.FC<{
         </div>
 
         {phase === 'open' && (
-          <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,246,200,0.95) 0%, rgba(255,215,0,0.45) 22%, rgba(255,215,0,0) 58%)', zIndex: 30 }} aria-hidden="true"
+          // its own layer at one raster scale (perf, phone trace): without the hint every new scale of the
+          // swell re-rastered the full-screen gradient on the open's frames
+          <motion.span className="pointer-events-none fixed inset-0 block" style={{ background: 'radial-gradient(circle at 50% 46%, rgba(255,246,200,0.95) 0%, rgba(255,215,0,0.45) 22%, rgba(255,215,0,0) 58%)', zIndex: 30, willChange: 'transform, opacity' }} aria-hidden="true"
             // a gold burst from the lid, not a full-screen white wash (half-faded white over black reads as a grey frame)
             initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: [0, 1, 0], scale: [0.7, 1.15, 1.3] }} transition={{ duration: BLOOM_S, times: [0, 0.35, 1], ease: physOut }} />
         )}

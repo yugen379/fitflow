@@ -225,10 +225,12 @@ const scheduleGpuWarm = (): void => {
     const name = SCREEN_FILE.summary;
     void Promise.all([loadRiv(urlOf(name)), loadPlayer()]).then(([buf, m]) => {
       if (!buf) return;
-      // about the summary's canvas (bottom-aligned 480 x 780 artboard, up to 2x pixels), so the
-      // renderer's offscreen surface is made at the size it will draw at
+      // at least the summary's canvas (bottom-aligned 480 x 780 artboard, up to 2x pixels: its box is
+      // min(the screen's height, 160vw)), so the renderer's offscreen surface is made no smaller than it
+      // will draw at. Warmed at 62% of the height it was too small on a 360 x 790 phone: the first summary
+      // grew it to 2048 px mid-jump (a 65 ms GL wait on the main thread and a 167 ms frame, phone trace).
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const h = Math.min(window.innerHeight * 0.62, window.innerWidth * 1.6) * ratio;
+      const h = Math.min(window.innerHeight, window.innerWidth * 1.6) * ratio;
       return m.warmGpu(buf, RIVE_STATE_MACHINE[name], (h * 480) / 780, h);
     }).catch(() => {});
   });
