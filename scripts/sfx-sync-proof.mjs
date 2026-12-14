@@ -1191,6 +1191,8 @@ writeFileSync('scripts/.tmp/sfx-sync-table.md', [
 
 await browser.close();
 await vite.close();
+// SFX_ROWS=path: every measured impact row and the control tally as JSON (proof:grandprize judges its Grand Finale rows)
+if (process.env.SFX_ROWS) writeFileSync(process.env.SFX_ROWS, JSON.stringify({ rows: allRows.map(({ step, beat, cls, anchor, missing, cueRows, hap, haptic }) => ({ step, beat, cls, anchor, missing, haptic, hap: hap ? { delta: hap.delta } : null, cueRows: (cueRows || []).map((c) => ({ file: c.file, delta: c.delta })) })), controls: controlTally, pass: passCount, fail: failCount, fails }));
 console.log(`\n${failCount ? C.r : C.g}${C.b}${passCount}/${passCount + failCount} passed${C.x}${failCount ? `\n${C.r}failed:${C.x}\n  - ${fails.join('\n  - ')}` : ''}`);
 if (process.env.SFX_QUICK) console.log(`${C.y}SFX_QUICK: the muted run and the source control were skipped; this is not a pass${C.x}`);
 process.exit(failCount || process.env.SFX_QUICK ? 1 : 0);

@@ -168,6 +168,15 @@ export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awa
 };
 
 const BOOST_KEY = (uid: string) => `ff_xp_boost_${uid}`;
+const TRIFECTA_PAID_KEY = (uid: string) => `ff_trifecta_paid_${uid}`;
+/** What the Trifecta paid on this device today. The server answers a second claim (the app reopened
+ *  mid-finale) with chest 0 / bonus 0: the replayed finale shows this instead (proof:grandprize). */
+const trifectaPaidToday = (uid: string): { chest: number; bonus: number } | null => {
+  try {
+    const v = JSON.parse(localStorage.getItem(TRIFECTA_PAID_KEY(uid)) || 'null') as { day?: string; chest?: number; bonus?: number } | null;
+    return v && v.day === localDay() ? { chest: Number(v.chest) || 0, bonus: Number(v.bonus) || 0 } : null;
+  } catch { return null; }
+};
 /**
  * All three missions done: the Grand Chest (+100) and the Trifecta bonus
  * (+100), once a day, plus the 2x XP boost (30 minutes, and tomorrow's first
@@ -179,7 +188,10 @@ export const claimTrifecta = async (uid: string): Promise<{ chest: number; bonus
   try {
     const r = await callable<Record<string, never>, TrifectaServer>('claimTrifecta', {});
     if (r.boostUntil > 0) { try { localStorage.setItem(BOOST_KEY(uid), String(r.boostUntil)); } catch { /* private mode */ } }
-    return { chest: r.chest, bonus: r.bonus, points: r.points, boostUntil: r.boostUntil };
+    if (r.chest > 0 || r.bonus > 0) { try { localStorage.setItem(TRIFECTA_PAID_KEY(uid), JSON.stringify({ day: localDay(), chest: r.chest, bonus: r.bonus })); } catch { /* private mode */ } }
+    // already paid today (a finale reopened after a reload): the same prize is shown again, never paid twice (points already hold it)
+    const paid = r.duplicate ? trifectaPaidToday(uid) : null;
+    return { chest: paid?.chest ?? r.chest, bonus: paid?.bonus ?? r.bonus, points: r.points, boostUntil: r.boostUntil };
   } catch (err) {
     reportSwallowed('xpService.claimTrifecta', err, { uid });
     return null;

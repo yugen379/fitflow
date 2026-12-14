@@ -95,7 +95,8 @@
     "proof:combo": "tsx scripts/combo-proof.mjs",
     "proof:sfxsync": "node scripts/sfx-sync-proof.mjs",
     "proof:celebrate": "node scripts/celebrate-evidence.mjs",
-    "proof:totals": "node scripts/totals-proof.mjs"
+    "proof:totals": "node scripts/totals-proof.mjs",
+    "proof:grandprize": "node scripts/grandprize-proof.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",
