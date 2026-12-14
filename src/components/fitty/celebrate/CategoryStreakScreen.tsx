@@ -86,9 +86,11 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
     if (!lit || ignited.current) return;
     ignited.current = true;
     sfxOr('flameIgnite', () => sfx.ignite());
-    const id = window.setTimeout(() => { void haptic('heavy'); }, IGNITE_TAP_MS);
+    // medium on every ignite; heavy only when the count crosses into a new tier (7, 14, 30)
+    const crossed = tierForStreak(data.prev) !== tierForStreak(data.count);
+    const id = window.setTimeout(() => { void haptic(crossed ? 'heavy' : 'medium'); }, IGNITE_TAP_MS);
     return () => window.clearTimeout(id);
-  }, [lit]);
+  }, [lit, data.prev, data.count]);
   // the daily streak flame's pop, the same way: with the render that starts it
   const popped = useRef(calm);
   useEffect(() => {
@@ -113,7 +115,7 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
       {/* the count, the line and the week sit above the flame's sparks and embers */}
       <motion.p className="relative z-10 mt-1 font-display font-bold tabular-nums leading-none" style={{ fontSize: 84 }}
         initial={calm ? false : { opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
+        animate={{ opacity: 1, scale: !calm && lit ? [1, 1.12, 1] : 1 }}
         transition={!calm && lit ? popT(0.24, 0.3) : SPRING}>
         <Odometer from={data.prev} to={data.count} lit={lit} ink={c.bright} />
       </motion.p>

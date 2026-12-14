@@ -8,7 +8,7 @@ import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { tierForStreak, tierRigFilterSteps } from './fittyTier';
-import { FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId } from './FittyRigLook';
+import { FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook } from './FittyRigLook';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -16,7 +16,7 @@ import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
-import { isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
+import { earnPerfectHalo, isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, perfectHaloActive, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
 import { ambient, physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useSkip } from './celebrate/motionKit';
 import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
@@ -150,13 +150,17 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 };
 
 // ── Streak ─────────────────────────────────────────────────────────────────
-// Beats after ignition (ms): the label, the week, today's stamp, the full week.
-const LABEL_AT = 1550;
-const WEEK_AT = 1850;
-const FILL_AT = 2000;
-const FILL_GAP = 90;
-const STAMP_AT = 2700;
-const PERFECT_AT = 3150;
+// Beats after ignition (ms): the label, the week, today's stamp, the full week. Duolingo's order (benchmark
+// 6.2): grey flame bursts into colour, the number bounces in, then the label, the week filling with checks,
+// the message, in turn. Audit item 46: days 60 ms apart, today's check lands by 1.9 s (its stamp bottoms
+// out ~45 ms after STAMP_AT), so the checks are in before a user is likely to tap the early button.
+const LABEL_AT = 1100;
+const WEEK_AT = 1250;
+const FILL_AT = 1350;
+const FILL_GAP = 60;
+const STAMP_AT = 1800;
+const STAMP_HIT_MS = 42;
+const PERFECT_AT = 2200;
 // A perfect week: the discs merge (PERFECT_AT), the bar is whole (BAR_AT), its ticks
 // pop one by one, then the Perfect Week line lands (LINE_AT).
 const BAR_AT = PERFECT_AT + MERGE_MS + 6 * MERGE_STAGGER_MS;
@@ -178,6 +182,77 @@ const PerfectLine: React.FC<{ reward: boolean; ink: string }> = ({ reward, ink }
   );
 };
 
+// Fitty on the streak screen (audit item 2): the rig, small, beside the flame. He sets himself (determined
+// eyes), and his `celebrate` launch (he leaves the floor MASCOT_JUMP_MS after the trigger) IS the ignite: he
+// throws himself up into the flame as it bursts into colour. In the air his own choreographed eyes play
+// (happy), he lands, hops and hits his hero pose with its two fist pumps (~1.8 s, beside today's stamp),
+// then keeps a happy look. Existing rig triggers and moods only (scene.rml is not changed here).
+/** fitty_rig `celebrate` leaves the floor at f23 (~380 ms after its trigger; MASCOT_JUMP_MS below). */
+const STREAK_FITTY_LIFTOFF_MS = 380;
+const STREAK_FITTY_FIRE_MS = IGNITE_AT - STREAK_FITTY_LIFTOFF_MS;
+/** A rig that starts drawing later than this misses the jump: the ignite never waits for him; he hypes instead. */
+const STREAK_FITTY_LATE_MS = 120;
+const MOOD_DETERMINED = 6;
+/** His standing height as a share of the flame's box (250 px flame: 180 px Fitty). */
+const STREAK_FITTY_BODY = 0.72;
+/** Where he stands across the flame's box (0 left, 1 right): in front of its lower right. */
+const STREAK_FITTY_X = 0.8;
+/** His soles stand this far above the flame box's bottom edge, so 24 px or more stay clear above the number. */
+const STREAK_FITTY_FLOOR = 26;
+const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; emblem: number }> = ({ tier, calm, emblem }) => {
+  const look = rigLook(tier);
+  const [leap, setLeap] = useState(false);
+  const art = useRiveArt(false, false);
+  const rig = useRef<RiveAssetHandle | null>(null);
+  const born = useRef(performance.now());
+  const [mood, setMood] = useState(calm ? 2 : MOOD_DETERMINED);
+  const numbers = useMemo(() => ({ mood, lens: look.keyed ? 1 : 0, ribbon: 0 }), [mood, look.keyed]);
+  const ids = useRef<number[]>([]);
+  useEffect(() => () => ids.current.forEach((id) => window.clearTimeout(id)), []);
+  const onPlaying = useCallback(() => {
+    art.props.onPlaying?.();
+    if (calm) return;
+    const at = (ms: number, run: () => void) => ids.current.push(window.setTimeout(run, Math.max(0, ms)));
+    const late = performance.now() - born.current - STREAK_FITTY_FIRE_MS;
+    if (late <= STREAK_FITTY_LATE_MS) {
+      at(-late, () => { rig.current?.fire('celebrate'); setMood(0); setLeap(true); });
+      // after his hero hold he keeps a happy look while the screen waits
+      at(-late + RIG_BEATS.hero + RIG_BEATS.hold, () => setMood(MOOD_HAPPY));
+    } else {
+      // too late for the jump: he reacts to the lit flame instead (hype: a jolt, two flex pumps, happy eyes)
+      rig.current?.fire('hype');
+      setMood(MOOD_HAPPY);
+    }
+    // the stable art callback is enough here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calm]);
+  const still = <FittyRigStill tier={tier} testId="streak-fitty-still" />;
+  // His place: standing in FRONT of the flame's lower right (the ring partly behind him), feet on an implied
+  // floor STREAK_FITTY_FLOOR px above the number. `emblem` is the flame's box; his canvas is 480 x 780 with
+  // the floor 40 units up, and standing he is 440 of its 780 units tall (STREAK_FITTY_BODY of the flame).
+  const canvasH = (emblem * STREAK_FITTY_BODY * 780) / 440;
+  const canvasW = (canvasH * 480) / 780;
+  // the leap: as he leaves the floor (the ignite) he is carried into the flame's heart, and back for the landing
+  const dx = -emblem * (STREAK_FITTY_X - 0.5) * 0.85;
+  return (
+    <motion.div className="pointer-events-none absolute z-10" data-testid="streak-fitty" data-art={art.mode} data-mood={mood} data-leap={leap}
+      style={{ height: canvasH, width: canvasW, left: emblem * STREAK_FITTY_X - canvasW / 2, bottom: STREAK_FITTY_FLOOR - (canvasH * 40) / 780 }}
+      initial={false}
+      animate={leap && !calm ? { x: [0, 0, dx, dx, 0], scale: [1, 1, 0.92, 0.92, 1] } : { x: 0, scale: 1 }}
+      transition={leap && !calm ? { duration: 1.015, times: [0, 0.36, 0.6, 0.78, 1], ease: 'easeInOut' } : { duration: 0 }}>
+      {calm || art.mode === 'fallback' ? still : (
+        <>
+          {look.keyed && <FittyLensFilter tier={tier} />}
+          <RiveAsset ref={rig} name="fitty_rig" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+            onPlaying={onPlaying}
+            className="pointer-events-none absolute left-1/2"
+            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+        </>
+      )}
+    </motion.div>
+  );
+};
+
 export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean; reward?: boolean }> = ({ streak, week, revived = false, reward = false }) => {
   const calm = useCalm();
   const [lit, setLit] = useState(calm);
@@ -187,6 +262,18 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   const to = tierForStreak(streak);
   const tier = lit ? to : from;
   const perfect = isPerfectWeek(week);
+  // a Perfect Week earned this week keeps its halo on the flame (persisted; see perfectWeekHalo)
+  const [halo] = useState(() => perfectHaloActive(week));
+  useEffect(() => { if (perfect) earnPerfectHalo(); }, [perfect]);
+  // The ignite's sound and tap go with the render that lights the flame (as on the activity streak), not with
+  // the timer that asks for it. A medium tap on every ignite; heavy only when the flame crosses into a new tier.
+  const ignited = useRef(false);
+  useEffect(() => {
+    if (!lit || ignited.current) return;
+    ignited.current = true;
+    sfx.ignite();
+    void haptic(from !== to ? 'heavy' : 'medium');
+  }, [lit, from, to]);
   // Owner (2026-12-12): a perfect week's seven discs become one bar (Duolingo's Perfect
   // Week). Reduced motion shows the bar at once.
   const [phase, setPhase] = useState<WeekPhase>(perfect && calm ? 'bar' : 'circles');
@@ -197,14 +284,15 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
     const n = streak - (today - i);
     return n >= 1 ? t('Day {n}', { n }) : '–';
   };
-  const ignite = () => { setLit(true); sfx.ignite(); void haptic('heavy'); };
+  const ignite = () => setLit(true);
   const celebrate = () => { sfxOr('perfectDay', () => sfx.open()); void haptic('success'); };
   useBeats(calm
     ? [[0, () => { ignite(); if (perfect) celebrate(); }]]
     : [
       [IGNITE_AT, ignite],
       [IGNITE_AT + 380, () => { if (from !== to) sfx.open(); }],
-      ...week.map((d, i) => [i === today ? STAMP_AT : FILL_AT + i * FILL_GAP, () => {
+      // today's pop lands where its stamp bottoms out (2.4 -> 0.82, 45% into 360 ms from STAMP_AT - 120: STAMP_AT + 42)
+      ...week.map((d, i) => [i === today ? STAMP_AT + STAMP_HIT_MS : FILL_AT + i * FILL_GAP, () => {
         if (d.state !== 'missed') { sfx.pop(i); void haptic(i === today ? 'medium' : 'light'); }
       }] as const),
       ...(perfect ? [
@@ -238,7 +326,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
   }, []);
 
   return (
-    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect}>
+    <div ref={root} className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="win-streak" data-tier={tier} data-perfect={perfect} style={{ overflowX: 'clip' }}>
       <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={SPRING}>
         <Embers colors={TIER_SPARK[to]} count={30} />
       </motion.div>
@@ -246,12 +334,14 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
         {revived && <Title color={TIER_INK[to]}>{t('Streak back!')}</Title>}
         <div className="relative shrink-0" style={{ width: emblem, height: emblem }} data-testid="win-streak-emblem">
           <div className="absolute left-1/2 top-0" style={{ width: EMBLEM, height: EMBLEM, transform: `translateX(-50%) scale(${emblem / EMBLEM})`, transformOrigin: '50% 0' }}>
-            <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} />
+            <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} halo={halo} />
           </div>
+          <StreakFitty tier={to} calm={calm} emblem={emblem} />
         </div>
         <motion.p
           initial={calm ? false : { opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.2, 1] : 1 }}
+          // the new number bounces in: 1 -> 1.12 -> 1 (audit item 45: 8-15% overshoot)
+          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.12, 1] : 1 }}
           transition={!calm && lit ? popT(0.45, 0.34) : springAt(0.2)}
           className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
           <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
@@ -267,6 +357,11 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
                 transition={{ ...POP, delay: WEEK_AT / 1000 + i * STAGGER }}>
                 <span className="relative mx-auto flex h-10 w-10" data-testid="week-circle">
                   <span className="absolute inset-0 rounded-full" style={{ background: LINE }} />
+                  {/* a missed day has its own quiet glyph: a dim dash, never red, never a cross (no shame, CLAUDE.md s5) */}
+                  {d.state === 'missed' && (
+                    <span aria-hidden="true" data-testid="week-missed" className="absolute left-1/2 top-1/2 h-[3px] w-3 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                      style={{ background: 'rgba(255,255,255,0.28)' }} />
+                  )}
                   {d.state !== 'missed' && (
                     <motion.span
                       {...(calm ? { initial: false as const }

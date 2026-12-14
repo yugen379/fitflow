@@ -755,9 +755,10 @@ const impactsOf = (raw) => {
     const cs = `${k}:catStreak`;
     if (stepStart(raw, cs) != null) {
       const fl = series(raw, cs, 'flame', COL.sy)[0] ?? [];
-      // the crouch (its anticipation) bottoms out, then it stretches up as it catches
+      // the crouch (its anticipation) bottoms out, then it stretches up as it catches. Its tap is medium on a routine
+      // day and heavy only when the count crosses into a new tier (7, 14, 30: audit item 62)
       const crouch = extreme(fl, 'min', -Infinity, (fl[0]?.t ?? 0) + 600);
-      add('flame ignites (stretch from the crouch)', cs, onset(fl, 0.015, crouch ?? -Infinity), 'flame scaleY leaves its crouch', ['flame_ignite'], 'heavy');
+      add('flame ignites (stretch from the crouch)', cs, onset(fl, 0.015, crouch ?? -Infinity), 'flame scaleY leaves its crouch', ['flame_ignite'], [7, 14, 30].includes(CAT_COUNT[k]) ? 'heavy' : 'medium');
       const ms = series(raw, cs, 'master', COL.sx)[0];
       if (ms) add('daily streak flame pops', cs, onset(ms, 0.01), 'header flame scale starts its pop', ['card_pop'], 'medium');
       const st = series(raw, cs, 'stamp', COL.sx)[0] ?? [];
