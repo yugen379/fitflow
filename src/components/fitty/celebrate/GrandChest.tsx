@@ -54,6 +54,10 @@ const RIVE_GROUND_Y = 390 / 460;
 const RIVE_MOUTH_Y = 212 / 460;
 /** While it waits to open, the closed chest twitches at these moments (ms after it lands): it wants out. */
 const TWITCH_MS = [420, 860];
+/** The Grand Prize dress (owner 2026-12-14, awaiting approval in zz-preview/grandchest.html): black lacquer,
+ *  Apex gold trim and decorations, a lime gem, a sweep, a glint and a light shaft (drawn/scenes/grandSkin).
+ *  The same scene, layers and timing as before: false gives back the legendary wood-and-gold chest. */
+export const GRAND_PRIZE_SKIN = true;
 /** One restrained burst when the lid opens. */
 export const GRAND_CONFETTI = [LIME, GOLD, WHITE];
 
@@ -503,7 +507,7 @@ export const GrandChest: React.FC<{
                 <motion.div className="h-full w-full" whileTap={phase === 'ready' && ready ? { scale: 0.96 } : undefined} transition={SPRING} data-no-skip={phase === 'ready' ? true : undefined}>
                   <Hero rig={rig} origin={`50% ${RIVE_GROUND_Y * 100}%`} className="h-full w-full">
                     <div ref={artRoot} className="h-full w-full">
-                      <RiveAsset ref={riveChest} name="reward_chest" fallback={null} placeholder={null} {...art.props}
+                      <RiveAsset ref={riveChest} name="reward_chest" skin={GRAND_PRIZE_SKIN ? 'grand' : undefined} fallback={null} placeholder={null} {...art.props}
                         bools={{ isLegendary: true }} style={{ width: '100%', height: '100%' }} />
                     </div>
                   </Hero>

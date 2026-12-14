@@ -87,6 +87,8 @@ export interface RiveAssetHandle {
 
 export interface RiveAssetProps {
   name: RiveAssetName;
+  /** reward_chest drawn by the app only: the Grand Prize dress (drawn/scenes/grandSkin). */
+  skin?: 'grand';
   /** Shown while nothing is playable: on any load failure, and while loading unless `placeholder` is given. */
   fallback: ReactNode;
   /** Shown while the runtime and file load. Defaults to `fallback`. */
@@ -319,7 +321,7 @@ export const useRiveArt = (off = false, drawn = true): { mode: RiveArtMode; kind
 type Status = 'loading' | 'splash' | 'playing' | 'failed';
 
 const RiveAssetImpl = (
-  { name, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
+  { name, skin, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const url = src ?? urlOf(name);
@@ -365,7 +367,7 @@ const RiveAssetImpl = (
 
   // The app's own drawn art: the same scene and handle, nothing to load, no splash.
   if (drawn && !disabled) {
-    return <DrawnAsset ref={ref} name={DRAWN_OF[name]} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} />;
+    return <DrawnAsset ref={ref} name={DRAWN_OF[name]} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} skin={skin} />;
   }
   if (disabled || status === 'failed') return <>{fallback}</>;
 
