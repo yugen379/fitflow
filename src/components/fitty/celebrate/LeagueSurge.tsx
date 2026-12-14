@@ -19,7 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { physOut, popT, revealBeats, sfxOr, SPRING, springAt, STAGGER, safeStart } from './motionKit';
-import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './Odometer';
+import { Odometer } from './Odometer';
 import { t } from '../../../i18n/i18n';
 import { haptic } from '../../../lib/haptics';
 import { safeUnsubscribe } from '../../../lib/firestore';
@@ -46,16 +46,24 @@ const WINDOW = 5;
  */
 const SETTLE_MS = 400;
 /** The headline's "+N Energy" starts its count this long after the screen shows. */
-const GAIN_AT = 150;
+const GAIN_AT = 100;
+/**
+ * The 2026-12-15 tightening (owner: CONTINUE usable by 2000 ms): each total counts in LEAGUE_COUNT_MS and is
+ * held LEAGUE_HOLD_MS, still one at a time, so the whole climb has landed by LEAGUE_LANDED_MS (< 2000 ms).
+ */
+const LEAGUE_COUNT_MS = 450;
+const LEAGUE_HOLD_MS = 80;
+/** The rise: the row glides up past the rows it overtakes, and its rank number rolls down with it. */
+const RISE_MS = 480;
 /**
  * The user's row starts to count once the headline's "+N Energy" has counted (COUNT_MS) and been held
  * (COUNT_HOLD_MS): one total changes at a time (Codex r10; the two used to count together from 450 ms).
  */
-const COUNT_AT = GAIN_AT + COUNT_MS + COUNT_HOLD_MS;
+const COUNT_AT = GAIN_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;
 /** The count has finished (COUNT_MS) and its final value has been held (COUNT_HOLD_MS, Codex r9): the row lifts and rises. */
-const CLIMB_AT = COUNT_AT + COUNT_MS + COUNT_HOLD_MS;
+const CLIMB_AT = COUNT_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;
 /** The rise (~0.9 s) is over: the row locks in and the result shows. */
-const LOCK_AT = CLIMB_AT + 900;
+const LOCK_AT = CLIMB_AT + RISE_MS;
 /** fitty_launch.mp3 (the climb's whoosh, less the frame the row takes to move) and league_surge.mp3 peak this far into their files: each starts that much early (proof:sfxsync). */
 const LAUNCH_HIT_MS = 20;
 /** The row leaves its place about a frame after the climb is set (the reorder, then its glide): its tap waits for that. */
@@ -64,9 +72,11 @@ const CLIMB_TAP_MS = 25;
 const LOCK_TAP_MS = 30;
 const SURGE_HIT_MS = 60;
 /** The settle (~0.6 s) is over: the beat has landed. */
-export const LEAGUE_LANDED_MS = LOCK_AT + 600;
+export const LEAGUE_LANDED_MS = LOCK_AT + 60;
 /** The rise itself: a slow, damped glide (about 0.9 s to rest). */
-const RISE = { type: 'spring', stiffness: 60, damping: 14, mass: 1 } as const;
+const RISE = { type: 'tween', duration: RISE_MS / 1000, ease: [0.45, 0, 0.15, 1] } as const;
+/** The overtaken rows step down one after another, each as the user's row passes it (bottom row first). */
+const PASS = { type: 'tween', duration: 0.22, ease: [0.3, 0, 0.2, 1] } as const;
 
 interface Shown { uid: string; name: string; points: number; me: boolean; rank: number }
 
@@ -168,7 +178,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
     // count: the Energy the server paid rolls into the weekly total
     at(COUNT_AT, () => { setCounted(true); sfx.fill(); void haptic('light'); });
     // rise: anticipation squash, then the row lifts and glides up (or, with no rank gained, just pulses in place)
-    at(CLIMB_AT - 200, () => { if (rose) setLifted(true); void revealBeats(meBeat, { squash: 0.9, peak: rose ? 1.14 : 1.06 }); });
+    at(CLIMB_AT - 160, () => { if (rose) setLifted(true); void revealBeats(meBeat, { squash: 0.9, peak: rose ? 1.14 : 1.06 }); });
     at(CLIMB_AT, () => setClimbed(true));
     at(CLIMB_AT + CLIMB_TAP_MS, () => { void haptic('medium'); });
     // the row leaves its place: a soft whoosh under the climb
@@ -197,7 +207,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
         <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
-          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={GAIN_AT / 1000} pop={false} total="league:gain" /> {t('Energy')}</>}
+          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={GAIN_AT / 1000} duration={LEAGUE_COUNT_MS} pop={false} total="league:gain" /> {t('Energy')}</>}
         </Gleam>
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>
@@ -223,7 +233,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
             return (
               <motion.li key={r.uid} layout={!still}
                 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ layout: r.me ? RISE : { ...SPRING, stiffness: 160, damping: 22, delay: passed ? 0.12 + STAGGER * i : 0 }, opacity: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i), y: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i) }}
+                transition={{ layout: r.me ? RISE : passed ? { ...PASS, delay: (RISE_MS / 1000) * (0.1 + 0.6 * (1 - i / Math.max(1, list.length - 1))) } : SPRING, opacity: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i), y: springAt(still ? 0 : 0.08 + STAGGER * 0.6 * i) }}
                 className="relative" style={{ zIndex: r.me ? 2 : 1 }}>
                 <motion.div className="relative flex h-12 items-center gap-3 rounded-[8px] px-3"
                   animate={r.me ? meBeat : undefined} data-testid={r.me ? 'grand-league-me' : undefined}
@@ -244,7 +254,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                     </span>
                   )}
                   <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>
-                    {rank}
+                    {r.me && !still ? <Odometer value={climbed ? table.afterRank : table.beforeRank} from={table.beforeRank} duration={RISE_MS} pop={false} total="league:rank" /> : rank}
                     {r.me && crossed && locked && !still && (
                       <motion.span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -ml-3 -mt-3 block h-6 w-6 rounded-full"
                         style={{ border: `1.5px solid ${LIME}` }}
@@ -256,7 +266,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   </span>
                   <span className="flex items-center gap-1 text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
                     <EnergyIcon size={13} />
-                    {r.me ? <Gleam on={idle} color={WHITE} phase={2 * IDLE_PHASE_S}>{still ? afterMine.toLocaleString() : <Odometer value={counted ? afterMine : beforeMine} from={beforeMine} total="league:me" />}</Gleam> : r.points.toLocaleString()}
+                    {r.me ? <Gleam on={idle} color={WHITE} phase={2 * IDLE_PHASE_S}>{still ? afterMine.toLocaleString() : <Odometer value={counted ? afterMine : beforeMine} from={beforeMine} duration={LEAGUE_COUNT_MS} total="league:me" />}</Gleam> : r.points.toLocaleString()}
                   </span>
                 </motion.div>
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}
