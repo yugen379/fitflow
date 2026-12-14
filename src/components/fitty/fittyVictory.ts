@@ -56,6 +56,9 @@ export const setVictoryOpen = (open: boolean, who = 'win'): void => {
   listeners.forEach((l) => l());
 };
 
+/** The same, read once (no subscription). */
+export const isVictoryOpen = (): boolean => fullScreenOpen;
+
 export const useVictoryOpen = (): boolean =>
   useSyncExternalStore(
     (l) => { listeners.add(l); return () => { listeners.delete(l); }; },

@@ -75,12 +75,16 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true" style={{ width: size, height: size, transform: 'translate(-50%, -50%)', zIndex: 0 }}>
       <motion.span className="absolute inset-0 block rounded-full"
-        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
+        // its own layer (perf): the breathing opacity and the scale-in (0.7 to 1, never above) move a
+        // rastered texture instead of repainting the gradient every frame
+        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)`, willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, scale: 0.7 }}
         animate={calm ? { opacity: alpha } : { opacity: [alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
         transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
       <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
-        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)' }}
+        // the sway rotates the rays and their (round, so unchanged) mask as one composited layer: drawn by
+        // JS it was repainted every frame (laptop paint-count probe: 40-69 repaints per badge screen)
+        style={{ maskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, #000 18%, transparent 68%)', willChange: 'transform, opacity' }}
         initial={calm ? false : { opacity: 0, rotate: -12 }}
         animate={calm ? { opacity: 1, rotate: 0 } : { opacity: 1, rotate: [-12, 12, -12] }}
         transition={calm ? { duration: 0 } : { opacity: SPRING, rotate: { duration: 14, repeat: Infinity, ease: SINE } }}>

@@ -31,7 +31,8 @@ const CATS = new Set<FittyTaskKind>(['workout', 'meal', 'steps']);
 
 /** Kicks off everything a win's screens will need. */
 export const prefetchWin = (profile: UserProfile | null | undefined, kind: FittyTaskKind): void => {
-  if (CATS.has(kind)) warmRive();
+  // a win is on its way: the files only (the one-time GPU warm runs at idle, never under a celebration)
+  if (CATS.has(kind)) warmRive({ gpu: false });
   if (!profile?.uid || !CATS.has(kind)) return;
   const cat = kind as CatKind;
   void loadCatStreak(profile, cat).catch(() => {});

@@ -4,7 +4,7 @@
  * out of the main bundle until a celebration actually mounts.
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Alignment, Fit, Layout, RuntimeLoader, useRive, type ViewModelInstance } from '@rive-app/react-canvas';
+import { Alignment, EventType, Fit, Layout, Rive, RiveFile, RuntimeLoader, useRive, type ViewModelInstance } from '@rive-app/react-canvas';
 import type { RiveAssetHandle, RivePlayerProps } from './RiveAsset';
 import { traceImpact } from '../impactTrace';
 
@@ -21,14 +21,77 @@ const LAYOUT = new Layout({ fit: Fit.Contain, alignment: Alignment.Center });
 // leaves the artboard (Fitty's raised hands at the top of his jump) is drawn, not cut.
 const LAYOUT_BOTTOM = new Layout({ fit: Fit.Contain, alignment: Alignment.BottomCenter });
 
-// Measured (laptop, Chrome): the first Rive instance of a page session stalls the main
-// thread once, for about 1.3 s, on its first artwork frame, as the splash ends; later
-// instances cost 0.1-0.2 s. Paying it early on a hidden instance was tried and dropped:
-// it moved the stall into ordinary app use (and more than once), for sessions that never
-// celebrate. Left here it lands while the screen is still showing the splash.
+// What the first Rive instance of a page costs (phone trace, OPPO CPH2743, 2026-12-14):
+// - mounting it: ~85 ms parsing the .riv in wasm and decoding its embedded images
+//   (Blob + createObjectURL per image);
+// - its first frame: ~260 ms (laptop ~1.3 s), all of it the runtime creating its one
+//   offscreen WebGL2 renderer for the skinned image meshes: two WebGL contexts, ~120
+//   synchronous GL queries (getExtension / getString) and its shader programs compiled
+//   and linked. That renderer is a page-lifetime singleton in the runtime.
+// Both are paid once per session, at idle and never while a celebration is on screen
+// (warmGpu below): the file is parsed once and shared by every player, and a throwaway
+// instance on a detached canvas draws ONE frame and is cleaned up at once (nothing keeps
+// rendering: the earlier 0.01-opacity copy that drew every frame under the jump clip froze
+// it and was removed, 3885d51).
 
 /** Loads and compiles the wasm ahead of the first mount (warmRive). */
 export const warmRuntime = (): Promise<unknown> => RuntimeLoader.awaitInstance();
+
+// One parsed file per .riv for the whole session, shared by every player (and the warm).
+const parsed = new Map<ArrayBuffer, RiveFile>();
+const parsing = new Map<ArrayBuffer, Promise<RiveFile | null>>();
+
+/** The .riv parsed once (wasm import + image decode); a player mounting later reuses it. */
+const parseOnce = (buffer: ArrayBuffer): Promise<RiveFile | null> => {
+  let p = parsing.get(buffer);
+  if (!p) {
+    p = new Promise<RiveFile | null>((done) => {
+      const file = new RiveFile({ buffer });
+      file.on(EventType.Load, () => {
+        // our own reference: a player's cleanup must never release the shared file
+        file.getInstance();
+        parsed.set(buffer, file);
+        done(file);
+      });
+      file.on(EventType.LoadError, () => done(null));
+      file.init().catch(() => done(null));
+    });
+    parsing.set(buffer, p);
+  }
+  return p;
+};
+
+const warmed = new Set<ArrayBuffer>();
+
+/**
+ * Pays the page's one-time Rive costs for this file now (call it at idle, with nothing
+ * animating): the file is parsed and kept for the players, then a throwaway instance on a
+ * detached canvas (never in the page) draws one frame, which creates the runtime's WebGL2
+ * renderer and compiles its shaders, and is cleaned up. Once per file per session.
+ */
+export const warmGpu = async (buffer: ArrayBuffer, stateMachine: string, width: number, height: number): Promise<void> => {
+  if (warmed.has(buffer)) return;
+  warmed.add(buffer);
+  await RuntimeLoader.awaitInstance();
+  const riveFile = await parseOnce(buffer);
+  if (!riveFile) return;
+  await new Promise<void>((done) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width));
+    canvas.height = Math.max(1, Math.round(height));
+    let r: Rive | null = null;
+    const end = () => { try { r?.cleanup(); } catch { /* already gone */ } canvas.width = 0; canvas.height = 0; done(); };
+    try {
+      r = new Rive({
+        riveFile, canvas, stateMachines: stateMachine, autoplay: false, autoBind: true, layout: LAYOUT_BOTTOM,
+        useOffscreenRenderer: true, shouldDisableRiveListeners: true,
+        // the load draws the first frame (Rive.load -> drawFrame); clean up on the next one
+        onLoad: () => { window.requestAnimationFrame(end); },
+        onLoadError: end,
+      });
+    } catch { end(); }
+  });
+};
 
 // The canvas backing store follows its CSS box at the screen's pixel ratio, capped at 2:
 // a 3x phone would paint 2.25x the pixels for no visible gain.
@@ -54,7 +117,7 @@ const PLAYING_TIMEOUT_MS = 5000;
 const LOAD_TIMEOUT_MS = 8000;
 
 const RivePlayerImpl = (
-  { buffer, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: RivePlayerProps,
+  { buffer, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, splash = true, onReady, onPlaying, onFail }: RivePlayerProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const pending = useRef<Op[]>([]);
@@ -70,8 +133,10 @@ const RivePlayerImpl = (
 
   const [ratio] = useState(dpr);
   const riveRef = useRef<{ pause: () => void } | null>(null);
+  // the file parsed at warm time, if it is in (no parse and no image decode on this mount); else the bytes
+  const [shared] = useState(() => parsed.get(buffer) ?? null);
   const { rive, canvas, RiveComponent } = useRive({
-    buffer,
+    ...(shared ? { riveFile: shared } : { buffer }),
     stateMachines: stateMachine,
     autoplay: true,
     autoBind: true,
@@ -136,7 +201,8 @@ const RivePlayerImpl = (
     };
     let sampledAt = -Infinity;
     const look = () => {
-      let art = !g || performance.now() - started > PLAYING_TIMEOUT_MS;
+      // a file with no splash plays its artwork from its first frame: nothing to look for, no read-back
+      let art = !splash || !g || performance.now() - started > PLAYING_TIMEOUT_MS;
       // Reading the canvas back syncs with the GPU (Codex r10 evidence: 0.2-0.5 s of main thread per
       // screen when it ran every frame). It is sampled every PROBE_EVERY_MS: the splash lasts ~2.3 s,
       // so it is still seen many times, and the first artwork frame is found within one interval.
@@ -172,7 +238,7 @@ const RivePlayerImpl = (
     };
     raf = window.requestAnimationFrame(look);
     return () => window.cancelAnimationFrame(raf);
-  }, [rive, canvas]);
+  }, [rive, canvas, splash]);
 
   /** Declarative values: as soon as the file is loaded, so the first artwork frame is already right. */
   const apply = (op: Op) => {
