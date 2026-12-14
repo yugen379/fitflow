@@ -1,5 +1,11 @@
 <Rive version="1" kind="fragment">
     <!--
+      FACE v5 (2026-12-15, owner approved "A3" from zz-preview/qa/eyes-compare: "the eyes are perfect, the body and the character is perfect"):
+      the flat visor plate is gone; the head art's own sculpted face (brow, nose ridge, cheeks, sealed chin) shows, and the Visor is two eye
+      sockets cut on the art's eye slits (the clip for the lids and glow). Video-size leaf lenses (2.4:1, about 20 x 9 units) in slots scaled 0.45,
+      a near-white core with mint edges, FaceSpill (lens light on the cheeks and brow), a wide pop with overshoot, a glint sweep at the hero hold,
+      happy = the bottom lid rising in a curve to half the lens with a soft squash, and every lid move eased (cubic in-out, 160 ms mood mixes).
+      Built in rive/fitty_rig_eyesv2/a3 (demo, untracked) and merged here by hand over f0a96f4. VisorLip stays in the tree at opacity 0.
       Fitty, v3 (2026-12-14): the owner's armour sheet as a RIGID ball-joint rig, on the same 420x460 canvas and the same
       bones, ids, state machine and celebrate beats as the skinned rig before it (kept in rive/_art/fitty_rig_v2_prev):
         Pelvis > Spine > Chest > Neck > Head      pelvis image on Pelvis, torso image on Chest, head image + visor + lenses on Head
@@ -79,122 +85,11 @@
                                                          COST: the visor clip is the ONLY clip here. A clip per lid (4 more, nested) dropped the summary from 60 to
                                                          28 frames a second (scripts/fitty-eyes-proof.mjs measures it), so the top lids stop 13 units to the inner side (they run on outward, under the visor clip) and the lower ovals are 30 wide:
                                                          narrow enough to stay off the other lens. -->
-                                                    <!-- EyesAt and the Visor are both drawn at x1.1 (r11): the white core alone, without its tier-coloured rim, must be 24 CSS px high.
-                                                         EyesAt places the pair on the face; Eyes (inside it) is keyed from 0,0: its x is the glance, its y the cheek push, its scale the pop. -->
-                                                    <Node x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="EyesAt">
-                                                    <Node name="Eyes" id="1:11">
-                                                        <ClippingShape sourceId="7:71" name="VisorClip"/>
-                                                        <Node x="-13.5" name="EyeLSlot">
-                                                            <Node name="EyeL" id="7:50">
-                                                                <Shape y="-25" name="LidTop" id="7:51">
-                                                                    <PointsPath isClosed="true" name="Path"><StraightVertex x="-24" y="-30"/><StraightVertex x="13" y="-30"/><StraightVertex x="13" y="0"/><StraightVertex x="-24" y="0"/></PointsPath>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF030503" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <Shape y="46" name="LidBot" id="7:52">
-                                                                    <Ellipse originX="0.5" originY="0.5" width="30" height="36" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF030503" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <!-- the pupil: a pin-point that pops in only when he is startled (the wide take); scale 0 the rest of the time -->
-                                                                <Shape x="1" y="1" scaleX="0" scaleY="0" name="Pupil" id="7:56">
-                                                                    <Ellipse originX="0.5" originY="0.5" width="7" height="9" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF061003" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <Shape name="Lens" id="7:53">
-                                                                    <PointsPath isClosed="true" name="Path">
-                                                                        <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                        <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                        <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                        <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                        <StraightVertex x="-6" y="15" radius="6"/>
-                                                                        <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                    </PointsPath>
-                                                                    <Fill name="Core"><SolidColor colorValue="FFFFFFFF" name="Light" id="7:57"/></Fill>
-                                                                    <Stroke thickness="2.2" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
-                                                                </Shape>
-                                                                <Shape opacity="0.55" name="LensGlow" id="7:54">
-                                                                    <PointsPath isClosed="true" name="Path">
-                                                                        <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                        <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                        <StraightVertex x="-6" y="15" radius="6"/>
-                                                                        <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                        <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                        <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                    </PointsPath>
-                                                                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="FF9DFF00" name="Color"/><Feather strength="5" name="Soft"/></Fill>
-                                                                </Shape>
-                                                            </Node>
-                                                            <!-- the socket: the lens outline, dim, stays on the visor when the eye shuts (it does not squash with the eye) -->
-                                                            <Shape name="Socket">
-                                                                <PointsPath isClosed="true" name="Path">
-                                                                    <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                    <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                    <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                    <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                    <StraightVertex x="-6" y="15" radius="6"/>
-                                                                    <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                </PointsPath>
-                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/></Fill>
-                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="FF5F8A12" name="Color"/></Stroke>
-                                                            </Shape>
-                                                        </Node>
-                                                        <Node x="13.5" scaleX="-1" name="EyeRSlot">
-                                                            <Node name="EyeR" id="7:60">
-                                                                <Shape y="-25" name="LidTop" id="7:61">
-                                                                    <PointsPath isClosed="true" name="Path"><StraightVertex x="-24" y="-30"/><StraightVertex x="13" y="-30"/><StraightVertex x="13" y="0"/><StraightVertex x="-24" y="0"/></PointsPath>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF030503" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <Shape y="46" name="LidBot" id="7:62">
-                                                                    <Ellipse originX="0.5" originY="0.5" width="30" height="36" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF030503" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <!-- the pupil: a pin-point that pops in only when he is startled (the wide take); scale 0 the rest of the time -->
-                                                                <Shape x="1" y="1" scaleX="0" scaleY="0" name="Pupil" id="7:66">
-                                                                    <Ellipse originX="0.5" originY="0.5" width="7" height="9" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="FF061003" name="Color"/></Fill>
-                                                                </Shape>
-                                                                <Shape name="Lens" id="7:63">
-                                                                    <PointsPath isClosed="true" name="Path">
-                                                                        <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                        <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                        <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                        <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                        <StraightVertex x="-6" y="15" radius="6"/>
-                                                                        <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                    </PointsPath>
-                                                                    <Fill name="Core"><SolidColor colorValue="FFFFFFFF" name="Light" id="7:67"/></Fill>
-                                                                    <Stroke thickness="2.2" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
-                                                                </Shape>
-                                                                <Shape opacity="0.55" name="LensGlow" id="7:64">
-                                                                    <PointsPath isClosed="true" name="Path">
-                                                                        <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                        <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                        <StraightVertex x="-6" y="15" radius="6"/>
-                                                                        <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                        <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                        <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                    </PointsPath>
-                                                                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="FF9DFF00" name="Color"/><Feather strength="5" name="Soft"/></Fill>
-                                                                </Shape>
-                                                            </Node>
-                                                            <!-- the socket: the lens outline, dim, stays on the visor when the eye shuts (it does not squash with the eye) -->
-                                                            <Shape name="Socket">
-                                                                <PointsPath isClosed="true" name="Path">
-                                                                    <StraightVertex x="-11.5" y="-19.5" radius="6"/>
-                                                                    <StraightVertex x="6" y="-16.5" radius="6"/>
-                                                                    <StraightVertex x="11.5" y="-4" radius="4"/>
-                                                                    <StraightVertex x="8.5" y="19.5" radius="6"/>
-                                                                    <StraightVertex x="-6" y="15" radius="6"/>
-                                                                    <StraightVertex x="-11.5" y="2" radius="4"/>
-                                                                </PointsPath>
-                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/></Fill>
-                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="FF5F8A12" name="Color"/></Stroke>
-                                                            </Shape>
-                                                        </Node>
-                                                    </Node>
-                                                    </Node>
-                                                    <!-- the visor: a black plate over the sculpted face, under the lenses. Its top edge keeps the crest's V.
-                                                         It is the dark ground the lenses read against, and the clip for the lids and the glow. -->
-                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="Visor" id="7:71">
+                                                    <!-- VisorLip (visor demo, 2026-12-14): the plate's armour finish, drawn OVER the eyes so a closing lid never hides it.
+                                                         Shade: an inner shadow round the plate's edge, so the whole visor sits recessed under the helmet's lip (it also tucks the
+                                                         lens corners under that lip). Lip: the panel line, a light edge on top (the helmet's silver panel edges, #ADB5B0) running to a dark
+                                                         groove at the chin (#0A0D08), like the panel lines of the owner's head. Same transform and path as the Visor. -->
+                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" opacity="0" name="VisorLip">
                                                         <PointsPath isClosed="true" name="Path">
                                                             <StraightVertex x="-27.5" y="-21" radius="6"/>
                                                             <StraightVertex x="-8" y="-24.5" radius="3"/>
@@ -206,8 +101,305 @@
                                                             <StraightVertex x="-13" y="24" radius="6"/>
                                                             <StraightVertex x="-25.5" y="7" radius="6"/>
                                                         </PointsPath>
-                                                        <Fill name="Plate"><SolidColor colorValue="FF030503" name="Color"/></Fill>
-                                                        <Stroke thickness="0.8" join="round" name="Edge"><SolidColor colorValue="FF2A3A12" name="Color"/></Stroke>
+                                                        <Fill name="Sheen">
+                                                            <LinearGradient startX="-10" startY="-25" endX="0" endY="2" name="Gradient">
+                                                                <GradientStop colorValue="16B4BDB0" position="0"/>
+                                                                <GradientStop colorValue="00B4BDB0" position="1"/>
+                                                            </LinearGradient>
+                                                        </Fill>
+                                                        <Fill name="Shade"><SolidColor colorValue="D0050704" name="Color"/><Feather inner="true" strength="4" name="Soft"/></Fill>
+                                                        <Stroke thickness="1.1" join="round" name="Lip">
+                                                            <LinearGradient startX="-6" startY="-24" endX="6" endY="24" name="Gradient">
+                                                                <GradientStop colorValue="FFB4BDB0" position="0"/>
+                                                                <GradientStop colorValue="FF5E6659" position="0.35"/>
+                                                                <GradientStop colorValue="FF2A2F27" position="0.7"/>
+                                                                <GradientStop colorValue="FF0A0D08" position="1"/>
+                                                            </LinearGradient>
+                                                            <Feather strength="0.6" name="Soft"/>
+                                                        </Stroke>
+                                                    </Shape>
+                                                    <!-- EyesAt and the Visor are both drawn at x1.1 (r11): the white core alone, without its tier-coloured rim, must be 24 CSS px high.
+                                                         EyesAt places the pair on the face; Eyes (inside it) is keyed from 0,0: its x is the glance, its y the cheek push, its scale the pop. -->
+                                                    <Node x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="EyesAt">
+                                                    <Node name="Eyes" id="1:11">
+                                                        <ClippingShape sourceId="7:71" name="VisorClip"/>
+                                                        <!-- SEATED IN THE ARMOUR (visor demo, 2026-12-14, owner: "the eye must look like part of the body, not cut and pasted").
+                                                             Per eye, two rings that hug the lens OUTSIDE its edge, drawn over BOTH eyes' lids, so a lid only ever shows inside its socket
+                                                             (outside it the lid is the plate's own colour and invisible). Each ring copies its eye's scale (ScaleConstraint, local), so it
+                                                             squashes on a blink and swells on the wide take; the Socket below stays.
+                                                             GlowRing: the lens light spilling onto the plate (screen blend, lime: it takes the tier tint with the body's seams).
+                                                             Recess: the socket wall cut into the plate, a lit lip at the top-outer corner (helmet sheen #6A7366) falling to shadow at the
+                                                             bottom-inner side (#050604). The R slot is mirrored, so both eyes shade the same way. -->
+                                                        <Node x="-14" y="-9.5" scaleX="0.45" scaleY="0.45" name="RingLSlot">
+                                                            <Node name="RingL">
+                                                                <ScaleConstraint targetId="7:50" sourceSpaceValue="1" destSpaceValue="1" name="FollowEyeL"/>
+                                                                        <Shape opacity="0.4" name="GlowRing">
+                                                                            <PointsPath isClosed="true" name="Path">
+                                                                                <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                                <StraightVertex x="22" y="-2" radius="3"/>
+                                                                                <StraightVertex x="21" y="2" radius="3"/>
+                                                                                <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                                <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                                <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                            </PointsPath>
+                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="3" name="Soft"/></Stroke>
+                                                                        </Shape>
+                                                                        <Shape name="Recess">
+                                                                            <PointsPath isClosed="true" name="Path">
+                                                                                <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                                <StraightVertex x="22" y="-2" radius="3"/>
+                                                                                <StraightVertex x="21" y="2" radius="3"/>
+                                                                                <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                                <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                                <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                            </PointsPath>
+                                                                            <Stroke thickness="2.6" join="round" position="outside" name="Wall">
+                                                                                <LinearGradient startX="-8" startY="-20" endX="8" endY="20" name="Gradient">
+                                                                                    <GradientStop colorValue="FF6A7366" position="0"/>
+                                                                                    <GradientStop colorValue="FF2E3429" position="0.35"/>
+                                                                                    <GradientStop colorValue="FF0C0F0A" position="0.7"/>
+                                                                                    <GradientStop colorValue="FF050604" position="1"/>
+                                                                                </LinearGradient>
+                                                                                <Feather strength="1" name="Soft"/>
+                                                                            </Stroke>
+                                                                        </Shape>
+                                                            </Node>
+                                                        </Node>
+                                                        <Node x="14" y="-9.5" scaleX="-0.45" scaleY="0.45" name="RingRSlot">
+                                                            <Node name="RingR">
+                                                                <ScaleConstraint targetId="7:60" sourceSpaceValue="1" destSpaceValue="1" name="FollowEyeR"/>
+                                                                        <Shape opacity="0.4" name="GlowRing">
+                                                                            <PointsPath isClosed="true" name="Path">
+                                                                                <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                                <StraightVertex x="22" y="-2" radius="3"/>
+                                                                                <StraightVertex x="21" y="2" radius="3"/>
+                                                                                <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                                <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                                <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                            </PointsPath>
+                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="3" name="Soft"/></Stroke>
+                                                                        </Shape>
+                                                                        <Shape name="Recess">
+                                                                            <PointsPath isClosed="true" name="Path">
+                                                                                <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                                <StraightVertex x="22" y="-2" radius="3"/>
+                                                                                <StraightVertex x="21" y="2" radius="3"/>
+                                                                                <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                                <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                                <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                            </PointsPath>
+                                                                            <Stroke thickness="2.6" join="round" position="outside" name="Wall">
+                                                                                <LinearGradient startX="-8" startY="-20" endX="8" endY="20" name="Gradient">
+                                                                                    <GradientStop colorValue="FF6A7366" position="0"/>
+                                                                                    <GradientStop colorValue="FF2E3429" position="0.35"/>
+                                                                                    <GradientStop colorValue="FF0C0F0A" position="0.7"/>
+                                                                                    <GradientStop colorValue="FF050604" position="1"/>
+                                                                                </LinearGradient>
+                                                                                <Feather strength="1" name="Soft"/>
+                                                                            </Stroke>
+                                                                        </Shape>
+                                                            </Node>
+                                                        </Node>
+                                                        <Node x="-14" y="-9.5" scaleX="0.45" scaleY="0.45" name="EyeLSlot">
+                                                            <Node name="EyeL" id="7:50">
+                                                                <Shape y="-25" name="LidTop" id="7:51">
+                                                                    <PointsPath isClosed="true" name="Path"><StraightVertex x="-30" y="-30"/><StraightVertex x="28" y="-30"/><StraightVertex x="28" y="0"/><StraightVertex x="-30" y="0"/></PointsPath>
+                                                                    <!-- the lid is a plate shutter: the plate's own colour, its edge catching the lens light, NOT feathered: under the tier key a soft lid edge mixes with the blue core and leaves a dark fringe -->
+                                                                    <Fill name="Fill">
+                                                                        <LinearGradient startX="0" startY="-7" endX="0" endY="0" name="Gradient">
+                                                                            <GradientStop colorValue="FF1A2216" position="0"/>
+                                                                            <GradientStop colorValue="FF22401C" position="1"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                </Shape>
+                                                                <Shape y="46" name="LidBot" id="7:52">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="46" height="34" name="Path"/>
+                                                                    <Fill name="Fill">
+                                                                        <LinearGradient startX="0" startY="-18" endX="0" endY="-10" name="Gradient">
+                                                                            <GradientStop colorValue="FF22401C" position="0"/>
+                                                                            <GradientStop colorValue="FF1A2216" position="1"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                </Shape>
+                                                                <!-- the pupil: a pin-point that pops in only when he is startled (the wide take); scale 0 the rest of the time -->
+                                                                <Shape x="1" y="1" scaleX="0" scaleY="0" name="Pupil" id="7:56">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="12" height="14" name="Path"/>
+                                                                    <Fill name="Fill"><SolidColor colorValue="FF061003" name="Color"/></Fill>
+                                                                </Shape>
+                                                                <Shape x="-6" y="-5" rotation="0.08" name="Glint" id="12:7">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="24" height="5" name="Path"/>
+                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:1"/><Feather strength="2" name="Soft"/></Fill>
+                                                                </Shape>
+                                                                <Shape name="Lens" id="7:53">
+                                                                    <PointsPath isClosed="true" name="Path">
+                                                                        <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                        <StraightVertex x="22" y="-2" radius="3"/>
+                                                                        <StraightVertex x="21" y="2" radius="3"/>
+                                                                        <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                        <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                        <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                    </PointsPath>
+                                                                    <!-- A2 (eyes v2, 2026-12-14, from the video): flat pale-mint core, a faint top band, a 2-3 px falloff to deep green, a thin dark rim -->
+                                                                    <Fill name="Core"><SolidColor colorValue="FFE6FFD6" name="Light" id="7:57"/></Fill>
+                                                                    <Fill name="Depth">
+                                                                        <LinearGradient startX="0" startY="-10" endX="0" endY="10" name="Gradient">
+                                                                            <GradientStop colorValue="0042A838" position="0.6" id="12:2"/>
+                                                                            <GradientStop colorValue="3042A838" position="1" id="12:3"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                    <Fill name="Falloff"><SolidColor colorValue="F08EE07E" name="Color" id="7:58"/><Feather inner="true" strength="3.5" name="Soft"/></Fill>
+                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/><Feather strength="0.8" name="Soft"/></Stroke>
+                                                                </Shape>
+                                                                <Shape y="-1.5" opacity="0.6" name="LensGlow" id="7:54">
+                                                                    <PointsPath isClosed="true" name="Path">
+                                                                        <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                        <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                        <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                        <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                        <StraightVertex x="21" y="2" radius="3"/>
+                                                                        <StraightVertex x="22" y="-2" radius="3"/>
+                                                                    </PointsPath>
+                                                                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="FF3DCB2E" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                                                                </Shape>
+                                                            </Node>
+                                                            <!-- the socket: the lens outline, dim, stays on the visor when the eye shuts (it does not squash with the eye) -->
+                                                            <Shape name="Socket">
+                                                                <PointsPath isClosed="true" name="Path">
+                                                                    <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                    <StraightVertex x="22" y="-2" radius="3"/>
+                                                                    <StraightVertex x="21" y="2" radius="3"/>
+                                                                    <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                    <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                    <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                </PointsPath>
+                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/><Feather inner="false" strength="1" name="Soft"/></Fill>
+                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/><Feather strength="1" name="Soft"/></Stroke>
+                                                            </Shape>
+                                                        </Node>
+                                                        <Node x="14" y="-9.5" scaleX="-0.45" scaleY="0.45" name="EyeRSlot">
+                                                            <Node name="EyeR" id="7:60">
+                                                                <Shape y="-25" name="LidTop" id="7:61">
+                                                                    <PointsPath isClosed="true" name="Path"><StraightVertex x="-30" y="-30"/><StraightVertex x="28" y="-30"/><StraightVertex x="28" y="0"/><StraightVertex x="-30" y="0"/></PointsPath>
+                                                                    <!-- the lid is a plate shutter: the plate's own colour, its edge catching the lens light, NOT feathered: under the tier key a soft lid edge mixes with the blue core and leaves a dark fringe -->
+                                                                    <Fill name="Fill">
+                                                                        <LinearGradient startX="0" startY="-7" endX="0" endY="0" name="Gradient">
+                                                                            <GradientStop colorValue="FF1A2216" position="0"/>
+                                                                            <GradientStop colorValue="FF22401C" position="1"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                </Shape>
+                                                                <Shape y="46" name="LidBot" id="7:62">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="46" height="34" name="Path"/>
+                                                                    <Fill name="Fill">
+                                                                        <LinearGradient startX="0" startY="-18" endX="0" endY="-10" name="Gradient">
+                                                                            <GradientStop colorValue="FF22401C" position="0"/>
+                                                                            <GradientStop colorValue="FF1A2216" position="1"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                </Shape>
+                                                                <!-- the pupil: a pin-point that pops in only when he is startled (the wide take); scale 0 the rest of the time -->
+                                                                <Shape x="1" y="1" scaleX="0" scaleY="0" name="Pupil" id="7:66">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="12" height="14" name="Path"/>
+                                                                    <Fill name="Fill"><SolidColor colorValue="FF061003" name="Color"/></Fill>
+                                                                </Shape>
+                                                                <Shape x="-6" y="-5" rotation="0.08" name="Glint" id="12:8">
+                                                                    <Ellipse originX="0.5" originY="0.5" width="24" height="5" name="Path"/>
+                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:4"/><Feather strength="2" name="Soft"/></Fill>
+                                                                </Shape>
+                                                                <Shape name="Lens" id="7:63">
+                                                                    <PointsPath isClosed="true" name="Path">
+                                                                        <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                        <StraightVertex x="22" y="-2" radius="3"/>
+                                                                        <StraightVertex x="21" y="2" radius="3"/>
+                                                                        <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                        <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                        <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                    </PointsPath>
+                                                                    <Fill name="Core"><SolidColor colorValue="FFE6FFD6" name="Light" id="7:67"/></Fill>
+                                                                    <Fill name="Depth">
+                                                                        <LinearGradient startX="0" startY="-10" endX="0" endY="10" name="Gradient">
+                                                                            <GradientStop colorValue="0042A838" position="0.6" id="12:5"/>
+                                                                            <GradientStop colorValue="3042A838" position="1" id="12:6"/>
+                                                                        </LinearGradient>
+                                                                    </Fill>
+                                                                    <Fill name="Falloff"><SolidColor colorValue="F08EE07E" name="Color" id="7:68"/><Feather inner="true" strength="3.5" name="Soft"/></Fill>
+                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/><Feather strength="0.8" name="Soft"/></Stroke>
+                                                                </Shape>
+                                                                <Shape y="-1.5" opacity="0.6" name="LensGlow" id="7:64">
+                                                                    <PointsPath isClosed="true" name="Path">
+                                                                        <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                        <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                        <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                        <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                        <StraightVertex x="21" y="2" radius="3"/>
+                                                                        <StraightVertex x="22" y="-2" radius="3"/>
+                                                                    </PointsPath>
+                                                                    <Fill fillRule="clockwise" name="Glow"><SolidColor colorValue="FF3DCB2E" name="Color"/><Feather strength="6" name="Soft"/></Fill>
+                                                                </Shape>
+                                                            </Node>
+                                                            <!-- the socket: the lens outline, dim, stays on the visor when the eye shuts (it does not squash with the eye) -->
+                                                            <Shape name="Socket">
+                                                                <PointsPath isClosed="true" name="Path">
+                                                                    <StraightVertex x="-22" y="-10" radius="6.5"/>
+                                                                    <StraightVertex x="22" y="-2" radius="3"/>
+                                                                    <StraightVertex x="21" y="2" radius="3"/>
+                                                                    <StraightVertex x="4.5" y="10" radius="9"/>
+                                                                    <StraightVertex x="-14.5" y="10" radius="8"/>
+                                                                    <StraightVertex x="-23" y="1" radius="5.5"/>
+                                                                </PointsPath>
+                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/><Feather inner="false" strength="1" name="Soft"/></Fill>
+                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/><Feather strength="1" name="Soft"/></Stroke>
+                                                            </Shape>
+                                                        </Node>
+                                                        <!-- A2 brow recess band (from the video): a dark recess under both eyes, over the plate, lit green from the lenses mostly above.
+                                                             Rect x -27..27, y -22..8, clipped by VisorClip. -->
+                                                        <Shape y="-7" name="BrowRecess">
+                                                            <Rectangle width="54" height="30" cornerRadiusTL="8" name="Path"/>
+                                                            <Fill name="Dark"><SolidColor colorValue="E0050604" name="Color"/></Fill>
+                                                            <Fill name="Lit">
+                                                                <LinearGradient startX="0" startY="-15" endX="0" endY="11" name="Gradient">
+                                                                    <GradientStop colorValue="48245E1E" position="0"/>
+                                                                    <GradientStop colorValue="001F5A1C" position="1"/>
+                                                                </LinearGradient>
+                                                            </Fill>
+                                                        </Shape>
+                                                    </Node>
+                                                    </Node>
+                                                    <!-- FACE (owner, 2026-12-14: "he has a face, not a black screen with eyes ... must match the body"). The flat plate is gone: the head
+                                                         art's own sculpted face (brow, nose ridge, cheek planes, sealed chin, the same chrome-black and lime seams as the body)
+                                                         shows. The Visor is now just the two eye sockets cut into that face, under its brow: the dark recess the lenses sit in,
+                                                         and the clip for the lids and the glow (so a lid only ever shows inside its socket). Sockets sit on the head art's own
+                                                         eye slits (art px 17-54 / 75-111, rows 82-98). -->
+                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="Visor" id="7:71">
+                                                        <PointsPath isClosed="true" name="SocketL">
+                                                            <StraightVertex x="-25.5" y="-15.5" radius="4"/>
+                                                            <StraightVertex x="-2.5" y="-11" radius="2"/>
+                                                            <StraightVertex x="-3" y="-7.5" radius="2"/>
+                                                            <StraightVertex x="-12" y="-3.5" radius="5"/>
+                                                            <StraightVertex x="-21" y="-3.5" radius="4.5"/>
+                                                            <StraightVertex x="-26" y="-8.5" radius="3"/>
+                                                        </PointsPath>
+                                                        <PointsPath isClosed="true" name="SocketR">
+                                                            <StraightVertex x="25.5" y="-15.5" radius="4"/>
+                                                            <StraightVertex x="26" y="-8.5" radius="3"/>
+                                                            <StraightVertex x="21" y="-3.5" radius="4.5"/>
+                                                            <StraightVertex x="12" y="-3.5" radius="5"/>
+                                                            <StraightVertex x="3" y="-7.5" radius="2"/>
+                                                            <StraightVertex x="2.5" y="-11" radius="2"/>
+                                                        </PointsPath>
+                                                        <!-- the socket recess: the body's deepest black, a shadow under the brow lip falling to a green-lit floor -->
+                                                        <Fill name="Recess">
+                                                            <LinearGradient startX="0" startY="-15" endX="0" endY="-3" name="Gradient">
+                                                                <GradientStop colorValue="FF020302" position="0"/>
+                                                                <GradientStop colorValue="FF0A1A08" position="1"/>
+                                                            </LinearGradient>
+                                                        </Fill>
+                                                    </Shape>
+                                                    <!-- the spill: the lens light on the cheekbones and the brow's underside, like the video (screen blend, lime: it takes the tier tint) -->
+                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" opacity="0.3" name="FaceSpill">
+                                                        <Ellipse x="-14" y="-8.5" originX="0.5" originY="0.5" width="30" height="15" name="SpillL"/>
+                                                        <Ellipse x="14" y="-8.5" originX="0.5" originY="0.5" width="30" height="15" name="SpillR"/>
+                                                        <Fill blendModeValue="14" name="Glow"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="4" name="Soft"/></Fill>
                                                     </Shape>
                                                     <Image scaleX="0.54" scaleY="0.54" originX="0.4977" originY="0.8232" assetId="0:60" name="head"/>
                                                 </Node>
@@ -580,7 +772,7 @@
                  80 ms cross-fade in and out of a forced mood. -->
             <StateMachineLayer name="Eyes" id="5:3">
                 <AnyState x="160" y="200">
-                    <StateTransition stateToId="4:10" duration="80">
+                    <StateTransition stateToId="4:10" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -590,7 +782,7 @@
                             <TransitionValueNumberComparator value="0"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:11" duration="80">
+                    <StateTransition stateToId="4:11" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -600,7 +792,7 @@
                             <TransitionValueNumberComparator value="1"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:12" duration="80">
+                    <StateTransition stateToId="4:12" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -610,7 +802,7 @@
                             <TransitionValueNumberComparator value="2"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:13" duration="80">
+                    <StateTransition stateToId="4:13" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -620,7 +812,7 @@
                             <TransitionValueNumberComparator value="3"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:14" duration="80">
+                    <StateTransition stateToId="4:14" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -630,7 +822,7 @@
                             <TransitionValueNumberComparator value="4"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:15" duration="80">
+                    <StateTransition stateToId="4:15" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -640,7 +832,7 @@
                             <TransitionValueNumberComparator value="5"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:16" duration="80">
+                    <StateTransition stateToId="4:16" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -650,7 +842,7 @@
                             <TransitionValueNumberComparator value="6"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:17" duration="80">
+                    <StateTransition stateToId="4:17" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -660,7 +852,7 @@
                             <TransitionValueNumberComparator value="7"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:18" duration="80">
+                    <StateTransition stateToId="4:18" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -670,7 +862,7 @@
                             <TransitionValueNumberComparator value="8"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:19" duration="80">
+                    <StateTransition stateToId="4:19" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -680,7 +872,7 @@
                             <TransitionValueNumberComparator value="9"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:20" duration="80">
+                    <StateTransition stateToId="4:20" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -690,7 +882,7 @@
                             <TransitionValueNumberComparator value="10"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:21" duration="80">
+                    <StateTransition stateToId="4:21" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -1440,18 +1632,18 @@
                  The lids rest open. Every eye property is keyed here, so a forced mood hands back to exactly this. -->
             <KeyedObject objectId="7:51">
                 <KeyedProperty property="y">
-                    <KeyFrameDouble value="-25" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="0"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
-                    <KeyFrameDouble value="0" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:61">
                 <KeyedProperty property="y">
-                    <KeyFrameDouble value="-25" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="0"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
-                    <KeyFrameDouble value="0" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:52">
@@ -1465,7 +1657,7 @@
                     <KeyFrameDouble value="16" frame="285" interpolationType="hold"/>
                     <KeyFrameDouble value="16" frame="312" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="46" frame="322" interpolationType="hold"/>
-                    <KeyFrameDouble value="46" frame="480"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="480"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:62">
@@ -1479,7 +1671,7 @@
                     <KeyFrameDouble value="16" frame="285" interpolationType="hold"/>
                     <KeyFrameDouble value="16" frame="312" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="46" frame="322" interpolationType="hold"/>
-                    <KeyFrameDouble value="46" frame="480"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="480"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:50">
@@ -1534,12 +1726,12 @@
             </KeyedObject>
             <KeyedObject objectId="7:54">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="0.55" frame="0"/>
+                    <KeyFrameDouble value="0.6" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:64">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="0.55" frame="0"/>
+                    <KeyFrameDouble value="0.6" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:56">
@@ -2654,7 +2846,7 @@
                     <KeyFrameDouble value="-5" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-7" frame="139" interpolationType="hold"/>
                     <KeyFrameDouble value="-7" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-25" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="164"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
@@ -2666,7 +2858,7 @@
                     <KeyFrameDouble value="0" frame="133" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.1" frame="137" interpolationType="hold"/>
                     <KeyFrameDouble value="0.1" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="164"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:61">
@@ -2681,7 +2873,7 @@
                     <KeyFrameDouble value="-5" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-7" frame="139" interpolationType="hold"/>
                     <KeyFrameDouble value="-7" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="-25" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="164"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
                     <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
@@ -2693,7 +2885,7 @@
                     <KeyFrameDouble value="0" frame="133" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.1" frame="137" interpolationType="hold"/>
                     <KeyFrameDouble value="0.1" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="164"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:52">
@@ -2713,7 +2905,7 @@
                     <KeyFrameDouble value="5" frame="133" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="33" frame="137" interpolationType="hold"/>
                     <KeyFrameDouble value="33" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="46" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="164"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:62">
@@ -2733,7 +2925,7 @@
                     <KeyFrameDouble value="31" frame="136" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="33" frame="139" interpolationType="hold"/>
                     <KeyFrameDouble value="33" frame="160" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="46" frame="164"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="164"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:50">
@@ -2872,36 +3064,36 @@
             </KeyedObject>
             <KeyedObject objectId="7:54">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="0.55" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="1" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="1" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="3" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="12" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="51" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="51" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="53" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="60" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="60" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.85" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="110" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="118" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="110" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="118" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="120" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="128"/>
+                    <KeyFrameDouble value="0.6" frame="128"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:64">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="0.55" frame="0" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="1" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="1" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="3" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="12" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="51" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="51" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="53" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="60" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="60" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="97" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.85" frame="100" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="110" interpolationType="hold"/>
-                    <KeyFrameDouble value="0.55" frame="118" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.6" frame="110" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.6" frame="118" interpolationType="cubic" interpolatorId="9:5"/>
                     <KeyFrameDouble value="0.9" frame="120" interpolationType="cubic" interpolatorId="9:1"/>
-                    <KeyFrameDouble value="0.55" frame="128"/>
+                    <KeyFrameDouble value="0.6" frame="128"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="1:11">
@@ -2982,6 +3174,9 @@
                 </KeyedProperty>
             </KeyedObject>
 
+            <!-- A3: a glint sweeps across both lenses at the hero hold (Duo-style payoff) -->
+            <KeyedObject objectId="12:7"><KeyedProperty property="x"><KeyFrameDouble value="-6" frame="0" interpolationType="hold"/><KeyFrameDouble value="-26" frame="118"/><KeyFrameDouble value="22" frame="132"/><KeyFrameDouble value="-6" frame="133" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:8"><KeyedProperty property="x"><KeyFrameDouble value="-6" frame="0" interpolationType="hold"/><KeyFrameDouble value="22" frame="118"/><KeyFrameDouble value="-26" frame="132"/><KeyFrameDouble value="-6" frame="133" interpolationType="hold"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
 
         <!-- hype (1 s, trigger `hype`, 2026-12-14): the first-win screen's opening, so he is alive from his first frame while the clip's sound runs up
@@ -3265,10 +3460,10 @@
                     <KeyFrameDouble value="-27" frame="4" interpolationType="hold"/>
                     <KeyFrameDouble value="-27" frame="12" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-25" frame="16" interpolationType="hold"/>
-                    <KeyFrameDouble value="-25" frame="60"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="60"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
-                    <KeyFrameDouble value="0" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:61">
@@ -3277,10 +3472,10 @@
                     <KeyFrameDouble value="-27" frame="4" interpolationType="hold"/>
                     <KeyFrameDouble value="-27" frame="12" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="-25" frame="16" interpolationType="hold"/>
-                    <KeyFrameDouble value="-25" frame="60"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="-25" frame="60"/>
                 </KeyedProperty>
                 <KeyedProperty property="rotation">
-                    <KeyFrameDouble value="0" frame="0"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="0" frame="0"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:52">
@@ -3291,7 +3486,7 @@
                     <KeyFrameDouble value="14" frame="17" interpolationType="hold"/>
                     <KeyFrameDouble value="14" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="46" frame="56" interpolationType="hold"/>
-                    <KeyFrameDouble value="46" frame="60"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="60"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:62">
@@ -3302,7 +3497,7 @@
                     <KeyFrameDouble value="14" frame="17" interpolationType="hold"/>
                     <KeyFrameDouble value="14" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
                     <KeyFrameDouble value="46" frame="56" interpolationType="hold"/>
-                    <KeyFrameDouble value="46" frame="60"/>
+                    <KeyFrameDouble interpolationType="cubic" interpolatorId="9:1" value="46" frame="60"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="7:50">
@@ -3427,12 +3622,25 @@
             <KeyedObject objectId="1:52"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="lens-white" id="3:30">
-            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FFE6FFD6" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FFE6FFD6" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:58"><KeyedProperty property="colorValue"><KeyFrameColor value="F08EE07E" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:68"><KeyedProperty property="colorValue"><KeyFrameColor value="F08EE07E" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:1"><KeyedProperty property="colorValue"><KeyFrameColor value="B8F4FFEC" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:4"><KeyedProperty property="colorValue"><KeyFrameColor value="B8F4FFEC" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:3"><KeyedProperty property="colorValue"><KeyFrameColor value="3042A838" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:6"><KeyedProperty property="colorValue"><KeyFrameColor value="3042A838" frame="0"/></KeyedProperty></KeyedObject>
+            <!-- lens-key: no lime falloff, glint or depth over the blue key (a blue-green mix turns into a dark ring under the tier filter) -->
         </LinearAnimation>
         <LinearAnimation duration="1" name="lens-key" id="3:31">
             <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:58"><KeyedProperty property="colorValue"><KeyFrameColor value="008EE07E" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:68"><KeyedProperty property="colorValue"><KeyFrameColor value="008EE07E" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:1"><KeyedProperty property="colorValue"><KeyFrameColor value="00F4FFEC" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:4"><KeyedProperty property="colorValue"><KeyFrameColor value="00F4FFEC" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:3"><KeyedProperty property="colorValue"><KeyFrameColor value="0042A838" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="12:6"><KeyedProperty property="colorValue"><KeyFrameColor value="0042A838" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-auto" id="3:10"/>
         <LinearAnimation duration="1" name="mood-normal" id="3:11">
@@ -3448,22 +3656,22 @@
         <LinearAnimation duration="1" name="mood-happy" id="3:12">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-25" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="14" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.04" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.04" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="17" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.94" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-25" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="14" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.04" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.04" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="17" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.94" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
-        <LinearAnimation duration="1" name="mood-wide" id="3:13">
+        <LinearAnimation duration="15" name="mood-wide" id="3:13">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-27" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="48" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.2" frame="7"/><KeyFrameDouble value="1.1" frame="15"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-27" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="48" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.2" frame="7"/><KeyFrameDouble value="1.1" frame="15"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-blink" id="3:14">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>

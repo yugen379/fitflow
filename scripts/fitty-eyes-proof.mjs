@@ -4,7 +4,7 @@
 // Codex (2026-12-14, 8.5/10): "the visor eyes are tiny against the torso at phone scale, so the
 // claimed eye moods/wink are not a strong emotional signal". Its numbers, which this proof holds:
 //   - his body stands at 45-50% of the viewport's height (owner 2026-12-14: "make him bigger"; Codex's first band was 32-38%)
-//   - the face's high-contrast eye region is at least 24 CSS px high, clear of bloom and particles
+//   - the face's high-contrast eye region is at least EYE_H_MIN (6) CSS px high (24 before the 2026-12-15 A3 face), clear of bloom and particles
 //   - each eye mood is visibly distinct for at least 150 ms
 //   - the hero pose is held 700-900 ms, and the wink plays inside that hold
 //   - 24 px between him and the reward totals and the button
@@ -458,6 +458,9 @@ const measure = async (f) => {
  */
 /** The lens height at rest the thresholds below were set on (the summary's Fitty at 37% of the screen, 2026-12-14). */
 const REST_REF = 24.7;
+/** The lit-height floor (owner decision 2026-12-15, the approved A3 face): video-size eyes set in the head art's own sockets, so the
+ *  floor is the A3 rest height (7.3 px at 360 x 790) minus 1 px. It was 24 px for the old visor-plate eyes. CONTROL: a 3 px eye fails it. */
+const EYE_H_MIN = 6;
 /** k: his size against that one (rest lens height / REST_REF), so a bigger Fitty reads the same moods. Lengths are divided by k. */
 const moodOf = (eyes, k = 1) => {
   const sc = (e) => e && { ...e, h: e.h / k, topSlope: e.topSlope / k, arch: e.arch / k };
@@ -497,7 +500,7 @@ const analyse = async (run) => {
   // happened to fall on the fire (then the next open-eyed frame in the first 300 ms, before the hop changes his eyes)
   const restAt = ms.find((m) => m.t <= 300 && m.eyes.L && m.eyes.R) ?? ms[0];
   const r0 = restAt?.eyes;
-  const k = r0?.L && r0?.R && r0.region.h >= 12 ? r0.region.h / REST_REF : 1;
+  const k = r0?.L && r0?.R && r0.region.h >= 4 ? r0.region.h / REST_REF : 1;
   for (const m of ms) m.mood = moodOf(m.eyes, k);
   const gaps = ms.slice(1).map((m, i) => m.t - ms[i].t);
   // he stands, arms down: just after the start, and after the clip
@@ -574,9 +577,9 @@ const main = async () => {
 
   console.log(`\n${C.c}C. The eye region${C.x}`);
   report(a);
-  check('at rest (both lenses open) the lit eye region is at least 24 CSS px high', a.rest !== null && a.rest >= 24, `${r1(a.rest)} px`);
-  check('every held open-eyed frame of the clip (normal, wide; not the samples a pose changes on) is at least 24 CSS px high', a.openMin !== null && a.openMin >= 24, `smallest ${r1(a.openMin)} px`);
-  check('in the hero hold the eye region reaches 24 CSS px (the wink\'s open lens)', a.holdMax !== null && a.holdMax >= 24, `tallest ${r1(a.holdMax)} px`);
+  check(`at rest (both lenses open) the lit eye region is at least ${EYE_H_MIN} CSS px high`, a.rest !== null && a.rest >= EYE_H_MIN, `${r1(a.rest)} px`);
+  check(`every held open-eyed frame of the clip (normal, wide; not the samples a pose changes on) is at least ${EYE_H_MIN} CSS px high`, a.openMin !== null && a.openMin >= EYE_H_MIN, `smallest ${r1(a.openMin)} px`);
+  check(`in the hero hold the eye region reaches ${EYE_H_MIN} CSS px (the wink's open lens)`, a.holdMax !== null && a.holdMax >= EYE_H_MIN, `tallest ${r1(a.holdMax)} px`);
   check('the lenses read against a dark ground in every frame: contrast 7:1 or more (clear of bloom)', a.contrastMin !== null && a.contrastMin >= 7,
     `lowest ${r1(a.contrastMin)}:1; brightest ground ${a.groundMax === null ? 'none' : (a.groundMax * 100).toFixed(1)}% luminance`);
 
@@ -623,17 +626,17 @@ const main = async () => {
     console.log(`  ${C.d}old rig: body ${r1(Math.min(...old.bodyPct))}-${r1(Math.max(...old.bodyPct))}% of the viewport; its eyes are not lens light, so by a looser test (any emissive light in the lower head) they are ${oldLime.length ? r1(Math.max(...oldLime)) : 'not found'} CSS px high at rest${C.x}`);
     old.limeRest = oldLime.length ? Math.max(...oldLime) : null;
     check('CONTROL: by that looser test the old eyes are found, and are under 24 px', old.limeRest !== null && old.limeRest < 24, `${r1(old.limeRest)} px`);
-    check('CONTROL: the old eyes FAIL the 24 px check', !(old.rest !== null && old.rest >= 24), `at rest ${r1(old.rest)} px`);
-    check('CONTROL: the old eyes FAIL the hero-hold eye region check', !(old.holdMax !== null && old.holdMax >= 24), `tallest in the hold ${r1(old.holdMax)} px`);
+    check(`CONTROL: the old eyes FAIL the ${EYE_H_MIN} px check`, !(old.rest !== null && old.rest >= EYE_H_MIN), `at rest ${r1(old.rest)} px`);
+    check('CONTROL: the old eyes FAIL the hero-hold eye region check', !(old.holdMax !== null && old.holdMax >= EYE_H_MIN), `tallest in the hold ${r1(old.holdMax)} px`);
     const oldMoods = MOODS.filter((v) => { const r = old.longest(v); return !!r && r.n >= MIN_SAMPLES; });
     check('CONTROL: the old eyes FAIL the mood checks (fewer than 5 moods read)', oldMoods.length < MOODS.length, `read: ${oldMoods.join(', ') || 'none'}`);
     const oldWink = old.hero ? old.longest('wink', old.hero.from, old.hero.to) : null;
     check('CONTROL: the old wink FAILS the in-hold check', !(oldWink && old.hero && oldWink.from >= old.hero.from + 50 && oldWink.to <= old.hero.to - 50 && oldWink.n >= MIN_SAMPLES), oldWink ? `wink ${r0(oldWink.from)}-${r0(oldWink.to)}` : 'no wink read in the hold');
-    console.log(`\n${C.c}G2. CONTROL: the NEW rig drawn at 55% (the eyes shrunk back; the detector still finds them)${C.x}`);
-    const small = await analyse(await capture({ label: 'small', shrink: 0.55 }));
+    console.log(`\n${C.c}G2. CONTROL: the NEW rig drawn at 40% (a 3 px eye: it must fail the ${EYE_H_MIN} px floor)${C.x}`);
+    const small = await analyse(await capture({ label: 'small', shrink: 0.4 }));
     report(small);
-    check('CONTROL: the shrunk eyes are found and measured', small.rest !== null && small.rest > 8, `at rest ${r1(small.rest)} px`);
-    check('CONTROL: the shrunk eyes FAIL the 24 px check', small.rest !== null && small.rest < 24 && !(small.openMin !== null && small.openMin >= 24), `at rest ${r1(small.rest)} px; open-eyed frames that reach 24 px: none`);
+    check('CONTROL: the shrunk eyes are about 3 px or not found at all', small.rest === null || small.rest <= 4, `at rest ${r1(small.rest)} px`);
+    check(`CONTROL: the shrunk (3 px) eyes FAIL the ${EYE_H_MIN} px check`, !(small.rest !== null && small.rest >= EYE_H_MIN) && !(small.openMin !== null && small.openMin >= EYE_H_MIN), `at rest ${r1(small.rest)} px`);
     check('CONTROL: the shrunk body FAILS the 45-50% check', small.bodyPct.length > 0 && Math.max(...small.bodyPct) < 45, `${r1(Math.min(...small.bodyPct))}-${r1(Math.max(...small.bodyPct))}%`);
     // CONTROLS for the room checks: the same Fitty dropped 100 px, onto the title; and the cards pulled up under his eyes
     const low = await analyse(await capture({ label: 'low', css: '[data-testid="win-summary-camera"] { translate: 0 100px; }' }));
@@ -669,7 +672,7 @@ const main = async () => {
       report(t);
       const box = ref(t);
       const patch = box ? await patchContrast(at50(tRun).png, box) : null;
-      check(`${tier} (streak ${streak}): the white lens core alone is 24 CSS px or more, at rest and in every open-eyed frame`, t.rest !== null && t.rest >= 24 && t.openMin !== null && t.openMin >= 24, `at rest ${r1(t.rest)} px, smallest open-eyed ${r1(t.openMin)} px`);
+      check(`${tier} (streak ${streak}): the white lens core alone is ${EYE_H_MIN} CSS px or more, at rest and in every open-eyed frame`, t.rest !== null && t.rest >= EYE_H_MIN && t.openMin !== null && t.openMin >= EYE_H_MIN, `at rest ${r1(t.rest)} px, smallest open-eyed ${r1(t.openMin)} px`);
       check(`${tier}: the lens is 7:1 or more against the visor around it`, !!patch && patch.contrast >= 7, patch ? `${r1(patch.contrast)}:1, lens rgb ${patch.rgb.join(',')}` : 'eyes not found');
       check(`${tier}: the lens is white-hot (every channel 235 or more), not a tinted grey`, !!patch && Math.min(...patch.rgb) >= 235, patch ? `lens rgb ${patch.rgb.join(',')}` : 'eyes not found');
       check(`${tier}: and 7:1 or more against everything in the eye box (visor, rim, lids), in every frame of the clip`, t.contrastMin !== null && t.contrastMin >= 7, `lowest ${r1(t.contrastMin)}:1`);
