@@ -161,14 +161,15 @@ const cardKindFor = (kind: FittyTaskKind, step: Step): WinCardKind => (step === 
 // before the video's first frame and the jump never opens on a black box.
 if (typeof Image !== 'undefined') new Image().src = victoryPoster;
 
-/** Fetches the clip ahead of the first win (web only; the app has it on disk). */
+/** Warms Rive on every platform and fetches the clip ahead of the first web win. */
 export const warmVictoryMedia = (): void => {
+  // Rive's first WebGL frame costs ~260 ms on the OPPO. Warm it before the flow on
+  // native too; the celebration itself holds GPU warm-ups so they cannot stall Fitty.
+  warmRive();
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryPoster).catch(() => {});
-  // the rig's file, player and wasm, for the summary's Fitty after the jump
-  warmRive();
   warmRigStills();
   void fetch(champVoice).catch(() => {});
 };
@@ -703,7 +704,10 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     return () => window.clearTimeout(id);
   }, [step, still, skipped, questOpenAt, questArt, questRattle]);
   const tapQuestUpgrade = () => {
-    if (step !== 'quest' || questOpenAt || questUpgradeTaps >= 3) return;
+    if (step !== 'quest' || questOpenAt) return;
+    // After the three cosmetic chances, the chest itself returns to its original
+    // tap-to-hurry behavior and opens with the server-paid reward unchanged.
+    if (questUpgradeTaps >= 3) { setSkippedStep(step); return; }
     const next = questUpgradeTaps + 1;
     setQuestUpgradeTaps(next);
     sfx.tap(next - 1);
@@ -748,8 +752,6 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (skipped) return;
     // the jump has no settled pose of its own: skipping it moves on
     if (step === 'clip') { advance(); return; }
-    // a closed chest waits for its own taps
-    if (chestClosed) return;
     setSkippedStep(step);
   };
   const press = () => {
