@@ -102,6 +102,19 @@ const BEAT_LAYER = {
     : how === 'clip' ? { opacity: 0, transition: { duration: CLIP_OVERLAP_S, ease: physOut } }
       : { opacity: 0, scale: 1.04, transition: { duration: BEAT_OVERLAP_S, ease: physOut } }),
 };
+/**
+ * A beat's full-screen layer, with the transform hint only while it moves (perf, phone trace on the
+ * OPPO): its scale (0.96 to 1 coming in, 1 to 1.04 leaving) is written by JS, and without the hint the
+ * browser re-rastered the whole screen at every new scale, both layers at once while they overlap. That
+ * saturated the GPU at the start of the streak and badge beats (300+ ms of raster, gaps up to 160 ms).
+ * At rest the hint is gone, so the screen is rastered sharp at its own scale, and its `fixed` children
+ * (the chest bloom, confetti) are laid out against the viewport exactly as before.
+ */
+const BeatLayer: React.FC<React.ComponentProps<typeof motion.div>> = (props) => {
+  const el = useRef<HTMLDivElement | null>(null);
+  const hint = (on: boolean) => { if (el.current) el.current.style.willChange = on ? 'transform, opacity' : ''; };
+  return <motion.div ref={el} {...props} onAnimationStart={() => hint(true)} onAnimationComplete={() => hint(false)} />;
+};
 /** Reduced motion: the beat is a still screen, read from scratch. */
 const BEAT_HOLD_CALM_MS = 2200;
 /** A tap settles the beat; it moves on this soon after, so its settled pose is still seen. */
@@ -771,7 +784,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           the screen slides in on the spring. A skip remounts it in its settled pose, at once. */}
       <div className="relative w-full flex-1 min-h-0">
       <AnimatePresence custom={still || skipped ? 'instant' : wasClip.current ? 'clip' : 'beat'}>
-      <motion.div key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="absolute inset-0 flex flex-col items-center justify-center" data-testid="win-beat-layer"
+      <BeatLayer key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="absolute inset-0 flex flex-col items-center justify-center" data-testid="win-beat-layer"
         variants={BEAT_LAYER} exit="exit"
         initial={still || skipped ? false : arrival === 'auto' ? { opacity: 0, scale: 0.96 } : { x: 28 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={SPRING}>
       <SkipContext.Provider value={skipped}>
@@ -808,7 +821,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
       {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </SkipContext.Provider>
-      </motion.div>
+      </BeatLayer>
       </AnimatePresence>
       </div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
