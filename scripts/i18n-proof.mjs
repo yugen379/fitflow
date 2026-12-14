@@ -93,7 +93,7 @@ const NON_WORDS = new Set(['fitflow', 'pro', 'ok', 'ai', 'gps', 'usda', 'kcal', 
 /** True when the text has at least one real word left after numbers, symbols and NON_WORDS are removed. */
 const isProse = (s) => (String(s).match(/[A-Za-z][A-Za-z']*/g) || []).some((w) => !NON_WORDS.has(w.toLowerCase()) && w.length >= 2);
 const NOT_PROSE = { test: (s) => !isProse(s) };
-const ATTRS = /\b(placeholder|aria-label|title|alt|label|ariaLabel|sub|hint|description|emptyText|helperText)\s*=\s*(["'])([^"'{}]*[A-Za-z]{2,}[^"'{}]*)\2/g;
+const ATTRS = /(?<![\w-])(placeholder|aria-label|title|alt|label|ariaLabel|sub|hint|description|emptyText|helperText)\s*=\s*(["'])([^"'{}]*[A-Za-z]{2,}[^"'{}]*)\2/g;
 /** A string literal handed straight to something the user reads. */
 const CALLS = /\b(showToast|setError|setMessage|toast|alert|confirm|notify)\(\s*(['"`])((?:\\.|(?!\2)[^\\])*?)\2/g;
 /** Object properties that hold visible text in data/config objects. */
