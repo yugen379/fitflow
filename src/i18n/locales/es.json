@@ -520,7 +520,6 @@
   "Device identifiers and push tokens linked to your account.": "Identificadores del dispositivo y tokens de notificaciones vinculados a tu cuenta.",
   "Device permissions": "Permisos del dispositivo",
   "Diabetes": "Diabetes",
-  "Diamond": "Diamante",
   "Difficulty": "Dificultad",
   "Dinner": "Cena",
   "Disabled — tap to enable": "Desactivado: toca para activar",
@@ -585,7 +584,6 @@
   "Email addresses cannot contain spaces.": "El correo no puede tener espacios.",
   "Email not verified": "Correo no verificado",
   "Email or password is incorrect. Check both, or tap \"Forgot password?\".": "El correo o la contraseña son incorrectos. Revisa ambos o toca \"¿Olvidaste tu contraseña?\".",
-  "Emerald": "Esmeralda",
   "Empty bar ({bar})": "Barra vacía ({bar})",
   "Enable motion access to count steps": "Activa el acceso al movimiento para contar pasos",
   "Enabled — tap to disable": "Activado: toca para desactivar",
@@ -2416,5 +2414,8 @@
   "+{n} Energy": "+{n} de Energía",
   "Your league rank is the Energy you earn this week.": "Tu puesto en la liga es la Energía que ganas esta semana.",
   "Your league opens as soon as the server counts this Energy.": "Tu liga se abre en cuanto el servidor cuente esta Energía.",
-  "Holding #{rank}": "Te mantienes en el #{rank}"
+  "Holding #{rank}": "Te mantienes en el #{rank}",
+  "Lime": "Lima",
+  "Cherry Cola": "Cereza Cola",
+  "Teal Ocean": "Océano Turquesa"
 }

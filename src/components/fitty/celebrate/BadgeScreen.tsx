@@ -315,7 +315,7 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
       </div>
       {/* the words come in with the crest, not over Rive's splash; their space is kept from the start */}
       <div key={started ? 'go' : 'wait'} className="flex w-full flex-col items-center" style={{ visibility: started ? undefined : 'hidden' }}>
-      <motion.p className="relative z-10 text-[13px] font-bold uppercase tracking-[0.2em]" style={{ color: m.bright }}
+      <motion.p className="relative z-10 text-[13px] font-bold uppercase tracking-[0.2em]" style={{ color: m.name === 'blaze' ? WHITE : m.bright }}
         initial={calm ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: textDelay }}>
         {medalLabel(m.name)}
       </motion.p>

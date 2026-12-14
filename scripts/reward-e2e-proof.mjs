@@ -45,13 +45,14 @@ const SOUNDS = ['card_pop', 'flame_ignite', 'badge_clang', 'chest_shake', 'chest
 const RIVS = ['mascot_celebrate', 'badge_crest', 'reward_chest'];
 // category streak counts, chosen to land on three different medal tiers
 const CAT_COUNT = { workout: 2, meal: 7, steps: 14 };
-// The owner's final medal palette (2026-12-13): each medal's face gradient, top and bottom
-// (diamond: its ice face and its fine gold edge). The crest must paint its own medal's
-// colours and none of another medal's.
+// Owner rule 2026-12-15: the badge wears the STREAK TIER colour (fittyTier.ts), each tier's
+// face top and its second colour. The crest must paint its own tier's colours and none of another tier's.
 const MEDAL_HEX = {
-  bronze: ['#b86a32', '#713713'], silver: ['#e8eef5', '#9aa6b8'], gold: ['#ffe047', '#d99a00'],
-  emerald: ['#087b70', '#03463f'], diamond: ['#f8fcff', '#c7d8e5', '#c6a75e'],
+  spark: ['#9dff00', '#3f7f00'], blaze: ['#c4122f', '#8f001a'],
+  frost: ['#0fa3a8', '#0b6b6e'], legend: ['#ffd700', '#a855f7'],
 };
+/** The hue class (classOf) each tier's crest must show. */
+const MEDAL_CLASS = { spark: 'lime', blaze: 'red', frost: 'emerald', legend: 'gold' };
 const wearsMedal = (colors, want) => {
   const seen = new Set(colors);
   const others = Object.entries(MEDAL_HEX).filter(([k]) => k !== want).flatMap(([, v]) => v);
@@ -59,7 +60,7 @@ const wearsMedal = (colors, want) => {
 };
 /** The icon layer the drawn crest is showing ('IconSteps' | 'IconWorkout' | 'IconMeal'). */
 const ICON_FOR = { steps: 'IconSteps', workout: 'IconWorkout', meal: 'IconMeal' };
-const MEDAL_FOR = (n) => (n >= 30 ? 'diamond' : n >= 14 ? 'emerald' : n >= 7 ? 'gold' : n >= 3 ? 'silver' : 'bronze');
+const MEDAL_FOR = (n) => (n >= 30 ? 'legend' : n >= 14 ? 'frost' : n >= 7 ? 'blaze' : 'spark');
 const BANNER = 'Perfect Trifecta Day! Come back tomorrow to evolve your badges.';
 
 // ── the baseline flame palette: every colour literal in the flame sources as they were
@@ -978,7 +979,7 @@ const reportFlow = (r, label) => {
   const cls = r.badge?.classes ?? {};
   // drawn and SVG crests paint the palette's own hexes; a Rive canvas is sampled, so it is matched by hue
   const exact = r.badge?.kind !== 'rive';
-  const medalOk = exact ? wearsMedal(r.badge?.colors ?? [], want) : want === 'diamond' ? (cls.silver > 0 || cls.other > 0) && !cls.violet : (cls[want] ?? 0) >= 2;
+  const medalOk = exact ? wearsMedal(r.badge?.colors ?? [], want) : (cls[MEDAL_CLASS[want]] ?? 0) >= 2 && !cls.silver;
   check(`${label}: badge wears the ${want} medal colour (streak ${CAT_COUNT[r.kind]})`, medalOk, `${JSON.stringify(cls)} ${(r.badge?.colors ?? []).slice(0, 8).join(' ')}`);
   check(`${label}: badge wears the ${r.kind} icon, and only that one`, (r.badge?.icons ?? []).join() === ICON_FOR[r.kind], (r.badge?.icons ?? []).join(' ') || 'none');
   check(`${label}: badge is named ("... BADGE UNLOCKED!")`, /BADGE UNLOCKED!/i.test(r.badge?.title ?? ''), r.badge?.title ?? 'none');

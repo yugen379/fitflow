@@ -62,6 +62,11 @@ const parseOnce = (buffer: ArrayBuffer): Promise<RiveFile | null> => {
 };
 
 const warmed = new Set<ArrayBuffer>();
+/** How long the warm instance plays `celebrate` (in the page, at 1% opacity): the whole move, f0-f160. */
+const WARM_PLAY_MS = 2700;
+let warmStop = false;
+/** Ends a GPU warm in progress (a celebration is coming up); a later warm of another file may still run. */
+export const stopGpuWarm = (): void => { warmStop = true; };
 
 /**
  * Pays the page's one-time Rive costs for this file now (call it at idle, with nothing
@@ -79,14 +84,33 @@ export const warmGpu = async (buffer: ArrayBuffer, stateMachine: string, width: 
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width));
     canvas.height = Math.max(1, Math.round(height));
+    // In the page, at the summary's own size and renderer (the player's: no offscreen renderer),
+    // so the first COMPOSITE of a Rive canvas layer is paid here too. Detached, only the draw was
+    // warmed, and the first summary's Fitty still cost one 150 ms GPU/compositor frame on the OPPO.
+    // 1% opacity, never tappable, for WARM_FRAMES frames at idle before any celebration.
+    const ratio = dpr();
+    Object.assign(canvas.style, {
+      position: 'fixed', left: '0', bottom: '0', width: `${canvas.width / ratio}px`, height: `${canvas.height / ratio}px`,
+      opacity: '0.01', pointerEvents: 'none', zIndex: '2147483647',
+    });
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
     let r: Rive | null = null;
-    const end = () => { try { r?.cleanup(); } catch { /* already gone */ } canvas.width = 0; canvas.height = 0; performance.mark('fitty-rive-warm'); done(); };
+    const end = () => { try { r?.cleanup(); } catch { /* already gone */ } canvas.remove(); canvas.width = 0; canvas.height = 0; performance.mark('fitty-rive-warm'); done(); };
     try {
       r = new Rive({
-        riveFile, canvas, stateMachines: stateMachine, autoplay: false, autoBind: true, layout: LAYOUT_BOTTOM,
-        useOffscreenRenderer: true, shouldDisableRiveListeners: true,
-        // the load draws the first frame (Rive.load -> drawFrame); clean up on the next one
-        onLoad: () => { window.requestAnimationFrame(end); },
+        riveFile, canvas, stateMachines: stateMachine, autoplay: true, autoBind: true, layout: LAYOUT_BOTTOM,
+        shouldDisableRiveListeners: true,
+        // play the summary's own move (`celebrate`) through to its hero pose, drawn and composited, so
+        // each of its poses is met once here and not in the first summary (phone: a 136 ms Rive frame
+        // about 1 s into the first jump when only the idle pose was warmed); a celebration that comes
+        // up meanwhile ends it at once (stopGpuWarm)
+        onLoad: () => {
+          try { r?.viewModelInstance?.trigger('celebrate')?.trigger(); } catch { /* no such trigger: idle pose only */ }
+          const t0 = performance.now();
+          const tick = () => { if (warmStop || performance.now() - t0 >= WARM_PLAY_MS) end(); else window.requestAnimationFrame(tick); };
+          window.requestAnimationFrame(tick);
+        },
         onLoadError: end,
       });
     } catch { end(); }

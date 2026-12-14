@@ -520,7 +520,6 @@
   "Device identifiers and push tokens linked to your account.": "Pengecam peranti dan token tolak yang dipautkan kepada akaun anda.",
   "Device permissions": "Kebenaran peranti",
   "Diabetes": "Diabetes",
-  "Diamond": "Berlian",
   "Difficulty": "Kesukaran",
   "Dinner": "Makan malam",
   "Disabled — tap to enable": "Dilumpuhkan — ketik untuk dayakan",
@@ -585,7 +584,6 @@
   "Email addresses cannot contain spaces.": "Alamat e-mel tidak boleh mengandungi ruang.",
   "Email not verified": "E-mel belum disahkan",
   "Email or password is incorrect. Check both, or tap \"Forgot password?\".": "E-mel atau kata laluan salah. Semak kedua-duanya, atau ketik \"Lupa kata laluan?\".",
-  "Emerald": "Zamrud",
   "Empty bar ({bar})": "Bar kosong ({bar})",
   "Enable motion access to count steps": "Dayakan akses gerakan untuk mengira langkah",
   "Enabled — tap to disable": "Didayakan — ketik untuk lumpuhkan",
@@ -2416,5 +2414,8 @@
   "+{n} Energy": "+{n} Tenaga",
   "Your league rank is the Energy you earn this week.": "Kedudukan liga anda ialah Tenaga yang anda peroleh minggu ini.",
   "Your league opens as soon as the server counts this Energy.": "Liga anda dibuka sebaik sahaja pelayan mengira Tenaga ini.",
-  "Holding #{rank}": "Kekal di #{rank}"
+  "Holding #{rank}": "Kekal di #{rank}",
+  "Lime": "Limau",
+  "Cherry Cola": "Ceri Cola",
+  "Teal Ocean": "Lautan Teal"
 }
