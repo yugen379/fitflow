@@ -269,7 +269,7 @@
                                                                     <StraightVertex x="-14.5" y="10" radius="8"/>
                                                                     <StraightVertex x="-23" y="1" radius="5.5"/>
                                                                 </PointsPath>
-                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/></Fill>
+                                                                <Fill name="Glass"><SolidColor colorValue="FF050604" name="Color"/></Fill>
                                                                 <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/></Stroke>
                                                             </Shape>
                                                         </Node>
@@ -410,6 +410,7 @@
                                                 </Node>
                                             </RootBone>
                                         </Bone>
+                                        <Node x="25" y="0" name="anchorChest" exportName="true" id="13:20"/>
                                         <!-- chest core: a breathing glow on the reactor plate (chest bone space: x up, y right) -->
                                         <Shape x="18" y="0" blendModeValue="14" opacity="0.6" name="CoreGlow" id="1:30">
                                             <Ellipse originX="0.5" originY="0.5" width="40" height="44" name="Path"/>
@@ -425,6 +426,7 @@
                                                 <Bone length="44" rotation="0.0923" name="HandR" id="8:12">
                                                     <Image rotation="-1.2663" scaleX="0.4" scaleY="0.4" originX="0.2938" originY="0.1954" blendModeValue="12" opacity="0.55" assetId="0:94" name="glow_hand_r" id="1:44"/>
                                                     <Image rotation="-1.2663" scaleX="0.4" scaleY="0.4" originX="0.2188" originY="0.1327" assetId="0:64" name="hand_r"/>
+                                                    <Node x="44" name="anchorHandR" exportName="true" id="13:21"/>
                                                 </Bone>
                                                 <!-- ribbon: one tail on the first link, one small curl on the last, so they trail in two beats -->
                                                 <RootBone x="46" y="5" length="36" rotation="-1.0603" opacity="0" name="RibR1" id="8:13">
@@ -446,6 +448,7 @@
                                                 <Bone length="44" rotation="-0.0923" name="HandL" id="8:22">
                                                     <Image rotation="-1.8753" scaleX="0.4" scaleY="0.4" originX="0.6547" originY="0.1954" blendModeValue="12" opacity="0.55" assetId="0:95" name="glow_hand_l" id="1:45"/>
                                                     <Image rotation="-1.8753" scaleX="0.4" scaleY="0.4" originX="0.7109" originY="0.1327" assetId="0:67" name="hand_l"/>
+                                                    <Node x="44" name="anchorHandL" exportName="true" id="13:22"/>
                                                 </Bone>
                                                 <RootBone x="46" y="-5" length="36" rotation="1.0603" opacity="0" name="RibL1" id="8:23">
                                                     <Bone length="36" rotation="0" name="RibL2" id="8:24">
@@ -757,6 +760,11 @@
                             <TransitionValueTriggerComparator/>
                         </TransitionViewModelCondition>
                     </StateTransition>
+                    <StateTransition stateToId="4:37" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:11" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:38" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:12" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:39" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:13" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:40" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:14" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:41" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:15" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition></StateTransition>
                 </AnyState>
                 <ExitState x="560" y="-140"/>
                 <EntryState x="0" y="0">
@@ -770,14 +778,18 @@
                     <!-- no blend: hype ends on the rest pose, and a trigger that lands while a blend is under way is lost (a first-win jump went missing that way) -->
                     <StateTransition stateToId="4:1" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100"/>
                 </AnimationState>
+                <AnimationState x="600" y="0" animationId="13:5" reset="true" id="4:37"/>
+                <AnimationState x="600" y="80" animationId="13:6" reset="true" id="4:38"/>
+                <AnimationState x="600" y="160" animationId="13:7" reset="true" id="4:39"/>
+                <AnimationState x="600" y="240" animationId="13:8" reset="true" id="4:40"/>
+                <AnimationState x="600" y="320" animationId="13:9" reset="true" id="4:41"/>
             </StateMachineLayer>
             <!-- EYES layer: the view model's number `mood` forces one eye mood over whatever the Body timelines show.
-                 0 = auto (the timelines drive the eyes: blinks and glances in idle, the celebrate beats), 1 normal, 2 happy, 3 wide,
-                 4 blink, 5 wink, 6 determined, 7 half blink, 8 proud, 9 sad/tired (Low Flow), 10 look left, 11 look right.
-                 80 ms cross-fade in and out of a forced mood. -->
+                 0 curious, 1 surprised, 2 happy, 3 proud, 4 determined; 5 wink, 6 determined, 7 half blink,
+                 8 proud, 9 sad/tired (Low Flow), 10 look left, 11 look right. Forced moods blend in 160 ms cubic. -->
             <StateMachineLayer name="Eyes" id="5:3">
                 <AnyState x="160" y="200">
-                    <StateTransition stateToId="4:10" duration="160" interpolationType="cubic" interpolatorId="9:1">
+                    <StateTransition stateToId="4:11" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -787,7 +799,7 @@
                             <TransitionValueNumberComparator value="0"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:11" duration="160" interpolationType="cubic" interpolatorId="9:1">
+                    <StateTransition stateToId="4:13" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -807,7 +819,7 @@
                             <TransitionValueNumberComparator value="2"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:13" duration="160" interpolationType="cubic" interpolatorId="9:1">
+                    <StateTransition stateToId="4:18" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -817,7 +829,7 @@
                             <TransitionValueNumberComparator value="3"/>
                         </TransitionViewModelCondition>
                     </StateTransition>
-                    <StateTransition stateToId="4:14" duration="160" interpolationType="cubic" interpolatorId="9:1">
+                    <StateTransition stateToId="4:16" duration="160" interpolationType="cubic" interpolatorId="9:1">
                         <TransitionViewModelCondition opValue="equal">
                             <TransitionPropertyViewModelComparator>
                                 <BindablePropertyNumber>
@@ -1012,7 +1024,135 @@
                 <AnimationState x="200" y="340" animationId="3:34" id="4:34"/>
                 <AnimationState x="400" y="340" animationId="3:35" id="4:35"/>
             </StateMachineLayer>
+            <StateMachineLayer name="Ambient" id="5:7">
+                <EntryState x="0" y="760"><StateTransition stateToId="4:36"/></EntryState>
+                <AnimationState x="200" y="760" animationId="13:4" id="4:36"/>
+            </StateMachineLayer>
+            <StateMachineLayer name="Hands" id="5:8">
+                <AnyState x="160" y="900">
+                    <StateTransition stateToId="4:42" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="2:1-2:16" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="0"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:43" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="2:1-2:16" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="1"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:44" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="2:1-2:16" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="2"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:45" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="2:1-2:16" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="3"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="4:46" duration="0"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyNumber><DataBindContext sourcePathIds="2:1-2:16" propertyKey="636"/></BindablePropertyNumber></TransitionPropertyViewModelComparator><TransitionValueNumberComparator value="4"/></TransitionViewModelCondition></StateTransition>
+                </AnyState>
+                <EntryState x="0" y="900"><StateTransition stateToId="4:42"/></EntryState>
+                <AnimationState x="400" y="900" animationId="13:10" id="4:42"/>
+                <AnimationState x="400" y="940" animationId="13:11" id="4:43"/>
+                <AnimationState x="400" y="980" animationId="13:12" id="4:44"/>
+                <AnimationState x="400" y="1020" animationId="13:13" id="4:45"/>
+                <AnimationState x="400" y="1060" animationId="13:14" id="4:46"/>
+            </StateMachineLayer>
         </StateMachine>
+
+        <!-- lookX/lookY are normalized to -1..1 and drive paired eye-shift/head-rotation ranges. -->
+        <Joystick xId="13:1" yId="13:2" name="LookAt" id="13:3">
+            <DataBindContext sourcePathIds="2:1-2:9" propertyKey="299"/>
+            <DataBindContext sourcePathIds="2:1-2:10" propertyKey="300"/>
+        </Joystick>
+
+        <LinearAnimation duration="60" fps="60" name="look-x" id="13:1">
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation">
+                <KeyFrameDouble value="-0.4363" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.4363" frame="60"/>
+            </KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="x">
+                <KeyFrameDouble value="-5.5" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="5.5" frame="60"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="60" fps="60" name="look-y" id="13:2">
+            <KeyedObject objectId="8:4"><KeyedProperty property="rotation">
+                <KeyFrameDouble value="-0.2094" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.2094" frame="60"/>
+            </KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="y">
+                <KeyFrameDouble value="-2.7" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="2.7" frame="60"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation loopValue="loop" duration="192" fps="60" name="ambient-blink-breath" id="13:4">
+            <KeyedObject objectId="8:3"><KeyedProperty property="scaleY">
+                <KeyFrameDouble value="1" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1.012" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.992" frame="144" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="192"/>
+            </KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:11"><KeyedProperty property="scaleY">
+                <KeyFrameDouble value="1" frame="0"/>
+                <KeyFrameDouble value="1" frame="180" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.06" frame="184" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="188" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="192"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <!-- Reaction beats: anticipation 0-18f, action 18-54f, follow-through 54-96f, then held through 240f. -->
+        <LinearAnimation duration="240" fps="60" name="react-workout" id="13:5">
+            <KeyedObject objectId="8:1"><KeyedProperty property="rotation"><KeyFrameDouble value="-1.5708" frame="0" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.62" frame="18" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.54" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="96"/><KeyFrameDouble value="-1.5708" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:2"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.035" frame="20" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="26" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.04" frame="58" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="100"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:3"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.02" frame="22" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="28" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.06" frame="62" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="104"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.08" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.12" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.1" frame="66" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="108"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:10"><KeyedProperty property="rotation"><KeyFrameDouble value="2.6516" frame="0"/><KeyFrameDouble value="2.7" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.45" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.6516" frame="96"/><KeyFrameDouble value="2.6516" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.6315" frame="0"/><KeyFrameDouble value="3.68" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.4" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.6315" frame="96"/><KeyFrameDouble value="3.6315" frame="240"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="240" fps="60" name="react-streak" id="13:6">
+            <KeyedObject objectId="8:1"><KeyedProperty property="rotation"><KeyFrameDouble value="-1.5708" frame="0"/><KeyFrameDouble value="-1.62" frame="18" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.48" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="96"/><KeyFrameDouble value="-1.5708" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:2"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.04" frame="20" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="26" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.12" frame="58" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="100"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:3"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.02" frame="22" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="28" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.1" frame="62" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="104"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.1" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.16" frame="60" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.06" frame="102"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:10"><KeyedProperty property="rotation"><KeyFrameDouble value="2.6516" frame="0"/><KeyFrameDouble value="2.8" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.2" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.8" frame="96"/><KeyFrameDouble value="2.6516" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.6315" frame="0"/><KeyFrameDouble value="3.75" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.3" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.7" frame="96"/><KeyFrameDouble value="3.6315" frame="240"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="240" fps="60" name="react-badge" id="13:7">
+            <KeyedObject objectId="8:1"><KeyedProperty property="rotation"><KeyFrameDouble value="-1.5708" frame="0"/><KeyFrameDouble value="-1.61" frame="18" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.54" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="96"/><KeyFrameDouble value="-1.5708" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:2"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.03" frame="20" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="26" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.08" frame="58" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="100"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:3"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.02" frame="22" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="28" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.06" frame="62" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="104"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.12" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.08" frame="60" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.08" frame="102"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.6315" frame="0"/><KeyFrameDouble value="3.1" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.8" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.0" frame="96"/><KeyFrameDouble value="3.6315" frame="240"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="240" fps="60" name="react-chest" id="13:8">
+            <KeyedObject objectId="8:1"><KeyedProperty property="rotation"><KeyFrameDouble value="-1.5708" frame="0"/><KeyFrameDouble value="-1.65" frame="18" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.45" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="96"/><KeyFrameDouble value="-1.5708" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:2"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.04" frame="20" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="26" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.08" frame="58" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="100"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:3"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.02" frame="22" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="28" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.12" frame="62" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="104"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.1" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.12" frame="60" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.1" frame="102"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.6315" frame="0"/><KeyFrameDouble value="3.7" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.5" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.6315" frame="96"/><KeyFrameDouble value="3.6315" frame="240"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="240" fps="60" name="react-rank" id="13:9">
+            <KeyedObject objectId="8:1"><KeyedProperty property="rotation"><KeyFrameDouble value="-1.5708" frame="0"/><KeyFrameDouble value="-1.61" frame="18" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.48" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-1.5708" frame="96"/><KeyFrameDouble value="-1.5708" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:2"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.03" frame="20" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="26" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.1" frame="58" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="100"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:3"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.02" frame="22" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="28" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.06" frame="62" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0" frame="104"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:5"><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.08" frame="24" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="-0.12" frame="60" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="0.1" frame="102"/><KeyFrameDouble value="0" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:10"><KeyedProperty property="rotation"><KeyFrameDouble value="2.6516" frame="0"/><KeyFrameDouble value="2.8" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.2" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="2.6516" frame="96"/><KeyFrameDouble value="2.6516" frame="240"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.6315" frame="0"/><KeyFrameDouble value="3.7" frame="30" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.0" frame="54" interpolationType="cubic" interpolatorId="9:1"/><KeyFrameDouble value="3.6315" frame="96"/><KeyFrameDouble value="3.6315" frame="240"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="hands-open" id="13:10"/>
+        <LinearAnimation duration="1" name="hands-fist" id="13:11">
+            <KeyedObject objectId="8:12"><KeyedProperty property="rotation"><KeyFrameDouble value="0.48" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:22"><KeyedProperty property="rotation"><KeyFrameDouble value="-0.48" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="hands-point" id="13:12">
+            <KeyedObject objectId="8:11"><KeyedProperty property="rotation"><KeyFrameDouble value="-0.22" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:12"><KeyedProperty property="rotation"><KeyFrameDouble value="0.62" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:21"><KeyedProperty property="rotation"><KeyFrameDouble value="0.0205" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:22"><KeyedProperty property="rotation"><KeyFrameDouble value="-0.0923" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="hands-hug-wrap" id="13:13">
+            <KeyedObject objectId="8:10"><KeyedProperty property="rotation"><KeyFrameDouble value="3.12" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="3.18" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:11"><KeyedProperty property="rotation"><KeyFrameDouble value="-0.42" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:21"><KeyedProperty property="rotation"><KeyFrameDouble value="0.42" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="hands-lift" id="13:14">
+            <KeyedObject objectId="8:10"><KeyedProperty property="rotation"><KeyFrameDouble value="2.2" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:20"><KeyedProperty property="rotation"><KeyFrameDouble value="4.02" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:11"><KeyedProperty property="rotation"><KeyFrameDouble value="-0.35" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:21"><KeyedProperty property="rotation"><KeyFrameDouble value="0.35" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
 
         <!-- shared easings, referenced by interpolatorId: none of them is linear -->
         <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1" id="9:1"/>   <!-- 9:1 sway: ease in and out -->
@@ -3669,11 +3809,11 @@
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-25" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="46" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.08" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-25" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="46" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.08" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-happy" id="3:12">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
@@ -3686,14 +3826,14 @@
             <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.94" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="15" name="mood-wide" id="3:13">
-            <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0.6" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.6" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-27" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="48" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.2" frame="7"/><KeyFrameDouble value="1.1" frame="15"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.35" frame="0"/><KeyFrameDouble value="1.4" frame="7"/><KeyFrameDouble value="1.35" frame="15"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-27" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="48" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.2" frame="7"/><KeyFrameDouble value="1.1" frame="15"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.06" frame="0"/><KeyFrameDouble value="1.15" frame="7"/><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1.35" frame="0"/><KeyFrameDouble value="1.4" frame="7"/><KeyFrameDouble value="1.35" frame="15"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-blink" id="3:14">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
@@ -3717,11 +3857,11 @@
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-determined" id="3:16">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-5" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.55" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-5" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.2618" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="46" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.02" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.97" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-5" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.55" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-5" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.2618" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="46" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1.02" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0.97" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
@@ -3737,11 +3877,11 @@
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-proud" id="3:18">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-7" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:51"><KeyedProperty property="y"><KeyFrameDouble value="-2" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:52"><KeyedProperty property="y"><KeyFrameDouble value="33" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:50"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:66"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-7" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0.1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:61"><KeyedProperty property="y"><KeyFrameDouble value="-2" frame="0"/></KeyedProperty><KeyedProperty property="rotation"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:62"><KeyedProperty property="y"><KeyFrameDouble value="33" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
@@ -3819,6 +3959,14 @@
         <ViewModelPropertyNumber name="ribbon" id="2:6"/>
         <ViewModelPropertyTrigger name="hype" id="2:7"/>
         <ViewModelPropertyNumber name="fx" id="2:8"/>
+        <ViewModelPropertyNumber name="lookX" id="2:9"/>
+        <ViewModelPropertyNumber name="lookY" id="2:10"/>
+        <ViewModelPropertyTrigger name="react-workout" id="2:11"/>
+        <ViewModelPropertyTrigger name="react-streak" id="2:12"/>
+        <ViewModelPropertyTrigger name="react-badge" id="2:13"/>
+        <ViewModelPropertyTrigger name="react-chest" id="2:14"/>
+        <ViewModelPropertyTrigger name="react-rank" id="2:15"/>
+        <ViewModelPropertyNumber name="handPose" id="2:16"/>
         <ViewModelInstance exports="true" name="Default" id="2:3">
             <ViewModelInstanceTrigger viewModelPropertyId="2:2"/>
             <ViewModelInstanceTrigger viewModelPropertyId="2:7"/>
@@ -3826,6 +3974,14 @@
         <ViewModelInstanceNumber viewModelPropertyId="2:5" propertyValue="0"/>
             <ViewModelInstanceNumber viewModelPropertyId="2:6" propertyValue="0"/>
             <ViewModelInstanceNumber viewModelPropertyId="2:8" propertyValue="0"/>
+            <ViewModelInstanceNumber viewModelPropertyId="2:9" propertyValue="0"/>
+            <ViewModelInstanceNumber viewModelPropertyId="2:10" propertyValue="0"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:11"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:12"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:13"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:14"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:15"/>
+            <ViewModelInstanceNumber viewModelPropertyId="2:16" propertyValue="0"/>
         </ViewModelInstance>
     </ViewModel>
 </Rive>
