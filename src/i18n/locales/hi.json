@@ -520,7 +520,6 @@
   "Device identifiers and push tokens linked to your account.": "आपके अकाउंट से जुड़े डिवाइस आइडेंटिफ़ायर और पुश टोकन।",
   "Device permissions": "डिवाइस अनुमतियाँ",
   "Diabetes": "डायबिटीज़",
-  "Diamond": "हीरा",
   "Difficulty": "कठिनाई",
   "Dinner": "रात का खाना",
   "Disabled — tap to enable": "बंद है — चालू करने के लिए टैप करें",
@@ -585,7 +584,6 @@
   "Email addresses cannot contain spaces.": "ईमेल पते में स्पेस नहीं हो सकते।",
   "Email not verified": "ईमेल वेरिफ़ाई नहीं है",
   "Email or password is incorrect. Check both, or tap \"Forgot password?\".": "ईमेल या पासवर्ड गलत है। दोनों जाँचें, या \"पासवर्ड भूल गए?\" पर टैप करें।",
-  "Emerald": "पन्ना",
   "Empty bar ({bar})": "खाली बार ({bar})",
   "Enable motion access to count steps": "कदम गिनने के लिए मोशन एक्सेस चालू करें",
   "Enabled — tap to disable": "चालू है — बंद करने के लिए टैप करें",
@@ -2416,5 +2414,8 @@
   "+{n} Energy": "+{n} ऊर्जा",
   "Your league rank is the Energy you earn this week.": "लीग में आपकी रैंक इस हफ्ते कमाई गई ऊर्जा से तय होती है।",
   "Your league opens as soon as the server counts this Energy.": "सर्वर के यह ऊर्जा गिनते ही आपकी लीग खुल जाएगी।",
-  "Holding #{rank}": "#{rank} पर कायम"
+  "Holding #{rank}": "#{rank} पर कायम",
+  "Lime": "लाइम",
+  "Cherry Cola": "चेरी कोला",
+  "Teal Ocean": "टील ओशन"
 }

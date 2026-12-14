@@ -14,7 +14,7 @@ export const MASCOT_SM: DrawnMachine = {
   }],
 };
 
-/** BadgeSM: a Tier layer that poses the medal from tierColorIndex (0-4), the Motion layer (idle, `evolve`), and a Category layer that shows the icon for categoryIndex (0 steps, 1 workout, 2 meal). */
+/** BadgeSM: a Tier layer that poses the medal from tierColorIndex (0 lime, 1 Cherry Cola, 2 Teal Ocean, 3 Apex: the streak tier, owner rule 2026-12-15; 4 is unused, also Apex), the Motion layer (idle, `evolve`), and a Category layer that shows the icon for categoryIndex (0 steps, 1 workout, 2 meal). */
 export const BADGE_SM: DrawnMachine = {
   numbers: { tierColorIndex: 0, categoryIndex: 0 },
   layers: [
