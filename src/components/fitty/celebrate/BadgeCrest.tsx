@@ -1,12 +1,12 @@
-// The category crests (owner spec 2026-12-13, screens 3A/3B/3C and G1). Badges wear MEDAL
-// colours by streak length: bronze 1-2 days, silver 3-6, gold 7-13, emerald 14-29,
-// diamond 30+ (a faceted ice gem with a fine gold edge). The palette is the owner's final
-// table (2026-12-13); rive/badge_crest/scene.rml wears the same colours and the same icons.
-// The flame keeps its own colours: `crestPalette` below is the flame's, unchanged.
+// The category crests (owner spec 2026-12-13, screens 3A/3B/3C and G1). Owner rule 2026-12-15:
+// the badge wears the STREAK TIER colour, the same tier as the streak flame and Fitty
+// (fittyTier.ts is the one source): Day 1-6 lime, Day 7-13 Cherry Cola + Ruby, Day 14-29 Teal
+// Ocean, Day 30+ Apex gold + violet. Nothing outside those four palettes (no silver, no white
+// diamond). rive/badge_crest/scene.rml's tier layers T0-T3 wear the same colours (drawn/scenes/badge.ts).
 import React, { useEffect, useId } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { t } from '../../../i18n/i18n';
-import { tierForStreak, type FittyTier } from '../fittyTier';
+import { ALL_TIERS, TIER_MIN_DAYS, nextEvolution, tierForStreak, type FittyTier } from '../fittyTier';
 import type { CatKind } from './categoryStreaks';
 
 export type CrestKind = CatKind | 'trifecta';
@@ -22,11 +22,12 @@ export const CREST_PALETTE: Record<FittyTier, CrestPalette> = {
 };
 export const crestPalette = (streak: number): CrestPalette => CREST_PALETTE[tierForStreak(streak)];
 
-// ── Medal tiers (badges only) ──────────────────────────────────────────────
-export type MedalName = 'bronze' | 'silver' | 'gold' | 'emerald' | 'diamond';
+// ── Medal tiers (badges only): one per streak tier ─────────────────────────
+/** The badge's colour name is the streak tier's id (fittyTier.ts). */
+export type MedalName = FittyTier;
 /**
- * `deep`/`mid`/`bright`/`hi` are the medal's colours for the words and bars around it
- * (bright is readable on black). The rest is the owner's table.
+ * `deep`/`mid`/`bright`/`hi` are the tier's colours for the words and bars around it
+ * (the flame's CREST_PALETTE). The rest dresses the medal itself, in the tier's palette only.
  */
 export interface MedalPalette extends CrestPalette {
   name: MedalName;
@@ -45,44 +46,42 @@ export interface MedalPalette extends CrestPalette {
   auraA: number;
   /** particle opacity (dimmer than the rim) */
   bitsA: number;
-  /** diamond only: the fine gold edge, the facet colours (lit, shaded) and the glints */
+  /** Apex only: the fine gold edge, the facet colours (lit, shaded) and the glints */
   edge?: string;
   facets?: [string, string];
   glints?: [string, string];
 }
-export const MEDAL_TIERS: readonly { min: number; palette: MedalPalette }[] = [
-  { min: 0, palette: { name: 'bronze', deep: '#48230E', mid: '#713713', bright: '#B86A32', hi: '#FFD1A6',
-    base: ['#B86A32', '#713713'], spec: '#FFD1A6', shadow: '#48230E', rim: '#6E340B', well: ['#48230E', '#713713'],
-    aura: '#FF9E44', auraA: 0.10, bitsA: 0.08 } },
-  { min: 3, palette: { name: 'silver', deep: '#465163', mid: '#9AA6B8', bright: '#E8EEF5', hi: '#FFFFFF',
-    base: ['#E8EEF5', '#9AA6B8'], spec: '#FFFFFF', shadow: '#465163', rim: '#5A6578', well: ['#465163', '#9AA6B8'],
-    aura: '#C8D8F0', auraA: 0.10, bitsA: 0.08 } },
-  { min: 7, palette: { name: 'gold', deep: '#744800', mid: '#D99A00', bright: '#FFE047', hi: '#FFF9C4',
-    base: ['#FFE047', '#D99A00'], spec: '#FFF9C4', shadow: '#744800', rim: '#995C00', well: ['#744800', '#D99A00'],
-    aura: '#FFC800', auraA: 0.12, bitsA: 0.09 } },
-  { min: 14, palette: { name: 'emerald', deep: '#022C29', mid: '#087B70', bright: '#A7E9D8', hi: '#A7E9D8',
-    base: ['#087B70', '#03463F'], spec: '#A7E9D8', shadow: '#022C29', rim: '#01443C', well: ['#022C29', '#03463F'],
-    aura: '#00A889', auraA: 0.10, bitsA: 0.08 } },
-  { min: 30, palette: { name: 'diamond', deep: '#778B9A', mid: '#C7D8E5', bright: '#F8FCFF', hi: '#FFFFFF',
-    base: ['#F8FCFF', '#C7D8E5'], spec: '#FFFFFF', shadow: '#778B9A', rim: '#9EADAA', well: ['#C7D8E5', '#AFC7D8'],
-    aura: '#D6E8F2', auraA: 0.08, bitsA: 0.06, edge: '#C6A75E', facets: ['#FFFFFF', '#AFC7D8'], glints: ['#B8E6DF', '#EAD9C1'] } },
-];
-/** 0 bronze, 1 silver, 2 gold, 3 emerald, 4 diamond (the badge_crest.riv tierColorIndex). */
-export const medalTier = (streak: number): number => {
-  let i = 0;
-  MEDAL_TIERS.forEach((m, k) => { if (streak >= m.min) i = k; });
-  return i;
+const MEDAL_LOOK: Record<FittyTier, Omit<MedalPalette, keyof CrestPalette | 'name'>> = {
+  // Day 1-6: #9DFF00 (the darker lime is the tier's own light-theme ink, TIER_VISUALS.spark.energyLight)
+  spark: { base: ['#9DFF00', '#3F7F00'], spec: '#9DFF00', shadow: '#0A0D0C', rim: '#3F7F00', well: ['#0A0D0C', '#3F7F00'],
+    aura: '#9DFF00', auraA: 0.10, bitsA: 0.08 },
+  // Day 7-13 Cherry Cola: #2B010B #540012 #8F001A + Ruby #C4122F
+  blaze: { base: ['#C4122F', '#8F001A'], spec: '#C4122F', shadow: '#2B010B', rim: '#540012', well: ['#2B010B', '#8F001A'],
+    aura: '#C4122F', auraA: 0.12, bitsA: 0.09 },
+  // Day 14-29 Teal Ocean: #062C30 #0B6B6E #0FA3A8 + #2ED4C7
+  frost: { base: ['#0FA3A8', '#0B6B6E'], spec: '#2ED4C7', shadow: '#062C30', rim: '#0B6B6E', well: ['#062C30', '#0B6B6E'],
+    aura: '#0FA3A8', auraA: 0.10, bitsA: 0.08 },
+  // Day 30+ Apex: gold #FFD700 face, cosmic violet #A855F7 rim and facets
+  legend: { base: ['#FFD700', '#FFD700'], spec: '#FFD700', shadow: '#0A0D0C', rim: '#A855F7', well: ['#0A0D0C', '#FFD700'],
+    aura: '#A855F7', auraA: 0.10, bitsA: 0.08, edge: '#FFD700', facets: ['#FFD700', '#A855F7'], glints: ['#FFD700', '#A855F7'] },
 };
+export const MEDAL_TIERS: readonly { min: number; palette: MedalPalette }[] = ALL_TIERS.map((tier) => ({
+  min: TIER_MIN_DAYS[tier],
+  palette: { name: tier, ...CREST_PALETTE[tier], ...MEDAL_LOOK[tier] },
+}));
+/** 0 spark, 1 blaze, 2 frost, 3 legend: the streak tier's index (the badge_crest tierColorIndex). */
+export const medalTier = (streak: number): number => ALL_TIERS.indexOf(tierForStreak(streak));
 export const medalPalette = (streak: number): MedalPalette => MEDAL_TIERS[medalTier(streak)].palette;
-/** The next medal and how many days until it, or null at diamond. */
+/** The next tier and how many days until it, or null at Apex. */
 export const nextMedal = (streak: number): { name: MedalName; daysLeft: number } | null => {
-  const next = MEDAL_TIERS[medalTier(streak) + 1];
-  return next ? { name: next.palette.name, daysLeft: next.min - streak } : null;
+  const next = nextEvolution(streak);
+  return next ? { name: next.tier, daysLeft: next.daysLeft } : null;
 };
-/** Days on which the badge cracks into a new medal. */
+/** Days on which the badge cracks into a new tier colour (the streak's evolution days). */
 export const MEDAL_MILESTONES: ReadonlySet<number> = new Set(MEDAL_TIERS.slice(1).map((m) => m.min));
+/** The streak tier's name, shown as the badge colour. */
 export const medalLabel = (name: MedalName): string =>
-  name === 'bronze' ? t('Bronze') : name === 'silver' ? t('Silver') : name === 'gold' ? t('Gold') : name === 'emerald' ? t('Emerald') : t('Diamond');
+  name === 'spark' ? t('Lime') : name === 'blaze' ? t('Cherry Cola') : name === 'frost' ? t('Teal Ocean') : t('Apex');
 
 /** Owner motion standard: one spring for everything. */
 export const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as const;
@@ -143,13 +142,13 @@ const CrownShield: React.FC<{ c: CrestPalette }> = ({ c }) => (
   </g>
 );
 
-/** An octagon (flat top) of circumradius r around the crest's centre: the gem cut of emerald and diamond. */
+/** An octagon (flat top) of circumradius r around the crest's centre: the gem cut of Teal Ocean and Apex. */
 const octagon = (r: number): string => Array.from({ length: 8 }, (_, i) => {
   const a = ((22.5 + i * 45) * Math.PI) / 180;
   return `${i ? 'L' : 'M'}${(100 + Math.cos(a) * r).toFixed(1)} ${(100 + Math.sin(a) * r).toFixed(1)}`;
 }).join('') + 'Z';
 
-/** Diamond: eight crown facets between the table and the girdle, lit from the top left. */
+/** Apex: eight crown facets between the table and the girdle, lit from the top left. */
 const Facets: React.FC<{ lit: string; shade: string; pale: string; mid: string; r0: number; r1: number }> = ({ lit, shade, pale, mid, r0, r1 }) => {
   const p = (deg: number, r: number) => `${(100 + Math.cos((deg * Math.PI) / 180) * r).toFixed(1)} ${(100 + Math.sin((deg * Math.PI) / 180) * r).toFixed(1)}`;
   // facet i spans 22.5 + 45i to 67.5 + 45i degrees (0 = right, 90 = down)
@@ -160,7 +159,7 @@ const Facets: React.FC<{ lit: string; shade: string; pale: string; mid: string; 
         const a0 = 22.5 + i * 45, a1 = a0 + 45;
         return <path key={i} d={`M${p(a0, r0)}L${p(a0, r1)}L${p(a1, r1)}L${p(a1, r0)}Z`} fill={fill} />;
       })}
-      {fills.map((_, i) => <path key={`r${i}`} d={`M${p(22.5 + i * 45, r0)}L${p(22.5 + i * 45, r1)}`} stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1" />)}
+      {fills.map((_, i) => <path key={`r${i}`} d={`M${p(22.5 + i * 45, r0)}L${p(22.5 + i * 45, r1)}`} stroke={shade} strokeOpacity="0.8" strokeWidth="1" />)}
     </g>
   );
 };
@@ -229,7 +228,7 @@ export const BadgeCrest: React.FC<{ kind: CrestKind; streak: number; size: numbe
   const small = size < 64;
   const iconScale = small ? 0.78 : ICON_SCALE;
   const keyline = Math.min(20, Math.max(7, 600 / (iconScale * size)));
-  const gem = m.name === 'emerald' || m.name === 'diamond';
+  const gem = m.name === 'frost' || m.name === 'legend';
 
   return (
     <motion.div animate={controls} className="relative shrink-0" style={{ width: size, height: size, filter: grey ? 'grayscale(1) brightness(0.55)' : undefined }}
@@ -278,11 +277,11 @@ export const BadgeCrest: React.FC<{ kind: CrestKind; streak: number; size: numbe
           {m.edge && <circle cx="100" cy="100" r={small ? 93.5 : 94.7} fill="none" stroke={m.edge} strokeWidth={small ? 5 : 2.6} />}
           <circle cx="100" cy="100" r="87.7" fill={u('bevel')} />
           <circle cx="100" cy="100" r="82" fill={u('face')} />
-          {/* the recessed centre the icon sits in: round on the metals, gem-cut on emerald and diamond */}
+          {/* the recessed centre the icon sits in: round on the metals, gem-cut on Teal Ocean and Apex */}
           {m.facets ? (
             <>
               <Facets lit={m.facets[0]} pale={m.base[0]} mid={m.base[1]} shade={m.facets[1]} r0={58.9} r1={81.3} />
-              <path d={octagon(58.9)} fill={u('well')} stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1" />
+              <path d={octagon(58.9)} fill={u('well')} stroke={m.facets[0]} strokeOpacity="0.8" strokeWidth="1" />
             </>
           ) : (
             <>
@@ -311,8 +310,8 @@ export const BadgeCrest: React.FC<{ kind: CrestKind; streak: number; size: numbe
           </g>
           {/* rim light along the top edge */}
           <path d="M30 70 A76 76 0 0 1 170 70" fill="none" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" />
-          {/* diamond: small glints on the facets */}
-          {m.glints && size >= 48 && ([[149, 41, 7, 0, '#FFFFFF'], [164, 152, 8, 0.9, m.glints[0]], [39, 147, 9, 1.6, m.glints[1]]] as const).map(([x, y, r, d, fill]) => (
+          {/* Apex: small glints on the facets */}
+          {m.glints && size >= 48 && ([[149, 41, 7, 0, m.glints[0]], [164, 152, 8, 0.9, m.glints[0]], [39, 147, 9, 1.6, m.glints[1]]] as const).map(([x, y, r, d, fill]) => (
             <g key={`${x}`} transform={`translate(${x} ${y})`}>
               <motion.path d={starPath(r)} fill={fill}
                 initial={false} animate={alive ? { scale: [0.7, 1.15, 0.7], opacity: [0.65, 1, 0.65] } : { scale: 1, opacity: 1 }}
