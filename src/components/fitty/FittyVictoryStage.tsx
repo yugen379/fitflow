@@ -24,6 +24,7 @@ import { CategoryStreakScreen } from './celebrate/CategoryStreakScreen';
 import { BadgeScreen } from './celebrate/BadgeScreen';
 import { QuestStrip, SummaryScreen } from './WinScreens';
 import type { ChestTier } from './ChestScreen';
+import { shareWinCard, warmWinCard, type WinCardKind } from './shareCard';
 
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 import { XpCharge } from './XpCharge';
@@ -168,14 +169,8 @@ const readNumber = (key: string): number | null => {
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
-const shareWin = async (text: string): Promise<void> => {
-  try {
-    if (Capacitor.isNativePlatform()) {
-      const { Share } = await import('@capacitor/share');
-      await Share.share({ text });
-    } else await navigator.share?.({ text });
-  } catch { /* the user closed the share sheet */ }
-};
+/** The card a share draws: the streak beat shares its flame, every other beat the activity (shareCard). */
+const cardKindFor = (kind: FittyTaskKind, step: Step): WinCardKind => (step === 'streak' || kind === 'streak' ? 'streak' : kind);
 
 /** Fetches the clip ahead of the first win (web only; the app has it on disk). */
 export const warmVictoryMedia = (): void => {
@@ -611,6 +606,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // the files only: the one-time GPU warm never runs under a celebration (it would freeze a frame of it)
   useEffect(() => holdRiveWarm(), []);
   useEffect(() => { if (cat) warmRive({ gpu: false }); }, [cat]);
+  // the share card's picture and fonts, fetched and decoded only (no drawing under the celebration)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { warmWinCard(streak, kind); }, []);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);
@@ -812,11 +810,19 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   // The beats that used to hold a Share button now move on by themselves, so Share stays on
   // every beat of an activity flow, the last one included; pressing it holds the beat that is up.
-  const canShare = (step === 'stats' || step === 'streak' || step === 'summary' || step === 'catStreak' || (!!cat && (step === 'badge' || step === 'quest')))
-    && (Capacitor.isNativePlatform() || typeof navigator.share === 'function');
+  // Shared as a picture (shareCard): the share sheet with the PNG, or a download where a browser cannot share files,
+  // so the button is there on every platform. A card that cannot be drawn shares shareText, as before.
+  const canShare = step === 'stats' || step === 'streak' || step === 'summary' || step === 'catStreak' || (!!cat && (step === 'badge' || step === 'quest'));
+  const sharing = useRef(false);
   const share = () => {
     if (autoNow) setPausedStep(step);
-    void shareWin(shareText);
+    // a second tap while the card is still being drawn would open a second sheet
+    if (sharing.current) return;
+    sharing.current = true;
+    void shareWinCard({
+      kind: cardKindFor(kind, step), streak, energy: gained,
+      kcal: stats?.kcal, steps: stats?.steps, protein: stats?.protein, completion: stats?.completion,
+    }, shareText).catch(() => {}).finally(() => { sharing.current = false; });
   };
   // no button on a beat that plays by itself, nor on the chest until its Energy has landed
   // The jump clip of a mission plays by itself (it already moved on by itself): no button, so it
