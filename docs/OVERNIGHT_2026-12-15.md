@@ -67,3 +67,26 @@ Branch `overnight/duolingo-gap` (local only, nothing pushed). Goal set by the ow
   2. No phone gap over 100 ms (the first Rive Fitty is at 150 ms), and the button by 2000 ms at 390x844.
   3. A Duolingo league capture.
   4. Fitty's numbers (contrast 7:1, 700–900 ms holds, frames back to 246, moods readable) plus the body re-animation.
+
+## Final round, 01:55 (code frozen at 01:43, commit 7a032c8)
+
+Merged tonight after r15:
+- chest taps: outside the chest hurries it, the first 3 taps on it upgrade it
+- Grand Prize button at 1450 ms on 390x844
+- summary Rive warm-up (no frame over 100 ms on the first summary in 2 phone runs)
+- **badge wears the streak tier colour**: proof:badgetier 12/12, control 0/12
+- badge layers mount one frame apart
+- streak number roll + Fitty hugs the flame (all checks pass)
+- league rank climb: CTA 1.84 s, rank rolls 10→5
+- Fitty body: no frozen torso on landing
+- face: 13 feathers removed, hold 800 ms
+
+Blind judges saw only raw phone videos + frame sheets cut identically from both apps (scratchpad/judge/), no description of either app.
+- **Codex: 6.8/10. Beats Duolingo in every category: NO. Fitty ≥ Duo: NO.**
+  - FitFlow wins: workout complete (8 v 7), waiting (6 v 5, Duolingo's upsells), colour system (8 v 5).
+  - Duolingo wins: streak (8 v 7), chest (8 v 7), mascot acting (9 v 4), smoothness, reward clarity, polish/cohesion (9 v 7).
+  - Its flips: (1) Fitty needs a readable face and varied reactions; (2) record full-screen, no browser demo chrome, prove phone fps; (3) chest reveal as explicit as Duolingo's.
+- Gemini (Antigravity, Gemini 4 Carbon): see scratchpad/judge/VERDICT_GEMINI.md when it lands.
+- Mine: NO. I agree with Codex on mascot acting (biggest gap) and cohesion (the recording shows the browser demo page between screens). FitFlow genuinely wins on the workout-complete beat, no ads, and the tier colour system.
+
+Still open: proof:reward clean run, proof:sfxsync on a quiet machine, share sheet ≤1 s, firework sound -60 ms, flame haptic late, eye contrast 6.3:1, moods at small size. Nothing pushed.
