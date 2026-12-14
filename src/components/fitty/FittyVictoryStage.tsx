@@ -5,9 +5,10 @@ import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
-// The first-win jump's SOUND (his voice and the hits) is still the owner's clip; the picture is the one Fitty, the rig (2026-12-14).
+// The first win shows the owner's video Fitty, picture and sound (owner decision 2026-12-14).
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
-import { FittyLensFilter, FittyRigStill, rigLook, warmRigStills } from './FittyRigLook';
+import victoryPoster from '../../assets/fitty/video/fitty-victory-v3-poster.webp';
+import { FittyRigStill, warmRigStills } from './FittyRigLook';
 import { BurstClip } from './BurstClip';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
@@ -15,7 +16,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { holdRiveWarm, RiveAsset, warmRive, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { holdRiveWarm, warmRive } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -53,43 +54,23 @@ const QUICK_MS = 900;
 const SUMMARY_SETTLE_MS = 800;
 
 /**
- * The rig's jumps on the first-win screen, in seconds of the clip's sound: he fires `celebrate` so that his two landings
- * (1015 ms after each fire, WinScreens MASCOT_LAND_MS) fall on the clip's two slams (2.2 s and 4.6 s).
+ * Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist.
+ * The clip is the owner's own video, untouched and played at 1x (owner, 2026-12-12: "I want
+ * it to be the normal speed"); these are its own timings. Owner decision 2026-12-14: the first
+ * win shows this video Fitty again (not the rig), so the cues are the footage's own hits again.
  */
-const RIG_FIRES = [1.2, 3.6] as const;
-/** A jump whose moment passed more than this before the rig could play is skipped, not played late: a late jump
- * would land off the slam and its buzzes, and the next one would cut it short. */
-const RIG_LATE_S = 0.45;
+const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
+  [0.6, 'light'], [0.85, 'light'], [1.2, 'heavy'], [1.45, 'medium'], [2.2, 'heavy'], [2.4, 'heavy'],
+  [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
+];
 /**
- * His opening (the rig's `hype`, 1 s: a take with wide eyes, two bicep-flex pumps and two little hops) plays as soon as the rig draws,
- * when the first jump is at least this far off, so he is alive from his first frame instead of standing still until the first
- * slam (owner's phone recording, 2026-12-14: "he stands still for about 1.5 s"). The jump interrupts it wherever it is.
- */
-const RIG_HYPE_LEAD_S = 0.5;
-/**
- * The first win's camera, the summary's (WinScreens MASCOT_STAND): his canvas is sized so the top of his jump fits the screen,
- * which stood him at 43-44% of a 360 x 790 screen. Owner (2026-12-14): "he is small there" next to the summary, so the camera
- * is pushed in about his soles (the floor is 40 of the 780 units up his canvas, so they and the title stay put) while he is on
- * the ground, standing him at RIG_CAM_STAND of the screen's height, and eases back out to the full canvas for each jump
- * (the fist at the top of the jump would leave the screen pushed in). Never in more than RIG_CAM_MAX, never out past the canvas.
+ * The still pose (quick hit, reduced motion, a clip that cannot play) is the rig's hero still, framed as the summary's camera
+ * frames him (WinScreens MASCOT_STAND): pushed in about his soles (40 of the 780 units up his canvas) to stand him at
+ * RIG_CAM_STAND of the screen's height, never in more than RIG_CAM_MAX. His standing height is 440 of the 780 units.
  */
 const RIG_CAM_STAND = 0.47;
 const RIG_CAM_MAX = 1.3;
-/** His standing height as a share of his canvas's height (440 of the 780 units). */
 const RIG_BODY = 440 / 780;
-/** After a fire: out just before his feet leave the floor (380 ms), back in from his first landing (1015 ms, WinScreens). */
-const RIG_AIR_MS = [320, 1015] as const;
-const RIG_CAM_OUT = { duration: 0.26, ease: [0.3, 0, 0.3, 1] as const };
-const RIG_CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
-/**
- * Vibration cues, in seconds of the clip's sound, on the rig's beats for each fire (RIG_FIRES): the crouch, the launch (+380 ms), the
- * landing (+1015 ms) and the hero landing (+1615 ms); and the clip's last light hit (8.4 s).
- */
-const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [1.2, 'light'], [1.58, 'heavy'], [2.215, 'heavy'], [2.815, 'medium'],
-  [3.6, 'light'], [3.98, 'heavy'], [4.615, 'heavy'], [5.215, 'medium'],
-  [8.4, 'light'],
-];
 
 // Owner spec (2026-12-13), per activity: summary, that activity's streak (first of
 // the day), its badge, its quest chest. The older charge / master-streak / quests /
@@ -177,12 +158,17 @@ const shareWin = async (text: string): Promise<void> => {
   } catch { /* the user closed the share sheet */ }
 };
 
+// The clip's first frame is decoded as soon as this screen's code loads (on every platform), so the poster is ready
+// before the video's first frame and the jump never opens on a black box.
+if (typeof Image !== 'undefined') new Image().src = victoryPoster;
+
 /** Fetches the clip ahead of the first win (web only; the app has it on disk). */
 export const warmVictoryMedia = (): void => {
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
-  // the rig's file, player and wasm, so the first win's Fitty is drawing before his first jump is due
+  void fetch(victoryPoster).catch(() => {});
+  // the rig's file, player and wasm, for the summary's Fitty after the jump
   warmRive();
   warmRigStills();
   void fetch(champVoice).catch(() => {});
@@ -205,38 +191,14 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
 };
 
 /**
- * The jump itself. The picture is the ONE Fitty, the rig built from the owner's part sheet (fitty_rig.riv, the same
- * character as the summary): owner, 2026-12-14, "all fitty characters must be the same". The owner's clip
- * (fitty-victory-v3.mp4) is kept for its SOUND only: its <video> still plays, unseen, so his voice, the sound toggle,
- * the one-voice channel (speakThrough), the end of the screen (onEnded) and the failure path (onFail) are unchanged.
- * The rig jumps twice, on the clip's two slams (RIG_FIRES), and the buzzes follow the sound's clock, as before.
- * Reduced motion, a later win of the day (the quick hit) or a rig that cannot load show his hero pose as a still,
- * rendered from the rig (scripts/fitty-rig-stills.mjs). The tier colour is the rig's lens filter (FittyRigLook).
+ * The jump itself, with the owner's video and its own sound (owner decision 2026-12-14: video Fitty on the first screen,
+ * the fully rendered character who jumps, bursts with light, lands with a shockwave and says "whoo... good job buddy").
+ * The rig stays on the summary and in the Grand Finale. Reduced motion, a later win of the day (the quick hit) or a video
+ * that cannot play show his hero pose as a still, rendered from the rig (scripts/fitty-rig-stills.mjs).
  */
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean; onVoiced: () => void }> = ({ streak, onEnded, still, onFail, sound, onVoiced }) => {
   const tier = tierForStreak(streak);
-  const look = rigLook(tier);
-  // ribbon 1: the first win keeps the arm ribbon FX (owner, 2026-12-14: only the summary loses them)
-  const lens = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 1 }), [look.keyed]);
   const video = useRef<HTMLVideoElement | null>(null);
-  const rig = useRef<RiveAssetHandle | null>(null);
-  const [rigLive, setRigLive] = useState(false);
-  const rigDrawing = useRef(false);
-  // the camera (RIG_CAM_*): in on him on the ground, out for each jump
-  const box = useRef<HTMLDivElement | null>(null);
-  const [cam, setCam] = useState(1);
-  const [airborne, setAirborne] = useState(false);
-  useEffect(() => {
-    const fit = () => {
-      const h = box.current?.clientHeight ?? 0;
-      if (h) setCam(Math.max(1, Math.min(RIG_CAM_MAX, (window.innerHeight * RIG_CAM_STAND) / (h * RIG_BODY))));
-    };
-    fit();
-    const seen = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(fit);
-    if (seen && box.current) seen.observe(box.current);
-    window.addEventListener('resize', fit);
-    return () => { seen?.disconnect(); window.removeEventListener('resize', fit); };
-  }, []);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -249,7 +211,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       v.muted = !soundOn.current;
       v.src = victorySrc;
     }
-    // Always the real speed: the owner's sound, word for word.
+    // Always the real speed: the owner's video, frame for frame and word for word.
     v.defaultPlaybackRate = 1;
     v.playbackRate = 1;
     // His voice is the one voice while it plays: anything else speaking stops.
@@ -266,30 +228,20 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the footage frame by frame (it carries the sound): each buzz and each rig jump lands on the frame presented at its
+  // Follow the footage frame by frame, so each buzz lands with the picture: on the frame presented at its
   // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
   // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
   // (proof:sfxsync). Where that callback is missing, the clock read every frame.
   useEffect(() => {
     if (still) return;
     let next = 0;
-    let fired = 0;
     let frame = 0;
     let vfc = 0;
     let live = true;
-    const air: number[] = [];
     const due = (now: number) => {
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
-      // only once the rig is drawing: a fire queued before its first frame would play late
-      while (rigDrawing.current && fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) {
-        if (now - RIG_FIRES[fired] <= RIG_LATE_S) {
-          rig.current?.fire('celebrate');
-          air.push(window.setTimeout(() => setAirborne(true), RIG_AIR_MS[0]), window.setTimeout(() => setAirborne(false), RIG_AIR_MS[1]));
-        }
-        fired += 1;
-      }
     };
     type Rvfc = HTMLVideoElement & { requestVideoFrameCallback: (cb: (now: number, md: { mediaTime: number }) => void) => number; cancelVideoFrameCallback: (id: number) => void };
     const onFrame = (_: number, md: { mediaTime: number }) => {
@@ -309,41 +261,47 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     frame = window.requestAnimationFrame(tick);
     return () => {
       live = false;
-      air.forEach((id) => window.clearTimeout(id));
       window.cancelAnimationFrame(frame);
       const v = video.current as Rvfc | null;
       if (v && vfc && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(vfc);
     };
   }, [still]);
 
-  // the rig drew its first frame: the jumps may fire from now on, and his opening plays at once if the first jump is far enough off
-  const onRigPlaying = useCallback(() => {
-    rigDrawing.current = true;
-    setRigLive(true);
-    if (RIG_FIRES[0] - (video.current?.currentTime ?? 0) >= RIG_HYPE_LEAD_S) rig.current?.fire('hype');
-  }, []);
-  // his hero pose, sized and placed as the live rig stands (both are drawn in his box)
-  const stillImg = <FittyRigStill tier={tier} testId="fitty-victory-still" />;
-  return (
-    <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-rig" data-rig={still ? 'still' : rigLive ? 'live' : 'loading'}>
-      {look.keyed && !still && <FittyLensFilter tier={tier} />}
-      {/* the sound: the owner's clip, playing unseen (opacity 0 keeps it laid out, so no WebView pauses it as off-screen) */}
-      {!still && (
-        <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-          onEnded={onEnded} onError={onFail} aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
-      )}
-      <div ref={box} className="pointer-events-none absolute inset-0" data-testid="fitty-victory-box" data-cam={cam.toFixed(3)} data-airborne={airborne}>
-        <motion.div className="pointer-events-none absolute inset-0" style={{ originX: 0.5, originY: 1 - 40 / 780 }} initial={false}
-          animate={{ scale: airborne ? 1 : cam }} transition={airborne ? RIG_CAM_OUT : rigLive ? RIG_CAM_IN : { duration: 0 }}>
-          {still ? stillImg : (
-            <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
-              numbers={lens} onPlaying={onRigPlaying}
-              className="pointer-events-none absolute left-1/2"
-              style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
-          )}
-        </motion.div>
+  // the quick hit / reduced motion / a clip that cannot play: his hero pose as a still (the rig's, as on the summary)
+  const box = useRef<HTMLDivElement | null>(null);
+  const [cam, setCam] = useState(1);
+  useEffect(() => {
+    if (!still) return;
+    const fit = () => {
+      const h = box.current?.clientHeight ?? 0;
+      if (h) setCam(Math.max(1, Math.min(RIG_CAM_MAX, (window.innerHeight * RIG_CAM_STAND) / (h * RIG_BODY))));
+    };
+    fit();
+    const seen = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(fit);
+    if (seen && box.current) seen.observe(box.current);
+    window.addEventListener('resize', fit);
+    return () => { seen?.disconnect(); window.removeEventListener('resize', fit); };
+  }, [still]);
+  if (still) {
+    return (
+      <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-rig" data-rig="still">
+        <div ref={box} className="pointer-events-none absolute inset-0" data-testid="fitty-victory-box" data-cam={cam.toFixed(3)}>
+          <div className="pointer-events-none absolute inset-0" style={{ transformOrigin: `50% ${(1 - 40 / 780) * 100}%`, transform: `scale(${cam})` }}>
+            <FittyRigStill tier={tier} testId="fitty-victory-still" />
+          </div>
+        </div>
       </div>
+    );
+  }
+  // The owner's video Fitty, visible (owner decision 2026-12-14): the poster is the clip's own first frame, so no black frame shows
+  // while it loads; the clip's black ground melts into the black screen (no crop, no border).
+  return (
+    <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-clip">
+      <video ref={video} src={victorySrc} poster={victoryPoster} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
+        onEnded={onEnded} onError={onFail}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', filter: tierSuitFilter(tier, 'full', 'dark') }} data-testid="fitty-victory-video" />
+      {/* melts the footage's edges into the black screen */}
+      <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 28px 14px #000' }} />
     </div>
   );
 };
@@ -887,7 +845,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} onShow={onQuickBurst} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
-          <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}
+          {/* mt-6: 24 px clear between the clip's picture (its landing light reaches the frame's bottom edge) and the title */}
+          <motion.p className="mt-6 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}
             initial={still ? false : { opacity: 0, y: 14, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={springAt(0.15)}>{title}</motion.p>
           <motion.p className="mt-2 mb-5 text-sm text-center" style={{ color: 'rgba(255,255,255,0.72)' }}
             initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
