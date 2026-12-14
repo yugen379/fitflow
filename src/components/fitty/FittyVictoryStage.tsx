@@ -61,6 +61,27 @@ const RIG_FIRES = [1.2, 3.6] as const;
  * would land off the slam and its buzzes, and the next one would cut it short. */
 const RIG_LATE_S = 0.45;
 /**
+ * His opening (the rig's `hype`, 1 s: a take with wide eyes, two bicep-flex pumps and two little hops) plays as soon as the rig draws,
+ * when the first jump is at least this far off, so he is alive from his first frame instead of standing still until the first
+ * slam (owner's phone recording, 2026-12-14: "he stands still for about 1.5 s"). The jump interrupts it wherever it is.
+ */
+const RIG_HYPE_LEAD_S = 0.5;
+/**
+ * The first win's camera, the summary's (WinScreens MASCOT_STAND): his canvas is sized so the top of his jump fits the screen,
+ * which stood him at 43-44% of a 360 x 790 screen. Owner (2026-12-14): "he is small there" next to the summary, so the camera
+ * is pushed in about his soles (the floor is 40 of the 780 units up his canvas, so they and the title stay put) while he is on
+ * the ground, standing him at RIG_CAM_STAND of the screen's height, and eases back out to the full canvas for each jump
+ * (the fist at the top of the jump would leave the screen pushed in). Never in more than RIG_CAM_MAX, never out past the canvas.
+ */
+const RIG_CAM_STAND = 0.47;
+const RIG_CAM_MAX = 1.3;
+/** His standing height as a share of his canvas's height (440 of the 780 units). */
+const RIG_BODY = 440 / 780;
+/** After a fire: out just before his feet leave the floor (380 ms), back in from his first landing (1015 ms, WinScreens). */
+const RIG_AIR_MS = [320, 1015] as const;
+const RIG_CAM_OUT = { duration: 0.26, ease: [0.3, 0, 0.3, 1] as const };
+const RIG_CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
+/**
  * Vibration cues, in seconds of the clip's sound, on the rig's beats for each fire (RIG_FIRES): the crouch, the launch (+380 ms), the
  * landing (+1015 ms) and the hero landing (+1615 ms); and the clip's last light hit (8.4 s).
  */
@@ -201,6 +222,21 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   const rig = useRef<RiveAssetHandle | null>(null);
   const [rigLive, setRigLive] = useState(false);
   const rigDrawing = useRef(false);
+  // the camera (RIG_CAM_*): in on him on the ground, out for each jump
+  const box = useRef<HTMLDivElement | null>(null);
+  const [cam, setCam] = useState(1);
+  const [airborne, setAirborne] = useState(false);
+  useEffect(() => {
+    const fit = () => {
+      const h = box.current?.clientHeight ?? 0;
+      if (h) setCam(Math.max(1, Math.min(RIG_CAM_MAX, (window.innerHeight * RIG_CAM_STAND) / (h * RIG_BODY))));
+    };
+    fit();
+    const seen = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(fit);
+    if (seen && box.current) seen.observe(box.current);
+    window.addEventListener('resize', fit);
+    return () => { seen?.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -241,13 +277,17 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     let frame = 0;
     let vfc = 0;
     let live = true;
+    const air: number[] = [];
     const due = (now: number) => {
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
       // only once the rig is drawing: a fire queued before its first frame would play late
       while (rigDrawing.current && fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) {
-        if (now - RIG_FIRES[fired] <= RIG_LATE_S) rig.current?.fire('celebrate');
+        if (now - RIG_FIRES[fired] <= RIG_LATE_S) {
+          rig.current?.fire('celebrate');
+          air.push(window.setTimeout(() => setAirborne(true), RIG_AIR_MS[0]), window.setTimeout(() => setAirborne(false), RIG_AIR_MS[1]));
+        }
         fired += 1;
       }
     };
@@ -269,29 +309,41 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     frame = window.requestAnimationFrame(tick);
     return () => {
       live = false;
+      air.forEach((id) => window.clearTimeout(id));
       window.cancelAnimationFrame(frame);
       const v = video.current as Rvfc | null;
       if (v && vfc && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(vfc);
     };
   }, [still]);
 
-  // his hero pose, sized and placed as the live rig stands
+  // the rig drew its first frame: the jumps may fire from now on, and his opening plays at once if the first jump is far enough off
+  const onRigPlaying = useCallback(() => {
+    rigDrawing.current = true;
+    setRigLive(true);
+    if (RIG_FIRES[0] - (video.current?.currentTime ?? 0) >= RIG_HYPE_LEAD_S) rig.current?.fire('hype');
+  }, []);
+  // his hero pose, sized and placed as the live rig stands (both are drawn in his box)
   const stillImg = <FittyRigStill tier={tier} testId="fitty-victory-still" />;
   return (
     <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-rig" data-rig={still ? 'still' : rigLive ? 'live' : 'loading'}>
       {look.keyed && !still && <FittyLensFilter tier={tier} />}
-      {still ? stillImg : (
-        <>
-          {/* the sound: the owner's clip, playing unseen (opacity 0 keeps it laid out, so no WebView pauses it as off-screen) */}
-          <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-            onEnded={onEnded} onError={onFail} aria-hidden="true"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
-          <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
-            numbers={lens} onPlaying={() => { rigDrawing.current = true; setRigLive(true); }}
-            className="pointer-events-none absolute left-1/2"
-            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
-        </>
+      {/* the sound: the owner's clip, playing unseen (opacity 0 keeps it laid out, so no WebView pauses it as off-screen) */}
+      {!still && (
+        <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
+          onEnded={onEnded} onError={onFail} aria-hidden="true"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
       )}
+      <div ref={box} className="pointer-events-none absolute inset-0" data-testid="fitty-victory-box" data-cam={cam.toFixed(3)} data-airborne={airborne}>
+        <motion.div className="pointer-events-none absolute inset-0" style={{ originX: 0.5, originY: 1 - 40 / 780 }} initial={false}
+          animate={{ scale: airborne ? 1 : cam }} transition={airborne ? RIG_CAM_OUT : rigLive ? RIG_CAM_IN : { duration: 0 }}>
+          {still ? stillImg : (
+            <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
+              numbers={lens} onPlaying={onRigPlaying}
+              className="pointer-events-none absolute left-1/2"
+              style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+          )}
+        </motion.div>
+      </div>
     </div>
   );
 };
