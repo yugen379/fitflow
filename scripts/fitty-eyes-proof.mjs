@@ -431,18 +431,34 @@ const measure = async (f) => {
   let soles = null;
   for (let y = floorMax; y > 10 * P; y -= 1) if (rowLit(y, cx - 62, cx - 14) >= 3 || rowLit(y, cx + 14, cx + 62) >= 3) { soles = y / P; break; }
   // his raised arm: armour beside and above his head, on the viewer's right
-  let armUp = 0;
-  if (eyes.region) {
-    const y0 = Math.max(10 * P, Math.round((eyes.region.top - 52) * P)), y1 = Math.round((eyes.region.top - 12) * P);
-    for (let y = y0; y < y1; y += 2) armUp += rowLit(y, cx + 30, cx + 80) * 2 / P;
+  // The arm is a BODY measure: with the A3 video-size eyes a happy squint can fall under the lens-area floor, so the eye region is
+  // null while he stands in the hero pose (2026-12-15: 1650-1950 ms read "no eyes, arm 0" with the arm plainly up). Then the eye
+  // line is taken from his head instead: 35 px under the head top (A3 rest: 31-39 px, measured on the eye frames), centred on the
+  // head's lit span. CONTROL (section E): the head-based reading is taken on EVERY frame too (armHead), and must agree with the
+  // eye-based one wherever the eyes are found, and read the arm down (< 60) once he has dropped it (2550 ms on).
+  const armAt = (top, c) => { let n = 0; const y0 = Math.max(10 * P, Math.round((top - 52) * P)), y1 = Math.round((top - 12) * P); for (let y = y0; y < y1; y += 2) n += rowLit(y, c + 30, c + 80) * 2 / P; return n; };
+  let armHead = null;
+  if (headTop !== null) {
+    // the head's own span: the CONTIGUOUS lit run (1 px gaps allowed) through the head-top column, 10 px down (shards and aura
+    // pixels beside him are not part of it)
+    const y = Math.round((headTop + 10) * P);
+    let seed = null;
+    for (let d = 0; d <= 20 * P && seed === null; d += 1) { if (litAt(Math.round(cx * P) + d, y)) seed = Math.round(cx * P) + d; else if (litAt(Math.round(cx * P) - d, y)) seed = Math.round(cx * P) - d; }
+    if (seed !== null) {
+      let xa = seed, xb = seed;
+      while (xa > 1 && (litAt(xa - 1, y) || litAt(xa - 2, y))) xa -= 1;
+      while (xb < img.w - 2 && (litAt(xb + 1, y) || litAt(xb + 2, y))) xb += 1;
+      armHead = armAt(headTop + 35, (xa + xb) / 2 / P);
+    }
   }
+  const armUp = eyes.region ? armAt(eyes.region.top, cx) : (armHead ?? 0);
   // haze: dim green light (the aura, the core's bloom, the glow of the ribbons), summed over his part of the screen
   let haze = 0;
   for (let y = 10 * P; y < floorMax; y += 2) for (let x = 0; x < img.w; x += 2) {
     const i = (y * img.w + x) * 4; const r = img.d[i], g = img.d[i + 1], b = img.d[i + 2]; const l = lum(r, g, b);
     if (l >= 5 && l < 70 && g > r * 1.2 && g > b * 1.5) haze += l;
   }
-  return { t: f.t, eyes, lime: limeEyes(img, headTop, cx), headTop, soles, body: headTop !== null && soles !== null ? soles - headTop : null, armUp, haze: haze / 1e3, s: f.s };
+  return { t: f.t, eyes, lime: limeEyes(img, headTop, cx), headTop, soles, body: headTop !== null && soles !== null ? soles - headTop : null, armUp, armHead, eyed: !!eyes.region, haze: haze / 1e3, s: f.s };
 };
 
 /**
@@ -538,7 +554,7 @@ const analyse = async (run) => {
     holdMax: inHold.filter((m) => m.eyes.region).length ? Math.max(...inHold.filter((m) => m.eyes.region).map((m) => m.eyes.region.h)) : null,
     contrastMin: withEyes.length ? Math.min(...withEyes.map((m) => m.eyes.contrast)) : null,
     groundMax: withEyes.length ? Math.max(...withEyes.map((m) => m.eyes.groundLum)) : null,
-    canvasBottom, totalsTop, ctaTop, solesMax, hazeMean, eyeToTotals, eyeToCta, titleTop, hazeHold: inHold.length ? inHold.reduce((a, m) => a + m.haze / inHold.length, 0) : null,
+    floor, canvasBottom, totalsTop, ctaTop, solesMax, hazeMean, eyeToTotals, eyeToCta, titleTop, hazeHold: inHold.length ? inHold.reduce((a, m) => a + m.haze / inHold.length, 0) : null,
     kind: ms[0]?.s.kind ?? null, errors: run.errors,
   };
 };
@@ -597,6 +613,17 @@ const main = async () => {
   const wink = a.hero ? a.longest('wink', a.hero.from, a.hero.to) : null;
   check('the wink plays inside that hold, start to finish', !!wink && !!a.hero && wink.from >= a.hero.from + 50 && wink.to <= a.hero.to - 50 && wink.n >= MIN_SAMPLES,
     wink ? `wink ${r0(wink.from)}-${r0(wink.to)} ms, hold ${r0(a.hero.from)}-${r0(a.hero.to)} ms` : 'no wink in the hold');
+  {
+    // CONTROL for the head-based arm line (used only on frames where no eye is found): on the frames WITH eyes it must call the arm
+    // up or down exactly as the eye-based line does (on the floor, where the hold is read: in the air the eye blob can be a stray), and it must read the arm down once he drops it (2550 ms on)
+    const both = a.ms.filter((m) => m.t >= 1300 && m.eyed && m.armHead !== null && m.soles !== null && Math.abs(m.soles - a.floor) <= 4);
+    const disagree = both.filter((m) => (m.armUp >= 60) !== (m.armHead >= 60));
+    const late = a.ms.filter((m) => m.t >= 2550 && m.armHead !== null);
+    const lateUp = late.filter((m) => m.armHead >= 60);
+    check('CONTROL: the head-based arm line agrees with the eye-based one (up/down) on every frame with eyes, and reads the dropped arm as down',
+      both.length >= 10 && disagree.length <= 1 && late.length >= 4 && lateUp.length === 0,
+      `${both.length} frames compared, ${disagree.length} disagree${disagree.length ? ` (${disagree.map((m) => `${r0(m.t)} ms ${r0(m.armUp)}/${r0(m.armHead)}`).join(', ')})` : ''}; after 2550 ms ${late.length} frames, ${lateUp.length} read up`);
+  }
 
   // ── the confetti, on the real clock (its worker does not follow the stepped one) ──
   console.log(`\n${C.c}F. Particles${C.x}`);
