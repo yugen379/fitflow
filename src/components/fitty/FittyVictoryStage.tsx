@@ -5,8 +5,9 @@ import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { tierForStreak, tierSuitFilter } from './fittyTier';
+// The first-win jump's SOUND (his voice and the hits) is still the owner's clip; the picture is the one Fitty, the rig (2026-12-14).
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
-import victoryStill from '../../assets/fitty/video/fitty-victory-end.webp';
+import { FittyLensFilter, FittyRigStill, rigLook, warmRigStills } from './FittyRigLook';
 import { BurstClip } from './BurstClip';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
@@ -14,7 +15,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { warmRive } from './celebrate/rive/RiveAsset';
+import { RiveAsset, warmRive, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -52,13 +53,18 @@ const QUICK_MS = 900;
 const SUMMARY_SETTLE_MS = 800;
 
 /**
- * Vibration cues, in seconds of the clip: crouch, launch, burst at the top, landing slam, fist.
- * The clip is the owner's own video, untouched and played at 1x (owner, 2026-12-12: "I want
- * it to be the normal speed"); these are its own timings.
+ * The rig's jumps on the first-win screen, in seconds of the clip's sound: he fires `celebrate` so that his two landings
+ * (1015 ms after each fire, WinScreens MASCOT_LAND_MS) fall on the clip's two slams (2.2 s and 4.6 s).
+ */
+const RIG_FIRES = [1.2, 3.6] as const;
+/**
+ * Vibration cues, in seconds of the clip's sound, on the rig's beats for each fire (RIG_FIRES): the crouch, the launch (+380 ms), the
+ * landing (+1015 ms) and the hero landing (+1615 ms); and the clip's last light hit (8.4 s).
  */
 const CUES: ReadonlyArray<readonly [number, 'light' | 'medium' | 'heavy']> = [
-  [0.6, 'light'], [0.85, 'light'], [1.2, 'heavy'], [1.45, 'medium'], [2.2, 'heavy'], [2.4, 'heavy'],
-  [2.8, 'medium'], [4.6, 'heavy'], [4.8, 'heavy'], [5.2, 'medium'], [8.4, 'light'],
+  [1.2, 'light'], [1.58, 'heavy'], [2.215, 'heavy'], [2.815, 'medium'],
+  [3.6, 'light'], [3.98, 'heavy'], [4.615, 'heavy'], [5.215, 'medium'],
+  [8.4, 'light'],
 ];
 
 // Owner spec (2026-12-13), per activity: summary, that activity's streak (first of
@@ -139,7 +145,7 @@ export const warmVictoryMedia = (): void => {
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
-  void fetch(victoryStill).catch(() => {});
+  warmRigStills();
   void fetch(champVoice).catch(() => {});
 };
 
@@ -159,11 +165,22 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
   }
 };
 
-/** The jump itself, with the owner's video and its own sound. Reduced motion, or a video that cannot play, shows the final pose. */
+/**
+ * The jump itself. The picture is the ONE Fitty, the rig built from the owner's part sheet (fitty_rig.riv, the same
+ * character as the summary): owner, 2026-12-14, "all fitty characters must be the same". The owner's clip
+ * (fitty-victory-v3.mp4) is kept for its SOUND only: its <video> still plays, unseen, so his voice, the sound toggle,
+ * the one-voice channel (speakThrough), the end of the screen (onEnded) and the failure path (onFail) are unchanged.
+ * The rig jumps twice, on the clip's two slams (RIG_FIRES), and the buzzes follow the sound's clock, as before.
+ * Reduced motion, a later win of the day (the quick hit) or a rig that cannot load show his hero pose as a still,
+ * rendered from the rig (scripts/fitty-rig-stills.mjs). The tier colour is the rig's lens filter (FittyRigLook).
+ */
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean; onVoiced: () => void }> = ({ streak, onEnded, still, onFail, sound, onVoiced }) => {
-  const filter = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
-  const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover', filter };
+  const tier = tierForStreak(streak);
+  const look = rigLook(tier);
+  const lens = useMemo(() => ({ lens: look.keyed ? 1 : 0 }), [look.keyed]);
   const video = useRef<HTMLVideoElement | null>(null);
+  const rig = useRef<RiveAssetHandle | null>(null);
+  const [rigLive, setRigLive] = useState(false);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -171,13 +188,12 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    // A cleanup that ran before (React's dev double-run) unloaded the element:
-    // put the clip back instead of falling to the still.
+    // A cleanup that ran before (React's dev double-run) unloaded the element: put the clip back.
     if (!v.getAttribute('src')) {
       v.muted = !soundOn.current;
       v.src = victorySrc;
     }
-    // Always the real speed: the owner's video, frame for frame and word for word.
+    // Always the real speed: the owner's sound, word for word.
     v.defaultPlaybackRate = 1;
     v.playbackRate = 1;
     // His voice is the one voice while it plays: anything else speaking stops.
@@ -194,33 +210,41 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the footage frame by frame, so each buzz lands with the picture.
+  // Follow the sound's clock: each buzz and each jump lands with it.
   useEffect(() => {
     if (still) return;
     let next = 0;
+    let fired = 0;
     let frame = 0;
     const tick = () => {
       const now = video.current?.currentTime ?? 0;
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
+      while (fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) { rig.current?.fire('celebrate'); fired += 1; }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
   }, [still]);
 
+  // his hero pose, sized and placed as the live rig stands
+  const stillImg = <FittyRigStill tier={tier} testId="fitty-victory-still" />;
   return (
-    <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }}>
-      {still ? (
-        <img src={victoryStill} alt="" style={style} data-testid="fitty-victory-still" />
-      ) : (
-        <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-          onEnded={onEnded} onError={onFail}
-          style={style} data-testid="fitty-victory-video" />
+    <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-rig" data-rig={still ? 'still' : rigLive ? 'live' : 'loading'}>
+      {look.keyed && !still && <FittyLensFilter tier={tier} />}
+      {still ? stillImg : (
+        <>
+          {/* the sound: the owner's clip, playing unseen (opacity 0 keeps it laid out, so no WebView pauses it as off-screen) */}
+          <video ref={video} src={victorySrc} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
+            onEnded={onEnded} onError={onFail} aria-hidden="true"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
+          <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
+            numbers={lens} onPlaying={() => setRigLive(true)}
+            className="pointer-events-none absolute left-1/2"
+            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+        </>
       )}
-      {/* melts the footage's edges into the black screen */}
-      <div className="absolute inset-0" style={{ boxShadow: 'inset 0 0 28px 14px #000' }} />
     </div>
   );
 };

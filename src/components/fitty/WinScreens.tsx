@@ -7,9 +7,8 @@ import { t } from '../../i18n/i18n';
 import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
-import { FittyVideo } from './FittyVideo';
 import { tierForStreak, tierRigFilterSteps } from './fittyTier';
-import { FittyLensFilter, lensFilterId } from './FittyRigLook';
+import { FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId } from './FittyRigLook';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -115,8 +114,9 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
         </motion.p>
       )}
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
-        <div style={{ width: 'min(86vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
-          <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />
+        {/* the ONE Fitty (the rig), jumping as the screen opens; his box is the rig's canvas shape, as tall as the room allows */}
+        <div className="relative h-full" style={{ maxHeight: 'min(52dvh, 440px)', minHeight: 200, aspectRatio: '480 / 780' }}>
+          <FittyRigFigure tier={tierForStreak(streak)} testId="win-stats-fitty" />
         </div>
       </motion.div>
       <motion.h2 {...squash(calm, 0.14)}
@@ -469,11 +469,17 @@ const DRAWN_BEATS: MascotBeats = { hop: 1100, hero: 1365, hold: 1290 };
  * the screen: it stands him at MASCOT_STAND of the screen's height, never more than MASCOT_CAM_MAX
  * and never less than MASCOT_CAM_MIN: since his head grew for the bigger eyes (r10) he is 440 units
  * tall, which a tall phone would show at 40%, so there the camera sits a little further out instead
- * (360 x 790: 37%; 412 x 915: 37%). Codex's band is 32-38%, his breathing included.
+ * (360 x 790: 37%; 412 x 915: 37%). Codex's band was 32-38%, his breathing included.
+ * Owner (2026-12-14): "make him bigger, he is too small". He is the hero of the screen now, as the mascot is on
+ * Duolingo's lesson-complete screen (a large character over the title, three stat cards and one CONTINUE): standing,
+ * he fills 47% of the screen's height (band 45-50%, proof:eyes), still pushed in about his feet, so the title and the
+ * cards below him do not move, and the camera still eases out to the full canvas for the jump.
  */
-const MASCOT_STAND = 0.368;
-const MASCOT_CAM_MAX = 1.12;
+const MASCOT_STAND = 0.47;
+const MASCOT_CAM_MAX = 1.5;
 const MASCOT_CAM_MIN = 0.8;
+/** His soles stand this far (CSS px) above the bottom of his box, so 24 px or more stay clear between them and the title (proof:eyes). */
+const MASCOT_LIFT = 30;
 /** His standing height as a share of his canvas's height (440 of the 780 units it shows). */
 const MASCOT_BODY = 440 / 780;
 /**
@@ -539,9 +545,11 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   }, []);
   // the camera: in on him while he is on the ground, out for the jump
   const [airborne, setAirborne] = useState(false);
-  const art = useRiveArt(!RIVE_SCREENS.summary);
+  // no app-drawn stand-in (its layers are the old ribbon character): reduced motion and a failed load show the rig's still
+  const art = useRiveArt(!RIVE_SCREENS.summary, false);
   const box = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState(1);
+  const [feet, setFeet] = useState(0.955);
   // The camera eases only for the jump (out) and from then on (the landing, back in). A re-fit before it (his box shrinks as the
   // title and the cards arrive) is applied at once: eased, it showed him 2-3 points too tall for half a second.
   const [jumped, setJumped] = useState(false);
@@ -550,7 +558,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       const h = box.current?.clientHeight ?? 0;
       if (!h) return;
       // his canvas, as the style below sizes it
-      const canvas = Math.min(h * 1.03 - 12, window.innerWidth * 1.6);
+      const canvas = Math.min(h * 1.03 - 12 - MASCOT_LIFT, window.innerWidth * 1.6);
+      // the camera pushes in about his soles (the floor is 40 of the 780 units up the canvas), so they stay put
+      setFeet(Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * (40 / 780)) / h));
       setCam(Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
     };
     fit();
@@ -608,8 +618,8 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   if (art.mode === 'fallback') {
     return (
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
-        <div style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
-          <FittyVideo charge="full" tier={tier} theme="dark" react={kind === 'meal' ? 'point' : 'punch'} reactKey={1} interactive={false} className="w-full h-full" />
+        <div className="relative h-full" style={{ maxHeight: 'min(60dvh, 520px)', aspectRatio: '480 / 780' }} data-testid="win-summary-fitty" data-art="fallback" data-kind={kind}>
+          <FittyRigStill tier={tier} testId="win-summary-fitty-still" />
         </div>
       </motion.div>
     );
@@ -625,11 +635,11 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       {keyed && <FittyLensFilter tier={tier} />}
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
-        style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
+        style={{ originX: 0.5, originY: feet }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
         <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
           numbers={rigNumbers}
           className="pointer-events-none absolute left-1/2" alignBottom
-          style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
       </motion.div>
     </motion.div>
   );

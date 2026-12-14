@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useMemo, useRef } from 'react';
+import heroStill from '../../assets/fitty/rig/hero.webp';
+import heroStillKey from '../../assets/fitty/rig/hero-key.webp';
+import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { RIG_LENS_LIGHT, tierRigFilterSteps, type FittyTier } from './fittyTier';
 
 /**
@@ -40,3 +43,48 @@ export const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
     </svg>
   );
 };
+
+/**
+ * The ONE Fitty as a picture: his hero pose rendered from the rig (scripts/fitty-rig-stills.mjs), in the tier's look.
+ * Laid out in a box shaped like the rig's canvas (aspect 480 / 780, bottom-aligned), where the live rig stands: the
+ * still is 534 of the canvas's 780 units high and his soles are 34 units up.
+ */
+export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ tier, testId = 'fitty-rig-still' }) => {
+  const look = rigLook(tier);
+  return (
+    <>
+      {look.keyed && <FittyLensFilter tier={tier} />}
+      <img src={look.keyed ? heroStillKey : heroStill} alt="" data-testid={testId}
+        style={{ position: 'absolute', left: '50%', bottom: '4.4%', height: '68.5%', transform: 'translateX(-50%)', filter: look.filter }} />
+    </>
+  );
+};
+
+/**
+ * The ONE Fitty, live: the rig (fitty_rig.riv) in the tier's look, jumping (`celebrate`) once as he appears. Reduced
+ * motion, or a rig that cannot load, shows FittyRigStill. Fill a box whose height sets his size (the canvas is
+ * bottom-aligned, 480 / 780: standing, he is 440 / 780 of the box's height).
+ */
+export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; testId?: string }> = ({ tier, celebrate = true, testId = 'fitty-rig' }) => {
+  const look = rigLook(tier);
+  const art = useRiveArt(false, false);
+  const rig = useRef<RiveAssetHandle | null>(null);
+  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0 }), [look.keyed]);
+  const still = <FittyRigStill tier={tier} testId={`${testId}-still`} />;
+  return (
+    <div className="pointer-events-none absolute inset-0" data-testid={testId} data-art={art.mode} data-tier={tier}>
+      {art.mode === 'fallback' ? still : (
+        <>
+          {look.keyed && <FittyLensFilter tier={tier} />}
+          <RiveAsset ref={rig} name="fitty_rig" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+            onPlaying={() => { art.props.onPlaying?.(); if (celebrate) rig.current?.fire('celebrate'); }}
+            className="pointer-events-none absolute left-1/2"
+            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+        </>
+      )}
+    </div>
+  );
+};
+
+/** Fetches the rig's stills ahead of a win (web only; warmVictoryMedia decides when). */
+export const warmRigStills = (): void => { for (const src of [heroStill, heroStillKey]) void fetch(src).catch(() => {}); };
