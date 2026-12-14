@@ -142,7 +142,8 @@ export interface RivePlayerProps {
 // Once the player chunk is in (warmRive), a mount renders it directly: React.lazy would
 // still suspend once and hold the canvas back ~300 ms behind its Suspense fallback.
 let playerNow: (typeof import('./RivePlayer'))['default'] | null = null;
-const loadPlayer = () => import('./RivePlayer').then((m) => { playerNow = m.default; return m; });
+let playerMod: typeof import('./RivePlayer') | null = null;
+const loadPlayer = () => import('./RivePlayer').then((m) => { playerNow = m.default; playerMod = m; return m; });
 const RivePlayer = lazy(loadPlayer);
 
 // One fetch per file per session, shared by every mount.
@@ -245,6 +246,8 @@ const scheduleGpuWarm = (): void => {
 export const holdRiveWarm = (): (() => void) => {
   warmHolds += 1;
   if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
+  // a warm already playing (in the page, at 1% opacity) ends now: it never shares frames with a celebration
+  playerMod?.stopGpuWarm();
   return () => { warmHolds = Math.max(0, warmHolds - 1); scheduleGpuWarm(); };
 };
 
