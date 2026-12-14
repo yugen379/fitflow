@@ -125,7 +125,8 @@ const CONTROLS = {
   fittyStill: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: "import { FittyRigFigure } from '../FittyRigLook';", to: "import { FittyRigFigure, FittyRigStill } from '../FittyRigLook';" },
     { file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<FittyRigFigure tier={tierForStreak(master)} testId="grand-lockup-fitty" />', to: '<div data-testid="grand-lockup-fitty" data-tier={tierForStreak(master)} data-art="still" className="absolute inset-0"><FittyRigStill tier={tierForStreak(master)} /></div>' }],
   // the crown taken out of the lockup: the eyes check must PASS without it (so its FAIL on the real lockup is the crown, not the measure)
-  crownOff: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<BadgeCrest kind="trifecta" streak={master} size={170}', to: '<BadgeCrest kind="trifecta" streak={master} size={0}' }],
+  // the crown put back where it was before the owner's fix (2026-12-14): 170 px, on his face
+  crownFace: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'const CROWN_PX = 110;', to: 'const CROWN_PX = 170;' }, { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'const CROWN_AT_Y = -4;', to: 'const CROWN_AT_Y = 140;' }],
   fittyTier: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<FittyRigFigure tier={tierForStreak(master)} testId="grand-lockup-fitty" />', to: '<FittyRigFigure tier={tierForStreak(1)} testId="grand-lockup-fitty" />' }],
   double: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '  const leave = useCallback(() => {\n    if (leaving) return;\n', to: '  const leave = useCallback(() => {\n' }],
   // the fix (below) taken back out: a reload replays the chest with what the server answers now
@@ -700,9 +701,9 @@ try {
       check('controls', 'CONTROL: Fitty on the day-1 tier FAILS the tier check', r.gp.fitty.some((f) => f.tier !== TIER), [...new Set(r.gp.fitty.map((f) => f.tier))].join(','));
     }
     {
-      const r = await fullRun({ controls: ['meter', 'crownOff'] });
-      const ecOff = eyesClear(r.gp); const ecOn = res.main?.eyes;
-      check('controls', 'CONTROL: the eyes check discriminates: with the crown taken out it PASSES (eyes found, never covered), with the real crown it FAILS', r.applied && ecOff.ok && (ecOn ? !ecOn.ok : true), `crown out: ${ecOff.txt}; real crown: ${ecOn ? ecOn.txt : 'main run not in this invocation'}`);
+      const r = await fullRun({ controls: ['meter', 'crownFace'] });
+      const ecFace = eyesClear(r.gp);
+      check('controls', 'CONTROL: the 170 px crown put back over his face FAILS the eyes-unobscured check', r.applied && !ecFace.ok, `${r.applied ? 'applied' : 'NOT APPLIED'}; ${ecFace.txt}`);
       const m1 = num(lastVal(r.gp, 'G:chest|grand:meter'));
       check('controls', 'CONTROL: the meter counted from points - chest - bonus (as before the fix) FAILS the single-source check', r.applied && m1 !== r.srv.points, `${r.applied ? 'applied' : 'NOT APPLIED'}; meter lands on ${m1}, server points ${r.srv.points}`);
     }
