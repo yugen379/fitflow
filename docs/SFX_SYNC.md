@@ -98,6 +98,17 @@ already passes alone.
 
 From the committed run (npm run proof:sfxsync, 426/426, 2 days, PROOF_PORT 5320).
 
+**The tally is not a fixed number (Codex r12-r15 "422/422 vs 426/426", reconciled 2026-12-15).** The checks this proof
+prints are made from the beats it measured (one check per beat, per cue file and per haptic) plus fixed checks and
+controls, so the total moves whenever the celebration code or the proof changes: 424/424 at 6a06778, 426/426 at
+fde32d5 (this table; the commit added a control), and the 422/422 in codex-r12/measurements.md was an agent run at
+a9f3fd5, 21 commits later, with 16 celebration files and the proof itself changed. Neither number was wrong; they were
+two different HEADs quoted side by side. Since 2026-12-15 the proof (a) FAILS if its days measured different beat
+inventories (so one run can never shrink its own tally silently; control: a day missing one beat is caught) and
+(b) prints `tally source: proof <sha1 of the script>, N beats / S sound cues / H haptic cues` next to the total and
+in this table's header, so any N/N quoted is tied to one proof version and one beat inventory. This table was not
+regenerated on 2026-12-15: the machine was too loaded (other agents' proofs) for a day to pass the pacing gate.
+
 Measured 2026-12-14, 2 day(s). Visual and cue ms: from the screen's start, day 1 (the cue: when its hit is heard, or the tap fires). Delta: cue - visual, the worst of the days.
 
 | Beat | Visual ms | Cue ms | Delta | File | Peak (as played) | Tail (as played) |
