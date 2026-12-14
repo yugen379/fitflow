@@ -217,7 +217,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the footage frame by frame (it carries the sound): each buzz and each jump lands with it, so each buzz lands with the picture: on the frame presented at its
+  // Follow the footage frame by frame (it carries the sound): each buzz and each rig jump lands on the frame presented at its
   // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
   // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
   // (proof:sfxsync). Where that callback is missing, the clock read every frame.

@@ -493,8 +493,10 @@ const r1 = (n) => (n === null || n === undefined || Number.isNaN(n) ? 'none' : (
 const analyse = async (run) => {
   const ms = [];
   for (const f of run.frames) ms.push(await measure(f));
-  // his scale, from the first frame (he stands at rest, both lenses open, before celebrate fires)
-  const r0 = ms[0]?.eyes;
+  // his scale, from the first frame where he stands at rest with both lenses open: frame 0, unless an idle blink
+  // happened to fall on the fire (then the next open-eyed frame in the first 300 ms, before the hop changes his eyes)
+  const restAt = ms.find((m) => m.t <= 300 && m.eyes.L && m.eyes.R) ?? ms[0];
+  const r0 = restAt?.eyes;
   const k = r0?.L && r0?.R && r0.region.h >= 12 ? r0.region.h / REST_REF : 1;
   for (const m of ms) m.mood = moodOf(m.eyes, k);
   const gaps = ms.slice(1).map((m, i) => m.t - ms[i].t);
@@ -528,7 +530,7 @@ const analyse = async (run) => {
   const titleTop = Math.min(...ms.filter((m) => m.s.title).map((m) => m.s.title.top));
   return {
     ms, gaps, bodyPct, standingPx: standing.map((m) => m.body), hero, moods, longest, withEyes, lit,
-    rest: ms[0]?.eyes.region?.h ?? null,
+    rest: restAt?.eyes.region?.h ?? null,
     openMin: openFrames.length ? Math.min(...openFrames.map((m) => m.eyes.region.h)) : null,
     holdMax: inHold.filter((m) => m.eyes.region).length ? Math.max(...inHold.filter((m) => m.eyes.region).map((m) => m.eyes.region.h)) : null,
     contrastMin: withEyes.length ? Math.min(...withEyes.map((m) => m.eyes.contrast)) : null,
