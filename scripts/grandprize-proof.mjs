@@ -124,6 +124,8 @@ const CONTROLS = {
   contrast: [{ file: /celebrate[\\/]GrandChest\.tsx$/, from: "const MUTED = 'rgba(255,255,255,0.6)';", to: "const MUTED = 'rgba(255,255,255,0.3)';" }],
   fittyStill: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: "import { FittyRigFigure } from '../FittyRigLook';", to: "import { FittyRigFigure, FittyRigStill } from '../FittyRigLook';" },
     { file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<FittyRigFigure tier={tierForStreak(master)} testId="grand-lockup-fitty" />', to: '<div data-testid="grand-lockup-fitty" data-tier={tierForStreak(master)} data-art="still" className="absolute inset-0"><FittyRigStill tier={tierForStreak(master)} /></div>' }],
+  // the crown taken out of the lockup: the eyes check must PASS without it (so its FAIL on the real lockup is the crown, not the measure)
+  crownOff: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<BadgeCrest kind="trifecta" streak={master} size={170}', to: '<BadgeCrest kind="trifecta" streak={master} size={0}' }],
   fittyTier: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '<FittyRigFigure tier={tierForStreak(master)} testId="grand-lockup-fitty" />', to: '<FittyRigFigure tier={tierForStreak(1)} testId="grand-lockup-fitty" />' }],
   double: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '  const leave = useCallback(() => {\n    if (leaving) return;\n', to: '  const leave = useCallback(() => {\n' }],
   // the fix (below) taken back out: a reload replays the chest with what the server answers now
@@ -248,6 +250,34 @@ const INSTRUMENT = () => {
           for (let i = 0; i < d.length; i += 4) { h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; if (d[i + 3] > 20) ink += 1; }
           hash = `${h}:${ink}`;
         } catch { hash = 'tainted'; }
+      }
+      // The eyes ON SCREEN: the lenses are drawn in the rig's key colour (pure blue, RIG_LENS_KEY; the CSS tier filter
+      // recolours them later, drawImage reads them before it), so the eye region is found in the canvas's own pixels and
+      // mapped to the screen; then every element painted over Fitty (the crown, the three badges) that is visible
+      // (opacity > 0.1) is intersected with it. covered = the largest share of the eye region under one of them.
+      if (cv && cv.width) {
+        try {
+          const cr = cv.getBoundingClientRect();
+          const w = Math.max(1, Math.round(cr.width)); const h = Math.max(1, Math.round(cr.height));
+          const o2 = (G._ec ||= document.createElement('canvas')); o2.width = w; o2.height = h;
+          const g2 = o2.getContext('2d', { willReadFrequently: true }); g2.clearRect(0, 0, w, h); g2.drawImage(cv, 0, 0, w, h);
+          const d2 = g2.getImageData(0, 0, w, h).data;
+          let x0 = Infinity; let y0 = Infinity; let x1 = -1; let y1 = -1; let n = 0;
+          for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { const i = (y * w + x) * 4; if (d2[i + 3] > 100 && d2[i + 2] > 170 && d2[i] < 90 && d2[i + 1] < 90) { n += 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+          let eye = null; let cover = 0; let by = '';
+          if (n >= 6) {
+            eye = { l: cr.left + x0, t: cr.top + y0, r: cr.left + x1 + 1, b: cr.top + y1 + 1 };
+            const area = (eye.r - eye.l) * (eye.b - eye.t);
+            document.querySelectorAll('[data-testid="grand-crown"], [data-testid="grand-lockup-workout"], [data-testid="grand-lockup-steps"], [data-testid="grand-lockup-meal"]').forEach((el) => {
+              if (opacityOf(el) <= 0.1) return;
+              const q = el.getBoundingClientRect();
+              const ix = Math.max(0, Math.min(eye.r, q.right) - Math.max(eye.l, q.left)); const iy = Math.max(0, Math.min(eye.b, q.bottom) - Math.max(eye.t, q.top));
+              const c = (ix * iy) / area;
+              if (c > cover) { cover = c; by = el.getAttribute('data-testid'); }
+            });
+          }
+          (G.eyes ||= []).push({ t: Math.round(now), n, eye: eye && Object.fromEntries(Object.entries(eye).map(([k, v]) => [k, Math.round(v)])), cover: Math.round(cover * 100) / 100, by, op: Math.round(opacityOf(f) * 100) / 100, crown: (() => { const c = document.querySelector('[data-testid="grand-crown"]'); if (!c) return null; const q = c.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; })() });
+        } catch { (G.eyes ||= []).push({ t: Math.round(now), n: -1 }); }
       }
       const img = f.querySelector('img');
       const r = f.getBoundingClientRect();
@@ -390,7 +420,7 @@ try {
   if (on('main')) {
     section('MAIN RUN, 360 x 790: three missions, the Grand Finale played as a reader plays it, the Perfect Day home');
     const r = await fullRun({});
-    res.main = { gp: { ...r.gp, fitty: r.gp.fitty.slice(0, 80) }, steps: gSteps(r.pace), srv: r.srv, taps: r.taps, home: r.home, cta: ctaRows(r.pace), settle: tapSettle(r.pace) };
+    res.main = { gp: { ...r.gp, fitty: r.gp.fitty.slice(0, 80), eyes: r.gp.eyes }, steps: gSteps(r.pace), srv: r.srv, taps: r.taps, home: r.home, cta: ctaRows(r.pace), settle: tapSettle(r.pace) };
     const steps = gSteps(r.pace);
     section('1) Reachability and integrity');
     check('1 integrity', 'the day ran with no page error', r.errors.length === 0 && !r.err, r.errors[0] || r.err?.message || '');
@@ -421,7 +451,7 @@ try {
     const ig = intrG(r.gp);
     check('2 choreography', 'no particle within 24 px of a number or its label, on any frame of the finale', ig.length === 0, ig.map(([k, v]) => `${k} ${v.worst}px by ${v.src}`).join(' ; ') || `closest: ${Object.entries(r.gp.closest).filter(([k]) => k.startsWith('G:')).sort((x, y) => x[1].gap - y[1].gap).slice(0, 3).map(([k, v]) => `${k} ${v.gap}px`).join(', ')}`);
     const cr = ctaRows(r.pace);
-    check('2 choreography', 'the button is usable within 2000 ms on every beat', cr.length === 4 && cr.every((x) => x.ctaMs !== null && x.ctaMs <= 2000), cr.map((x) => `${x.step} ${x.ctaMs} ms`).join(', '));
+    check('2 choreography', 'the button is usable within 1900 ms on every beat', cr.length === 4 && cr.every((x) => x.ctaMs !== null && x.ctaMs <= 1900), cr.map((x) => `${x.step} ${x.ctaMs} ms`).join(', '));
     const st = tapSettle(r.pace);
     check('2 choreography', 'every tap on the button is answered within 250 ms', st.length >= 2 && st.every((x) => x.settleMs !== null && x.settleMs >= 0 && x.settleMs <= 250), st.map((x) => `${x.step} "${x.text}" ${x.settleMs} ms`).join(', '));
     const g0 = r.pace.steps.find((s) => s.step === 'G:lockup'); const hm = r.pace.steps.find((s) => s.step === 'perfect-home' && g0 && s.start > g0.start);
@@ -445,6 +475,9 @@ try {
     res.main.fittyUpMs = fFirst ? fFirst.t - fs[0].t : null;
     check('4 fitty', 'it is the one rig (fitty_rig, its live Rive canvas) from 400 ms in (as the finale fades in), never a still', fUp.length > 5 && fUp.every((f) => f.canvas && f.art === 'rive'), `rig up ${res.main.fittyUpMs} ms after the lockup starts; ${[...new Set(fUp.map((f) => `${f.art}/${f.canvas ? 'canvas' : f.img ? 'img' : '?'}`))].join(', ')}`);
     check('4 fitty', `its tier colour matches the ${STREAK}-day streak (${TIER}), and its lenses filter (the eyes) is mounted for it`, fs.length > 0 && fs.every((f) => f.tier === TIER) && fs.every((f) => f.lens), [...new Set(fs.map((f) => `${f.tier} lens ${f.lens}`))].join(', '));
+    const ec = eyesClear(r.gp);
+    res.main.eyes = ec;
+    check('4 fitty', 'his eyes are on screen for the whole beat: the lens region is found in his own pixels on every sample, and the crown and badges never cover any of it', ec.ok, ec.txt);
     const still = maxStill(fs);
     check('4 fitty', 'it moves: never still for more than 1 s while it is up (its canvas pixels, every 100 ms)', still.measured && still.max <= 1000, still.txt);
     section('1) mute');
@@ -633,7 +666,7 @@ try {
     const shifts = Object.entries(r.gp.cta).filter(([s]) => s.startsWith('G:'));
     const tt = judgeTotals(r.gp); const ig = intrG(r.gp); const cr = ctaRows(r.pace);
     check('3 motion', '390 x 844: every beat once, no text off screen, small text >= 4.5:1, the button still in layout', JSON.stringify(gSteps(r.pace)) === JSON.stringify(STEPS) && off.length === 0 && low.length === 0 && shifts.every(([, c]) => c.max - c.min <= 1), `${gSteps(r.pace).join('>')}; off ${off.length}; low ${low.map(([k, v]) => `${k} ${v.ratio}`).join(',')}; shift ${shifts.map(([s, c]) => `${s} ${c.max - c.min}`).join(',')}`);
-    check('2 choreography', '390 x 844: one total at a time, 24 px clear, button by 2000 ms', tt.ok && ig.length === 0 && cr.every((x) => x.ctaMs !== null && x.ctaMs <= 2000), `${tt.txt}; ${ig.length} intrusions; ${cr.map((x) => `${x.step} ${x.ctaMs}`).join(', ')}`);
+    check('2 choreography', '390 x 844: one total at a time, 24 px clear, button by 1900 ms', tt.ok && ig.length === 0 && cr.every((x) => x.ctaMs !== null && x.ctaMs <= 1900), `${tt.txt}; ${ig.length} intrusions; ${cr.map((x) => `${x.step} ${x.ctaMs}`).join(', ')}`);
   }
 
   // ══ the controls of checks 2, 3 and 4 ══
@@ -667,7 +700,9 @@ try {
       check('controls', 'CONTROL: Fitty on the day-1 tier FAILS the tier check', r.gp.fitty.some((f) => f.tier !== TIER), [...new Set(r.gp.fitty.map((f) => f.tier))].join(','));
     }
     {
-      const r = await fullRun({ controls: ['meter'] });
+      const r = await fullRun({ controls: ['meter', 'crownOff'] });
+      const ecOff = eyesClear(r.gp); const ecOn = res.main?.eyes;
+      check('controls', 'CONTROL: the eyes check discriminates: with the crown taken out it PASSES (eyes found, never covered), with the real crown it FAILS', r.applied && ecOff.ok && (ecOn ? !ecOn.ok : true), `crown out: ${ecOff.txt}; real crown: ${ecOn ? ecOn.txt : 'main run not in this invocation'}`);
       const m1 = num(lastVal(r.gp, 'G:chest|grand:meter'));
       check('controls', 'CONTROL: the meter counted from points - chest - bonus (as before the fix) FAILS the single-source check', r.applied && m1 !== r.srv.points, `${r.applied ? 'applied' : 'NOT APPLIED'}; meter lands on ${m1}, server points ${r.srv.points}`);
     }
@@ -701,6 +736,21 @@ try {
 } catch (e) {
   console.error(e);
   code = 1;
+}
+
+/** The eyes on screen, from 400 ms in (the finale has faded in): found on (nearly) every sample, never covered. A sample
+ *  with no lens pixels is a blink (the rig closes its lids for ~150 ms): at most 15% of samples, never two in a row. */
+function eyesClear(gp) {
+  const e = (gp.eyes || []).filter((x) => x.t - (gp.eyes[0]?.t ?? 0) >= 400 && x.op > 0.5);
+  if (e.length < 5) return { ok: false, txt: `not measured: ${e.length} samples` };
+  const found = e.filter((x) => x.n >= 6);
+  let run = 0; let worstRun = 0; for (const x of e) { run = x.n >= 6 ? 0 : run + 1; worstRun = Math.max(worstRun, run); }
+  const covered = found.filter((x) => x.cover > 0);
+  const worst = covered.reduce((m, x) => (x.cover > m.cover ? x : m), { cover: 0 });
+  const t0 = gp.eyes[0].t;
+  const ok = found.length >= e.length * 0.85 && worstRun <= 1 && covered.length === 0;
+  const ex = found[Math.floor(found.length / 2)];
+  return { ok, covered: covered.length, samples: e.length, found: found.length, worst: worst.cover, txt: `${found.length}/${e.length} samples found the lenses (longest gap ${worstRun}); ${covered.length} covered${covered.length ? `, worst ${Math.round(worst.cover * 100)}% by ${worst.by} at ${worst.t - t0} ms, first at ${covered[0].t - t0} ms` : ''}; eye box e.g. ${ex ? JSON.stringify(ex.eye) : '-'}` };
 }
 
 function maxStill(fs) {
