@@ -62,11 +62,11 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
       : { duration: FLAME_ANTICIPATION_MS / 1000, times: [0, 0.3, 0.6, 1], ease: physOut };
   return (
     // z 0: its ring, sparks and embers stay behind the count and the line under it
-    <motion.div className="relative z-0" style={{ width: size, height: size, originY: 1 }} data-testid={`cat-flame-${kind}`} data-lit={lit}
+    <motion.div className="relative z-0" style={{ width: size, height: size, originY: 1, willChange: 'transform' }} data-testid={`cat-flame-${kind}`} data-lit={lit}
       initial={false} animate={body} transition={bodyT}>
       {/* it burns from the moment it has caught: a flicker that is seen inside a one-second beat
           (the tip leans and licks; it keeps going while the next beat comes in) */}
-      <motion.div style={{ originY: 1 }} data-testid="cat-flame-flicker"
+      <motion.div style={{ originY: 1, willChange: 'transform' }} data-testid="cat-flame-flicker"
         animate={lit && !calm ? { scaleY: [1, 1.08, 0.96, 1.05, 1], scaleX: [1, 0.96, 1.03, 0.98, 1], skewX: [0, -3, 2.5, -1.5, 0] } : { scaleX: 1, scaleY: 1, skewX: 0 }}
         transition={lit && !calm ? ambient(0.62, FLAME_IGNITE_MS / 1000) : { duration: 0 }}>
         {/* the cold flame, and the lit one fading in over it (opacity only: no repaint per frame) */}
@@ -92,7 +92,7 @@ export const CategoryFlame: React.FC<{ kind: CatKind; streak: number; lit: boole
       {lit && !calm && (
         <>
           {/* ignition: a ring and a spark burst at the catch, then embers rising while it burns */}
-          <motion.span className="pointer-events-none absolute inset-0 rounded-full" style={{ border: `3px solid ${c.bright}` }}
+          <motion.span className="pointer-events-none absolute inset-0 rounded-full" style={{ border: `3px solid ${c.bright}`, willChange: 'transform, opacity' }}
             initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 0.6, ease: physOut }} />
           {Array.from({ length: 10 }, (_, i) => {
             // an upward fan: nothing is thrown down toward the count

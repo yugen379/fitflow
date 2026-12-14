@@ -43,6 +43,7 @@ import {
   type ReactNode,
 } from 'react';
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
+import { isVictoryOpen } from '../../fittyVictory';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'badge_crest' | 'reward_chest';
 
@@ -52,6 +53,14 @@ export const RIVE_STATE_MACHINE: Record<RiveAssetName, string> = {
   fitty_rig: 'MascotSM',
   badge_crest: 'BadgeSM',
   reward_chest: 'ChestSM',
+};
+
+/** Whether the file opens with Rive's free-plan splash (fitty_rig is published on the paid plan: its first frame is artwork). */
+const RIVE_SPLASH: Record<RiveAssetName, boolean> = {
+  mascot_celebrate: true,
+  fitty_rig: false,
+  badge_crest: true,
+  reward_chest: true,
 };
 
 /**
@@ -121,6 +130,8 @@ export interface RivePlayerProps {
   style?: CSSProperties;
   ariaLabel?: string;
   alignBottom?: boolean;
+  /** False: the file has no free-plan splash, so its first frame is artwork (no canvas read-back). */
+  splash?: boolean;
   onReady: () => void;
   onPlaying: () => void;
   onFail: (reason: string) => void;
@@ -189,18 +200,72 @@ const SCREEN_FILE: Record<keyof typeof RIVE_SCREENS, RiveAssetName> = {
 
 const urlOf = (name: RiveAssetName): string => `${import.meta.env.BASE_URL}animations/${name}.riv`;
 
+// The one-time GPU warm (RivePlayer.warmGpu): run at idle, never while a celebration is up.
+let warmHolds = 0;
+let gpuWanted = false;
+let gpuDone = false;
+let gpuTask = 0;
+type Idle = { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+const idle = (cb: () => void): number => {
+  const w = window as unknown as Idle;
+  return w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 4000 }) : window.setTimeout(cb, 200);
+};
+const cancelIdle = (id: number): void => {
+  const w = window as unknown as Idle;
+  if (w.cancelIdleCallback) w.cancelIdleCallback(id); else window.clearTimeout(id);
+};
+
+const scheduleGpuWarm = (): void => {
+  if (gpuDone || gpuTask || warmHolds > 0 || !gpuWanted) return;
+  gpuTask = idle(() => {
+    gpuTask = 0;
+    // a celebration or another full-screen moment came up meanwhile: wait for the next quiet moment
+    if (gpuDone || warmHolds > 0 || isVictoryOpen() || document.visibilityState !== 'visible') return;
+    gpuDone = true;
+    const name = SCREEN_FILE.summary;
+    void Promise.all([loadRiv(urlOf(name)), loadPlayer()]).then(([buf, m]) => {
+      if (!buf) return;
+      // about the summary's canvas (bottom-aligned 480 x 780 artboard, up to 2x pixels), so the
+      // renderer's offscreen surface is made at the size it will draw at
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const h = Math.min(window.innerHeight * 0.62, window.innerWidth * 1.6) * ratio;
+      return m.warmGpu(buf, RIVE_STATE_MACHINE[name], (h * 480) / 780, h);
+    }).catch(() => {});
+  });
+};
+
+/**
+ * While a celebration is mounted the one-time GPU warm never runs (it would stall a frame
+ * of the celebration). Returns the release, for a useEffect cleanup.
+ */
+export const holdRiveWarm = (): (() => void) => {
+  warmHolds += 1;
+  if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
+  return () => { warmHolds = Math.max(0, warmHolds - 1); scheduleGpuWarm(); };
+};
+
 /**
  * Fetches the three .riv files, the player chunk and the Rive wasm before the first
  * celebration, so its first frame does not wait on the network. Safe to call often:
  * every part is fetched once per session.
+ *
+ * With `gpu` (the default; pass false where a celebration is about to start), it also pays
+ * the summary rig's one-time costs at the next idle moment: the .riv parse and image decode,
+ * and the runtime's WebGL2 renderer and shaders (one frame on a detached canvas, ~0.26 s of
+ * main thread once per session on the phone, instead of a frozen first frame of Fitty's jump).
  */
-export const warmRive = (): void => {
+export const warmRive = ({ gpu = true }: { gpu?: boolean } = {}): void => {
   // the drawn scenes (small lazy chunks): every screen can fall back on them
   warmDrawn();
   // no screen uses Rive: download nothing (no wasm, no files)
   if (!Object.values(RIVE_SCREENS).some(Boolean)) return;
   (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).forEach((k) => { if (RIVE_SCREENS[k]) void loadRiv(urlOf(SCREEN_FILE[k])); });
   void loadPlayer().then((m) => m.warmRuntime()).catch(() => {});
+  // reduced motion never plays Rive
+  if (gpu && RIVE_SCREENS.summary && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    gpuWanted = true;
+    scheduleGpuWarm();
+  }
 };
 
 /**
@@ -324,6 +389,7 @@ const RiveAssetImpl = (
             bools={bools}
             ariaLabel={ariaLabel}
             alignBottom={alignBottom}
+            splash={src === undefined ? RIVE_SPLASH[name] : true}
             style={{ width: '100%', height: '100%', opacity: status === 'loading' ? 0 : 1 }}
             onReady={() => {
               setStatus((st) => (st === 'loading' ? 'splash' : st));

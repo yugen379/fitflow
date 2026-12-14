@@ -232,7 +232,7 @@ export const XpFountain: React.FC<{
     const flightOf = (i: number): number => (routes.current[i] ? FLIGHT_ROUND : FLIGHT);
     const behind: Array<readonly [number, number, number]> = [];
     const front: Array<readonly [number, number, number]> = [];
-    const flying: Array<{ x: number; y: number; size: number; alpha: number }> = [];
+    const flying: Array<{ x: number; y: number; size: number; alpha: number; i?: number }> = [];
     let kick = 0;
     for (let i = 0; i < SWARM; i += 1) {
       const t = time - (FIRST_LAUNCH + i * LAUNCH_GAP);
@@ -269,7 +269,7 @@ export const XpFountain: React.FC<{
           };
           // on a route the ball is down to its small size before it reaches the edge
           const small = route ? 1.1 - 0.7 * Math.min(1, e / 0.3) : 1.1 - 0.55 * e;
-          flying.push({ ...p, size: r * small * (1 - k * 0.17), alpha: k ? 0.4 - k * 0.09 : 1 });
+          flying.push({ ...p, size: r * small * (1 - k * 0.17), alpha: k ? 0.4 - k * 0.09 : 1, ...(k ? {} : { i }) });
         }
         continue;
       }
@@ -309,7 +309,7 @@ export const XpFountain: React.FC<{
       const at = (src: string, x: number, y: number, rad: number, a = 1) => probe({ src, x: x + box.left, y: y + box.top, r: rad, a });
       behind.forEach(([x, y, size]) => at('fountain', x, y, size * SPRITE_EDGE));
       front.forEach(([x, y, size]) => at('fountain', x, y, size * SPRITE_EDGE));
-      flying.forEach(({ x, y, size, alpha }) => at('flight', x, y, size * SPRITE_EDGE, alpha));
+      flying.forEach(({ x, y, size, alpha, i }) => probe({ src: 'flight', x: x + box.left, y: y + box.top, r: size * SPRITE_EDGE, a: alpha, i }));
       if (0 < rise) at('hero', fx, heroY, big * (0.2 + 0.8 * back) * HERO_EDGE);
     }
     behind.forEach(([x, y, size]) => drawEnergySprite(ctx, x, y, size));

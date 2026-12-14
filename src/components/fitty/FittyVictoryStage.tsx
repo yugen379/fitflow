@@ -15,7 +15,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { RiveAsset, warmRive, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { holdRiveWarm, RiveAsset, warmRive, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -31,7 +31,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
-import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
+import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 
@@ -187,7 +187,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   const video = useRef<HTMLVideoElement | null>(null);
   const rig = useRef<RiveAssetHandle | null>(null);
   const [rigLive, setRigLive] = useState(false);
-  const live = useRef(false);
+  const rigDrawing = useRef(false);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -217,26 +217,49 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the sound's clock: each buzz and each jump lands with it.
+  // Follow the footage frame by frame (it carries the sound): each buzz and each jump lands with it, so each buzz lands with the picture: on the frame presented at its
+  // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
+  // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
+  // (proof:sfxsync). Where that callback is missing, the clock read every frame.
   useEffect(() => {
     if (still) return;
     let next = 0;
     let fired = 0;
     let frame = 0;
-    const tick = () => {
-      const now = video.current?.currentTime ?? 0;
+    let vfc = 0;
+    let live = true;
+    const due = (now: number) => {
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
       // only once the rig is drawing: a fire queued before its first frame would play late
-      while (live.current && fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) {
+      while (rigDrawing.current && fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) {
         if (now - RIG_FIRES[fired] <= RIG_LATE_S) rig.current?.fire('celebrate');
         fired += 1;
       }
+    };
+    type Rvfc = HTMLVideoElement & { requestVideoFrameCallback: (cb: (now: number, md: { mediaTime: number }) => void) => number; cancelVideoFrameCallback: (id: number) => void };
+    const onFrame = (_: number, md: { mediaTime: number }) => {
+      if (!live) return;
+      due(md.mediaTime);
+      const v = video.current as Rvfc | null;
+      if (v) vfc = v.requestVideoFrameCallback(onFrame);
+    };
+    const tick = () => {
+      if (!live) return;
+      const v = video.current;
+      const r = v as unknown as Partial<Rvfc> | null;
+      if (r && typeof r.requestVideoFrameCallback === 'function') { vfc = r.requestVideoFrameCallback(onFrame); return; }
+      due(v?.currentTime ?? 0);
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      live = false;
+      window.cancelAnimationFrame(frame);
+      const v = video.current as Rvfc | null;
+      if (v && vfc && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(vfc);
+    };
   }, [still]);
 
   // his hero pose, sized and placed as the live rig stands
@@ -251,7 +274,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
             onEnded={onEnded} onError={onFail} aria-hidden="true"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
           <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
-            numbers={lens} onPlaying={() => { live.current = true; setRigLive(true); }}
+            numbers={lens} onPlaying={() => { rigDrawing.current = true; setRigLive(true); }}
             className="pointer-events-none absolute left-1/2"
             style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
         </>
@@ -520,7 +543,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [step]);
   useBackHandler(true, onClose);
   // the three Rive files and the runtime, while the jump plays (the idle warm-up may not have run yet)
-  useEffect(() => { if (cat) warmRive(); }, [cat]);
+  // the files only: the one-time GPU warm never runs under a celebration (it would freeze a frame of it)
+  useEffect(() => holdRiveWarm(), []);
+  useEffect(() => { if (cat) warmRive({ gpu: false }); }, [cat]);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);
@@ -534,8 +559,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return !on;
     });
   };
-  // With no footage to follow, one buzz says the same thing.
-  useEffect(() => { if ((still || quick) && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  // With no footage to follow, one buzz says the same thing: on the burst's first frame (a quick win), at once when still.
+  useEffect(() => { if (still && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);
   // The jump moves on by itself; the reward screens wait for the user. The timer calls the latest `advance` through a
   // ref, so a parent that re-renders (a new onClose each time) never restarts it: with `advance` in the deps a busy Home
   // behind the stage kept pushing the clip's 200 ms / 14 s exit back, and the first win could sit on the clip (proof:reward).
@@ -626,7 +652,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
       setQuestOpenAt(Date.now());
-      window.setTimeout(() => { sfx.open(); }, QUEST_LID_SFX_MS);
+      // the lid's sound on the lid's own beat, and its heavy tap on the hit inside that sound (the tap was on the chest's clock; proof:sfxsync)
+      window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
     if (still || skipped) {
@@ -714,8 +741,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
-    // the lid goes 150ms in, after the shake (its buzz is on the chest's own clock)
-    window.setTimeout(() => { sfx.open(); }, 150);
+    // the lid goes 150ms in, after the shake: its sound and its heavy tap together
+    window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   // The beats that used to hold a Share button now move on by themselves, so Share stays on
@@ -792,7 +819,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
             {/* 30% dimmer than the clip's own light: his pose stays readable through the burst (Codex r8) */}
-            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
+            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} onShow={onQuickBurst} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}
