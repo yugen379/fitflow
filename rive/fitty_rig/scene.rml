@@ -115,7 +115,6 @@
                                                                 <GradientStop colorValue="FF2A2F27" position="0.7"/>
                                                                 <GradientStop colorValue="FF0A0D08" position="1"/>
                                                             </LinearGradient>
-                                                            <Feather strength="0.6" name="Soft"/>
                                                         </Stroke>
                                                     </Shape>
                                                     <!-- EyesAt and the Visor are both drawn at x1.1 (r11): the white core alone, without its tier-coloured rim, must be 24 CSS px high.
@@ -142,7 +141,7 @@
                                                                                 <StraightVertex x="-14.5" y="10" radius="8"/>
                                                                                 <StraightVertex x="-23" y="1" radius="5.5"/>
                                                                             </PointsPath>
-                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="3" name="Soft"/></Stroke>
+                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/></Stroke>
                                                                         </Shape>
                                                                         <Shape name="Recess">
                                                                             <PointsPath isClosed="true" name="Path">
@@ -160,7 +159,6 @@
                                                                                     <GradientStop colorValue="FF0C0F0A" position="0.7"/>
                                                                                     <GradientStop colorValue="FF050604" position="1"/>
                                                                                 </LinearGradient>
-                                                                                <Feather strength="1" name="Soft"/>
                                                                             </Stroke>
                                                                         </Shape>
                                                             </Node>
@@ -177,7 +175,7 @@
                                                                                 <StraightVertex x="-14.5" y="10" radius="8"/>
                                                                                 <StraightVertex x="-23" y="1" radius="5.5"/>
                                                                             </PointsPath>
-                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="3" name="Soft"/></Stroke>
+                                                                            <Stroke thickness="2.5" join="round" position="outside" blendModeValue="14" name="Spill"><SolidColor colorValue="FF4FD13A" name="Color"/></Stroke>
                                                                         </Shape>
                                                                         <Shape name="Recess">
                                                                             <PointsPath isClosed="true" name="Path">
@@ -195,7 +193,6 @@
                                                                                     <GradientStop colorValue="FF0C0F0A" position="0.7"/>
                                                                                     <GradientStop colorValue="FF050604" position="1"/>
                                                                                 </LinearGradient>
-                                                                                <Feather strength="1" name="Soft"/>
                                                                             </Stroke>
                                                                         </Shape>
                                                             </Node>
@@ -228,7 +225,7 @@
                                                                 </Shape>
                                                                 <Shape x="-6" y="-5" rotation="0.08" name="Glint" id="12:7">
                                                                     <Ellipse originX="0.5" originY="0.5" width="24" height="5" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:1"/><Feather strength="2" name="Soft"/></Fill>
+                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:1"/></Fill>
                                                                 </Shape>
                                                                 <Shape name="Lens" id="7:53">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -248,7 +245,7 @@
                                                                         </LinearGradient>
                                                                     </Fill>
                                                                     <Fill name="Falloff"><SolidColor colorValue="F08EE07E" name="Color" id="7:58"/><Feather inner="true" strength="3.5" name="Soft"/></Fill>
-                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/><Feather strength="0.8" name="Soft"/></Stroke>
+                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/></Stroke>
                                                                 </Shape>
                                                                 <Shape y="-1.5" opacity="0.6" name="LensGlow" id="7:54">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -272,8 +269,8 @@
                                                                     <StraightVertex x="-14.5" y="10" radius="8"/>
                                                                     <StraightVertex x="-23" y="1" radius="5.5"/>
                                                                 </PointsPath>
-                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/><Feather inner="false" strength="1" name="Soft"/></Fill>
-                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/><Feather strength="1" name="Soft"/></Stroke>
+                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/></Fill>
+                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/></Stroke>
                                                             </Shape>
                                                         </Node>
                                                         <Node x="14" y="-9.5" scaleX="-0.45" scaleY="0.45" name="EyeRSlot">
@@ -304,7 +301,7 @@
                                                                 </Shape>
                                                                 <Shape x="-6" y="-5" rotation="0.08" name="Glint" id="12:8">
                                                                     <Ellipse originX="0.5" originY="0.5" width="24" height="5" name="Path"/>
-                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:4"/><Feather strength="2" name="Soft"/></Fill>
+                                                                    <Fill name="Fill"><SolidColor colorValue="B8F4FFEC" name="Color" id="12:4"/></Fill>
                                                                 </Shape>
                                                                 <Shape name="Lens" id="7:63">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -323,7 +320,7 @@
                                                                         </LinearGradient>
                                                                     </Fill>
                                                                     <Fill name="Falloff"><SolidColor colorValue="F08EE07E" name="Color" id="7:68"/><Feather inner="true" strength="3.5" name="Soft"/></Fill>
-                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/><Feather strength="0.8" name="Soft"/></Stroke>
+                                                                    <Stroke thickness="1.4" join="round" name="Rim"><SolidColor colorValue="FF2C7A28" name="Color"/></Stroke>
                                                                 </Shape>
                                                                 <Shape y="-1.5" opacity="0.6" name="LensGlow" id="7:64">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -347,8 +344,8 @@
                                                                     <StraightVertex x="-14.5" y="10" radius="8"/>
                                                                     <StraightVertex x="-23" y="1" radius="5.5"/>
                                                                 </PointsPath>
-                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/><Feather inner="false" strength="1" name="Soft"/></Fill>
-                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/><Feather strength="1" name="Soft"/></Stroke>
+                                                                <Fill name="Glass"><SolidColor colorValue="FF0E1A06" name="Color"/></Fill>
+                                                                <Stroke thickness="1" join="round" name="Edge"><SolidColor colorValue="66305A26" name="Color"/></Stroke>
                                                             </Shape>
                                                         </Node>
                                                         <!-- A2 brow recess band (from the video): a dark recess under both eyes, over the plate, lit green from the lenses mostly above.
@@ -396,10 +393,18 @@
                                                         </Fill>
                                                     </Shape>
                                                     <!-- the spill: the lens light on the cheekbones and the brow's underside, like the video (screen blend, lime: it takes the tier tint) -->
-                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" opacity="0.3" name="FaceSpill">
+                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" opacity="0.16" name="FaceSpill">
                                                         <Ellipse x="-14" y="-8.5" originX="0.5" originY="0.5" width="30" height="15" name="SpillL"/>
                                                         <Ellipse x="14" y="-8.5" originX="0.5" originY="0.5" width="30" height="15" name="SpillR"/>
-                                                        <Fill blendModeValue="14" name="Glow"><SolidColor colorValue="FF4FD13A" name="Color"/><Feather strength="4" name="Soft"/></Fill>
+                                                        <!-- 2026-12-15: a gradient fall-off instead of a live Feather (feathers cost frame rate): one wide radial, half as tall,
+                                                             across both ellipses, fading to nothing at their outer ends -->
+                                                        <Fill blendModeValue="14" name="Glow">
+                                                            <RadialGradient startX="0" startY="-8.5" endX="30" endY="-8.5" transformScaleY="0.5" name="Gradient">
+                                                                <GradientStop colorValue="FF4FD13A" position="0"/>
+                                                                <GradientStop colorValue="804FD13A" position="0.5"/>
+                                                                <GradientStop colorValue="004FD13A" position="1"/>
+                                                            </RadialGradient>
+                                                        </Fill>
                                                     </Shape>
                                                     <Image scaleX="0.54" scaleY="0.54" originX="0.4977" originY="0.8232" assetId="0:60" name="head"/>
                                                 </Node>
