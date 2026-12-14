@@ -45,8 +45,13 @@ const WINDOW = 5;
  * screen opens; this is only the cap for a league that is slow to answer.
  */
 const SETTLE_MS = 400;
-/** The rows are in; the user's Energy starts to count up. */
-const COUNT_AT = 450;
+/** The headline's "+N Energy" starts its count this long after the screen shows. */
+const GAIN_AT = 150;
+/**
+ * The user's row starts to count once the headline's "+N Energy" has counted (COUNT_MS) and been held
+ * (COUNT_HOLD_MS): one total changes at a time (Codex r10; the two used to count together from 450 ms).
+ */
+const COUNT_AT = GAIN_AT + COUNT_MS + COUNT_HOLD_MS;
 /** The count has finished (COUNT_MS) and its final value has been held (COUNT_HOLD_MS, Codex r9): the row lifts and rises. */
 const CLIMB_AT = COUNT_AT + COUNT_MS + COUNT_HOLD_MS;
 /** The rise (~0.9 s) is over: the row locks in and the result shows. */
@@ -192,7 +197,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
         className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
         <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
-          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={0.15} pop={false} total="league:gain" /> {t('Energy')}</>}
+          {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={GAIN_AT / 1000} pop={false} total="league:gain" /> {t('Energy')}</>}
         </Gleam>
       </motion.h2>
       <p className="mt-2 text-sm" style={{ color: WHITE }}>

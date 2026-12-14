@@ -5,7 +5,7 @@
 //   gleam   a light sweeps through a total's own glyphs (clipped to the text, never a box)
 //   pulse   a soft ring leaves the reward, the energy it holds
 // Transform, opacity and a text-clipped background only; nothing here runs under reduced motion.
-import React, { createContext, useMemo } from 'react';
+import React, { createContext, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { physOut, reducedMotion, SINE } from './motionKit';
 
@@ -31,7 +31,9 @@ export const idleSwell = (on: boolean, phase = 0, peak = 1.07) => (on && live()
 
 /** The gleam's look and clock, for text that draws itself (Odometer's live value: a text-clipped
  *  background does not reach through its transformed box, so it wears the gleam on its own text). */
-export interface GleamLook { color: string; phase: number; /** Seconds between two sweeps (default: one idle cycle). */ every?: number }
+export interface GleamLook { color: string; phase: number; /** Seconds between two sweeps (default: one idle cycle). */ every?: number;
+  /** A child that wears the gleam on its own text (Odometer) claims it, and the wrapper stops clipping. */
+  claim?: () => void }
 export const GleamCtx = createContext<GleamLook | null>(null);
 /** The style and motion that make a piece of text gleam. */
 export const gleamProps = ({ color, phase, every = IDLE_CYCLE_S }: GleamLook) => ({
@@ -52,16 +54,24 @@ export const gleamProps = ({ color, phase, every = IDLE_CYCLE_S }: GleamLook) =>
  * never draws a box over the black). `color` is the text's own colour; the light is white.
  */
 export const Gleam: React.FC<{ on: boolean; color: string; phase?: number; every?: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ on, color, phase = 0, every, className, style, children }) => {
+  // One element tree whether it gleams or not: switching trees remounted the children, and a count inside
+  // (the chest's "+N", the Grand Chest's +100) started over from 0 when the idle life began (Codex r10 evidence).
   const lit = on && live();
-  const look = useMemo(() => ({ color, phase, every }), [color, phase, every]);
+  // Phone evidence (r10 recording, OPPO Chrome): with the wrapper ALSO text-clipped, the counter inside
+  // rewrote its own text but the wrapper's clip mask was not repainted, so "+20" showed over ghost
+  // "+16"/"+17"/"+19" glyphs from the count. A counter that gleams itself claims the gleam, and then the
+  // wrapper only sets the colour: one clip, on the element whose text it is.
+  const [claimed, setClaimed] = useState(false);
+  const look = useMemo(() => ({ color, phase, every, claim: () => setClaimed(true) }), [color, phase, every]);
   const g = gleamProps(look);
+  const clip = lit && !claimed;
   // One tree whether it is lit or not: the number inside is never remounted when the gleam starts or
   // stops. (It used to be: a "+25" that had finished counting went back to "+0" and counted again the
   // moment the screen went idle, and once more when the idle ended.)
   return (
     <GleamCtx.Provider value={lit ? look : null}>
-      <motion.span data-gleam={lit ? 'on' : undefined} className={className} style={lit ? { ...style, ...g.style } : { ...style, color }}
-        initial={false} animate={lit ? g.animate : { backgroundPosition: '100% 0%' }} transition={lit ? g.transition : { duration: 0 }}>
+      <motion.span data-gleam={lit ? 'on' : undefined} className={className} style={clip ? { ...style, ...g.style } : { ...style, color }}
+        initial={false} animate={clip ? g.animate : { backgroundPosition: '100% 0%' }} transition={clip ? g.transition : { duration: 0 }}>
         {children}
       </motion.span>
     </GleamCtx.Provider>
