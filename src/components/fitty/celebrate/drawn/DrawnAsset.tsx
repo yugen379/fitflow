@@ -23,6 +23,7 @@ import { useAnimationFrame } from 'motion/react';
 import { BADGE_SM, CHEST_SM, MASCOT_SM } from './machines';
 import { DrawnPlayer, PROPS } from './player';
 import type { DrawnItem, DrawnLayer, DrawnMachine, DrawnScene } from './types';
+import { grandSkin } from './scenes/grandSkin';
 import { traceImpact } from '../impactTrace';
 
 export type DrawnName = 'mascot_celebrate' | 'badge_crest' | 'reward_chest';
@@ -51,6 +52,8 @@ export interface DrawnAssetProps {
   manual?: boolean;
   /** The artwork is on screen (the first frame it is drawn). */
   onPlaying?: () => void;
+  /** reward_chest only: 'grand' dresses it as the Grand Prize chest (scenes/grandSkin): same layers and timing. */
+  skin?: 'grand';
 }
 
 type Numbers = Record<string, number>;
@@ -287,7 +290,7 @@ export const DrawnAsset = forwardRef<DrawnHandle, DrawnAssetProps>((props, ref) 
   }, [data, props.name]);
   // the box is reserved while the scene chunk loads (a few ms; nothing when warmed)
   if (!data) return <div className={props.className} style={{ position: 'relative', ...props.style }} data-drawn="loading" data-drawn-name={props.name} />;
-  return <Stage ref={ref} {...props} data={data} />;
+  return <Stage ref={ref} {...props} data={props.skin === 'grand' ? { ...data, scene: grandSkin(data.scene, !!props.calm) } : data} />;
 });
 DrawnAsset.displayName = 'DrawnAsset';
 
