@@ -9,6 +9,8 @@
 //   - the hero pose is held 700-900 ms, and the wink plays inside that hold
 //   - 24 px between him and the reward totals and the button
 //   - bloom: no brighter than the rig before this change (the -30% of round 6 is kept)
+//   - Codex r11: the lenses 7:1 or more against the visor on EVERY streak tier (lime, red, cyan, gold), with the
+//     eye size kept. CONTROL: the version whose lenses went under the whole-canvas tier filter (b9dce51) fails it.
 //   - and the new eyes cost no frame rate (frames drawn on the real clock, against the old rig)
 //
 // How: the REAL win flow (FittyVictoryWatcher > FittyVictoryStage > SummaryScreen, the real
@@ -17,7 +19,7 @@
 // step, so the samples are exactly 50 ms apart whatever the machine's speed. Time 0 is the frame
 // the app fires the rig's `celebrate` (data-celebrate-at on the summary's Fitty box).
 // Everything is measured from the screenshots' pixels, never from a data attribute:
-//   - "eye pixels": the emissive lens cores, near-white with a lime tint (the chest reactor is
+//   - "eye pixels": the emissive lens cores, white or near-white (on the lime tier the chest reactor is
 //     the only other such light; the eyes are the pair above it, inside the head's width)
 //   - a frame's mood: classified from the two lenses' lit height, area and outline
 //
@@ -53,6 +55,8 @@ const STEP_MS = 50;
 const PORT = 5197;
 /** The rig before this change: the control. */
 const OLD_COMMIT = '92b6bf5';
+/** The rig whose lenses still went through the whole-canvas tier filter: the control for the tier contrast. */
+const FILTERED_COMMIT = 'b9dce51';
 
 // ── the harness: the real watcher and stage, stand-in services (as scripts/reward-e2e-proof.mjs) ──
 const HARNESS = `
@@ -176,7 +180,7 @@ const decode = async (png) => {
  * One capture of the summary beat.
  * @returns frames [{ t, png }] every 50 ms from just before `celebrate` until the summary leaves, and the page's geometry.
  */
-const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onFrame = null, shrink = null }) => {
+const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onFrame = null, shrink = null, css = null }) => {
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   const errors = [];
@@ -198,6 +202,7 @@ const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onF
   };
   await pump(() => window.__ready === true, 'the harness');
   // CONTROL only: the same rig drawn smaller, about his feet (CSS scale on the summary's canvas)
+  if (css) await page.addStyleTag({ content: css });
   if (shrink) await page.addStyleTag({ content: `[data-testid="win-summary-fitty"] canvas { scale: ${shrink}; transform-origin: 50% 100%; }` });
   // from here the page's clock only moves when the proof moves it
   if (clock) await page.clock.pauseAt(new Date('2026-12-14T10:05:00'));
@@ -336,7 +341,8 @@ const findEyes = (img, s) => {
   const shape = (b) => {
     if (!b) return null;
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
-    const lit = withRim(b);
+    // the eye region is the lens CORE only: its rim is the tier colour, which on the red tier is 3.5:1 on black, not high contrast
+    const lit = b;
     // a pupil: the middle of the lens is not lens light
     let mid = 0, hole = 0;
     for (let y = Math.round(b.y0 + h * 0.36); y < b.y0 + h * 0.66; y += 1) for (let x = Math.round(b.x0 + w * 0.36); x < b.x0 + w * 0.66; x += 1) { mid += 1; const [r, g, bl] = px(x, y); if (!isCore(r, g, bl)) hole += 1; }
@@ -375,6 +381,33 @@ const findEyes = (img, s) => {
 };
 
 // ── run ──
+/**
+ * A lens against the visor around it, read at a known place: `ref` is the two lens boxes and the eye region of a frame
+ * (CSS px). Lens = the middle 40% of each lens box; visor = the eye region plus 3 px, outside both lens boxes grown by
+ * 3 px (which leaves out the rims and the glow next to them). WCAG contrast of the two median luminances; rgb is the lens mean.
+ */
+const patchContrast = async (png, ref) => {
+  const img = await decode(png);
+  const P = DPR;
+  let lr = 0, lg = 0, lb = 0, ln = 0; const lens = [];
+  for (const e of [ref.L, ref.R]) {
+    const w = e.right - e.left, h = e.bottom - e.top;
+    for (let y = Math.round((e.top + h * 0.3) * P); y < (e.top + h * 0.7) * P; y += 1) for (let x = Math.round((e.left + w * 0.3) * P); x < (e.left + w * 0.7) * P; x += 1) {
+      const i = (y * img.w + x) * 4; lr += img.d[i]; lg += img.d[i + 1]; lb += img.d[i + 2]; lens.push(relLum(img.d[i], img.d[i + 1], img.d[i + 2])); ln += 1;
+    }
+  }
+  const inBox = (e, x, y) => x >= (e.left - 3) * P && x < (e.right + 3) * P && y >= (e.top - 3) * P && y < (e.bottom + 3) * P;
+  const visor = [];
+  for (let y = Math.round((ref.region.top - 3) * P); y < (ref.region.bottom + 3) * P; y += 1) for (let x = Math.round((ref.region.left - 3) * P); x < (ref.region.right + 3) * P; x += 1) {
+    if (x < 0 || y < 0 || x >= img.w || y >= img.h || inBox(ref.L, x, y) || inBox(ref.R, x, y)) continue;
+    const i = (y * img.w + x) * 4; visor.push(relLum(img.d[i], img.d[i + 1], img.d[i + 2]));
+  }
+  if (!ln || !visor.length) return null;
+  const mid = (l) => l.sort((u, v) => u - v)[Math.floor(l.length / 2)];
+  const v = mid(visor);
+  return { contrast: (mid(lens) + 0.05) / (v + 0.05), rgb: [Math.round(lr / ln), Math.round(lg / ln), Math.round(lb / ln)], visor: v };
+};
+
 const dump = async (dir, run) => {
   mkdirSync(dir, { recursive: true });
   for (const f of run.frames) writeFileSync(join(dir, `${run.label}_${String(Math.round(f.t)).padStart(5, '0')}.png`), f.png);
@@ -464,7 +497,9 @@ const analyse = async (run) => {
   const moods = runsOf(ms, (m) => m.mood);
   const longest = (v, from = -1e9, to = 1e9) => moods.filter((r) => r.v === v && r.to >= from && r.from <= to).sort((a, b) => b.n - a.n)[0] ?? null;
   const withEyes = ms.filter((m) => m.eyes.region);
-  const openFrames = ms.filter((m) => m.mood === 'normal' || m.mood === 'wide');
+  // open-eyed frames: the held normal and wide poses. The first and last sample of a run of 3 or more are the change into
+  // and out of it (the last wide frame before the impact is already the blink closing), so they are left out.
+  const openFrames = moods.filter((r) => r.v === 'normal' || r.v === 'wide').flatMap((r) => ms.filter((m) => m.mood === r.v && (r.n >= 3 ? m.t > r.from && m.t < r.to : m.t >= r.from && m.t <= r.to)));
   const lit = (v) => { const fs = ms.filter((m) => m.mood === v && m.eyes.region); return fs.length ? fs.reduce((a, m) => a + m.eyes.region.h, 0) / fs.length : null; };
   const inHold = hero ? ms.filter((m) => m.t >= hero.from && m.t <= hero.to) : [];
   const canvasBottom = Math.max(...ms.map((m) => m.s.canvas?.bottom ?? 0));
@@ -494,6 +529,7 @@ const report = (a) => {
 };
 
 const main = async () => {
+  const tiers = {};
   console.log(`\n${C.b}Fitty's eyes on the summary beat${C.x}  ${C.d}${VW} x ${VH} CSS px, device pixel ratio ${DPR}, one screenshot every ${STEP_MS} ms${C.x}\n`);
   const run = await capture({ label: RIV_FILE ? 'custom' : 'new' });
   if (FRAMES_DIR) await dump(FRAMES_DIR, run);
@@ -513,7 +549,7 @@ const main = async () => {
   console.log(`\n${C.c}C. The eye region${C.x}`);
   report(a);
   check('at rest (both lenses open) the lit eye region is at least 24 CSS px high', a.rest !== null && a.rest >= 24, `${r1(a.rest)} px`);
-  check('every open-eyed frame of the clip (normal, wide) is at least 24 CSS px high', a.openMin !== null && a.openMin >= 24, `smallest ${r1(a.openMin)} px`);
+  check('every held open-eyed frame of the clip (normal, wide; not the samples a pose changes on) is at least 24 CSS px high', a.openMin !== null && a.openMin >= 24, `smallest ${r1(a.openMin)} px`);
   check('in the hero hold the eye region reaches 24 CSS px (the wink\'s open lens)', a.holdMax !== null && a.holdMax >= 24, `tallest ${r1(a.holdMax)} px`);
   check('the lenses read against a dark ground in every frame: contrast 7:1 or more (clear of bloom)', a.contrastMin !== null && a.contrastMin >= 7,
     `lowest ${r1(a.contrastMin)}:1; brightest ground ${a.groundMax === null ? 'none' : (a.groundMax * 100).toFixed(1)}% luminance`);
@@ -582,10 +618,54 @@ const main = async () => {
     check('he draws as many frames as before on the real clock (the new eyes cost no frame rate): 85% or more of the old rig\'s', pace.frames >= oldPace.frames * 0.85, `now ${pace.frames} frames (gap p95 ${r1(pace.gapP95)} ms), before ${oldPace.frames} (gap p95 ${r1(oldPace.gapP95)} ms), celebrate to 3 s`);
     check('nor in the hero hold', a.hazeHold !== null && oldHazeHold !== null && a.hazeHold <= oldHazeHold * 1.02, `now ${r0(a.hazeHold)}, before ${r0(oldHazeHold)} (${oldHazeHold ? r0((a.hazeHold / oldHazeHold - 1) * 100) : 'none'}%)`);
   }
+  // ── every streak tier: the lenses stay white-hot, whatever the body's tint ──
+  // The tier tint used to be a CSS filter over his whole canvas, which dimmed the lenses with the body (3.8:1 on the
+  // red tier). Now, on a tinted tier, the rig draws its lens cores in a key colour and the summary's SVG filter lights
+  // them after the tint. Day 1-6 has no tint and no filter: the rig's own white lenses.
+  if (!NO_CONTROL && !RIV_FILE) {
+    console.log(`\n${C.c}I. The lenses on every streak tier (Day 7: red, Day 14: cyan, Day 30: gold)${C.x}`);
+    const rigFilters = Object.fromEntries([...readFileSync(resolve('src/components/fitty/fittyTier.ts'), 'utf8').split('const RIG_FILTER')[1].split('};')[0].matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]]));
+    const ref = (x) => { const m = x.ms[0]; return m?.eyes.L && m?.eyes.R ? { L: m.eyes.L, R: m.eyes.R, region: m.eyes.region } : null; };
+    const at50 = (r) => r.frames[0];
+    const spark = ref(a);
+    const sparkPatch = spark ? await patchContrast(at50(run).png, spark) : null;
+    check('Day 1-6 (lime): the lens is 7:1 or more against the visor around it', !!sparkPatch && sparkPatch.contrast >= 7, sparkPatch ? `${r1(sparkPatch.contrast)}:1, lens rgb ${sparkPatch.rgb.join(',')}` : 'eyes not found');
+    for (const [tier, streak] of [['blaze', 7], ['frost', 14], ['legend', 30]]) {
+      const tRun = await capture({ label: tier, streak });
+      if (FRAMES_DIR) await dump(FRAMES_DIR, tRun);
+      const t = await analyse(tRun);
+      report(t);
+      const box = ref(t);
+      const patch = box ? await patchContrast(at50(tRun).png, box) : null;
+      check(`${tier} (streak ${streak}): the white lens core alone is 24 CSS px or more, at rest and in every open-eyed frame`, t.rest !== null && t.rest >= 24 && t.openMin !== null && t.openMin >= 24, `at rest ${r1(t.rest)} px, smallest open-eyed ${r1(t.openMin)} px`);
+      check(`${tier}: the lens is 7:1 or more against the visor around it`, !!patch && patch.contrast >= 7, patch ? `${r1(patch.contrast)}:1, lens rgb ${patch.rgb.join(',')}` : 'eyes not found');
+      check(`${tier}: and 7:1 or more against everything in the eye box (visor, rim, lids), in every frame of the clip`, t.contrastMin !== null && t.contrastMin >= 7, `lowest ${r1(t.contrastMin)}:1`);
+      const read = MOODS.filter((v) => { const r = t.longest(v); return !!r && r.n >= MIN_SAMPLES; });
+      check(`${tier}: all five moods read for 150 ms or more`, read.length === MOODS.length, `read: ${read.join(', ') || 'none'}`);
+      const wink = t.longest('wink');
+      check(`${tier}: the wink is inside the hero hold's window`, !!wink && !!a.hero && wink.from >= a.hero.from + 50 && wink.to <= a.hero.to - 50, wink ? `wink ${r0(wink.from)}-${r0(wink.to)} ms` : 'no wink');
+      // CONTROL: the version before this change. The rig of b9dce51 (lime-white lens cores) under the tier's CSS filter
+      // on the whole canvas, read at the same place in the same frame.
+      rivBytes = execFileSync('git', ['show', `${FILTERED_COMMIT}:public/animations/fitty_rig.riv`], { maxBuffer: 64 * 1024 * 1024 });
+      const cRun = await capture({ label: `${tier}_filtered`, streak, css: `[data-testid="win-summary-camera"] > * { filter: ${rigFilters[tier]} !important; }` });
+      rivBytes = null;
+      if (FRAMES_DIR) await dump(FRAMES_DIR, cRun);
+      const cPatch = box ? await patchContrast(at50(cRun).png, box) : null;
+      // (the gold tier's filter has no brightness cut, so its filtered lens already passed: it is printed, not asserted)
+      if (tier === 'legend') console.log(`  ${C.d}legend, filtered version: ${cPatch ? r1(cPatch.contrast) : 'none'}:1, lens rgb ${cPatch ? cPatch.rgb.join(',') : 'none'}${C.x}`);
+      else check(`CONTROL ${tier}: the filtered version (lens under the whole-canvas tier filter) FAILS 7:1`, !!cPatch && cPatch.contrast < 7 && cPatch.contrast > 1.5, cPatch ? `${r1(cPatch.contrast)}:1, lens rgb ${cPatch.rgb.join(',')}` : 'not read');
+      tiers[tier] = { frames: t.ms.map((m) => ({ t: m.t, mood: m.mood, h: m.eyes.region?.h ?? null, L: m.eyes.L?.h ?? null, R: m.eyes.R?.h ?? null })), rest: t.rest, openMin: t.openMin, contrast: patch?.contrast ?? null, lens: patch?.rgb ?? null, contrastMin: t.contrastMin, filtered: cPatch?.contrast ?? null, filteredLens: cPatch?.rgb ?? null };
+    }
+    tiers.spark = { rest: a.rest, openMin: a.openMin, contrast: sparkPatch?.contrast ?? null, lens: sparkPatch?.rgb ?? null, contrastMin: a.contrastMin };
+    // the filter's cost, where Codex watches (the red tier): the SVG filter against the CSS filter it replaces
+    const svgPace = await confettiRun(eyeBoxes, false, 7);
+    const cssPace = await confettiRun(eyeBoxes, false, 7, `[data-testid="win-summary-camera"] > * { filter: ${rigFilters.blaze} !important; }`);
+    check('the lens filter costs no frame rate on the red tier: 85% or more of the frames the CSS tier filter drew', svgPace.frames >= cssPace.frames * 0.85, `SVG filter ${svgPace.frames} frames (gap p95 ${r1(svgPace.gapP95)} ms), CSS filter ${cssPace.frames} (gap p95 ${r1(cssPace.gapP95)} ms), celebrate to 3 s`);
+  }
   if (JSON_OUT) {
     const pack = (x) => x && ({ limeRest: x.limeRest ?? null, bodyPct: [Math.min(...x.bodyPct), Math.max(...x.bodyPct)], rest: x.rest, openMin: x.openMin, holdMax: x.holdMax, contrastMin: x.contrastMin, hero: x.hero, hazeMean: x.hazeMean, hazeHold: x.hazeHold,
       moods: x.moods, lit: Object.fromEntries(['normal', ...MOODS].map((v) => [v, x.lit(v)])), frames: x.ms.map((m) => ({ t: m.t, mood: m.mood, region: m.eyes.region, L: m.eyes.L, R: m.eyes.R, body: m.body, soles: m.soles, armUp: m.armUp, haze: m.haze, contrast: m.eyes.contrast })) });
-    writeFileSync(resolve(JSON_OUT), JSON.stringify({ now: pack(a), before: pack(old), confetti: conf }, null, 1));
+    writeFileSync(resolve(JSON_OUT), JSON.stringify({ now: pack(a), before: pack(old), confetti: conf, tiers }, null, 1));
   }
   console.log(`\n${failCount ? C.r : C.g}${C.b}${passCount}/${passCount + failCount} passed${C.x}`);
 };
@@ -594,11 +674,12 @@ const main = async () => {
  * The confetti on the real clock: its canvas is read back every animation frame while the clip plays.
  * `eyeBoxes` are the eye regions the stepped run measured, by time.
  */
-async function confettiRun(eyeBoxes, probeOn = true) {
+async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
-  await page.goto(`${base}/fe-harness.html?streak=3`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`${base}/fe-harness.html?streak=${streak}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  if (css) await page.addStyleTag({ content: css });
   await sleep(4500);
   await page.evaluate(({ boxes, probeOn }) => {
     window.__conf = { samples: 0, seen: 0, hits: 0, lastSeen: -1, closest: 1e9, gaps: [], openGap: 0 };

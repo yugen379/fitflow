@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
@@ -8,7 +8,7 @@ import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
-import { tierForStreak, tierRigFilter } from './fittyTier';
+import { RIG_LENS_LIGHT, tierForStreak, tierRigFilterSteps, type FittyTier } from './fittyTier';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -492,11 +492,36 @@ const CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
 const CONFETTI_SIDES = [{ x: 0.2, angle: 112 }, { x: 0.8, angle: 68 }] as const;
 /** Confetti frames: 60 at 60 fps is 1 s from the jump (380 ms), so the last piece is gone before the hero landing (1615 ms). */
 const CONFETTI_TICKS = 60;
-/** One object per mood, so the player sees a new value only when the mood changes. */
-const SUMMARY_MOOD: Record<number, { mood: number }> = { [MOOD_AUTO]: { mood: MOOD_AUTO }, [MOOD_HAPPY]: { mood: MOOD_HAPPY }, [MOOD_PROUD]: { mood: MOOD_PROUD } };
 /** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
 export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
+const lensFilterId = (tier: FittyTier): string => `fitty-lens-${tier}`;
+/**
+ * The rig's look on the summary, as one SVG filter (Codex r11: the lenses must be 7:1 against the visor on EVERY tier).
+ * A CSS tier filter over the whole canvas dims the eyes with the body: the red tier's starts with brightness(0.45), which
+ * left white lenses at 3.8:1. So on a tinted tier the rig is told (view model number `lens` = 1) to draw its lens cores in a
+ * key colour (#8080FF, rive/fitty_rig/scene.rml) and this
+ * filter does two things with the canvas:
+ *   tint  the tier's own filter steps, unchanged (fittyTier RIG_FILTER): the body, the lens rims and the glow take the tier colour
+ *   lens  wherever a pixel is bluer than it is green (only the key is: alpha = 8 x (B - G) - 0.8; the art never passes B - G = 0.07), the lens light, laid over the tint
+ * Colours are worked in sRGB, as CSS filter functions do, so the tint is the same as the CSS filter it replaces.
+ */
+const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
+  const light = RIG_LENS_LIGHT[tier];
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(light.slice(i, i + 2), 16) / 255).toFixed(4));
+  return (
+    <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', width: 0, height: 0 }} data-testid="fitty-lens-filter" data-tier={tier}>
+      <filter id={lensFilterId(tier)} colorInterpolationFilters="sRGB" x="0" y="0" width="100%" height="100%">
+        <feOffset in="SourceGraphic" dx="0" dy="0" result="tint" />
+        {tierRigFilterSteps(tier).map((step, i) => (step.fn === 'brightness'
+          ? <feComponentTransfer key={i} result="tint"><feFuncR type="linear" slope={step.value} /><feFuncG type="linear" slope={step.value} /><feFuncB type="linear" slope={step.value} /></feComponentTransfer>
+          : <feColorMatrix key={i} type={step.fn === 'saturate' ? 'saturate' : 'hueRotate'} values={String(step.value)} result="tint" />))}
+        <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -8 8 0 -0.8`} result="lens" />
+        <feMerge><feMergeNode in="tint" /><feMergeNode in="lens" /></feMerge>
+      </filter>
+    </svg>
+  );
+};
 /**
  * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
  * own sliced layers, the mask sealed) plays `celebrate` once as it appears, with one small
@@ -564,7 +589,10 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const fitty = useRef<RiveAssetHandle | null>(null);
   const tier = tierForStreak(streak);
   // the rig's art is the Day 1-6 lime and has its own tier filters; the app-drawn stand-in keeps the suit's
-  const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : tierRigFilter(tier);
+  // (the rig's tint is FittyLensFilter, which also keeps his lenses white; Day 1-6 has no tint, so no filter: the rig's own white lenses)
+  const keyed = art.kind !== 'drawn' && tierRigFilterSteps(tier).length > 0;
+  const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : keyed ? `url(#${lensFilterId(tier)})` : 'none';
+  const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0 }), [mood, keyed]);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
     if (skipped || calm) { setAirborne(false); tell(MOOD_HAPPY); return; }
@@ -620,11 +648,12 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     <motion.div ref={box} className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-cam={cam.toFixed(3)} data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped} data-mood={mood}
       style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
       transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
+      {keyed && <FittyLensFilter tier={tier} />}
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
         style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
         <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
-          numbers={SUMMARY_MOOD[mood] ?? SUMMARY_MOOD[MOOD_AUTO]}
+          numbers={rigNumbers}
           className="pointer-events-none absolute left-1/2" alignBottom
           style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
       </motion.div>
