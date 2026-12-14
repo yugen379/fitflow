@@ -95,11 +95,33 @@ const STUB_OF = [
 // CONTROL: the stage's share goes back to the old text-only share
 let control = false;
 let controlHit = false;
+let android = false;
+let androidHit = false;
+let slowControl = false;
+let slowHit = false;
 const plugin = {
   name: 'sharecard-proof',
   enforce: 'pre',
   transform(code, id) {
-    if (!control || !/components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/.test(id.split('?')[0])) return null;
+    const file = id.split('?')[0];
+    // section 5: the app's Android branch of shareWinCard, its two plugins recorded in place of the bridge
+    if ((android || slowControl) && /components[\\/]fitty[\\/]shareCard\.ts$/.test(file)) {
+      let src = code.replace(/\r\n/g, '\n');
+      if (android) {
+        const before = src;
+        src = src.replace(/Capacitor\.isNativePlatform\(\)/g, 'true')
+          .replace(/import\('@capacitor\/filesystem'\)/g, 'Promise.resolve(window.__capFs)')
+          .replace(/import\('@capacitor\/share'\)/g, 'Promise.resolve(window.__capShare)');
+        if (src !== before) androidHit = true;
+      }
+      if (slowControl) {
+        // CONTROL: the card is ready but the sheet is asked for 1100 ms later (a slow share path put back)
+        const from = 'let blob: Blob;\n  try { blob = await renderWinCard(spec); } catch { return shareText(text); }';
+        if (src.includes(from)) { src = src.replace(from, `${from}\n  await new Promise((r) => setTimeout(r, 1100));`); slowHit = true; }
+      }
+      return src;
+    }
+    if (!control || !/components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/.test(file)) return null;
     const src = code.replace(/\r\n/g, '\n');
     const from = 'void shareWinCard({';
     if (!src.includes(from)) return null;
@@ -297,6 +319,76 @@ try {
   }
   control = false;
   vite.moduleGraph.invalidateAll();
+
+  // ── 5. share COMPLETION time: the user's tap on the real Share button -> the share sheet is asked for, carrying
+  // the 1080 x 1920 card. Cold page, 4x CPU throttle, tapped the moment the button shows (the worst case: the warm-up
+  // started on mount has had the least time). t0 = the pointerdown's event time, t1 = entry of navigator.share
+  // (web) or Share.share (the app's Android branch, Filesystem.writeFile + Share.share recorded in place of the bridge).
+  section('5. share completion: tap -> share sheet with the card, cold, 4x CPU throttle, <= 1000 ms');
+  const SHEET_MS = 1000;
+  const TIMING = () => {
+    window.__tap = null;
+    window.addEventListener('pointerdown', (e) => { if (window.__tap == null) window.__tap = e.timeStamp; }, true);
+    const b64 = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(blob); });
+    window.__sheet = null;
+    navigator.canShare = () => true;
+    navigator.share = async (data) => {
+      const at = performance.now();
+      const f = data?.files?.[0];
+      window.__sheet = { path: 'web', at, file: f ? { name: f.name, type: f.type, b64: await b64(f) } : null };
+    };
+    window.__capWrites = [];
+    window.__capFs = {
+      Directory: { Cache: 'CACHE' },
+      Filesystem: { writeFile: async ({ path, data, directory }) => { window.__capWrites.push({ path, data, directory }); return { uri: `file:///data/user/0/app/cache/${path}` }; } },
+    };
+    window.__capShare = {
+      Share: { share: async (opts) => {
+        const at = performance.now();
+        const w = window.__capWrites.find((x) => opts?.files?.[0]?.endsWith(x.path));
+        window.__sheet = { path: 'android', at, uri: opts?.files?.[0] ?? null, file: w ? { name: w.path, type: 'image/png', b64: w.data } : null };
+      } },
+    };
+  };
+  const timedShare = async (kind, streak) => {
+    const { ctx, page } = await open();
+    await page.addInitScript(TIMING);
+    await ready(page);
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.evaluate(([k, s]) => window.__stage(k, s), [kind, streak]);
+    const btn = page.locator('[data-testid="fitty-victory-share"]');
+    await btn.waitFor({ state: 'visible', timeout: 60000 });
+    await btn.click();
+    await page.waitForFunction(() => window.__sheet != null, null, { timeout: 20000 }).catch(() => {});
+    const r = await page.evaluate(() => ({ tap: window.__tap, sheet: window.__sheet }));
+    await ctx.close();
+    const ms = r.sheet && r.tap != null ? r.sheet.at - r.tap : null;
+    const card = !!r.sheet?.file && r.sheet.file.type === 'image/png' && isCardPng(Buffer.from(r.sheet.file.b64 ?? '', 'base64'));
+    return { ms, card, path: r.sheet?.path ?? 'none', name: r.sheet?.file?.name ?? null };
+  };
+  const shareTimes = [];
+  for (const [kind, streak] of [['workout', 3], ['streak', 8], ['meal', 15], ['steps', 31]]) {
+    const r = await timedShare(kind, streak);
+    shareTimes.push(r.ms);
+    check(`web, ${kind} day ${streak}: tap -> navigator.share with the 1080 x 1920 card <= ${SHEET_MS} ms`, r.path === 'web' && r.card && r.ms != null && r.ms <= SHEET_MS, `${r.ms == null ? 'no sheet' : `${r.ms.toFixed(0)} ms`}, ${r.name}`);
+  }
+  android = true; androidHit = false; vite.moduleGraph.invalidateAll();
+  for (const [kind, streak] of [['workout', 3], ['streak', 31]]) {
+    const r = await timedShare(kind, streak);
+    shareTimes.push(r.ms);
+    check(`Android branch, ${kind} day ${streak}: tap -> Share.share({ files: [cache PNG] }) with the 1080 x 1920 card <= ${SHEET_MS} ms`, androidHit && r.path === 'android' && r.card && r.ms != null && r.ms <= SHEET_MS, androidHit ? `${r.ms == null ? 'no sheet' : `${r.ms.toFixed(0)} ms`}, ${r.name}` : 'android branch not applied');
+  }
+  android = false; vite.moduleGraph.invalidateAll();
+  const okTimes = shareTimes.filter((v) => v != null);
+  console.log(`  ${C.d}tap -> sheet: ${okTimes.map((v) => v.toFixed(0)).join(', ')} ms (worst ${okTimes.length ? Math.max(...okTimes).toFixed(0) : '-'} ms)${C.x}`);
+  // CONTROL: a share path 1100 ms slower put back must FAIL the same gate
+  slowControl = true; slowHit = false; vite.moduleGraph.invalidateAll();
+  {
+    const r = await timedShare('workout', 3);
+    check(`CONTROL: a share asked for 1100 ms after the card is caught (> ${SHEET_MS} ms)`, slowHit && r.ms != null && r.ms > SHEET_MS, slowHit ? `${r.ms == null ? 'no sheet' : `${r.ms.toFixed(0)} ms`}` : 'control did not apply');
+  }
+  slowControl = false; vite.moduleGraph.invalidateAll();
 
   check('no page errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 } catch (e) {
