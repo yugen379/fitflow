@@ -4,7 +4,8 @@
 // window.__fxProbe, which only the harness installs. In a production build `import.meta.env.DEV`
 // is false and every call below is removed with its body: the app never pays for it.
 
-export interface FxPoint { src: string; x: number; y: number; r: number; a: number }
+/** i: which ball of a flight this is (its leading sprite only), so the sound-sync proof can time each one reaching the meter. */
+export interface FxPoint { src: string; x: number; y: number; r: number; a: number; i?: number }
 type Probe = (p: FxPoint) => void;
 
 /** The harness's collector, when it is listening (dev builds only). */

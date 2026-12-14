@@ -161,7 +161,7 @@ const BallFlight: React.FC<{ from: { x: number; y: number }; onArrive: (n: numbe
         };
         drawEnergySprite(g, p.x, p.y, BALL_R * (1 - 0.45 * e));
         // dev only: the ball as painted (the canvas is fixed at 0,0; its sprite's glow reaches 1.6 x its radius)
-        fxProbe()?.({ src: 'grand-flight', x: p.x, y: p.y, r: BALL_R * (1 - 0.45 * e) * 1.6, a: 1 });
+        fxProbe()?.({ src: 'grand-flight', x: p.x, y: p.y, r: BALL_R * (1 - 0.45 * e) * 1.6, a: 1, i });
       }
       while (arrived < BALLS && ms >= arrived * BALL_GAP + flight) {
         cbs.current.onArrive(arrived);

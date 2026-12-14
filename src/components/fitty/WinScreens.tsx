@@ -695,7 +695,11 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
     cardsIn.current.add(i);
     sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light');
   };
-  useEffect(() => { if (xp && !calm) { sfx.chime(); void haptic('medium'); } }, [xp, calm]);
+  // The Energy card's chime and tap land on the frame its count reaches the award (the count's last frame,
+  // where its number pops; proof:sfxsync). The award arriving from the server is not seen by itself: the
+  // card is still off screen then.
+  const xpChimed = useRef(false);
+  const xpLanded = () => { if (calm || !xp || xpChimed.current) return; xpChimed.current = true; sfx.chime(); void haptic('medium'); };
 
   // ONE total changes at a time (Codex r10): the cards still arrive together, 90 ms apart, but their
   // numbers take turns, left to right. A card counts (COUNT_MS), its final value is held
@@ -748,7 +752,8 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
               {/* until its turn it shows where it counts from; a value not known yet is a dash, as before */}
-              <Odometer value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} total={`summary:${card.key}`} onDone={() => handOn(i)} />
+              <Odometer value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} total={`summary:${card.key}`}
+                onDone={() => { handOn(i); if (card.key === 'xp') xpLanded(); }} />
             </p>
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>

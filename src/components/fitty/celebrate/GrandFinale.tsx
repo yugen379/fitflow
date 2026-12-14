@@ -22,7 +22,7 @@ import type { StageEngine } from './stage/engine';
 import { Flame, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBackHandler } from '../../../lib/backButton';
-import { buzz, haptic } from '../../../lib/haptics';
+import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
@@ -135,6 +135,8 @@ const FROM: Record<CatKind, { x: string; y: string }> = {
   steps: { x: '70vw', y: '-14vh' },
 };
 const ORDER: CatKind[] = ['workout', 'steps', 'meal'];
+/** A badge has landed (its light tap) once it is this close to its seat. */
+const SEAT_TAP_PX = 4;
 const SEAT: Record<CatKind, { x: number; y: number }> = { workout: { x: -92, y: 18 }, meal: { x: 0, y: 70 }, steps: { x: 92, y: 18 } };
 
 /** G1: the three badges lock into the Trifecta Crown. */
@@ -161,18 +163,33 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
       stage.at(SNAP_MS, () => { setSnapped(true); stage.shake(0.3); stage.plate.rest(0.16); }),
       stage.at(CROWN_MS - 120, () => { void crown.start({ opacity: 1, scale: 1, rotate: 0, transition: SPRING }).then(() => { if (live) void revealBeats(crown); }); }),
       // impact: the crown bursts to 1.14x, the camera lets go and shakes, the light flares, the foil leaves
-      stage.at(CROWN_MS + 120, () => crownBurst(stage, w())),
+      // the success tap on the burst's own frame (proof:sfxsync)
+      stage.at(CROWN_MS + 120, () => { crownBurst(stage, w()); void haptic('success'); }),
       // follow-through: three pops around the crown, each smaller than the burst, each with its sound
       ...POPS.map(([, , at], i) => stage.at(CROWN_MS + at, () => { crownPop(stage, w(), i); sfxOr('fireworkPop', () => {}, i); })),
     ];
-    // a light tap as each badge lands (90 ms apart), success on the burst (the heavy one comes with the crown, below)
-    const stop = buzz([[380, 'light'], [470, 'light'], [560, 'light'], [CROWN_MS + 120, 'success']]);
-    return () => { live = false; offs.forEach((off) => off()); stop(); };
+    // a light tap as each badge lands: driven by the badge's own motion (onBadge, below); the heavy one comes with the crown
+    return () => { live = false; offs.forEach((off) => off()); };
   }, [still, crown, stage]);
   // The badges' snap ends where they meet and the crown flashes in there: the stamp, the chime, the
   // catch and the heavy tap are one hit, on the frame the crown shows (driven by its own motion, so
   // the slow frame the fireworks start on cannot leave the sound ahead of it; proof:sfxsync).
   const met = useRef(still);
+  // Each badge's light tap on the frame it reaches its seat (within SEAT_TAP_PX): its own motion, not a timer, so a
+  // slow first frame of the lockup cannot leave the tap ahead of the badge (proof:sfxsync).
+  const seated = useRef(new Set<CatKind>());
+  const onBadge = (k: CatKind) => (v: Record<string, unknown>) => {
+    if (seated.current.has(k)) return;
+    // the badges start in vw / vh (FROM): read every value in px
+    const px = (q: unknown): number => {
+      if (typeof q === 'number') return q;
+      const s = String(q); const n = Number.parseFloat(s);
+      return s.endsWith('vw') ? (n * window.innerWidth) / 100 : s.endsWith('vh') ? (n * window.innerHeight) / 100 : n;
+    };
+    if (!(Math.hypot(px(v.x) - SEAT[k].x, px(v.y) - SEAT[k].y) <= SEAT_TAP_PX)) return;
+    seated.current.add(k);
+    void haptic('light');
+  };
   const onCrown = (v: Record<string, unknown>) => {
     if (met.current || !(Number(v.opacity) >= 0.1)) return;
     met.current = true;
@@ -200,6 +217,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
             initial={still ? false : { x: FROM[k].x, y: FROM[k].y, scale: 1.2, opacity: 0 }}
             animate={snapped ? { x: SEAT[k].x * 0.35, y: SEAT[k].y * 0.35 - 10, scale: 0.55, opacity: 0 }
               : { x: SEAT[k].x, y: SEAT[k].y, scale: 1, opacity: 1 }}
+            onUpdate={still || snapped ? undefined : onBadge(k)}
             transition={snapped ? { duration: 0.22, ease: physIn }
               : { x: springAt(0.1 + i * STAGGER), y: { ...SPRING, stiffness: 170, damping: 18, delay: 0.1 + i * STAGGER }, scale: springAt(0.1 + i * STAGGER), opacity: springAt(0.1 + i * STAGGER) }}>
             <BadgeCrest kind={k} streak={streaks?.[k] ?? master} size={80} state="idle" />

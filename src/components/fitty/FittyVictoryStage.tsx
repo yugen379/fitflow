@@ -30,7 +30,7 @@ import { loadWinData, type WinData } from './winData';
 import { winStatsFor } from './winStats';
 import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
-import { say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
+import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 
@@ -194,20 +194,43 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
   }, [onFail, still]);
-  // Follow the footage frame by frame, so each buzz lands with the picture.
+  // Follow the footage frame by frame, so each buzz lands with the picture: on the frame presented at its
+  // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
+  // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
+  // (proof:sfxsync). Where that callback is missing, the clock read every frame.
   useEffect(() => {
     if (still) return;
     let next = 0;
     let frame = 0;
-    const tick = () => {
-      const now = video.current?.currentTime ?? 0;
+    let vfc = 0;
+    let live = true;
+    const due = (now: number) => {
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
+    };
+    type Rvfc = HTMLVideoElement & { requestVideoFrameCallback: (cb: (now: number, md: { mediaTime: number }) => void) => number; cancelVideoFrameCallback: (id: number) => void };
+    const onFrame = (_: number, md: { mediaTime: number }) => {
+      if (!live) return;
+      due(md.mediaTime);
+      const v = video.current as Rvfc | null;
+      if (v) vfc = v.requestVideoFrameCallback(onFrame);
+    };
+    const tick = () => {
+      if (!live) return;
+      const v = video.current;
+      const r = v as unknown as Partial<Rvfc> | null;
+      if (r && typeof r.requestVideoFrameCallback === 'function') { vfc = r.requestVideoFrameCallback(onFrame); return; }
+      due(v?.currentTime ?? 0);
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      live = false;
+      window.cancelAnimationFrame(frame);
+      const v = video.current as Rvfc | null;
+      if (v && vfc && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(vfc);
+    };
   }, [still]);
 
   return (
@@ -499,8 +522,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return !on;
     });
   };
-  // With no footage to follow, one buzz says the same thing.
-  useEffect(() => { if ((still || quick) && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  // With no footage to follow, one buzz says the same thing: on the burst's first frame (a quick win), at once when still.
+  useEffect(() => { if (still && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
+  const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);
   // The jump moves on by itself; the reward screens wait for the user.
   useEffect(() => {
     if (step !== 'clip') return;
@@ -587,7 +611,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
       setQuestOpenAt(Date.now());
-      window.setTimeout(() => { sfx.open(); }, QUEST_LID_SFX_MS);
+      // the lid's sound on the lid's own beat, and its heavy tap on the hit inside that sound (the tap was on the chest's clock; proof:sfxsync)
+      window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
     if (still || skipped) {
@@ -675,8 +700,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     sfx.tap(next - 1);
     sfx.shake();
     void haptic('heavy');
-    // the lid goes 150ms in, after the shake (its buzz is on the chest's own clock)
-    window.setTimeout(() => { sfx.open(); }, 150);
+    // the lid goes 150ms in, after the shake: its sound and its heavy tap together
+    window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, 150);
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   // The beats that used to hold a Share button now move on by themselves, so Share stays on
@@ -753,7 +778,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
             {/* 30% dimmer than the clip's own light: his pose stays readable through the burst (Codex r8) */}
-            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} />}
+            {quick && !still && <BurstClip left="50%" top="55%" size="120%" dim={0.7} filter={tierSuitFilter(tierForStreak(streak), 'full', 'dark')} onShow={onQuickBurst} />}
           </div>
           {/* inline colours: light mode recolours text-white, and this screen is always black */}
           <motion.p className="mt-2 font-display text-3xl font-bold text-center tabular-nums" style={{ color: '#fff' }}

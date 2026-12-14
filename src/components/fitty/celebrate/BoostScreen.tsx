@@ -7,7 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { ambient, physOut, revealBeats, sfxOr, SPRING, springAt } from './motionKit';
 import { t } from '../../../i18n/i18n';
-import { buzz } from '../../../lib/haptics';
+import { buzz, haptic } from '../../../lib/haptics';
 import { sfx } from '../winSfx';
 import { ParticleCanvas, useStage, World } from './stage/Stage';
 
@@ -59,6 +59,13 @@ export const BoostScreen: React.FC<{ boostUntil: number; still: boolean }> = ({ 
   const lines = useRef<HTMLParagraphElement | null>(null);
   const until_ = useRef<HTMLParagraphElement | null>(null);
   const stage = useStage(still, useRef([headline, lines, until_]).current);
+  // The success tap on the frame the lime ring starts its first pulse (its own motion, not a timer beside it; proof:sfxsync)
+  const ringed = useRef(false);
+  const onRing = (v: Record<string, unknown>) => {
+    if (ringed.current || !(Number(v.scale) > 0.705)) return;
+    ringed.current = true;
+    void haptic('success');
+  };
   useEffect(() => {
     if (still) return;
     const offs = [
@@ -77,7 +84,7 @@ export const BoostScreen: React.FC<{ boostUntil: number; still: boolean }> = ({ 
           life: [0.6, 0.9], gravity: 1300, drag: 1.8, z: [0.6, 1.4], scatter: 8 });
       }),
     ];
-    const stop = buzz([[380, 'light'], [600, 'heavy'], [900, 'success']]);
+    const stop = buzz([[380, 'light'], [600, 'heavy']]);
     return () => { offs.forEach((off) => off()); stop(); };
   }, [still, beat, stage]);
   const until = new Date(boostUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -88,10 +95,10 @@ export const BoostScreen: React.FC<{ boostUntil: number; still: boolean }> = ({ 
         <ParticleCanvas stage={stage} depth="back" bleed={40} />
         {/* one slow lime ring, the only standing effect on this screen */}
         {!still && (
-          <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 block rounded-full"
+          <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 block rounded-full" data-testid="grand-boost-ring"
             style={{ border: `2px solid ${LIME}` }}
             initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: [0.7, 1.15], opacity: [0.55, 0] }}
-            transition={{ duration: 2.4, repeat: Infinity, ease: physOut, delay: 0.9 }} />
+            transition={{ duration: 2.4, repeat: Infinity, ease: physOut, delay: 0.9 }} onUpdate={onRing} />
         )}
         <motion.div initial={still ? false : { scale: 0.4, y: 90, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }}
           transition={SPRING}>
