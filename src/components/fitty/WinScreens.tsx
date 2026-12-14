@@ -196,7 +196,7 @@ const MOOD_DETERMINED = 6;
 /** His standing height as a share of the flame's box (250 px flame: 180 px Fitty). */
 const STREAK_FITTY_BODY = 0.72;
 /** Where he stands across the flame's box (0 left, 1 right): in front of its lower right. */
-const STREAK_FITTY_X = 0.9;
+const STREAK_FITTY_X = 0.8;
 /** His soles stand this far above the flame box's bottom edge, so 24 px or more stay clear above the number. */
 const STREAK_FITTY_FLOOR = 26;
 const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; emblem: number }> = ({ tier, calm, emblem }) => {
