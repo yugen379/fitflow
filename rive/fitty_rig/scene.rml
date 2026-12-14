@@ -28,7 +28,19 @@
     <Artboard defaultStateMachineId="5:1" viewModelId="2:1" viewModelInstanceId="2:3" styleId="0:3" width="480" height="720" name="Fitty" id="0:1">
         <LayoutComponentStyle name="Artboard Style" id="0:3"/>
         <Node x="240" y="680" name="Root" id="1:1">
+            <!-- IMPACT LIGHT (2026-12-14, owner: the summary Fitty "as good as the video"): the video's own light, lifted from its frames
+                 (tools/fx.cjs: the lift-off floor sparks and the landing shockwave splash), additive, over his feet. Keyed in celebrate on the
+                 beats (lift-off f23, touchdown f61) and gone by f92, before the hero hold. View model number `fx` gates it (default 0: off;
+                 the summary sets 1), so the other screens that play celebrate are unchanged. -->
+            <Node name="FxFloor" opacity="0" id="1:52">
+                <Image scaleX="0.9" scaleY="0.9" originY="0.70" opacity="0" blendModeValue="12" assetId="0:101" name="fx_wave" id="1:53"/>
+                <Image scaleX="0.8" scaleY="0.8" originY="0.54" opacity="0" blendModeValue="12" assetId="0:102" name="fx_lift" id="1:54"/>
+            </Node>
             <Node name="Jump" id="1:2">
+                <!-- the apex light burst on his chest reactor (the video's, keyed by its whiteness), rides the jump; `fx` gated -->
+                <Node name="FxTop" opacity="0" id="1:50">
+                    <Image y="-272" scaleX="0.4" scaleY="0.4" opacity="0" blendModeValue="12" assetId="0:99" name="fx_burst" id="1:51"/>
+                </Node>
                 <Node name="Squash" id="1:3">
                     <Node x="-210" y="-440" name="Canvas" id="1:4">
 
@@ -214,6 +226,7 @@
                                             <Bone length="56.4" rotation="-0.0205" name="ForeR" id="8:11">
                                                 <Image rotation="-1.2329" scaleX="0.4" scaleY="0.4" originX="0.2762" originY="0.1724" assetId="0:63" name="fore_r"/>
                                                 <Bone length="44" rotation="0.0923" name="HandR" id="8:12">
+                                                    <Image rotation="-1.2663" scaleX="0.4" scaleY="0.4" originX="0.2938" originY="0.1954" blendModeValue="12" opacity="0.55" assetId="0:94" name="glow_hand_r" id="1:44"/>
                                                     <Image rotation="-1.2663" scaleX="0.4" scaleY="0.4" originX="0.2188" originY="0.1327" assetId="0:64" name="hand_r"/>
                                                 </Bone>
                                                 <!-- ribbon: one tail on the first link, one small curl on the last, so they trail in two beats -->
@@ -226,6 +239,7 @@
                                                     <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.6111" originY="0.064" assetId="0:72" name="rib_tail_r" id="8:17"/>
                                                 </RootBone>
                                             </Bone>
+                                            <Image rotation="-1.0486" scaleX="0.46" scaleY="0.46" originX="0.2761" originY="0.2724" blendModeValue="12" opacity="0.55" assetId="0:92" name="glow_upper_r" id="1:42"/>
                                             <Image rotation="-1.0486" scaleX="0.46" scaleY="0.46" originX="0.226" originY="0.2401" assetId="0:62" name="upper_r"/>
                                         </RootBone>
                                         <!-- LEFT ARM -->
@@ -233,6 +247,7 @@
                                             <Bone length="56.4" rotation="0.0205" name="ForeL" id="8:21">
                                                 <Image rotation="-1.9006" scaleX="0.4" scaleY="0.4" originX="0.6978" originY="0.1724" assetId="0:66" name="fore_l"/>
                                                 <Bone length="44" rotation="-0.0923" name="HandL" id="8:22">
+                                                    <Image rotation="-1.8753" scaleX="0.4" scaleY="0.4" originX="0.6547" originY="0.1954" blendModeValue="12" opacity="0.55" assetId="0:95" name="glow_hand_l" id="1:45"/>
                                                     <Image rotation="-1.8753" scaleX="0.4" scaleY="0.4" originX="0.7109" originY="0.1327" assetId="0:67" name="hand_l"/>
                                                 </Bone>
                                                 <RootBone x="46" y="-5" length="36" rotation="1.0603" opacity="0" name="RibL1" id="8:23">
@@ -244,13 +259,19 @@
                                                     <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.3889" originY="0.0571" assetId="0:73" name="rib_tail_l" id="8:27"/>
                                                 </RootBone>
                                             </Bone>
+                                            <Image rotation="-2.1042" scaleX="0.46" scaleY="0.46" originX="0.7318" originY="0.2724" blendModeValue="12" opacity="0.55" assetId="0:93" name="glow_upper_l" id="1:43"/>
                                             <Image rotation="-2.1042" scaleX="0.46" scaleY="0.46" originX="0.7837" originY="0.2401" assetId="0:65" name="upper_l"/>
                                         </RootBone>
                                         <!-- torso: rigid on the chest. Origin = the midpoint of its shoulder balls. -->
+                                        <!-- SEAM GLOW (2026-12-14, owner: "as good as the video"): each lit part has a twin over it, its lime seams
+                                             pre-blurred into a halo (art/glow_*.webp, tools/fx.cjs), drawn with the additive blend. The video's seams
+                                             bloom; these do too, at no run-time cost (no Feather). The torso's pulses on the beats (celebrate). -->
+                                        <Image x="35" y="0" rotation="1.5708" scaleX="0.42" scaleY="0.42" originX="0.4961" originY="0.3040" blendModeValue="12" opacity="0.5" assetId="0:90" name="glow_torso" id="1:40"/>
                                         <Image x="35" y="0" rotation="1.5708" scaleX="0.42" scaleY="0.42" originX="0.4957" originY="0.2911" assetId="0:61" name="torso"/>
                                     </Bone>
                                 </Bone>
                                 <!-- pelvis: behind the torso, so its waist ball fills the gap when the spine bends. Origin = midpoint of its hip balls. -->
+                                <Image x="8" y="0" rotation="1.5708" scaleX="0.36" scaleY="0.36" originX="0.5029" originY="0.6345" blendModeValue="12" opacity="0.55" assetId="0:98" name="glow_pelvis" id="1:48"/>
                                 <Image x="8" y="0" rotation="1.5708" scaleX="0.36" scaleY="0.36" originX="0.5033" originY="0.6548" assetId="0:68" name="pelvis"/>
                             </RootBone>
                             <!-- LEGS: hip > knee > ankle. The shin's IK bends the knee outward to keep the ankle on its target. -->
@@ -258,6 +279,7 @@
                                 <Image rotation="-1.3877" scaleX="0.4" scaleY="0.4" originX="0.3401" originY="0.1223" assetId="0:69" name="thigh_r"/>
                                 <Bone length="81.6" rotation="0.0511" name="ShinR" id="8:31">
                                     <IKConstraint targetId="8:51" parentBoneCount="1" invertDirection="true" name="IK R" id="8:53"/>
+                                    <Image rotation="-1.5708" scaleX="0.4" scaleY="0.4" originX="0.5130" originY="0.1584" blendModeValue="12" opacity="0.55" assetId="0:96" name="glow_shin_r" id="1:46"/>
                                     <Image rotation="-1.5708" scaleX="0.4" scaleY="0.4" originX="0.5172" originY="0.1195" assetId="0:70" name="shin_r"/>
                                 </Bone>
                             </RootBone>
@@ -265,6 +287,7 @@
                                 <Image rotation="-1.7539" scaleX="0.4" scaleY="0.4" originX="0.6751" originY="0.1223" assetId="0:71" name="thigh_l"/>
                                 <Bone length="81.6" rotation="-0.0511" name="ShinL" id="8:41">
                                     <IKConstraint targetId="8:52" parentBoneCount="1" name="IK L" id="8:54"/>
+                                    <Image rotation="-1.5708" scaleX="0.4" scaleY="0.4" originX="0.4974" originY="0.1566" blendModeValue="12" opacity="0.55" assetId="0:97" name="glow_shin_l" id="1:47"/>
                                     <Image rotation="-1.5708" scaleX="0.4" scaleY="0.4" originX="0.4966" originY="0.1174" assetId="0:76" name="shin_l"/>
                                 </Bone>
                             </RootBone>
@@ -759,6 +782,38 @@
                 </EntryState>
                 <AnimationState x="200" y="340" animationId="3:32" id="4:32"/>
                 <AnimationState x="400" y="340" animationId="3:33" id="4:33"/>
+            </StateMachineLayer>
+            <!-- FX: the impact light lifted from the video (FxFloor, FxTop). View model number `fx`: 0 (default) off; 1 on, the summary's look
+                 (owner 2026-12-14: the summary Fitty as good as the video). It only gates them: celebrate keys the light on its beats. -->
+            <StateMachineLayer name="Fx" id="5:6">
+                <AnyState x="160" y="200">
+                    <StateTransition stateToId="4:34" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:8" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="4:35" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:8" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="1"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="560" y="200"/>
+                <EntryState x="0" y="340">
+                    <StateTransition stateToId="4:34"/>
+                </EntryState>
+                <AnimationState x="200" y="340" animationId="3:34" id="4:34"/>
+                <AnimationState x="400" y="340" animationId="3:35" id="4:35"/>
             </StateMachineLayer>
         </StateMachine>
 
@@ -1538,6 +1593,75 @@
              Retime of 2026-12-14: every body key after f61 was moved on the map 61>61, 64>68, 66>73, 74>85, 82>97, 118>145, then +27 (values and easings unchanged, the hop 6 units higher);
              the floor effects keep their own speed (burst A and the first streaks stay at f61; burst B's third burst and the hero streaks moved +15 to the hero landing). -->
         <LinearAnimation duration="171" name="celebrate" id="3:2">
+            <!-- LIGHT ON THE BEATS (2026-12-14, the video's look): lift-off sparks fan out from his feet at f23; the apex burst flares on his
+                 reactor f34-58 (peak f42); the shockwave splash at the touchdown f61, spreading and gone by f92 (before the hero hold, so
+                 nothing lit stays on the floor). The torso's seam glow surges on each beat (launch, apex, touchdown, hero landing). -->
+            <KeyedObject objectId="1:54">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="21" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="24" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="44" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.6" frame="21" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.15" frame="44"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.7" frame="21" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.05" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:51">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="34" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="41" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.8" frame="46" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="58" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.3" frame="34" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.95" frame="42" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.1" frame="58"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.3" frame="34" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.95" frame="42" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="1.1" frame="58"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:53">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="63" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.55" frame="74" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0" frame="92" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.5" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1.2" frame="92"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.6" frame="60" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="92"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="1:40">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0.5" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.5" frame="20" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.95" frame="25" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.6" frame="35" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="42" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.6" frame="56" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="1" frame="63" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.55" frame="85" interpolationType="cubic" interpolatorId="9:5"/>
+                    <KeyFrameDouble value="0.9" frame="99" interpolationType="cubic" interpolatorId="9:1"/>
+                    <KeyFrameDouble value="0.5" frame="125"/>
+                </KeyedProperty>
+            </KeyedObject>
             <!-- extra squash and stretch of the whole rig (pivot at the feet): only on the launch, the fall and the landings. The crouch is real bending. -->
             <KeyedObject objectId="1:3">
                 <KeyedProperty property="scaleY">
@@ -3294,6 +3418,14 @@
             <KeyedObject objectId="8:26"><KeyedProperty property="opacity"><KeyFrameDouble value="0.8" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="8:27"><KeyedProperty property="opacity"><KeyFrameDouble value="0.85" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
+        <LinearAnimation duration="1" name="fx-off" id="3:34">
+            <KeyedObject objectId="1:50"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:52"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="fx-on" id="3:35">
+            <KeyedObject objectId="1:50"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="1:52"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
         <LinearAnimation duration="1" name="lens-white" id="3:30">
             <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
@@ -3438,6 +3570,17 @@
     <ImageAsset file="art/foot_l.webp" name="foot-left" id="0:78"/>
     <ImageAsset file="art/shards_a.webp" name="shards-a" id="0:86"/>
     <ImageAsset file="art/shards_b.webp" name="shards-b" id="0:87"/>
+    <ImageAsset file="art/glow_torso.webp" name="glow-torso" id="0:90"/>
+    <ImageAsset file="art/glow_upper_r.webp" name="glow-upper-right" id="0:92"/>
+    <ImageAsset file="art/glow_upper_l.webp" name="glow-upper-left" id="0:93"/>
+    <ImageAsset file="art/glow_hand_r.webp" name="glow-hand-right" id="0:94"/>
+    <ImageAsset file="art/glow_hand_l.webp" name="glow-hand-left" id="0:95"/>
+    <ImageAsset file="art/glow_shin_r.webp" name="glow-shin-right" id="0:96"/>
+    <ImageAsset file="art/glow_shin_l.webp" name="glow-shin-left" id="0:97"/>
+    <ImageAsset file="art/glow_pelvis.webp" name="glow-pelvis" id="0:98"/>
+    <ImageAsset file="art/fx_burst.webp" name="fx-burst" id="0:99"/>
+    <ImageAsset file="art/fx_wave.webp" name="fx-wave" id="0:101"/>
+    <ImageAsset file="art/fx_lift.webp" name="fx-lift" id="0:102"/>
 
     <ViewModel defaultInstanceId="2:3" name="MascotVM" id="2:1">
         <ViewModelPropertyTrigger name="celebrate" id="2:2"/>
@@ -3445,12 +3588,14 @@
     <ViewModelPropertyNumber name="lens" id="2:5"/>
         <ViewModelPropertyNumber name="ribbon" id="2:6"/>
         <ViewModelPropertyTrigger name="hype" id="2:7"/>
+        <ViewModelPropertyNumber name="fx" id="2:8"/>
         <ViewModelInstance exports="true" name="Default" id="2:3">
             <ViewModelInstanceTrigger viewModelPropertyId="2:2"/>
             <ViewModelInstanceTrigger viewModelPropertyId="2:7"/>
             <ViewModelInstanceNumber viewModelPropertyId="2:4" propertyValue="0"/>
         <ViewModelInstanceNumber viewModelPropertyId="2:5" propertyValue="0"/>
             <ViewModelInstanceNumber viewModelPropertyId="2:6" propertyValue="0"/>
+            <ViewModelInstanceNumber viewModelPropertyId="2:8" propertyValue="0"/>
         </ViewModelInstance>
     </ViewModel>
 </Rive>
