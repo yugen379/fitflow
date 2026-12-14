@@ -55,6 +55,8 @@ export const Odometer: React.FC<{
   const text = useRef<HTMLSpanElement | null>(null);
   const scale = useAnimationControls();
   const gleam = useContext(GleamCtx);
+  // it wears the gleam on its own text, so the wrapper must not clip it as well (ghost digits on the phone)
+  useLayoutEffect(() => { gleam?.claim?.(); }, [gleam]);
   const write = (n: number) => { if (text.current) text.current.textContent = `${prefix}${fmt(n / p, decimals)}${suffix}`; };
   // the first paint already shows where it counts from
   useLayoutEffect(() => { write(shown.current); });
