@@ -69,7 +69,8 @@ export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; te
   const look = rigLook(tier);
   const art = useRiveArt(false, false);
   const rig = useRef<RiveAssetHandle | null>(null);
-  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0 }), [look.keyed]);
+  // ribbon 1: the beats outside the summary keep the arm ribbon FX (owner, 2026-12-14: only the summary loses them)
+  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 1 }), [look.keyed]);
   const still = <FittyRigStill tier={tier} testId={`${testId}-still`} />;
   return (
     <div className="pointer-events-none absolute inset-0" data-testid={testId} data-art={art.mode} data-tier={tier}>

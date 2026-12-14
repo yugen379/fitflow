@@ -576,7 +576,8 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   // (the rig's tint is FittyLensFilter, which also keeps his lenses white; Day 1-6 has no tint, so no filter: the rig's own white lenses)
   const keyed = art.kind !== 'drawn' && tierRigFilterSteps(tier).length > 0;
   const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : keyed ? `url(#${lensFilterId(tier)})` : 'none';
-  const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0 }), [mood, keyed]);
+  // ribbon 0: no ribbon at his hands on the summary (owner, 2026-12-14); the rig's own default, said out loud here
+  const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0, ribbon: 0 }), [mood, keyed]);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
     if (skipped || calm) { setAirborne(false); tell(MOOD_HAPPY); return; }

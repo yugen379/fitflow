@@ -57,6 +57,9 @@ const SUMMARY_SETTLE_MS = 800;
  * (1015 ms after each fire, WinScreens MASCOT_LAND_MS) fall on the clip's two slams (2.2 s and 4.6 s).
  */
 const RIG_FIRES = [1.2, 3.6] as const;
+/** A jump whose moment passed more than this before the rig could play is skipped, not played late: a late jump
+ * would land off the slam and its buzzes, and the next one would cut it short. */
+const RIG_LATE_S = 0.45;
 /**
  * Vibration cues, in seconds of the clip's sound, on the rig's beats for each fire (RIG_FIRES): the crouch, the launch (+380 ms), the
  * landing (+1015 ms) and the hero landing (+1615 ms); and the clip's last light hit (8.4 s).
@@ -145,6 +148,8 @@ export const warmVictoryMedia = (): void => {
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
+  // the rig's file, player and wasm, so the first win's Fitty is drawing before his first jump is due
+  warmRive();
   warmRigStills();
   void fetch(champVoice).catch(() => {});
 };
@@ -177,10 +182,12 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean; onVoiced: () => void }> = ({ streak, onEnded, still, onFail, sound, onVoiced }) => {
   const tier = tierForStreak(streak);
   const look = rigLook(tier);
-  const lens = useMemo(() => ({ lens: look.keyed ? 1 : 0 }), [look.keyed]);
+  // ribbon 1: the first win keeps the arm ribbon FX (owner, 2026-12-14: only the summary loses them)
+  const lens = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 1 }), [look.keyed]);
   const video = useRef<HTMLVideoElement | null>(null);
   const rig = useRef<RiveAssetHandle | null>(null);
   const [rigLive, setRigLive] = useState(false);
+  const live = useRef(false);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -221,7 +228,11 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       let due: 'light' | 'medium' | 'heavy' | null = null;
       while (next < CUES.length && now >= CUES[next][0]) { due = CUES[next][1]; next += 1; }
       if (due) void haptic(due);
-      while (fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) { rig.current?.fire('celebrate'); fired += 1; }
+      // only once the rig is drawing: a fire queued before its first frame would play late
+      while (live.current && fired < RIG_FIRES.length && now >= RIG_FIRES[fired]) {
+        if (now - RIG_FIRES[fired] <= RIG_LATE_S) rig.current?.fire('celebrate');
+        fired += 1;
+      }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
@@ -240,7 +251,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
             onEnded={onEnded} onError={onFail} aria-hidden="true"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} data-testid="fitty-victory-video" />
           <RiveAsset ref={rig} name="fitty_rig" fallback={stillImg} placeholder={null} alignBottom
-            numbers={lens} onPlaying={() => setRigLive(true)}
+            numbers={lens} onPlaying={() => { live.current = true; setRigLive(true); }}
             className="pointer-events-none absolute left-1/2"
             style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
         </>
@@ -525,14 +536,18 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   };
   // With no footage to follow, one buzz says the same thing.
   useEffect(() => { if ((still || quick) && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
-  // The jump moves on by itself; the reward screens wait for the user.
+  // The jump moves on by itself; the reward screens wait for the user. The timer calls the latest `advance` through a
+  // ref, so a parent that re-renders (a new onClose each time) never restarts it: with `advance` in the deps a busy Home
+  // behind the stage kept pushing the clip's 200 ms / 14 s exit back, and the first win could sit on the clip (proof:reward).
+  const advanceClip = useRef(advance);
+  advanceClip.current = advance;
   useEffect(() => {
     if (step !== 'clip') return;
     if (!quick) write(`ff_win_clip_${uid}`, today);
     const wait = quick ? QUICK_MS : ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
-    const timer = window.setTimeout(advance, wait);
+    const timer = window.setTimeout(() => advanceClip.current(), wait);
     return () => window.clearTimeout(timer);
-  }, [step, advance, still, ended, quick, uid, today]);
+  }, [step, still, ended, quick, uid, today]);
   // A real modal: focus its main control, keep Tab inside, Escape closes, and
   // the page behind does not scroll.
   useEffect(() => {
