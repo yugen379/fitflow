@@ -52,8 +52,8 @@
                                                          seen on the armour): LidTop slides down and tilts (determined, proud, half, sad), LidBot is an oval that rises
                                                          from below and leaves an arch (happy, the wink), and the eye itself squashes (blink) or swells (wide, with a pin-point Pupil).
                                                          The lens glow is feathered and clipped to the visor too: it never spills onto the face or the screen.
-                                                         KEY COLOUR: with view model number `lens` = 1 the lens Core is drawn in #8080FF, a colour nothing else in the rig comes near (bluer than it is
-                                                         green). It is never seen: the app then shows this file through an SVG filter (WinScreens.tsx, FittyLensFilter) that
+                                                         KEY COLOUR: with view model number `lens` = 1 the lens Core is drawn in pure blue #0000FF, a colour nothing else in the rig comes near (far bluer than it is
+                                                         green). It is never seen: the app then shows this file through an SVG filter (FittyRigLook.tsx, FittyLensFilter) that
                                                          gives the body its streak-tier tint and swaps the key for the lens light, so the lenses stay white-hot on every
                                                          tier (the old whole-canvas tier filter dimmed them to 3.8:1 on the red tier). Rim and glow are lime: they take
                                                          the tier tint with the body. With `lens` = 0 (the default, and Day 1-6, which has no tint) the cores are plain white. Keep the key off every other shape.
@@ -659,7 +659,7 @@
                 <AnimationState x="400" y="700" animationId="3:21" id="4:21"/>
             </StateMachineLayer>
             <!-- LENS: what the lens cores are drawn in. View model number `lens`: 0 (default) white, as they are seen;
-                 1 the KEY colour #8080FF, for the app's SVG filter (see the Eyes block under Head). Left alone, he has white eyes. -->
+                 1 the KEY colour #0000FF, for the app's SVG filter (see the Eyes block under Head). Left alone, he has white eyes. -->
             <StateMachineLayer name="Lens" id="5:4">
                 <AnyState x="160" y="200">
                     <StateTransition stateToId="4:30" duration="0">
@@ -2367,8 +2367,8 @@
             <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="lens-key" id="3:31">
-            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FF8080FF" frame="0"/></KeyedProperty></KeyedObject>
-            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FF8080FF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="1" name="mood-auto" id="3:10"/>
         <LinearAnimation duration="1" name="mood-normal" id="3:11">

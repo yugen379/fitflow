@@ -8,7 +8,8 @@ import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { FittyVideo } from './FittyVideo';
-import { RIG_LENS_LIGHT, tierForStreak, tierRigFilterSteps, type FittyTier } from './fittyTier';
+import { tierForStreak, tierRigFilterSteps } from './fittyTier';
+import { FittyLensFilter, lensFilterId } from './FittyRigLook';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -495,33 +496,6 @@ const CONFETTI_TICKS = 60;
 /** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
 export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
-const lensFilterId = (tier: FittyTier): string => `fitty-lens-${tier}`;
-/**
- * The rig's look on the summary, as one SVG filter (Codex r11: the lenses must be 7:1 against the visor on EVERY tier).
- * A CSS tier filter over the whole canvas dims the eyes with the body: the red tier's starts with brightness(0.45), which
- * left white lenses at 3.8:1. So on a tinted tier the rig is told (view model number `lens` = 1) to draw its lens cores in a
- * key colour (#8080FF, rive/fitty_rig/scene.rml) and this
- * filter does two things with the canvas:
- *   tint  the tier's own filter steps, unchanged (fittyTier RIG_FILTER): the body, the lens rims and the glow take the tier colour
- *   lens  wherever a pixel is bluer than it is green (only the key is: alpha = 8 x (B - G) - 0.8; the art never passes B - G = 0.07), the lens light, laid over the tint
- * Colours are worked in sRGB, as CSS filter functions do, so the tint is the same as the CSS filter it replaces.
- */
-const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
-  const light = RIG_LENS_LIGHT[tier];
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(light.slice(i, i + 2), 16) / 255).toFixed(4));
-  return (
-    <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', width: 0, height: 0 }} data-testid="fitty-lens-filter" data-tier={tier}>
-      <filter id={lensFilterId(tier)} colorInterpolationFilters="sRGB" x="0" y="0" width="100%" height="100%">
-        <feOffset in="SourceGraphic" dx="0" dy="0" result="tint" />
-        {tierRigFilterSteps(tier).map((step, i) => (step.fn === 'brightness'
-          ? <feComponentTransfer key={i} result="tint"><feFuncR type="linear" slope={step.value} /><feFuncG type="linear" slope={step.value} /><feFuncB type="linear" slope={step.value} /></feComponentTransfer>
-          : <feColorMatrix key={i} type={step.fn === 'saturate' ? 'saturate' : 'hueRotate'} values={String(step.value)} result="tint" />))}
-        <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -8 8 0 -0.8`} result="lens" />
-        <feMerge><feMergeNode in="tint" /><feMergeNode in="lens" /></feMerge>
-      </filter>
-    </svg>
-  );
-};
 /**
  * Fitty on the summary: the bendable rig (fitty_rig.riv: bones and skinned meshes over his
  * own sliced layers, the mask sealed) plays `celebrate` once as it appears, with one small

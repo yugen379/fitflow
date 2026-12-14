@@ -104,12 +104,12 @@ export const tierRigFilter = (tier: FittyTier): string => RIG_FILTER[tier];
 /**
  * The rig's lenses (Codex r10/r11: "high-contrast emissive eye layer"). A whole-canvas tier filter dims them with the
  * body (3.8:1 against the visor on the red tier, whose filter starts with brightness(0.45)), so the rig draws its lens
- * cores in a KEY colour and the summary's SVG filter (WinScreens.tsx, FittyLensFilter) swaps that key for the light
+ * cores in a KEY colour and the SVG filter (FittyRigLook.tsx, FittyLensFilter) swaps that key for the light
  * below AFTER the body has taken its tint. Pure white on every tier: the red tier's brightest colour, Ruby #C4122F, is
  * 3.5:1 on black and cannot reach 7:1, and a tinted white (white-pink, white-ice) is off the palettes. The tier shows in
  * the lens rim and glow, which are lime in the rig and take the tint with the body.
  */
-export const RIG_LENS_KEY = '#8080FF';
+export const RIG_LENS_KEY = '#0000FF';
 export const RIG_LENS_LIGHT: Record<FittyTier, string> = { spark: '#FFFFFF', blaze: '#FFFFFF', frost: '#FFFFFF', legend: '#FFFFFF' };
 /** The rig filter as steps, for the SVG filter that repeats it (same functions, same order). */
 export const tierRigFilterSteps = (tier: FittyTier): { fn: 'brightness' | 'hue-rotate' | 'saturate'; value: number }[] =>
