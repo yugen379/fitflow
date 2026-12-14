@@ -64,8 +64,10 @@ const RAY_LIGHT = '#FFF3C4';
 const BOOST_BEAT_MS = 1950;
 /** The boost's button shows as its lines land (the beat is shorter than CTA_AT_MS + a usable moment). */
 const BOOST_CTA_MS = 1000;
+/** Wide phones lost about 450 ms at lockup mount on the last proof run. Keep headroom for that startup cost. */
+const LOCKUP_CTA_MS = 1200;
 /** When each screen's button shows (ms after it starts). */
-const ctaAt = (s: Step): number => (s === 'boost' ? BOOST_CTA_MS : CTA_AT_MS);
+const ctaAt = (s: Step): number => (s === 'boost' ? BOOST_CTA_MS : s === 'lockup' ? LOCKUP_CTA_MS : CTA_AT_MS);
 /** Reduced motion: a self-playing beat is a still screen, read from scratch. */
 const CALM_BEAT_MS = 2400;
 /** A tap settles the beat; it moves on this soon after, so its settled pose is still seen. */
