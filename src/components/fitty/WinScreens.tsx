@@ -753,7 +753,11 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
               {/* until its turn it shows where it counts from; a value not known yet is a dash, as before */}
               <Odometer value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} total={`summary:${card.key}`}
-                onDone={() => { handOn(i); if (card.key === 'xp') xpLanded(); }} />
+                onDone={() => {
+                  // the chime is the count's own final pop: not the "0" it shows while it waits for its turn
+                  if (card.key === 'xp' && turnNow.current === i) xpLanded();
+                  handOn(i);
+                }} />
             </p>
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>
