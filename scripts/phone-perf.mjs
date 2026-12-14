@@ -82,6 +82,9 @@ const main = async () => {
   const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${PACE_INSTRUMENT.toString()})();` });
   let report = null;
   try {
+    // a fresh run: the demo keeps finished missions in localStorage (ff_*), and a run that starts
+    // mid-flow silently skips the workout mission
+    await evaluate("Object.keys(localStorage).filter((k) => k.startsWith('ff_')).forEach((k) => localStorage.removeItem(k))");
     const loaded = new Promise((r) => cdp.on('Page.loadEventFired', r));
     await cdp.send('Page.reload', { ignoreCache: false });
     await loaded;
@@ -92,6 +95,12 @@ const main = async () => {
     }
     // the demo's own warm-up (the audio engine, the confetti cannon, the Rive files), as in the proof
     await sleep(4000);
+    // --fullscreen: the page takes the whole screen (no address bar), so the run is at the phone's full
+    // viewport (360x790 on the OPPO), the size the celebrations are reviewed at. A DevTools user gesture.
+    if (process.argv.includes('--fullscreen')) {
+      await cdp.send('Runtime.evaluate', { expression: 'document.documentElement.requestFullscreen({ navigationUI: "hide" })', userGesture: true, awaitPromise: true });
+      await sleep(1500);
+    }
     const vis = await evaluate('document.visibilityState');
     if (vis !== 'visible') throw new Error(`the tab is ${vis}: unlock the phone and bring Chrome to the front (a hidden tab gets no frames)`);
     const device = await evaluate('({ ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, cores: navigator.hardwareConcurrency || null })');
