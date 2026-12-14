@@ -14,7 +14,7 @@
 // answered the claim, and nothing but the user ever closes the finale.
 // Every reward number comes from claimTrifecta; if the server cannot pay right
 // now, the chest says so and offers a retry instead of showing made-up numbers.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { warmConfetti } from './confettiWorker';
 import { ParticleCanvas, Rays, useStage, World } from './stage/Stage';
@@ -47,6 +47,8 @@ const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
 /** The flash ring out of the crown stops short of the Super Streak count above it: 2.9 x 80 px with its 6 px stroke keeps 24 px clear of the count (Codex r10 evidence; it went to 4.5 x and crossed it). */
 const RING_SCALE = 2.9;
+/** The ring round the crown above his head: as wide as the smaller crown needs, clear of the flame (proof:grandprize). */
+const RING_SCALE_TOP = 1.9;
 /** The crown has burst, its last pop (CROWN_MS + 800) has gone out and the headline and its pill are in by
  *  about 2.2 s: the lockup leaves within 0.8 s of that (Codex r10: no resolved panel sits longer). */
 const LOCKUP_SETTLE_MS = 2850;
@@ -105,9 +107,19 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
 // crown on its impact frame, then three small pops around it, each with its sound. Every particle
 // lives inside the crest's box, is depth-sorted around the crown, and is never drawn within 24 px
 // of the flame's count, the headline or its pill.
+// Owner (2026-12-14, approved in chat after Codex r13): the crown sits ABOVE Fitty's head, smaller, so his eyes and
+// mask stay on screen the whole beat (proof:grandprize measures the eyes against it). Its centre is CROWN_AT_Y px from
+// the top of the crest's box; the flame and its count sit FLAME_GAP px higher to keep 24 px clear of it and its ring.
+const CROWN_PX = 110;
+const CROWN_AT_Y = -4;
+/** The crown's size against the one it replaces (170 px): its pops and its ring keep their places around it. */
+const CROWN_K = CROWN_PX / 170;
+const FLAME_GAP = 96;
 const POPS: ReadonlyArray<readonly [number, number, number]> = [[0.2, 0.26, 250], [0.8, 0.22, 520], [0.5, 0.1, 800]];
+/** A point around the crown, given as a share of the box as it was when the crown sat at its centre. */
+const aroundCrown = (w: number, x: number, y: number) => ({ x: w / 2 + (x - 0.5) * w * CROWN_K, y: CROWN_AT_Y + (y - 0.5) * w * CROWN_K });
 const crownBurst = (stage: StageEngine, w: number): void => {
-  const c = { x: w / 2, y: w / 2 };
+  const c = { x: w / 2, y: CROWN_AT_Y };
   stage.push(0);
   stage.shake(0.6);
   stage.punch(0, -150);
@@ -119,12 +131,12 @@ const crownBurst = (stage: StageEngine, w: number): void => {
     life: [0.28, 0.5], gravity: 300, drag: 3.2, z: [0.6, 1.45], scatter: 40 });
 };
 const crownPop = (stage: StageEngine, w: number, n: number): void => {
-  const [x, y] = POPS[n];
+  const p = aroundCrown(w, POPS[n][0], POPS[n][1]);
   stage.shake(0.12);
   stage.plate.flare(0.25);
-  stage.burst({ kind: 'spark', n: 10, x: w * x, y: w * y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [180, 460], size: [1.8, 2.8], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'spark', n: 10, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [180, 460], size: [1.8, 2.8], colors: GRAND_CONFETTI,
     life: [0.3, 0.55], gravity: 420, drag: 3, z: [0.6, 1.4], scatter: 6 });
-  stage.burst({ kind: 'shard', n: 4, x: w * x, y: w * y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [120, 300], size: [3.5, 5], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'shard', n: 4, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [120, 300], size: [3.5, 5], colors: GRAND_CONFETTI,
     life: [0.5, 0.8], gravity: 520, drag: 2.6, z: [0.6, 1.4], scatter: 6 });
 };
 
@@ -149,6 +161,9 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   const headline = useRef<HTMLHeadingElement | null>(null);
   const pill = useRef<HTMLParagraphElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
+  // the box's width: the badges fly up into the crown above his head as they meet
+  const [boxW, setBoxW] = useState(284);
+  useLayoutEffect(() => { if (box.current?.clientWidth) setBoxW(box.current.clientWidth); }, []);
   const stage = useStage(still, useRef([flameBox, headline, pill]).current);
   useEffect(() => { if (still) stage.plate.snap(0.34); }, [still, stage]);
   useEffect(() => {
@@ -198,13 +213,13 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col items-center justify-center" data-testid="grand-lockup">
-      <div ref={flameBox}><SuperFlame streak={master} still={still} /></div>
+      <div ref={flameBox} style={{ marginBottom: FLAME_GAP }}><SuperFlame streak={master} still={still} /></div>
       {/* 36dvh: on a short screen (a phone browser with its bars) the headline and the pill keep their gaps */}
       <div ref={box} className="relative mt-2 shrink-0" style={{ width: 'min(88vw, 340px, 36dvh)', aspectRatio: '1 / 1' }}>
       <World stage={stage} origin="50% 50%" className="absolute inset-0 flex items-center justify-center" data-testid="grand-lockup-world">
         {/* back: dark until the crown lands, then one flare of rays that rests low behind it */}
         <Rays stage={stage} color={RAY_LIGHT} size="118%" style={{ left: '50%', top: '50%' }} />
-        <ParticleCanvas stage={stage} depth="back" bleed={36} />
+        <ParticleCanvas stage={stage} depth="back" bleed={130} />
         {/* Fitty behind, powering up, with the burst */}
         <div className="absolute inset-0 opacity-90">
           {/* the ONE Fitty (the rig), jumping as the crown lands behind the badges */}
@@ -216,7 +231,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
           // each flies in on a spring arc (x and y on different springs bend its path), 90 ms apart
           <motion.div key={k} className="absolute" data-testid={`grand-lockup-${k}`} style={{ left: '50%', top: '50%', marginLeft: -40, marginTop: -40 }}
             initial={still ? false : { x: FROM[k].x, y: FROM[k].y, scale: 1.2, opacity: 0 }}
-            animate={snapped ? { x: SEAT[k].x * 0.35, y: SEAT[k].y * 0.35 - 10, scale: 0.55, opacity: 0 }
+            animate={snapped ? { x: SEAT[k].x * 0.35 * CROWN_K, y: CROWN_AT_Y - boxW / 2, scale: 0.55 * CROWN_K, opacity: 0 }
               : { x: SEAT[k].x, y: SEAT[k].y, scale: 1, opacity: 1 }}
             onUpdate={still || snapped ? undefined : onBadge(k)}
             transition={snapped ? { duration: 0.22, ease: physIn }
@@ -226,20 +241,21 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         ))}
         {/* the crown: appears in a flash as they meet */}
         {snapped && (
-          <>
+          // above his head: a zero-size anchor CROWN_AT_Y px from the box's top, the crown and its ring centred on it
+          <div className="absolute flex items-center justify-center" style={{ left: '50%', top: CROWN_AT_Y, width: 0, height: 0 }}>
             {!still && (
-              <motion.span className="pointer-events-none absolute block rounded-full" aria-hidden="true"
+              <motion.span className="pointer-events-none absolute block shrink-0 rounded-full" aria-hidden="true"
                 style={{ width: 80, height: 80, border: `6px solid ${GOLD}` }}
-                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: RING_SCALE, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
+                initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: RING_SCALE_TOP, opacity: 0 }} transition={{ duration: 0.6, delay: (CROWN_MS - SNAP_MS) / 1000, ease: physOut }} />
             )}
-            <motion.div className="relative" data-testid="grand-crown" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}
+            <motion.div className="relative shrink-0" data-testid="grand-crown" initial={still ? false : { scale: 0.5, opacity: 0, rotate: -12 }} animate={still ? { scale: 1, opacity: 1, rotate: 0 } : crown}
               onUpdate={still ? undefined : onCrown}>
-              <BadgeCrest kind="trifecta" streak={master} size={170} state={still ? 'idle' : 'pulse'} />
+              <BadgeCrest kind="trifecta" streak={master} size={CROWN_PX} state={still ? 'idle' : 'pulse'} />
             </motion.div>
-          </>
+          </div>
         )}
         {/* front: the foil and sparks nearer than the crown */}
-        <ParticleCanvas stage={stage} depth="front" bleed={36} />
+        <ParticleCanvas stage={stage} depth="front" bleed={130} />
       </World>
       </div>
       <motion.h2 ref={headline} initial={still ? false : { opacity: 0, scale: 0.8, y: 12 }} animate={{ opacity: 1, scale: still ? 1 : [0.8, 1.12, 1], y: 0 }}
