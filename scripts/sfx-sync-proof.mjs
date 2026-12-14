@@ -423,7 +423,8 @@ const INSTRUMENTS = () => {
 };
 
 // ── node side: driving the day ──
-const vite = await createViteServer({ cacheDir: 'node_modules/.vite-sfxsync', server: { port: 5326, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const SFX_PORT = Number(process.env.PROOF_PORT) || 5326;
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxsync-${SFX_PORT}`, server: { port: SFX_PORT, host: '127.0.0.1', strictPort: !!process.env.PROOF_PORT, hmr: false }, logLevel: 'silent', plugins: [plugin] });
 await vite.listen();
 const addr = vite.httpServer?.address();
 const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 5326}`;

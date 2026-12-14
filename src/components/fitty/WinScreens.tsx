@@ -21,7 +21,7 @@ import { ambient, physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useS
 import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
-import { Odometer } from './celebrate/Odometer';
+import { COUNT_HOLD_MS, Odometer } from './celebrate/Odometer';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -640,7 +640,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
  * A tap-to-skip settles the header and cards (they remount in their final pose) while
  * Fitty stays as he is: his canvas is never remounted.
  */
-const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void }> = ({ onLanded, ...props }) => {
+const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void; onCounted?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
@@ -650,7 +650,7 @@ const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; strea
   );
 };
 
-const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean }> = ({ kind, stats, cheer = false }) => {
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onCounted?: () => void }> = ({ kind, stats, cheer = false, onCounted }) => {
   useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
@@ -697,6 +697,42 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   };
   useEffect(() => { if (xp && !calm) { sfx.chime(); void haptic('medium'); } }, [xp, calm]);
 
+  // ONE total changes at a time (Codex r10): the cards still arrive together, 90 ms apart, but their
+  // numbers take turns, left to right. A card counts (COUNT_MS), its final value is held
+  // (COUNT_HOLD_MS), and only then does the next one start. A turn is handed on by the count's own
+  // last frame, not a timer, so a slow frame can never put two counts on screen together. The Energy
+  // card's value is the server's answer: while it is still out the other cards take their turns, and
+  // it takes the next free turn when it lands (the beat never waits on the network).
+  const [open, setOpen] = useState(calm);
+  const [turn, setTurn] = useState<number | null>(null);
+  const [done, setDone] = useState<ReadonlySet<number>>(() => new Set());
+  const turnNow = useRef(turn);
+  turnNow.current = turn;
+  const pass = useRef(0);
+  useEffect(() => () => window.clearTimeout(pass.current), []);
+  const finish = (i: number) => { setDone((d) => new Set(d).add(i)); setTurn(null); };
+  const handOn = (i: number) => {
+    if (turnNow.current !== i) return;
+    turnNow.current = null; // handed on once
+    pass.current = window.setTimeout(() => finish(i), COUNT_HOLD_MS);
+  };
+  useEffect(() => {
+    if (calm) return;
+    const id = window.setTimeout(() => setOpen(true), (CARD_AT + 0.2) * 1000);
+    return () => window.clearTimeout(id);
+  }, [calm]);
+  // the next card with a value and no turn yet; a 0 has nothing to count
+  const next = cards.findIndex((c, i) => c.value !== null && !done.has(i));
+  useEffect(() => {
+    if (calm || !open || turn !== null || next < 0) return;
+    if (cards[next].value === 0) finish(next); else setTurn(next);
+    // cards is rebuilt every render; next and turn say all that matters here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calm, open, turn, next]);
+  const counted = useRef(onCounted);
+  counted.current = onCounted;
+  const allCounted = calm || (open && turn === null && next < 0);
+  useEffect(() => { if (allCounted) counted.current?.(); }, [allCounted]);
   return (
     <>
       <motion.h2 {...squash(calm, 0.14)} className="font-display text-4xl font-bold leading-none text-center" style={{ color: WHITE, originY: 1 }}>{title}</motion.h2>
@@ -711,7 +747,8 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             {/* the icon hits just after its card lands */}
             {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
-              <Odometer value={card.value} prefix={card.prefix} suffix={card.suffix} delay={CARD_AT + 0.2 + i * STAGGER} calm={calm} total={`summary:${card.key}`} />
+              {/* until its turn it shows where it counts from; a value not known yet is a dash, as before */}
+              <Odometer value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} total={`summary:${card.key}`} onDone={() => handOn(i)} />
             </p>
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>

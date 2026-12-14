@@ -19,8 +19,8 @@ import { HeroRig, StageEngine } from './engine';
 /**
  * One stage per reward screen: its engine and the single frame loop that drives it. `still` is
  * live: when the screen is skipped the camera levels, the rig rests and the air clears at once.
- * `clear`: the totals and headlines no particle may come near (every [data-total] under `root`
- * is added by itself).
+ * `clear`: the totals and headlines no particle may come near (every [data-total] and its
+ * [data-total-label] under `root` are added by themselves).
  */
 export const useStage = (still: boolean, clear: ReadonlyArray<React.RefObject<Element | null>> = [], root?: React.RefObject<Element | null>): StageEngine => {
   const [engine] = useState(() => new StageEngine(still || reducedMotion()));
@@ -29,7 +29,7 @@ export const useStage = (still: boolean, clear: ReadonlyArray<React.RefObject<El
   useLayoutEffect(() => {
     engine.particles.clear = () => [
       ...refs.current.map((r) => r.current),
-      ...Array.from((root?.current ?? document).querySelectorAll('[data-total]')),
+      ...Array.from((root?.current ?? document).querySelectorAll('[data-total], [data-total-label]')),
     ];
   }, [engine, root]);
   useEffect(() => { if (still) engine.settle(); }, [still, engine]);

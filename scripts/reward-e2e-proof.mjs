@@ -920,8 +920,11 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
 const beatMs = (r, step) => r.beats.find((b) => b.step === step)?.ms ?? null;
 // Codex r8 (2026-12-14): the summary no longer cuts Fitty's hero pose. His squash is 0.2 s, the hop
 // 0.4 s, the hero pose is held 0.8 s (to 2.4 s on his clock) and his wink plays out (to 2.65 s), so the
-// untapped summary runs 2.6-3.8 s; its button is up from about 1.8 s for anyone who does not want to wait (CTA_WINDOW).
-const BEAT_WINDOW = { summary: [2600, 3800], catStreak: [800, 1500], badge: [1200, 1900] };
+// untapped summary ran 2.6-3.8 s; its button is up from about 1.8 s for anyone who does not want to wait (CTA_WINDOW).
+// Codex r10 (2026-12-14): its three stat cards now count one after another (one total changes at a time:
+// 0.75 s in, then 3 x (0.7 s count + 0.35 s hold) = 3.9 s, + the 0.2 s beat hold), so it runs 3.8-4.7 s.
+// A card with nothing to count gives its turn away, so a flow with fewer counts is shorter, never under 2.6 s.
+const BEAT_WINDOW = { summary: [2600, 4700], catStreak: [800, 1500], badge: [1200, 1900] };
 const inBeatWindow = (step, ms) => ms !== null && ms >= BEAT_WINDOW[step][0] && ms <= BEAT_WINDOW[step][1];
 /** When a screen's button can first be pressed (ms into the screen): Codex r8 asks for 1.5-2.0 s. */
 const CTA_WINDOW = [1400, 2000];
@@ -952,7 +955,7 @@ const reportFlow = (r, label) => {
   // Review 2026-12-13 (Codex r6): no multi-second unchanged hold. Each beat has its own window:
   // Fitty 1.5-2.0 s (plus the rig's start), the streak ignition 0.8-1.2 s, the medal 1.2-1.5 s.
   const slow = auto.filter((b) => r.skip?.step !== b && !inBeatWindow(b, beatMs(r, b)));
-  check(`${label}: each self-playing beat plays through and moves on inside its window (summary 2.6-3.8 s: the hero pose and the wink are never cut; streak 0.8-1.5 s, medal 1.2-1.9 s)`, slow.length === 0, r.beats.map((b) => `${b.step} ${b.ms === null ? '-' : (b.ms / 1000).toFixed(1)} s`).join(', '));
+  check(`${label}: each self-playing beat plays through and moves on inside its window (summary 2.6-4.7 s: the hero pose and the wink are never cut; streak 0.8-1.5 s, medal 1.2-1.9 s)`, slow.length === 0, r.beats.map((b) => `${b.step} ${b.ms === null ? '-' : (b.ms / 1000).toFixed(1)} s`).join(', '));
   check(`${label}: the streak flame keeps flickering after it has caught (its transform moves between two samples)`, Array.isArray(r.samples.flicker) && r.samples.flicker.length === 2 && r.samples.flicker[0] !== r.samples.flicker[1], JSON.stringify(r.samples.flicker));
   // stagger
   const at = r.cats?.at ?? [];
@@ -1038,9 +1041,9 @@ reportFlow(s, 'steps');
 // the untapped summary is ~1.8 s now (it was ~2.6 s), so a tap 0.45 s in saves less than it did
 // Codex round 5: Fitty's beat 1.5-2.0 s (it used to hold ~3 s); a hurry can only save a little now
 // REPLACES "the summary beat, untapped, moves on within 2.2 s" (Codex r8 reversed that budget: the 1.7 s
-// beat cut Fitty's pump and wink). Untapped it now holds his hero pose and wink (2.6-3.8 s in all); the button
+// beat cut Fitty's pump and wink). Untapped it now holds his hero pose and wink (2.6-4.7 s in all, its three counts taking turns); the button
 // that is up by 2.0 s is how a user who will not wait moves on, and a background tap still hurries it.
-check('the summary beat, untapped, never cuts the hero pose or the wink (2.6-3.8 s), and its button was up by 2.0 s; hurried by a tap it is far shorter', inBeatWindow('summary', beatMs(s, 'summary')) && s.cta.summary?.at <= CTA_WINDOW[1] && beatMs(w, 'summary') < beatMs(s, 'summary') - 800, `hurried ${beatMs(w, 'summary')} ms, untapped ${beatMs(s, 'summary')} ms, button ${s.cta.summary?.at} ms`);
+check('the summary beat, untapped, never cuts the hero pose or the wink (2.6-4.7 s), and its button was up by 2.0 s; hurried by a tap it is far shorter', inBeatWindow('summary', beatMs(s, 'summary')) && s.cta.summary?.at <= CTA_WINDOW[1] && beatMs(w, 'summary') < beatMs(s, 'summary') - 800, `hurried ${beatMs(w, 'summary')} ms, untapped ${beatMs(s, 'summary')} ms, button ${s.cta.summary?.at} ms`);
 check('...and the chest hurry is real: untapped, CONTINUE comes at least 0.8 s later', s.questMs - (m.questMs ?? 0) >= 800, `hurried ${m.questMs} ms, untapped ${s.questMs} ms`);
 check('frame timing, steps summary: p95 <= 16.7 ms', s.frames?.p95 <= 16.7, JSON.stringify(s.frames));
 check('frame timing, workout summary: p95 <= 16.7 ms', w.frames?.p95 <= 16.7, JSON.stringify(w.frames));
@@ -1181,7 +1184,8 @@ if (await page.$('[data-testid="grand-finale"]')) {
       const now = performance.now() - t0;
       if (el) for (const k of ['counted', 'climbed', 'locked']) if (el.dataset[k] === 'true' && at[k] === undefined) at[k] = Math.round(now);
       if (at.locked === undefined && document.querySelector('[data-testid="grand-cta"]')) { ctaEarly = true; kindEarly = document.querySelector('[data-testid="grand-cta"]').getAttribute('data-cta'); }
-      if (now > 3400) {
+      // 4200: the rank beat starts once the "+N Energy" headline has counted and been held (Codex r10: one total at a time), 0.75 s later than it did (it was 3400)
+      if (now > 4200) {
         clearInterval(id);
         done({ at, ctaEarly, kindEarly, kindEnd: document.querySelector('[data-testid="grand-cta"]')?.getAttribute('data-cta') ?? null, before: Number(el?.dataset.beforeRank), after: Number(el?.dataset.afterRank),
           result: document.querySelector('[data-testid="grand-league-result"]')?.textContent?.trim() ?? null,

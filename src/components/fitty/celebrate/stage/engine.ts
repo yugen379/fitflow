@@ -14,9 +14,10 @@
 //              drawn within CLEAR_PX of a total or a headline
 //
 // Plain TypeScript, no React: Stage.tsx binds it to the DOM. Transforms, opacity and two small
-// canvases only; nothing here reads layout per frame (the clear zones are measured 4 times a second).
+// canvases only; nothing here reads layout per frame (the clear zones are measured 20 times a second while something flies).
 import { motionValue, type MotionValue } from 'motion/react';
 import { CLEAR_PX, textBox, type Box } from '../clearPath';
+import { fxProbe, type FxPoint } from '../fxProbe';
 
 // ── Springs ────────────────────────────────────────────────────────────────
 export interface SpringSpec { mass: number; stiffness: number; damping: number }
@@ -246,7 +247,10 @@ export const DEPTH_SPLIT = 0.92;
 const SHUTTER = 0.03;
 /** A particle fades in over this many px outside a clear zone, and is not drawn inside one. */
 const ZONE_FADE_PX = 16;
-const ZONE_EVERY_S = 0.25;
+// 20 times a second while something flies: a total that rises or counts in mid-burst is never out of date by more than 3 frames
+const ZONE_EVERY_S = 0.05;
+/** Kept on top of CLEAR_PX: the canvas moves with the camera (up to 6 px of shake and a 4.5% push-in) between two readings of the zones. */
+const CAMERA_SLACK_PX = 10;
 const MAX_PARTICLES = 160;
 const PARTICLE_DPR = 1.5;
 
@@ -335,7 +339,7 @@ export class Particles {
     this.paint();
   }
 
-  /** The clear zones, in world px: read 4 times a second while something is flying, never per frame. */
+  /** The clear zones, in world px: read 20 times a second while something is flying. */
   private measure(): void {
     this.zoneAge = 0;
     const l = this.layers.front ?? this.layers.back;
@@ -355,7 +359,7 @@ export class Particles {
     for (const b of this.zones) {
       const dx = Math.max(b.left - x, 0, x - b.right);
       const dy = Math.max(b.top - y, 0, y - b.bottom);
-      const d = Math.hypot(dx, dy) - r - CLEAR_PX;
+      const d = Math.hypot(dx, dy) - r - CLEAR_PX - CAMERA_SLACK_PX;
       if (d <= 0) return 0;
       if (d < ZONE_FADE_PX) k = Math.min(k, d / ZONE_FADE_PX);
     }
@@ -377,13 +381,28 @@ export class Particles {
       if (!mine.length) continue;
       g.translate(l.bleed, l.bleed);
       g.lineCap = 'round';
+      // dev only, and only while the evidence harness listens: where each particle is painted, in viewport px
+      this.probe = fxProbe();
+      if (this.probe) { const own = l.canvas.getBoundingClientRect(); this.probeX = own.left + l.bleed; this.probeY = own.top + l.bleed; }
       for (const p of mine) this.draw(g, p);
       g.globalAlpha = 1;
     }
   }
 
+  private probe: ((p: FxPoint) => void) | null = null;
+  private probeX = 0;
+  private probeY = 0;
+
   private draw(g: CanvasRenderingContext2D, p: Particle): void {
-    const room = this.room(p.x, p.y, p.size);
+    // its streak reaches back along its way by one shutter: the whole of it, head, middle and tail, keeps clear
+    const v = Math.hypot(p.vx, p.vy);
+    const back = Math.min(v * SHUTTER, 44 * p.z);
+    const streak = v > 0 && (p.kind === 'spark' || (back > p.size * 1.2 && p.kind !== 'mote'));
+    let room = this.room(p.x, p.y, p.size);
+    if (room > 0 && streak) {
+      const ux = (p.vx / v) * back; const uy = (p.vy / v) * back;
+      room = Math.min(room, this.room(p.x - ux / 2, p.y - uy / 2, p.size), this.room(p.x - ux, p.y - uy, p.size));
+    }
     if (room <= 0) return;
     const fade = Math.min(1, (p.life - p.age) / 0.22) * Math.min(1, p.age / 0.03 + 0.4);
     // depth: what is behind is dimmer
@@ -395,6 +414,15 @@ export class Particles {
     const tx = speed ? p.x - (p.vx / speed) * reach : p.x;
     const ty = speed ? p.y - (p.vy / speed) * reach : p.y;
     const blurred = reach > p.size * 1.2;
+    if (this.probe) {
+      // its head, and its streak (when one is drawn) at the middle and the tail
+      const src = `stage-${p.kind}`;
+      this.probe({ src, x: p.x + this.probeX, y: p.y + this.probeY, r: p.size, a });
+      if (p.kind === 'spark' || (blurred && p.kind !== 'mote')) {
+        this.probe({ src, x: (p.x + tx) / 2 + this.probeX, y: (p.y + ty) / 2 + this.probeY, r: p.size * 0.85, a: a * 0.4 });
+        this.probe({ src, x: tx + this.probeX, y: ty + this.probeY, r: p.size * 0.85, a: a * 0.4 });
+      }
+    }
     if (p.kind === 'spark') {
       g.strokeStyle = p.color;
       g.lineWidth = p.size;

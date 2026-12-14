@@ -110,6 +110,8 @@ const HURRY_HOLD_MS = 450;
 const TAP_GUARD_MS = 350;
 /** Fitty's landing is waited for this long at most (a rig that never reports). */
 const MASCOT_WAIT_MS = 4000;
+/** The summary's counts are waited for this long at most (three turns are 3.9 s; an Energy answer that never comes). */
+const SUMMARY_COUNT_WAIT_MS = 6000;
 /** The quest chest's Energy flies to the pill this long after the lid: "+N" has counted up (COUNT_MS) and
  *  its final value has been held (COUNT_HOLD_MS) before the next beat starts (Codex r9). */
 const QUEST_FLY_MS = QUEST_AMOUNT_MS + COUNT_MS + COUNT_HOLD_MS;
@@ -437,6 +439,14 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const onBadgeLanded = useCallback(() => land('badge'), [land]);
   const [mascotDown, setMascotDown] = useState(false);
   const onMascotLanded = useCallback(() => setMascotDown(true), []);
+  // the summary's three numbers count one after another (Codex r10): the beat lands once the last has been counted and held
+  const [summaryCounted, setSummaryCounted] = useState(false);
+  const onSummaryCounted = useCallback(() => setSummaryCounted(true), []);
+  useEffect(() => {
+    if (step !== 'summary' || summaryCounted) return;
+    const id = window.setTimeout(() => setSummaryCounted(true), SUMMARY_COUNT_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [step, summaryCounted]);
   useEffect(() => {
     if (step !== 'summary' || mascotDown) return;
     const id = window.setTimeout(() => setMascotDown(true), MASCOT_WAIT_MS);
@@ -552,8 +562,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const locked = step === 'summary' && !still && !skipped && settledStep !== 'summary';
   // the summary has landed once its counters have settled and Fitty is back on his feet
   useEffect(() => {
-    if (step === 'summary' && (still || (settledStep === 'summary' && mascotDown))) land('summary');
-  }, [step, still, settledStep, mascotDown, land]);
+    if (step === 'summary' && (still || (settledStep === 'summary' && mascotDown && summaryCounted))) land('summary');
+  }, [step, still, settledStep, mascotDown, summaryCounted, land]);
   // The quest chest opens by itself once the quest bar has filled and the chest is on
   // screen (spec: bar fills, chest drops in, rattles, lid pops), then its Energy hovers
   // until Continue. The rattle's sound and tap land with the chest's `shake`; the lid's
@@ -752,7 +762,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
         </>
       )}
-      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={kind === 'workout' && sound && !clipVoiced} onLanded={onMascotLanded} />}
+      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={kind === 'workout' && sound && !clipVoiced} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
       {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} onLanded={onStreakLanded} />}
       {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {step === 'quest' && cat && (
