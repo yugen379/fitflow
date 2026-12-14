@@ -30,9 +30,42 @@ export const TIER_BAR: Record<FittyTier, { top: string; bottom: string; rim: str
   legend: { top: '#FFD700', bottom: '#FFD700', rim: '#A855F7' },
 };
 
-/** Merge timing: each disc's spring, and the stagger between neighbours. */
-export const MERGE_MS = 620;
-export const MERGE_STAGGER_MS = 45;
+/**
+ * Merge timing: each disc's slide, and the stagger between neighbours. The whole sweep (the last disc's
+ * start plus its slide) is 400 + 6 x 15 = 490 ms: Duolingo's dots become one bar in under half a second
+ * (audit item 56; it was 620 + 6 x 45 = 890 ms on a spring).
+ */
+export const MERGE_MS = 400;
+export const MERGE_STAGGER_MS = 15;
+const MERGE_EASE = [0.22, 1, 0.36, 1] as const;
+
+// ── The Perfect Week halo (audit item 56) ──
+// Earned on the day the row shows 7 of 7: the flame keeps a halo for the rest of that week, which on the
+// rolling 7-day row means the next 6 days (the day it was earned plus 6). A missed day since then ends it
+// early: the row then shows the miss, and a halo next to it would say something untrue.
+const HALO_KEY = 'ff_perfect_halo';
+const HALO_DAYS = 7;
+const dayStart = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const key = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Remembers today's Perfect Week (the day it was earned). */
+export const earnPerfectHalo = (now = new Date()): void => {
+  try { localStorage.setItem(HALO_KEY, key(now)); } catch { /* private mode */ }
+};
+
+/** Is a Perfect Week's halo still up today? `week` is the row being shown (the rolling 7 days ending today). */
+export const perfectHaloActive = (week: ReadonlyArray<{ date: Date; state: string }>, now = new Date()): boolean => {
+  if (isPerfectWeek(week)) return true;
+  let earned: string | null = null;
+  try { earned = localStorage.getItem(HALO_KEY); } catch { return false; }
+  if (!earned) return false;
+  const [y, m, d] = earned.split('-').map(Number);
+  const from = new Date(y, (m || 1) - 1, d || 1).getTime();
+  const age = Math.round((dayStart(now) - from) / 86400000);
+  if (!(age >= 0 && age < HALO_DAYS)) return false;
+  // a day missed since it was earned ends it
+  return !week.some((day) => day.state === 'missed' && dayStart(day.date) >= from);
+};
 /** The ticks pop one after another once the bar is whole. */
 export const POP_GAP_MS = 70;
 
@@ -42,7 +75,6 @@ const PAD = 4; // the circle row's px-1
 const LABEL_H = 16;
 const LABEL_GAP = 8;
 const DIM = 'rgba(255,255,255,0.62)';
-const SPRING = { type: 'spring', stiffness: 260, damping: 24, mass: 0.9 } as const;
 
 interface Props {
   labels: string[];
@@ -86,7 +118,7 @@ export const PerfectWeekBar: React.FC<Props> = ({ labels, today, tier, labelColo
             className="flex-1 whitespace-nowrap text-center text-[11px] tabular-nums leading-4"
             style={{ color: i === today ? labelColor : DIM, fontWeight: i === today ? 800 : 600 }}
             initial={calm ? false : { y: DISC + LABEL_GAP, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }}
-            transition={{ ...SPRING, delay: calm ? 0 : (i * MERGE_STAGGER_MS) / 1000 }}>
+            transition={calm ? { duration: 0 } : { duration: MERGE_MS / 1000, ease: MERGE_EASE, delay: (i * MERGE_STAGGER_MS) / 1000 }}>
             {label}
           </motion.span>
         ))}
@@ -106,7 +138,7 @@ export const PerfectWeekBar: React.FC<Props> = ({ labels, today, tier, labelColo
               borderTopRightRadius: i === last ? DISC / 2 : 0,
               borderBottomRightRadius: i === last ? DISC / 2 : 0,
             }}
-            transition={{ ...SPRING, delay: (i * MERGE_STAGGER_MS) / 1000 }}>
+            transition={{ duration: MERGE_MS / 1000, ease: MERGE_EASE, delay: (i * MERGE_STAGGER_MS) / 1000 }}>
             <motion.span className="absolute inset-0" style={{ background: fill }}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }}
               transition={{ duration: MERGE_MS / 1000, delay: (i * MERGE_STAGGER_MS) / 1000 }} />

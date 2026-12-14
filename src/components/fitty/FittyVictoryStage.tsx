@@ -151,6 +151,8 @@ const BEAT_HOLD_CALM_MS = 2200;
 const HURRY_HOLD_MS = 450;
 /** A tap that lands just after a beat moved on by itself was meant for the beat before. */
 const TAP_GUARD_MS = 350;
+/** The routine activity streak's button is up this soon (its 0.2 s fade ends by ~600 ms); above TAP_GUARD_MS. */
+const ROUTINE_STREAK_CTA_MS = 400;
 /** Fitty's landing is waited for this long at most (a rig that never reports). */
 const MASCOT_WAIT_MS = 4000;
 /** The summary's counts are waited for this long at most (three turns are 3.9 s; an Energy answer that never comes). */
@@ -540,9 +542,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (still) { setCtaStep(step); return; }
     // (an eager user's next button shows once a press can count: a tap in the first TAP_GUARD_MS
     // of a beat that arrived by itself is taken as meant for the screen before it)
-    const id = window.setTimeout(() => setCtaStep(step), eager ? TAP_GUARD_MS : CTA_AT_MS);
+    // The routine (non-milestone) activity streak shows its button early, ROUTINE_STREAK_CTA_MS in (fade done by
+    // ~600 ms), while the ignite, the stamp and the week keep playing behind it (audit item 6, Duolingo's daily extend).
+    const routineStreak = step === 'catStreak' && !!catData && tierForStreak(catData.prev) === tierForStreak(catData.count);
+    const id = window.setTimeout(() => setCtaStep(step), eager ? TAP_GUARD_MS : routineStreak ? ROUTINE_STREAK_CTA_MS : CTA_AT_MS);
     return () => window.clearTimeout(id);
-  }, [step, still, eager]);
+  }, [step, still, eager, catData]);
   const ctaDue = ctaStep === step;
   const land = useCallback((s: Step) => {
     setBeat((b) => (b && b.step === s ? b : { step: s, due: Date.now() + (still ? BEAT_HOLD_CALM_MS : BEAT_HOLD_MS[s] ?? 200) }));
