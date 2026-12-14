@@ -143,6 +143,8 @@ const SUMMARY_COUNT_WAIT_MS = 6000;
  *  its final value has been held (COUNT_HOLD_MS) before the next beat starts (Codex r9). */
 const QUEST_FLY_MS = QUEST_AMOUNT_MS + COUNT_MS + COUNT_HOLD_MS;
 const QUEST_TIER: Record<CatKind, ChestTier> = { workout: 'bronze', meal: 'silver', steps: 'gold' };
+/** Owner-requested rollout switch; this branch enables the visual-only upgrade. */
+export const CHEST_TAP_UPGRADE = true;
 const asCat = (k: FittyTaskKind): CatKind | null => (k === 'workout' || k === 'meal' || k === 'steps' ? k : null);
 /** Opened by GrandFinaleHost: today's mission is complete. */
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
@@ -336,6 +338,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // Meals (owner, 2026-12-13): this flow only runs for the meal that completed the meal
   // mission (LogChestHost decides); its Silver chest is the server's meal-mission chest.
   const [questReward, setQuestReward] = useState<number | null | undefined>(undefined);
+  const [questUpgradeTaps, setQuestUpgradeTaps] = useState(0);
+  const [questTier, setQuestTier] = useState<ChestTier>(QUEST_TIER[cat ?? 'workout']);
   useEffect(() => {
     if (!uid || (kind !== 'workout' && kind !== 'steps' && kind !== 'meal')) return;
     let live = true;
@@ -684,7 +688,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
-    if (still || skipped) {
+    if (skipped || (still && !CHEST_TAP_UPGRADE)) {
       const id = window.setTimeout(() => { if (!questRattle) { sfx.shake(); void haptic('heavy'); } openNow(); }, 0);
       return () => window.clearTimeout(id);
     }
@@ -694,10 +698,26 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     }
     if (!questArt) return;
     // the quest bar fills first, and never before the chest has landed and settled
-    const wait = Math.max(QUEST_BAR_MS - (Date.now() - questStart.current), QUEST_SETTLE_MS);
+    const wait = Math.max((CHEST_TAP_UPGRADE ? 2180 : QUEST_BAR_MS) - (Date.now() - questStart.current), QUEST_SETTLE_MS);
     const id = window.setTimeout(() => setQuestRattle(true), wait);
     return () => window.clearTimeout(id);
   }, [step, still, skipped, questOpenAt, questArt, questRattle]);
+  const tapQuestUpgrade = () => {
+    if (step !== 'quest' || questOpenAt || questUpgradeTaps >= 3) return;
+    const next = questUpgradeTaps + 1;
+    setQuestUpgradeTaps(next);
+    sfx.tap(next - 1);
+    // Visual-only chance: the server has already paid the fixed quest amount.
+    const tierOrder: ChestTier[] = ['bronze', 'silver', 'gold'];
+    const current = tierOrder.indexOf(questTier);
+    const upgrades = current >= 0 && current < tierOrder.length - 1 && Math.random() < 0.45;
+    if (upgrades) {
+      setQuestTier(tierOrder[current + 1]);
+      sfx.upgrade(current + 1);
+      void haptic('heavy');
+    } else void haptic('medium');
+    if (next === 3) setQuestRattle(true);
+  };
   // the rattle's sound and tap land on the lid's first knock, not on the trigger (proof:sfxsync)
   useEffect(() => {
     if (!questRattle || still || skipped) return;
@@ -735,6 +755,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
     if (step === 'quest') {
+      if (CHEST_TAP_UPGRADE && !questOpenAt && questUpgradeTaps < 3) { tapQuestUpgrade(); return; }
       if (flown) { advance(); return; }
       // Continue is up from CTA_AT_MS, while the chest is still paying. Pressed then, the chest
       // opens (if it had not), the meter takes the whole amount at once, and the flow leaves.
@@ -871,9 +892,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       {step === 'quest' && cat && (
         <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat} data-fly={fly} data-flown={flown}>
           <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || skipped} />
-          <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
+          <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={CHEST_TAP_UPGRADE ? questUpgradeTaps : questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
             streak={streak} earned={0} combo={1}
-            reward={questReward ?? 0} tier={QUEST_TIER[cat]}
+            reward={questReward ?? 0} tier={CHEST_TAP_UPGRADE ? questTier : QUEST_TIER[cat]} upgradeTaps={CHEST_TAP_UPGRADE ? questUpgradeTaps : 3} onUpgradeTap={CHEST_TAP_UPGRADE ? tapQuestUpgrade : undefined}
             rattle={questRattle} onArt={onQuestArt}
             flyNow={fly} onFlown={onQuestFlown} rush={rush} />
         </div>
@@ -907,7 +928,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             disabled={locked || ctaHidden} aria-disabled={locked || ctaHidden} aria-hidden={ctaHidden || undefined} tabIndex={ctaHidden ? -1 : undefined}
             data-locked={locked ? 'true' : 'false'} data-auto={ctaHidden ? 'true' : 'false'} data-cta={ctaKind}
             style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked || ctaHidden ? 'none' : undefined }}>
-            {chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
+            {CHEST_TAP_UPGRADE && step === 'quest' && !questOpenAt ? (questUpgradeTaps === 0 ? t('Tap for a chance to upgrade!') : questUpgradeTaps === 2 ? t('1 chance left!') : t('Tap! Tap!')) : chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
           </motion.button>
         </motion.div>
       </div>

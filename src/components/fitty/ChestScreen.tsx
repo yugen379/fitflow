@@ -41,6 +41,7 @@ const GLOW = ['rgba(201,209,221,0.10)', 'rgba(92,242,192,0.16)'];
 const INK = ['#C9D1DD', '#5CF2C0'];
 /** A quest chest's name in its own metal. */
 const METAL = { bronze: '#CD7F32', silver: '#C9D1DD', gold: '#FFB800', grand: '#FFB800' } as const;
+const QUEST_WASH: Record<ChestTier, string> = { bronze: 'rgba(205,127,50,0.20)', silver: 'rgba(201,209,221,0.18)', gold: 'rgba(255,184,0,0.20)', grand: 'rgba(255,215,0,0.22)' };
 /** The combo stamp: x5 in the app lime, x10 in chest gold. */
 const STAMP: Record<Combo, string> = { 1: LIME, 5: LIME, 10: '#FFB800' };
 
@@ -121,7 +122,10 @@ const ChestScreenImpl: React.FC<{
   onArt?: () => void;
   /** CONTINUE was pressed while the chest was still paying: the meter takes the whole amount now, with no flight. */
   rush?: boolean;
-}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt, rush = false }) => {
+  /** Quest-only tap-to-upgrade pips; reward remains the server's fixed payout. */
+  upgradeTaps?: number;
+  onUpgradeTap?: () => void;
+}> = ({ xpToday, total = xpToday, taps, open, onTap, streak = 0, earned = 0, combo = 1, reward: paid, tier, flyNow, onFlown, rattle = false, onArt, rush = false, upgradeTaps = 0, onUpgradeTap }) => {
   // the quest chest's own, shorter clock (see QUEST_REWARD_MS)
   const quest = paid !== undefined;
   const REWARD_AT = quest ? QUEST_REWARD_MS : REWARD_MS;
@@ -134,6 +138,15 @@ const ChestScreenImpl: React.FC<{
   // clock (flyNow) assumes the count started on time; on a busy phone it starts late, and the flight cut its
   // hold to 200 ms (Codex r10 evidence). A second past flyNow the balls go whatever the count is doing.
   const [amountHeld, setAmountHeld] = useState(false);
+  const [upgradePulse, setUpgradePulse] = useState(false);
+  const lastQuestTier = useRef(tier);
+  useEffect(() => {
+    if (!quest || !tier || tier === lastQuestTier.current) { lastQuestTier.current = tier; return; }
+    lastQuestTier.current = tier;
+    setUpgradePulse(true);
+    const id = window.setTimeout(() => setUpgradePulse(false), 420);
+    return () => window.clearTimeout(id);
+  }, [quest, tier]);
   const heldTimer = useRef(0);
   const onAmountDone = useCallback(() => {
     if (heldTimer.current) return;
@@ -356,7 +369,10 @@ const ChestScreenImpl: React.FC<{
       data-testid="win-chest" data-open={open} data-rarity={RARITY[level]} data-combo={stamp} data-art={riveArt.mode} data-art-kind={riveArt.kind}>
       {/* the whole screen takes the rarity's colour, spreading out from the chest */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true"
-        style={{ zIndex: -1, background: reward ? '#000' : BACKDROP[0] }}>
+        style={{ zIndex: -1, background: '#000' }}>
+        {quest && <motion.span key={tier} className="absolute inset-0" aria-hidden="true"
+          style={{ background: `radial-gradient(ellipse at 50% 48%, ${QUEST_WASH[tier ?? 'bronze']} 0%, transparent 72%)` }}
+          initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: still ? 0 : 0.3 }} />}
         {!reward && level >= 1 && (
           <motion.span className="absolute block rounded-full"
             style={{ left: '50%', top: '46%', width: '240vmax', height: '240vmax', marginLeft: '-120vmax', marginTop: '-120vmax', background: `radial-gradient(circle at 50% 50%, ${GLOW[1]} 0%, transparent 14%)` }}
@@ -390,10 +406,16 @@ const ChestScreenImpl: React.FC<{
         {tier ? tierName[tier] : names[level]}
       </motion.p>
 
-      <motion.div ref={box} className="relative mt-2" style={{ width: 'min(92vw, 360px, 46dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : onTap}
-        data-no-skip={open || !onTap ? undefined : true} whileTap={open || !onTap ? undefined : { scale: 0.96 }} transition={SPRING}>
+      <motion.div ref={box} className="relative mt-2" style={{ width: 'min(92vw, 360px, 46dvh)', aspectRatio: '6 / 7' }} onClick={open ? undefined : quest && onUpgradeTap ? onUpgradeTap : onTap}
+        data-no-skip={open || (!onTap && !onUpgradeTap) ? undefined : true} whileTap={open || (!onTap && !onUpgradeTap) ? undefined : { scale: 0.96 }} transition={SPRING}>
         {/* ── The World: back light, particles behind, the chest, particles in front. The camera moves these and nothing else. ── */}
         <World stage={stageFx} origin="50% 52%" className="pointer-events-none absolute inset-0" data-testid="chest-world">
+          {quest && upgradePulse && !still && <>
+            <motion.span aria-hidden="true" className="absolute left-1/2 top-[43%] block h-20 w-20 rounded-full border-2 border-white"
+              initial={{ x: '-50%', scale: 0.25, opacity: 0.9 }} animate={{ scale: 2.3, opacity: 0 }} transition={{ duration: 0.38, ease: physOut }} data-testid="chest-upgrade-ring" />
+            {[0, 1, 2, 3, 4, 5].map((i) => <motion.i key={i} aria-hidden="true" className="absolute left-1/2 top-[43%] h-1.5 w-1.5 rounded-full bg-white"
+              initial={{ x: 0, y: 0, opacity: 1, scale: 1 }} animate={{ x: Math.cos(i * Math.PI / 3) * 76, y: Math.sin(i * Math.PI / 3) * 76, opacity: 0, scale: 0 }} transition={{ duration: 0.32, ease: physOut }} />)}
+          </>}
           {/* back: dark until the lid goes, then one flare of rays that falls back to nothing (the scene has its own resting glow) */}
           <Rays stage={stageFx} color={RAY_LIGHT} size="128%" style={{ left: '50%', top: reward ? '68%' : '46%' }} />
           <ParticleCanvas stage={stageFx} depth="back" bleed={STAGE_BLEED} />
@@ -438,7 +460,7 @@ const ChestScreenImpl: React.FC<{
                             : taps ? { y: [0, -52, 0, 0], scaleX: [1.35, 0.86, 1.1, 1], scaleY: [0.6, 1.16, 0.9, 1], rotate: [0, 7, 0, 0] }
                               : { y: 0, scaleX: 1, scaleY: 1 }
                   }
-                  transition={popped ? { duration: 0.35, ease: physOut } : open ? { duration: LID_MS / 1000, ease: physOut } : rattle ? { duration: QUEST_RATTLE_MS / 1000, ease: physOut } : taps ? { duration: 0.55, ease: physOut } : POP}>
+                  transition={popped ? { duration: 0.35, ease: physOut } : open ? { duration: LID_MS / 1000, ease: physOut } : rattle ? { duration: QUEST_RATTLE_MS / 1000, ease: physOut } : taps ? { duration: quest ? 0.22 : 0.55, ease: physOut } : POP}>
                   <ChestArt size={250} open={popped} tier={art} fling={!still} still={still} />
                 </motion.div>
               </motion.div>
@@ -519,7 +541,10 @@ const ChestScreenImpl: React.FC<{
       </motion.div>
 
       {/* the tap pips and the hint; their space stays after opening */}
-      <div className="mt-2 flex h-7 items-center gap-4" aria-hidden="true">
+      <div className="mt-2 flex h-7 items-center gap-4" aria-hidden="true" data-testid={quest ? 'quest-upgrade-pips' : undefined}>
+        {quest && !open && Array.from({ length: 3 }, (_, n) => <motion.span key={n} className="block rounded-full"
+          style={{ width: n < upgradeTaps ? 14 : 10, height: n < upgradeTaps ? 14 : 10, background: n < upgradeTaps ? METAL[tier ?? 'bronze'] : 'rgba(255,255,255,.25)' }}
+          animate={n === upgradeTaps - 1 && !still ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.2 }} />)}
         {!open && !!onTap && Array.from({ length: CHEST_TAPS }, (_, n) => (
           <motion.span key={`${n}-${n === taps}`} className="flex items-center justify-center rounded-full"
             style={{
@@ -532,8 +557,9 @@ const ChestScreenImpl: React.FC<{
           </motion.span>
         ))}
       </div>
-      {/* a quest chest opens by itself: no "tap" hint under a chest that cannot be tapped */}
-      <p className="mt-2 h-5 text-sm font-bold text-center" style={{ color: WHITE }}>{open || !onTap ? '' : hint}</p>
+      <p className="mt-2 h-5 text-sm font-bold text-center" style={{ color: WHITE }} data-testid={quest ? 'quest-upgrade-hint' : undefined}>
+        {quest && onUpgradeTap ? '' : open || !onTap ? '' : hint}
+      </p>
 
       {/* the impact light. The drawn chest moves into its reward pose in plain sight, so its light is an
           impact frame: nothing before the lid, full on the frame it goes, gone 0.2 s later (it used to be a
