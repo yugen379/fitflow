@@ -52,7 +52,7 @@ const STREAK = Number(arg('--streak') ?? 3);
 
 const VW = Number(arg('--vw') ?? 360), VH = Number(arg('--vh') ?? 790), DPR = 3;
 const STEP_MS = 50;
-const PORT = 5197;
+const PORT = Number(process.env.PROOF_PORT || 5197);
 /** The rig before this change: the control. */
 const OLD_COMMIT = '92b6bf5';
 /** The rig whose lenses still went through the whole-canvas tier filter: the control for the tier contrast. */
@@ -145,7 +145,7 @@ const plugin = {
 
 const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
   // its own dependency cache: another proof (or worktree) rebuilding the shared one mid-run answers 504
-  cacheDir: join(tmpdir(), 'fitflow-fitty-eyes-vite') });
+  cacheDir: join(tmpdir(), `fitflow-fitty-eyes-vite-${PORT}`) });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
 const launch = async () => {
@@ -492,8 +492,9 @@ const analyse = async (run) => {
   const bodyPct = standing.map((m) => (m.body / VH) * 100);
   // the floor: where his soles are while he stands (frame 0 is left out: the screen before is still fading under him)
   const floor = Math.max(...ms.filter((m) => m.t >= 50 && m.t <= 200 && m.soles !== null).map((m) => m.soles));
-  // the hero hold: back on the floor with his arm up, after the hop
-  const hero = runsOf(ms.filter((m) => m.t >= 1300), (m) => (m.soles !== null && Math.abs(m.soles - floor) <= 4 && m.armUp >= 100 ? 'hold' : 'no')).filter((r) => r.v === 'hold').sort((a, b) => b.n - a.n)[0] ?? null;
+  // the hero hold: back on the floor with his arm up, after the hop. Arm up = 60 or more (the arm alone reads 87-203 in the hold,
+  // and 25 or less hanging down; the old 100 counted the wrist ribbons, which are gone since 2026-12-14)
+  const hero = runsOf(ms.filter((m) => m.t >= 1300), (m) => (m.soles !== null && Math.abs(m.soles - floor) <= 4 && m.armUp >= 60 ? 'hold' : 'no')).filter((r) => r.v === 'hold').sort((a, b) => b.n - a.n)[0] ?? null;
   const moods = runsOf(ms, (m) => m.mood);
   const longest = (v, from = -1e9, to = 1e9) => moods.filter((r) => r.v === v && r.to >= from && r.from <= to).sort((a, b) => b.n - a.n)[0] ?? null;
   const withEyes = ms.filter((m) => m.eyes.region);
