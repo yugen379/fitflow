@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Snowflake } from 'lucide-react';
 import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
@@ -7,8 +7,8 @@ import { t } from '../../i18n/i18n';
 import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
-import { FittyVideo } from './FittyVideo';
-import { tierForStreak, tierRigFilter } from './fittyTier';
+import { tierForStreak, tierRigFilterSteps } from './fittyTier';
+import { FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId } from './FittyRigLook';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -114,8 +114,9 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
         </motion.p>
       )}
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
-        <div style={{ width: 'min(86vw, 340px, 42dvh)', aspectRatio: '1 / 1' }}>
-          <FittyVideo charge="full" tier={tierForStreak(streak)} theme="dark" react="punch" reactKey={1} interactive={false} className="w-full h-full" />
+        {/* the ONE Fitty (the rig), jumping as the screen opens; his box is the rig's canvas shape, as tall as the room allows */}
+        <div className="relative h-full" style={{ maxHeight: 'min(52dvh, 440px)', minHeight: 200, aspectRatio: '480 / 780' }}>
+          <FittyRigFigure tier={tierForStreak(streak)} testId="win-stats-fitty" />
         </div>
       </motion.div>
       <motion.h2 {...squash(calm, 0.14)}
@@ -468,11 +469,17 @@ const DRAWN_BEATS: MascotBeats = { hop: 1100, hero: 1365, hold: 1290 };
  * the screen: it stands him at MASCOT_STAND of the screen's height, never more than MASCOT_CAM_MAX
  * and never less than MASCOT_CAM_MIN: since his head grew for the bigger eyes (r10) he is 440 units
  * tall, which a tall phone would show at 40%, so there the camera sits a little further out instead
- * (360 x 790: 37%; 412 x 915: 37%). Codex's band is 32-38%, his breathing included.
+ * (360 x 790: 37%; 412 x 915: 37%). Codex's band was 32-38%, his breathing included.
+ * Owner (2026-12-14): "make him bigger, he is too small". He is the hero of the screen now, as the mascot is on
+ * Duolingo's lesson-complete screen (a large character over the title, three stat cards and one CONTINUE): standing,
+ * he fills 47% of the screen's height (band 45-50%, proof:eyes), still pushed in about his feet, so the title and the
+ * cards below him do not move, and the camera still eases out to the full canvas for the jump.
  */
-const MASCOT_STAND = 0.368;
-const MASCOT_CAM_MAX = 1.12;
+const MASCOT_STAND = 0.47;
+const MASCOT_CAM_MAX = 1.5;
 const MASCOT_CAM_MIN = 0.8;
+/** His soles stand this far (CSS px) above the bottom of his box, so 24 px or more stay clear between them and the title (proof:eyes). */
+const MASCOT_LIFT = 30;
 /** His standing height as a share of his canvas's height (440 of the 780 units it shows). */
 const MASCOT_BODY = 440 / 780;
 /**
@@ -492,8 +499,6 @@ const CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
 const CONFETTI_SIDES = [{ x: 0.2, angle: 112 }, { x: 0.8, angle: 68 }] as const;
 /** Confetti frames: 60 at 60 fps is 1 s from the jump (380 ms), so the last piece is gone before the hero landing (1615 ms). */
 const CONFETTI_TICKS = 60;
-/** One object per mood, so the player sees a new value only when the mood changes. */
-const SUMMARY_MOOD: Record<number, { mood: number }> = { [MOOD_AUTO]: { mood: MOOD_AUTO }, [MOOD_HAPPY]: { mood: MOOD_HAPPY }, [MOOD_PROUD]: { mood: MOOD_PROUD } };
 /** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
 export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
@@ -540,9 +545,11 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   }, []);
   // the camera: in on him while he is on the ground, out for the jump
   const [airborne, setAirborne] = useState(false);
-  const art = useRiveArt(!RIVE_SCREENS.summary);
+  // no app-drawn stand-in (its layers are the old ribbon character): reduced motion and a failed load show the rig's still
+  const art = useRiveArt(!RIVE_SCREENS.summary, false);
   const box = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState(1);
+  const [feet, setFeet] = useState(0.955);
   // The camera eases only for the jump (out) and from then on (the landing, back in). A re-fit before it (his box shrinks as the
   // title and the cards arrive) is applied at once: eased, it showed him 2-3 points too tall for half a second.
   const [jumped, setJumped] = useState(false);
@@ -551,7 +558,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       const h = box.current?.clientHeight ?? 0;
       if (!h) return;
       // his canvas, as the style below sizes it
-      const canvas = Math.min(h * 1.03 - 12, window.innerWidth * 1.6);
+      const canvas = Math.min(h * 1.03 - 12 - MASCOT_LIFT, window.innerWidth * 1.6);
+      // the camera pushes in about his soles (the floor is 40 of the 780 units up the canvas), so they stay put
+      setFeet(Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * (40 / 780)) / h));
       setCam(Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
     };
     fit();
@@ -564,7 +573,11 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const fitty = useRef<RiveAssetHandle | null>(null);
   const tier = tierForStreak(streak);
   // the rig's art is the Day 1-6 lime and has its own tier filters; the app-drawn stand-in keeps the suit's
-  const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : tierRigFilter(tier);
+  // (the rig's tint is FittyLensFilter, which also keeps his lenses white; Day 1-6 has no tint, so no filter: the rig's own white lenses)
+  const keyed = art.kind !== 'drawn' && tierRigFilterSteps(tier).length > 0;
+  const look = art.kind === 'drawn' ? tierSuitFilter(tier, 'full', 'dark') : keyed ? `url(#${lensFilterId(tier)})` : 'none';
+  // ribbon 0: no ribbon at his hands on the summary (owner, 2026-12-14); the rig's own default, said out loud here
+  const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0, ribbon: 0 }), [mood, keyed]);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
     if (skipped || calm) { setAirborne(false); tell(MOOD_HAPPY); return; }
@@ -606,8 +619,8 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   if (art.mode === 'fallback') {
     return (
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
-        <div style={{ width: 'min(80vw, 320px, 40dvh)', aspectRatio: '1 / 1' }}>
-          <FittyVideo charge="full" tier={tier} theme="dark" react={kind === 'meal' ? 'point' : 'punch'} reactKey={1} interactive={false} className="w-full h-full" />
+        <div className="relative h-full" style={{ maxHeight: 'min(60dvh, 520px)', aspectRatio: '480 / 780' }} data-testid="win-summary-fitty" data-art="fallback" data-kind={kind}>
+          <FittyRigStill tier={tier} testId="win-summary-fitty-still" />
         </div>
       </motion.div>
     );
@@ -620,13 +633,14 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     <motion.div ref={box} className="relative mx-auto min-h-0 w-full flex-1" data-testid="win-summary-fitty" data-cam={cam.toFixed(3)} data-art={art.mode} data-art-kind={art.kind} data-breathing={rested && !calm && !skipped} data-mood={mood}
       style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
       transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
+      {keyed && <FittyLensFilter tier={tier} />}
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
-        style={{ originX: 0.5, originY: 0.955 }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
+        style={{ originX: 0.5, originY: feet }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
         <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
-          numbers={SUMMARY_MOOD[mood] ?? SUMMARY_MOOD[MOOD_AUTO]}
+          numbers={rigNumbers}
           className="pointer-events-none absolute left-1/2" alignBottom
-          style={{ position: 'absolute', bottom: '-3%', height: 'min(calc(103% - 12px), 160vw)', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
       </motion.div>
     </motion.div>
   );

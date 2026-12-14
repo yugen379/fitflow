@@ -66,7 +66,7 @@ const RIVE_SPLASH: Record<RiveAssetName, boolean> = {
 /**
  * The view-model properties each file exposes (exact names):
  * - mascot_celebrate (MascotVM): trigger `celebrate`
- * - fitty_rig (MascotVM): trigger `celebrate`; number `mood` (0 the rig's own eyes, 1 normal, 2 happy, 3 wide, 4 blink, 5 wink,
+ * - fitty_rig (MascotVM): trigger `celebrate`; number `lens` (0 white lens cores, 1 the key colour for the summary's lens filter); number `ribbon` (0, the default and the summary: no arm ribbons; 1 the arm ribbon FX while he celebrates); number `mood` (0 the rig's own eyes, 1 normal, 2 happy, 3 wide, 4 blink, 5 wink,
  *   6 determined, 7 half, 8 proud, 9 sad, 10 look left, 11 look right). The bendable Fitty (bones + skinned image meshes + leg IK,
  *   rive/fitty_rig); the same handle and beats as mascot_celebrate, whose drawn scene is its fallback.
  * - badge_crest (BadgeVM): trigger `evolve`, number `tierColorIndex` 0 bronze, 1 silver, 2 gold, 3 emerald, 4 diamond

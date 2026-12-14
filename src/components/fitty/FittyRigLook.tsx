@@ -1,0 +1,91 @@
+import React, { useMemo, useRef } from 'react';
+import heroStill from '../../assets/fitty/rig/hero.webp';
+import heroStillKey from '../../assets/fitty/rig/hero-key.webp';
+import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { RIG_LENS_LIGHT, tierRigFilterSteps, type FittyTier } from './fittyTier';
+
+/**
+ * The streak-tier look of the rig (fitty_rig.riv), wherever it is drawn: one SVG filter per tier.
+ * (Codex r11: the lenses must be 7:1 against the visor on EVERY tier.)
+ * A CSS tier filter over the whole canvas dims the eyes with the body: the red tier's starts with brightness(0.45), which
+ * left white lenses at 3.8:1. So on a tinted tier the rig is told (view model number `lens` = 1) to draw its lens cores in a
+ * key colour (RIG_LENS_KEY, pure blue #0000FF, rive/fitty_rig/scene.rml) and this filter does two things with the canvas:
+ *   tint  the tier's own filter steps, unchanged (fittyTier RIG_FILTER): the body, the lens rims and the glow take the tier colour
+ *   lens  where a pixel is far bluer than it is green (alpha = 5 x (B - G) - 3: nothing below B - G = 0.6, and only the key
+ *         gets there), the lens light, laid over the tint. It is then cut to the canvas's own alpha (feComposite in), so a
+ *         faint, nearly transparent pixel (whose un-premultiplied colour can be anything) never lights up as a white speck:
+ *         the #8080FF key with a 8 x (B - G) - 0.8 matte lit 1 px sparks on the hands and legs (2026-12-14).
+ * Colours are worked in sRGB, as CSS filter functions do, so the tint is the same as the CSS filter it replaces.
+ * Day 1-6 has no tint: no filter, and the rig's own white lenses (`lens` = 0).
+ */
+export const lensFilterId = (tier: FittyTier): string => `fitty-lens-${tier}`;
+
+/** Whether the tier tints the rig (then: lens = 1 and the filter below), and the CSS `filter` value for its canvas. */
+export const rigLook = (tier: FittyTier): { keyed: boolean; filter: string | undefined } => {
+  const keyed = tierRigFilterSteps(tier).length > 0;
+  return { keyed, filter: keyed ? `url(#${lensFilterId(tier)})` : undefined };
+};
+
+export const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
+  const light = RIG_LENS_LIGHT[tier];
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(light.slice(i, i + 2), 16) / 255).toFixed(4));
+  return (
+    <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', width: 0, height: 0 }} data-testid="fitty-lens-filter" data-tier={tier}>
+      <filter id={lensFilterId(tier)} colorInterpolationFilters="sRGB" x="0" y="0" width="100%" height="100%">
+        <feOffset in="SourceGraphic" dx="0" dy="0" result="tint" />
+        {tierRigFilterSteps(tier).map((step, i) => (step.fn === 'brightness'
+          ? <feComponentTransfer key={i} result="tint"><feFuncR type="linear" slope={step.value} /><feFuncG type="linear" slope={step.value} /><feFuncB type="linear" slope={step.value} /></feComponentTransfer>
+          : <feColorMatrix key={i} type={step.fn === 'saturate' ? 'saturate' : 'hueRotate'} values={String(step.value)} result="tint" />))}
+        <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -5 5 0 -3`} result="matte" />
+        <feComposite in="matte" in2="SourceGraphic" operator="in" result="lens" />
+        <feMerge><feMergeNode in="tint" /><feMergeNode in="lens" /></feMerge>
+      </filter>
+    </svg>
+  );
+};
+
+/**
+ * The ONE Fitty as a picture: his hero pose rendered from the rig (scripts/fitty-rig-stills.mjs), in the tier's look.
+ * Laid out in a box shaped like the rig's canvas (aspect 480 / 780, bottom-aligned), where the live rig stands: the
+ * still is 534 of the canvas's 780 units high and his soles are 34 units up.
+ */
+export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ tier, testId = 'fitty-rig-still' }) => {
+  const look = rigLook(tier);
+  return (
+    <>
+      {look.keyed && <FittyLensFilter tier={tier} />}
+      <img src={look.keyed ? heroStillKey : heroStill} alt="" data-testid={testId}
+        style={{ position: 'absolute', left: '50%', bottom: '4.4%', height: '68.5%', transform: 'translateX(-50%)', filter: look.filter }} />
+    </>
+  );
+};
+
+/**
+ * The ONE Fitty, live: the rig (fitty_rig.riv) in the tier's look, jumping (`celebrate`) once as he appears. Reduced
+ * motion, or a rig that cannot load, shows FittyRigStill. Fill a box whose height sets his size (the canvas is
+ * bottom-aligned, 480 / 780: standing, he is 440 / 780 of the box's height).
+ */
+export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; testId?: string }> = ({ tier, celebrate = true, testId = 'fitty-rig' }) => {
+  const look = rigLook(tier);
+  const art = useRiveArt(false, false);
+  const rig = useRef<RiveAssetHandle | null>(null);
+  // ribbon 1: the beats outside the summary keep the arm ribbon FX (owner, 2026-12-14: only the summary loses them)
+  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 1 }), [look.keyed]);
+  const still = <FittyRigStill tier={tier} testId={`${testId}-still`} />;
+  return (
+    <div className="pointer-events-none absolute inset-0" data-testid={testId} data-art={art.mode} data-tier={tier}>
+      {art.mode === 'fallback' ? still : (
+        <>
+          {look.keyed && <FittyLensFilter tier={tier} />}
+          <RiveAsset ref={rig} name="fitty_rig" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+            onPlaying={() => { art.props.onPlaying?.(); if (celebrate) rig.current?.fire('celebrate'); }}
+            className="pointer-events-none absolute left-1/2"
+            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+        </>
+      )}
+    </div>
+  );
+};
+
+/** Fetches the rig's stills ahead of a win (web only; warmVictoryMedia decides when). */
+export const warmRigStills = (): void => { for (const src of [heroStill, heroStillKey]) void fetch(src).catch(() => {}); };

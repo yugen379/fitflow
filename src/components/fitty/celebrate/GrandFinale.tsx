@@ -26,7 +26,7 @@ import { haptic } from '../../../lib/haptics';
 import { t } from '../../../i18n/i18n';
 import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
-import { FittyVideo } from '../FittyVideo';
+import { FittyRigFigure } from '../FittyRigLook';
 import { TIER_VISUALS, tierForStreak, tierSuitFilter } from '../fittyTier';
 import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
 import { BadgeCrest } from './BadgeCrest';
@@ -207,7 +207,8 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
         <ParticleCanvas stage={stage} depth="back" bleed={36} />
         {/* Fitty behind, powering up, with the burst */}
         <div className="absolute inset-0 opacity-90">
-          <FittyVideo charge="full" tier={tierForStreak(master)} theme="dark" react="power" reactKey={1} interactive={false} className="w-full h-full" />
+          {/* the ONE Fitty (the rig), jumping as the crown lands behind the badges */}
+          <FittyRigFigure tier={tierForStreak(master)} testId="grand-lockup-fitty" />
         </div>
         {!still && <BurstClip play={snapped} left="50%" top="50%" size="130%" filter={look} />}
         {/* the three category badges */}

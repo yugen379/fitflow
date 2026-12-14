@@ -141,7 +141,7 @@ const INSTRUMENT = () => {
 const vite = await createViteServer({
   configFile: path.join(ROOT, 'zz-preview/vite.qa.mjs'),
   root: ROOT,
-  cacheDir: path.join(ROOT, 'node_modules/.vite-totals'),
+  cacheDir: path.join(ROOT, `node_modules/.vite-totals-${PORT}`),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false },
   logLevel: 'error',
   plugins: [plugin],

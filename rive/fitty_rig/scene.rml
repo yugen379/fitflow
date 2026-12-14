@@ -4,7 +4,8 @@
       bones, ids, state machine and celebrate beats as the skinned rig before it (kept in rive/_art/fitty_rig_v2_prev):
         Pelvis > Spine > Chest > Neck > Head      pelvis image on Pelvis, torso image on Chest, head image + visor + lenses on Head
         Upper > Fore > Hand (x2, under Chest)     one image per segment, origin at its ball joint
-        Rib1 > Rib2 > Rib3 (x2, under Fore)       a ribbon tail and a curl per arm; shown only while he celebrates
+        Rib1 > Rib2 > Rib3 (x2, under Fore)       a ribbon tail and a curl per arm; shown only while he celebrates, and only with view model
+                                                  number `ribbon` = 1 (default 0: the summary keeps them off, owner 2026-12-14, "a little bit of ribbon" at his hand)
         Thigh > Shin (x2, under Hips)             the shins reach the foot targets by IK, so moving Hips down bends the knees;
         FootTgt > foot image (x2)                 each foot rides its target, so the soles stay flat
       The Canvas node puts the 420x460 art canvas at artboard (30, 240); the floor is canvas y 440 = artboard y 680.
@@ -52,13 +53,19 @@
                                                          seen on the armour): LidTop slides down and tilts (determined, proud, half, sad), LidBot is an oval that rises
                                                          from below and leaves an arch (happy, the wink), and the eye itself squashes (blink) or swells (wide, with a pin-point Pupil).
                                                          The lens glow is feathered and clipped to the visor too: it never spills onto the face or the screen.
+                                                         KEY COLOUR: with view model number `lens` = 1 the lens Core is drawn in pure blue #0000FF, a colour nothing else in the rig comes near (far bluer than it is
+                                                         green). It is never seen: the app then shows this file through an SVG filter (FittyRigLook.tsx, FittyLensFilter) that
+                                                         gives the body its streak-tier tint and swaps the key for the lens light, so the lenses stay white-hot on every
+                                                         tier (the old whole-canvas tier filter dimmed them to 3.8:1 on the red tier). Rim and glow are lime: they take
+                                                         the tier tint with the body. With `lens` = 0 (the default, and Day 1-6, which has no tint) the cores are plain white. Keep the key off every other shape.
                                                          Keyed by: the Body timelines (idle, celebrate) and, over them, the Eyes layer's mood-* poses (view model `mood`).
                                                          EyeR sits in a mirrored slot, so both eyes take the same values.
                                                          COST: the visor clip is the ONLY clip here. A clip per lid (4 more, nested) dropped the summary from 60 to
                                                          28 frames a second (scripts/fitty-eyes-proof.mjs measures it), so the top lids stop 13 units to the inner side (they run on outward, under the visor clip) and the lower ovals are 30 wide:
                                                          narrow enough to stay off the other lens. -->
-                                                    <!-- EyesAt places the pair on the face; Eyes (inside it) is keyed from 0,0: its x is the glance, its y the cheek push, its scale the pop. -->
-                                                    <Node x="0" y="-28.6" name="EyesAt">
+                                                    <!-- EyesAt and the Visor are both drawn at x1.1 (r11): the white core alone, without its tier-coloured rim, must be 24 CSS px high.
+                                                         EyesAt places the pair on the face; Eyes (inside it) is keyed from 0,0: its x is the glance, its y the cheek push, its scale the pop. -->
+                                                    <Node x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="EyesAt">
                                                     <Node name="Eyes" id="1:11">
                                                         <ClippingShape sourceId="7:71" name="VisorClip"/>
                                                         <Node x="-13.5" name="EyeLSlot">
@@ -85,13 +92,8 @@
                                                                         <StraightVertex x="-6" y="15" radius="6"/>
                                                                         <StraightVertex x="-11.5" y="2" radius="4"/>
                                                                     </PointsPath>
-                                                                    <Fill name="Core">
-                                                                        <LinearGradient startX="0" startY="-19.5" endX="0" endY="19.5" name="Gradient">
-                                                                            <GradientStop colorValue="FFF8FFE8" position="0"/>
-                                                                            <GradientStop colorValue="FFE2FFAC" position="1"/>
-                                                                        </LinearGradient>
-                                                                    </Fill>
-                                                                    <Stroke thickness="1.6" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
+                                                                    <Fill name="Core"><SolidColor colorValue="FFFFFFFF" name="Light" id="7:57"/></Fill>
+                                                                    <Stroke thickness="2.2" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
                                                                 </Shape>
                                                                 <Shape opacity="0.55" name="LensGlow" id="7:54">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -143,13 +145,8 @@
                                                                         <StraightVertex x="-6" y="15" radius="6"/>
                                                                         <StraightVertex x="-11.5" y="2" radius="4"/>
                                                                     </PointsPath>
-                                                                    <Fill name="Core">
-                                                                        <LinearGradient startX="0" startY="-19.5" endX="0" endY="19.5" name="Gradient">
-                                                                            <GradientStop colorValue="FFF8FFE8" position="0"/>
-                                                                            <GradientStop colorValue="FFE2FFAC" position="1"/>
-                                                                        </LinearGradient>
-                                                                    </Fill>
-                                                                    <Stroke thickness="1.6" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
+                                                                    <Fill name="Core"><SolidColor colorValue="FFFFFFFF" name="Light" id="7:67"/></Fill>
+                                                                    <Stroke thickness="2.2" join="round" name="Rim"><SolidColor colorValue="FF9DFF00" name="Color"/></Stroke>
                                                                 </Shape>
                                                                 <Shape opacity="0.55" name="LensGlow" id="7:64">
                                                                     <PointsPath isClosed="true" name="Path">
@@ -181,7 +178,7 @@
                                                     </Node>
                                                     <!-- the visor: a black plate over the sculpted face, under the lenses. Its top edge keeps the crest's V.
                                                          It is the dark ground the lenses read against, and the clip for the lids and the glow. -->
-                                                    <Shape x="0" y="-28.6" name="Visor" id="7:71">
+                                                    <Shape x="0" y="-28.6" scaleX="1.1" scaleY="1.1" name="Visor" id="7:71">
                                                         <PointsPath isClosed="true" name="Path">
                                                             <StraightVertex x="-27.5" y="-21" radius="6"/>
                                                             <StraightVertex x="-8" y="-24.5" radius="3"/>
@@ -219,10 +216,10 @@
                                                 <RootBone x="46" y="5" length="36" rotation="-1.0603" opacity="0" name="RibR1" id="8:13">
                                                     <Bone length="36" rotation="0" name="RibR2" id="8:14">
                                                         <Bone length="34" rotation="0" name="RibR3" id="8:15">
-                                                            <Image x="14" y="0" rotation="-1.2" scaleX="0.28" scaleY="0.28" opacity="0.8" assetId="0:74" name="rib_curl_r"/>
+                                                            <Image x="14" y="0" rotation="-1.2" scaleX="0.28" scaleY="0.28" opacity="0.8" assetId="0:74" name="rib_curl_r" id="8:16"/>
                                                         </Bone>
                                                     </Bone>
-                                                    <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.6111" originY="0.064" assetId="0:72" name="rib_tail_r"/>
+                                                    <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.6111" originY="0.064" assetId="0:72" name="rib_tail_r" id="8:17"/>
                                                 </RootBone>
                                             </Bone>
                                             <Image rotation="-1.0486" scaleX="0.46" scaleY="0.46" originX="0.226" originY="0.2401" assetId="0:62" name="upper_r"/>
@@ -237,10 +234,10 @@
                                                 <RootBone x="46" y="-5" length="36" rotation="1.0603" opacity="0" name="RibL1" id="8:23">
                                                     <Bone length="36" rotation="0" name="RibL2" id="8:24">
                                                         <Bone length="34" rotation="0" name="RibL3" id="8:25">
-                                                            <Image x="14" y="0" rotation="-1.9" scaleX="0.28" scaleY="0.28" opacity="0.8" assetId="0:75" name="rib_curl_l"/>
+                                                            <Image x="14" y="0" rotation="-1.9" scaleX="0.28" scaleY="0.28" opacity="0.8" assetId="0:75" name="rib_curl_l" id="8:26"/>
                                                         </Bone>
                                                     </Bone>
-                                                    <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.3889" originY="0.0571" assetId="0:73" name="rib_tail_l"/>
+                                                    <Image rotation="-1.5708" scaleX="0.24" scaleY="0.24" opacity="0.85" originX="0.3889" originY="0.0571" assetId="0:73" name="rib_tail_l" id="8:27"/>
                                                 </RootBone>
                                             </Bone>
                                             <Image rotation="-2.1042" scaleX="0.46" scaleY="0.46" originX="0.7837" originY="0.2401" assetId="0:65" name="upper_l"/>
@@ -678,6 +675,71 @@
                 <AnimationState x="400" y="620" animationId="3:19" id="4:19"/>
                 <AnimationState x="400" y="660" animationId="3:20" id="4:20"/>
                 <AnimationState x="400" y="700" animationId="3:21" id="4:21"/>
+            </StateMachineLayer>
+            <!-- LENS: what the lens cores are drawn in. View model number `lens`: 0 (default) white, as they are seen;
+                 1 the KEY colour #0000FF, for the app's SVG filter (see the Eyes block under Head). Left alone, he has white eyes. -->
+            <StateMachineLayer name="Lens" id="5:4">
+                <AnyState x="160" y="200">
+                    <StateTransition stateToId="4:30" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:5" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="4:31" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:5" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="1"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="560" y="200"/>
+                <EntryState x="0" y="340">
+                    <StateTransition stateToId="4:30"/>
+                </EntryState>
+                <AnimationState x="200" y="340" animationId="3:30" id="4:30"/>
+                <AnimationState x="400" y="340" animationId="3:31" id="4:31"/>
+            </StateMachineLayer>
+            <!-- RIBBON: the arm ribbons (the sheet's ribbon FX on RibR/RibL). View model number `ribbon`: 0 (default) off, the summary's look
+                 (owner 2026-12-14: no ribbon at his hand there); 1 on, for the beats that keep the ribbon FX (first win, Grand Finale).
+                 It only gates them: the Body timelines still light and swing them while he celebrates. -->
+            <StateMachineLayer name="Ribbon" id="5:5">
+                <AnyState x="160" y="200">
+                    <StateTransition stateToId="4:32" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:6" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="4:33" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="2:1-2:6" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="1"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="560" y="200"/>
+                <EntryState x="0" y="340">
+                    <StateTransition stateToId="4:32"/>
+                </EntryState>
+                <AnimationState x="200" y="340" animationId="3:32" id="4:32"/>
+                <AnimationState x="400" y="340" animationId="3:33" id="4:33"/>
             </StateMachineLayer>
         </StateMachine>
 
@@ -2585,6 +2647,26 @@
         <!-- eye moods for the Eyes layer (view model `mood`). mood-auto keys nothing: the Body timelines' eyes show. Each of the others is a
              static lens pose (lids + eye scale, per eye) that the later layer writes over the timelines; the layer's 80 ms transitions tween the
              lids from pose to pose, so a forced mood is a shape change too, never a swap. Lid values: LidTop y / rotation, LidBot y, eye scaleX / scaleY. -->
+        <LinearAnimation duration="1" name="ribbon-off" id="3:32">
+            <KeyedObject objectId="8:16"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:17"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:26"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:27"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="ribbon-on" id="3:33">
+            <KeyedObject objectId="8:16"><KeyedProperty property="opacity"><KeyFrameDouble value="0.8" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:17"><KeyedProperty property="opacity"><KeyFrameDouble value="0.85" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:26"><KeyedProperty property="opacity"><KeyFrameDouble value="0.8" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="8:27"><KeyedProperty property="opacity"><KeyFrameDouble value="0.85" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="lens-white" id="3:30">
+            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FFFFFFFF" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="lens-key" id="3:31">
+            <KeyedObject objectId="7:57"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="7:67"><KeyedProperty property="colorValue"><KeyFrameColor value="FF0000FF" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
         <LinearAnimation duration="1" name="mood-auto" id="3:10"/>
         <LinearAnimation duration="1" name="mood-normal" id="3:11">
             <KeyedObject objectId="7:56"><KeyedProperty property="scaleX"><KeyFrameDouble value="0" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
@@ -2725,9 +2807,13 @@
     <ViewModel defaultInstanceId="2:3" name="MascotVM" id="2:1">
         <ViewModelPropertyTrigger name="celebrate" id="2:2"/>
         <ViewModelPropertyNumber name="mood" id="2:4"/>
+    <ViewModelPropertyNumber name="lens" id="2:5"/>
+        <ViewModelPropertyNumber name="ribbon" id="2:6"/>
         <ViewModelInstance exports="true" name="Default" id="2:3">
             <ViewModelInstanceTrigger viewModelPropertyId="2:2"/>
             <ViewModelInstanceNumber viewModelPropertyId="2:4" propertyValue="0"/>
+        <ViewModelInstanceNumber viewModelPropertyId="2:5" propertyValue="0"/>
+            <ViewModelInstanceNumber viewModelPropertyId="2:6" propertyValue="0"/>
         </ViewModelInstance>
     </ViewModel>
 </Rive>
