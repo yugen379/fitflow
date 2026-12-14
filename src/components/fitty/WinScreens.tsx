@@ -13,7 +13,8 @@ import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
-import { IGNITE_AT, IgnitionEmblem, RollingNumber } from './StreakFx';
+import { IGNITE_AT, IgnitionEmblem } from './StreakFx';
+import { OdometerRoll, ROLL_LAND, ROLL_MS } from './StreakFxRoll';
 import { ChestArt } from './ChestArt';
 import { XpBurst } from './ChestFx';
 import { earnPerfectHalo, isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeekBar, perfectHaloActive, POP_GAP_MS, type WeekPhase } from './PerfectWeekBar';
@@ -199,9 +200,24 @@ const STREAK_FITTY_BODY = 0.72;
 const STREAK_FITTY_X = 0.8;
 /** His soles stand this far above the flame box's bottom edge, so 24 px or more stay clear above the number. */
 const STREAK_FITTY_FLOOR = 26;
-const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; emblem: number }> = ({ tier, calm, emblem }) => {
+// Codex r15 (Duo hugs the flame): his follow-through. He comes down from the leap BESIDE the flame, his body
+// against its lower right, leans into it, gives it one squeeze and stays leaning while the screen waits. All
+// of it is a transform on his wrapper (the rig's own clip plays inside, unchanged).
+/** The leap's length (ms, from his trigger): carried into the flame, held, down beside it. */
+const STREAK_LEAP_MS = 1015;
+/** From his trigger to the end of the squeeze and settle. */
+const STREAK_HUG_MS = 1500;
+/** Where he settles, as a share of the flame's box left of where he stood. */
+const STREAK_HUG_X = 0.095;
+/** His lean into the flame (degrees, toward it). */
+const STREAK_HUG_LEAN = 8;
+const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: boolean; emblem: number; onHug?: () => void }> = ({ tier, calm, emblem, onHug }) => {
   const look = rigLook(tier);
   const [leap, setLeap] = useState(false);
+  // too late for the leap (or no rig): he still goes over to the flame and hugs it
+  const [hug, setHug] = useState(false);
+  const hugged = useRef(onHug);
+  hugged.current = onHug;
   const art = useRiveArt(false, false);
   const rig = useRef<RiveAssetHandle | null>(null);
   const born = useRef(performance.now());
@@ -216,16 +232,27 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
     const late = performance.now() - born.current - STREAK_FITTY_FIRE_MS;
     if (late <= STREAK_FITTY_LATE_MS) {
       at(-late, () => { rig.current?.fire('celebrate'); setMood(0); setLeap(true); });
+      // he comes down against the flame: the flash goes with that contact
+      at(-late + STREAK_LEAP_MS, () => hugged.current?.());
       // after his hero hold he keeps a happy look while the screen waits
       at(-late + RIG_BEATS.hero + RIG_BEATS.hold, () => setMood(MOOD_HAPPY));
     } else {
       // too late for the jump: he reacts to the lit flame instead (hype: a jolt, two flex pumps, happy eyes)
       rig.current?.fire('hype');
       setMood(MOOD_HAPPY);
+      setHug(true);
+      at(300, () => hugged.current?.());
     }
     // the stable art callback is enough here
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calm]);
+  // the drawn still (no rig on this device): he goes over and hugs the lit flame all the same
+  const fallback = art.mode === 'fallback';
+  useEffect(() => {
+    if (calm || !fallback) return;
+    const id = window.setTimeout(() => { setHug(true); hugged.current?.(); }, IGNITE_AT + 300);
+    return () => window.clearTimeout(id);
+  }, [calm, fallback]);
   const still = <FittyRigStill tier={tier} testId="streak-fitty-still" />;
   // His place: standing in FRONT of the flame's lower right (the ring partly behind him), feet on an implied
   // floor STREAK_FITTY_FLOOR px above the number. `emblem` is the flame's box; his canvas is 480 x 780 with
@@ -234,12 +261,33 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
   const canvasW = (canvasH * 480) / 780;
   // the leap: as he leaves the floor (the ignite) he is carried into the flame's heart, and back for the landing
   const dx = -emblem * (STREAK_FITTY_X - 0.5) * 0.85;
+  const hx = -emblem * STREAK_HUG_X;
+  const lean = -STREAK_HUG_LEAN;
+  // ms from his trigger -> share of the whole move
+  const k = (ms: number) => ms / STREAK_HUG_MS;
+  const HUGGED = { x: hx, scaleX: 1, scaleY: 1, rotate: lean };
+  const pose = calm ? HUGGED
+    : leap ? {
+      // stand, launch, in the flame's heart, held, down against it, squeeze, settle
+      x: [0, 0, dx, dx, hx, hx, hx],
+      scaleX: [1, 1, 0.92, 0.92, 1, 1.05, 1],
+      scaleY: [1, 1, 0.92, 0.92, 1, 0.95, 1],
+      rotate: [0, 0, 0, 0, lean - 3, lean - 5, lean],
+    }
+      : hug ? { x: [0, hx * 1.08, hx], scaleX: [1, 1.05, 1], scaleY: [1, 0.95, 1], rotate: [0, lean - 5, lean] }
+        : { x: 0, scaleX: 1, scaleY: 1, rotate: 0 };
+  const move = calm ? { duration: 0 }
+    : leap ? { duration: STREAK_HUG_MS / 1000, times: [0, k(365), k(609), k(792), k(STREAK_LEAP_MS), k(1180), 1], ease: 'easeInOut' as const }
+      : hug ? { duration: 0.5, times: [0, 0.55, 1], ease: 'easeOut' as const }
+        : { duration: 0 };
   return (
-    <motion.div className="pointer-events-none absolute z-10" data-testid="streak-fitty" data-art={art.mode} data-mood={mood} data-leap={leap}
-      style={{ height: canvasH, width: canvasW, left: emblem * STREAK_FITTY_X - canvasW / 2, bottom: STREAK_FITTY_FLOOR - (canvasH * 40) / 780 }}
+    <motion.div className="pointer-events-none absolute z-10" data-testid="streak-fitty" data-art={art.mode} data-mood={mood} data-leap={leap} data-hug={calm || leap || hug}
+      style={{ height: canvasH, width: canvasW, left: emblem * STREAK_FITTY_X - canvasW / 2, bottom: STREAK_FITTY_FLOOR - (canvasH * 40) / 780, originX: 0.5, originY: 1 - 40 / 780 }}
       initial={false}
-      animate={leap && !calm ? { x: [0, 0, dx, dx, 0], scale: [1, 1, 0.92, 0.92, 1] } : { x: 0, scale: 1 }}
-      transition={leap && !calm ? { duration: 1.015, times: [0, 0.36, 0.6, 0.78, 1], ease: 'easeInOut' } : { duration: 0 }}>
+      animate={pose}
+      transition={move}>
+      {/* where his eyes are in the 480 x 780 canvas (an empty box: the evidence harness checks nothing covers it) */}
+      <span aria-hidden="true" data-testid="streak-fitty-eyes" className="pointer-events-none absolute" style={{ left: '30%', width: '40%', top: '44%', height: '12%' }} />
       {calm || art.mode === 'fallback' ? still : (
         <>
           {look.keyed && <FittyLensFilter tier={tier} />}
@@ -253,9 +301,18 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
   );
 };
 
+/** The number's odometer turns this long after the ignite: the flame is lit first, then the number rolls (Codex r15). */
+const ROLL_AFTER_IGNITE_MS = 220;
+const ROLL_AT = IGNITE_AT + ROLL_AFTER_IGNITE_MS;
+/** His hug's flash: a short wash of the tier's own colour behind him and the flame (transform/opacity only). */
+const HUG_FLASH_S = 0.3;
+
 export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?: boolean; reward?: boolean }> = ({ streak, week, revived = false, reward = false }) => {
   const calm = useCalm();
   const [lit, setLit] = useState(calm);
+  const [rolled, setRolled] = useState(calm);
+  const [flash, setFlash] = useState(0);
+  const onHug = useCallback(() => setFlash((f) => f + 1), []);
   const yesterday = Math.max(0, streak - 1);
   // Crossing 7, 14 or 30: the old emblem shows first, then evolves on the beat.
   const from = tierForStreak(yesterday);
@@ -290,6 +347,7 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
     ? [[0, () => { ignite(); if (perfect) celebrate(); }]]
     : [
       [IGNITE_AT, ignite],
+      [ROLL_AT, () => setRolled(true)],
       [IGNITE_AT + 380, () => { if (from !== to) sfx.open(); }],
       // today's pop lands where its stamp bottoms out (2.4 -> 0.82, 45% into 360 ms from STAMP_AT - 120: STAMP_AT + 42)
       ...week.map((d, i) => [i === today ? STAMP_AT + STAMP_HIT_MS : FILL_AT + i * FILL_GAP, () => {
@@ -330,21 +388,28 @@ export const StreakScreen: React.FC<{ streak: number; week: WeekDay[]; revived?:
       <motion.div className="pointer-events-none absolute inset-x-0 top-0 h-[48%]" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={SPRING}>
         <Embers colors={TIER_SPARK[to]} count={30} />
       </motion.div>
+      {/* Fitty's hug lands with a short flash of the tier's own colour (lime on Days 1-6, ruby 7-13, teal 14-29,
+          gold 30+), painted once and faded by opacity alone, behind the flame and him (never over his eyes) */}
+      {flash > 0 && !calm && (
+        <motion.div key={flash} aria-hidden="true" data-testid="streak-flash" className="pointer-events-none absolute inset-0"
+          style={{ background: `radial-gradient(circle at 50% 30%, ${TIER_INK[to]} 0%, ${TIER_INK[to]}00 62%)`, willChange: 'opacity' }}
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 0.5, 0] }} transition={{ duration: HUG_FLASH_S, times: [0, 0.3, 1], ease: 'easeOut' }} />
+      )}
       <div ref={column} className="relative flex w-full flex-col items-center">
         {revived && <Title color={TIER_INK[to]}>{t('Streak back!')}</Title>}
         <div className="relative shrink-0" style={{ width: emblem, height: emblem }} data-testid="win-streak-emblem">
           <div className="absolute left-1/2 top-0" style={{ width: EMBLEM, height: EMBLEM, transform: `translateX(-50%) scale(${emblem / EMBLEM})`, transformOrigin: '50% 0' }}>
             <IgnitionEmblem from={from} to={to} lit={lit} calm={calm} halo={halo} />
           </div>
-          <StreakFitty tier={to} calm={calm} emblem={emblem} />
+          <StreakFitty tier={to} calm={calm} emblem={emblem} onHug={onHug} />
         </div>
         <motion.p
           initial={calm ? false : { opacity: 0, scale: 0.8 }}
-          // the new number bounces in: 1 -> 1.12 -> 1 (audit item 45: 8-15% overshoot)
-          animate={{ opacity: 1, scale: !calm && lit ? [1, 1.12, 1] : 1 }}
-          transition={!calm && lit ? popT(0.45, 0.34) : springAt(0.2)}
-          className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }}>
-          <RollingNumber value={streak} lit={lit} ink={TIER_INK[to]} />
+          // the new number bounces as its drum clunks home: 1 -> 1.12 -> 1 (audit item 45: 8-15% overshoot)
+          animate={{ opacity: 1, scale: !calm && rolled ? [1, 1.12, 1] : 1 }}
+          transition={!calm && rolled ? popT((ROLL_MS * ROLL_LAND) / 1000 - 0.04, 0.32) : springAt(0.2)}
+          className="relative font-display font-bold tabular-nums leading-none" style={{ fontSize: 92 }} data-testid="streak-number">
+          <OdometerRoll value={streak} rolled={rolled} ink={TIER_INK[to]} calm={calm} />
         </motion.p>
         <motion.p {...squash(calm, LABEL_AT / 1000)} className="relative mt-1 font-display text-2xl font-bold" style={{ color: TIER_INK[to] }}>
           {t('day streak')}
