@@ -8,7 +8,7 @@ const sharp = require(process.env.SHARP || 'C:/Users/Yugentiran/Desktop/fitflow/
 
 const FILE = path.join(__dirname, '..', 'scene.rml');
 const BLEND = 22;          // half-width of the soft zone around the joint, artboard px
-const NX = 6, NY = 12;     // mesh grid (across, along the limb)
+const NX = 6, NY = 16;     // mesh grid (across, along the limb)
 
 // 2D affine [xx, xy, yx, yy, tx, ty]: x' = xx*x + yx*y + tx, y' = xy*x + yy*y + ty
 const mul = (a, b) => [a[0]*b[0] + a[2]*b[1], a[1]*b[0] + a[3]*b[1], a[0]*b[2] + a[2]*b[3], a[1]*b[2] + a[3]*b[3], a[0]*b[4] + a[2]*b[5] + a[4], a[1]*b[4] + a[3]*b[5] + a[5]];
