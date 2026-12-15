@@ -35,7 +35,7 @@ for (let i = 1; i < keys.length; i++) {
 const THIGH = [13.08, 97.98], SHIN = [6.64, 81.33];   // right leg at rest, Jump space (left mirrored)
 const HIP = { R: [235, 227], L: [185, 227] };
 const KT = 0.62, KS = 0.38;
-const LEN = 226, TUCKH = 439 * 0.4, BENT = 24;
+const LEN = 226, TUCKH = 439 * 0.4, BENT = 30;
 const fx = (v, d = 4) => (+v).toFixed(d).replace(/\.?0+$/, '') || '0';
 const shorten = (y, side) => (y > 0 ? y : TUCK[side] * -y);
 const sT = (y, sd) => 1 - (KT * Math.min(shorten(y, sd), BENT)) / THIGH[1];
@@ -53,20 +53,20 @@ for (const side of ['R', 'L']) {
   out.push(track(tgt, 'x', y => fx(HIP[side][0] + m * (sT(y, side) * THIGH[0] + sS(y, side) * SHIN[0]) + m * 0.9, 2)));
   out.push(track(tgt, 'y', y => fx(HIP[side][1] + sT(y, side) * THIGH[1] + sS(y, side) * SHIN[1] - 1.1, 2)));
   out.push(track(bent, 'scaleY', y => fx(Math.min(0.46, Math.max(0.3, 0.4 * (LEN - shorten(y, side)) / TUCKH)))));
-  // swap straight <-> bent where the shortening crosses BENT (both are that length there)
-  const legOp = new Map([[0, shorten(yAt(0), side) >= BENT ? 0 : 1]]), bentOp = new Map([[0, legOp.get(0) ? 0 : 1]]);
-  // bent or not, per frame; a straight flash shorter than MIN frames (the body passing the floor
-  // line at take-off) stays bent, so the pictures never flicker back and forth
-  const MIN = 10, isB = []; for (let f = 0; f <= 240; f++) isB[f] = shorten(yAt(f), side) >= BENT;
-  for (let f = 1; f < 240; f++) if (!isB[f] && isB[f - 1]) { let e = f; while (e < 240 && !isB[e]) e++; if (e < 240 && e - f < MIN) for (let g = f; g < e; g++) isB[g] = true; }
-  for (let f = 1; f < 240; f++) if (isB[f] && !isB[f - 1]) { let e = f; while (e < 240 && isB[e]) e++; if (e - f < 6) for (let g = f; g < e; g++) isB[g] = false; }
-  for (let f = 1; f <= 239; f++) {
-    const a = isB[f - 1], b = isB[f];
-    if (a !== b) { const f0 = Math.max(1, f - 1), f1 = Math.min(239, f + 1); legOp.set(f0, a ? 0 : 1); legOp.set(f1, b ? 0 : 1); bentOp.set(f0, a ? 1 : 0); bentOp.set(f1, b ? 1 : 0); }
-  }
-  legOp.set(240, 1); bentOp.set(240, 0);
-  for (const id of [thigh, tgt]) out.push(`${id} opacity ${ser(legOp)}`);
-  out.push(`${bent} opacity ${ser(bentOp)}`);
+  // GRADUAL bend (owner: "it's flipping"): no swap. As the leg shortens, the knee-forward drawing
+  // fades in underneath while the straight leg foreshortens and fades out on top, so the kneecap
+  // grows toward the viewer over the whole crouch instead of flipping between two pictures.
+  const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  // "closing" (grow then shrink by R frames) fills short dips: when the body passes the floor line at
+  // take-off the leg stays bent instead of flashing straight for a few frames
+  const R = 7, close = a => { const g = a.map((_, i) => Math.max(...a.slice(Math.max(0, i - R), i + R + 1))); return g.map((_, i) => Math.min(...g.slice(Math.max(0, i - R), i + R + 1))); };
+  const sh = []; for (let f = 0; f <= 240; f++) sh.push(shorten(yAt(f), side));
+  const lo = close(sh.map(x => ss(10, BENT, x))), hi = close(sh.map(x => ss(4, BENT * 0.7, x)));
+  // keys every 2 frames, minus the ones inside a hold (same value both sides)
+  const bake = (arr, last) => { const k = []; for (let f = 0; f <= 240; f += 2) k.push([f, f === 240 ? last : +fx(arr[f], 3)]);
+    return k.filter((p, i) => i === 0 || i === k.length - 1 || !(p[1] === k[i - 1][1] && p[1] === k[i + 1][1])).map(([f, v]) => `${f}:${v}`).join(' '); };
+  for (const id of [thigh, tgt]) out.push(`${id} opacity ${bake(lo.map(v => 1 - v), 1)}`);
+  out.push(`${bent} opacity ${bake(hi, 0)}`);
 }
 fs.writeFileSync(file, lines.concat(out).join('\n') + '\n');
 console.log(r, 'legs keyed at', keys.length, 'frames');
