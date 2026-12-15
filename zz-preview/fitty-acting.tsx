@@ -79,4 +79,21 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   return <section><div style={{ color: LIME, fontSize: 13, fontWeight: 700, marginBottom: 5 }}>{title}</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 5 }}>{children}</div></section>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+
+// ?solo : one big demo Fitty on pure black, plays the five reactions in turn (for phone recordings / blind judging); ?rig=app shows the current app rig instead
+function Solo() {
+  const ref = useRef<RiveAssetHandle | null>(null);
+  const app = new URLSearchParams(location.search).get('rig') === 'app';
+  React.useEffect(() => {
+    let i = 0; let t: number;
+    const next = () => { ref.current?.fire(app ? 'celebrate' : REACTION_TRIGGERS[i % 5]); i += 1; t = window.setTimeout(next, 4600); };
+    t = window.setTimeout(next, 2500);
+    return () => window.clearTimeout(t);
+  }, [app]);
+  return <main style={{ position: 'fixed', inset: 0, background: '#000' }}>
+    <RiveAsset ref={ref} name="fitty_rig" src={app ? '/animations/fitty_rig.riv' : '/animations/demo/fitty_rig.riv'} numbers={{ mood: 0, handPose: 0, lookX: 0, lookY: 0 }}
+      fallback={<div style={{ color: '#ff7979' }}>Rig unavailable</div>} placeholder={<div />} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+  </main>;
+}
+
+createRoot(document.getElementById('root')!).render(new URLSearchParams(location.search).has('solo') ? <Solo /> : <App />);

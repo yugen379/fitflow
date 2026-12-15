@@ -2,7 +2,7 @@
 # apply.sh <reaction> : expand acting/<reaction>.k (R = right arm + mirrored left, L = left only, E = both eyes) into the react-<reaction> timeline
 cd "$(dirname "$0")/.."; r=$1; id=$(grep -o -E "<LinearAnimation [^>]*name=\"react-$r\" id=\"[^\"]*\"" scene.rml | grep -o -E 'id="[^"]*"' | cut -d'"' -f2)
 awk '
-$1=="R"{ print $2,$3,substr($0,index($0,$4)); id=$2; sub(/^8:1/,"8:2",id); line="M "id" "$3; for(i=4;i<=NF;i++){split($i,a,":"); v=a[2]; o=""; if(v~/!$/){sub(/!$/,"",v);o="!"}
+$1=="R"{ print $2,$3,substr($0,index($0,$4)); id=$2; sub(/^8:1/,"8:2",id); line="M "id" "$3; for(i=4;i<=NF;i++){split($i,a,":"); v=a[2]; o=""; if(v~/[!^v]$/){o=substr(v,length(v)); v=substr(v,1,length(v)-1)}
    if($2=="8:10") v=sprintf("%.4f",6.2832-v); else v=sprintf("%.4f",-v); line=line" "a[1]":"v o} print line; next}
 $1=="L"{ print $2,$3,substr($0,index($0,$4)); next}
 $1=="E"{ m["eye"]="7:50 scaleY|7:60 scaleY|7:50 scaleX|7:60 scaleX"; m["lidt"]="7:51 y|7:61 y"; m["lidtr"]="7:51 rotation|7:61 rotation"; m["lidb"]="7:52 y|7:62 y"; m["pup"]="7:56 scaleX|7:56 scaleY|7:66 scaleX|7:66 scaleY";
