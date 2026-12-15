@@ -13,7 +13,7 @@
 const fs = require('fs');
 const r = process.argv[2];
 const file = `${__dirname}/${r}.k`;
-const DROP = /^(8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71) |^1:3 scale[XY] |^1:2 y /;
+const DROP = /^(8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71|1:7[2-9]) |^1:3 scale[XY] |^1:2 y /;
 const all = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
 let base = all.find(l => l.startsWith('#base 1:2 y '));
 if (!base) { const y = all.find(l => l.startsWith('1:2 y ')); if (!y) throw new Error('no 1:2 y in ' + r); base = '#base ' + y; }
@@ -35,7 +35,9 @@ for (let i = 1; i < keys.length; i++) {
 const THIGH = [13.08, 97.98], SHIN = [6.64, 81.33];   // right leg at rest, Jump space (left mirrored)
 const HIP = { R: [235, 227], L: [185, 227] };
 const KT = 0.62, KS = 0.38;
-const LEN = 226, TUCKH = 439 * 0.4, BENT = 30;
+// MODE (env): "drawn" = version B, the owner's bend drawings; "mesh" = version A, one picture squashed smoothly
+const MODE = process.env.MODE || 'drawn';
+const LEN = 226, TUCKH = 439 * 0.4, BENT = MODE === 'mesh' ? 70 : 30;
 const fx = (v, d = 4) => (+v).toFixed(d).replace(/\.?0+$/, '') || '0';
 const shorten = (y, side) => (y > 0 ? y : TUCK[side] * -y);
 const sT = (y, sd) => 1 - (KT * Math.min(shorten(y, sd), BENT)) / THIGH[1];
@@ -52,21 +54,57 @@ for (const side of ['R', 'L']) {
   out.push(track(shin, 'scaleX', y => fx(sS(y, side) / sT(y, side))));   // the shin inherits the thigh's scale
   out.push(track(tgt, 'x', y => fx(HIP[side][0] + m * (sT(y, side) * THIGH[0] + sS(y, side) * SHIN[0]) + m * 0.9, 2)));
   out.push(track(tgt, 'y', y => fx(HIP[side][1] + sT(y, side) * THIGH[1] + sS(y, side) * SHIN[1] - 1.1, 2)));
-  out.push(track(bent, 'scaleY', y => fx(Math.min(0.46, Math.max(0.3, 0.4 * (LEN - shorten(y, side)) / TUCKH)))));
-  // GRADUAL bend (owner: "it's flipping"): no swap. As the leg shortens, the knee-forward drawing
-  // fades in underneath while the straight leg foreshortens and fades out on top, so the kneecap
-  // grows toward the viewer over the whole crouch instead of flipping between two pictures.
+  if (MODE === 'mesh') {
+    // VERSION A (mesh bend): one leg picture, never switched. The skinned thigh and shin meshes shorten
+    // (the knee coming at the viewer) and the thigh swells a little at the knee, continuously.
+    out.push(track(thigh, 'scaleY', y => fx(1 + 0.6 * (1 - sT(y, side)))));
+    out.push(track(shin, 'scaleY', y => fx((1 + 0.3 * (1 - sS(y, side))) / (1 + 0.6 * (1 - sT(y, side))))));
+    continue;
+  }
+  // DRAWN BEND (owner's 4-pose sheet, 2026-12-16): as the leg shortens, the leg steps through the drawings
+  // rig straight -> b1 straight -> b2 25% -> b3 50% -> b4 75%, like hand-drawn animation. Each next drawing
+  // fades in UNDER the current one before the current one fades out, so no frame is see-through or flips.
+  // Each drawing is also stretched a few % to the leg's exact current length, so the foot stays planted.
   const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   // "closing" (grow then shrink by R frames) fills short dips: when the body passes the floor line at
   // take-off the leg stays bent instead of flashing straight for a few frames
-  const R = 7, close = a => { const g = a.map((_, i) => Math.max(...a.slice(Math.max(0, i - R), i + R + 1))); return g.map((_, i) => Math.min(...g.slice(Math.max(0, i - R), i + R + 1))); };
-  const sh = []; for (let f = 0; f <= 240; f++) sh.push(shorten(yAt(f), side));
-  const lo = close(sh.map(x => ss(10, BENT, x))), hi = close(sh.map(x => ss(4, BENT * 0.7, x)));
-  // keys every 2 frames, minus the ones inside a hold (same value both sides)
-  const bake = (arr, last) => { const k = []; for (let f = 0; f <= 240; f += 2) k.push([f, f === 240 ? last : +fx(arr[f], 3)]);
+  // padded with zeros (standing) at both ends, so the edges of the timeline are not treated as bent
+  const R = 7, close = a0 => { const z = Array(R).fill(0), a = z.concat(a0, z);
+    const g = a.map((_, i) => Math.max(...a.slice(Math.max(0, i - R), i + R + 1)));
+    const c = g.map((_, i) => Math.min(...g.slice(Math.max(0, i - R), i + R + 1))); return c.slice(R, R + a0.length); };
+  const sh = close(Array.from({ length: 241 }, (_, f) => shorten(yAt(f), side)));
+  const sd = side === 'R' ? 'r' : 'l';
+  const ids = side === 'R' ? ['1:72', '1:73', '1:74', '1:75'] : ['1:76', '1:77', '1:78', '1:79'];   // b1..b4
+  const H = [503, 459, 419, 394], K = 0.461, FULL = 232;   // drawing heights (stored px) and display scale
+  const C = [0, 4, FULL - H[1] * K, FULL - H[2] * K, FULL - H[3] * K];   // shortening at which each stage is exact
+  const op = [[], [], [], [], []];   // stage 0 = the rig's own straight leg, 1..4 = b1..b4
+  // one drawing at a time (the nearest to the current bend, with a little hysteresis so it never
+  // flickers between two), like hand-drawn animation; a change of drawing gets one half-way frame
+  const stage = []; let cur = 0;
+  for (let f = 0; f <= 240; f++) {
+    let best = cur; for (let i = 0; i < 5; i++) if (Math.abs(sh[f] - C[i]) < Math.abs(sh[f] - C[best]) - 1.5) best = i;
+    // the state machine blends idle into the reaction over its first 250 ms (15 frames): opacity keyed
+    // there would be half-mixed with idle's, so the drawings only take over after it
+    cur = f === 240 || f < 16 ? 0 : best; stage.push(cur);
+  }
+  for (let f = 0; f <= 240; f++) { for (let j = 0; j < 5; j++) op[j].push(stage[f] === j ? 1 : 0); }
+  for (let f = 1; f <= 240; f++) { const a = stage[f - 1], b = stage[f]; if (a === b) continue;
+    // 3-frame hand-over; the drawing underneath is always solid, so no frame is see-through
+    const fade = [0.75, 0.45, 0.15];
+    for (let d = 0; d < 3 && f + d <= 239; d++) {
+      if (stage[f + d] !== b) break;
+      if (b > a) op[a][f + d] = fade[d];                       // more bent: new one underneath, old one fades off
+      else { op[b][f + d] = 1 - fade[d]; op[a][f + d] = 1; }   // straightening: new one fades in on top
+    }
+  }
+  const bake = (arr, st = 1) => { const k = []; for (let f = 0; f <= 240; f += st) k.push([f, +fx(arr[f], 3)]);
     return k.filter((p, i) => i === 0 || i === k.length - 1 || !(p[1] === k[i - 1][1] && p[1] === k[i + 1][1])).map(([f, v]) => `${f}:${v}`).join(' '); };
-  for (const id of [thigh, tgt]) out.push(`${id} opacity ${bake(lo.map(v => 1 - v), 1)}`);
-  out.push(`${bent} opacity ${bake(hi, 0)}`);
+  for (const id of [thigh, tgt]) out.push(`${id} opacity ${bake(op[0])}`);
+  for (let j = 0; j < 4; j++) {
+    out.push(`${ids[j]} opacity ${bake(op[j + 1])}`);
+    const sy = sh.map(x => Math.min(K * 1.08, Math.max(K * 0.9, (FULL - x) / H[j])));
+    out.push(`${ids[j]} scaleY ${bake(sy, 4)}`);
+  }
 }
 fs.writeFileSync(file, lines.concat(out).join('\n') + '\n');
 console.log(r, 'legs keyed at', keys.length, 'frames');
