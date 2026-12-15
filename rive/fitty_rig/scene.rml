@@ -1051,11 +1051,11 @@
             <DataBindContext sourcePathIds="2:1-2:10" propertyKey="300"/>
         </Joystick>
 
-        <LinearAnimation duration="60" fps="60" name="look-x" id="13:1">
+        <LinearAnimation duration="65" fps="60" name="look-x" id="13:1">
             <KeyedObject objectId="8:5"><KeyedProperty property="rotation">
-                <KeyFrameDouble value="-0.4363" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0.4363" frame="60"/>
+                <KeyFrameDouble value="-0.4363" frame="5" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.4363" frame="65"/>
             </KeyedProperty></KeyedObject>
             <KeyedObject objectId="1:11"><KeyedProperty property="x">
                 <KeyFrameDouble value="-5.5" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1063,11 +1063,11 @@
                 <KeyFrameDouble value="5.5" frame="60"/>
             </KeyedProperty></KeyedObject>
         </LinearAnimation>
-        <LinearAnimation duration="60" fps="60" name="look-y" id="13:2">
+        <LinearAnimation duration="65" fps="60" name="look-y" id="13:2">
             <KeyedObject objectId="8:4"><KeyedProperty property="rotation">
-                <KeyFrameDouble value="-0.2094" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0" frame="30" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0.2094" frame="60"/>
+                <KeyFrameDouble value="-0.2094" frame="5" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0" frame="35" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.2094" frame="65"/>
             </KeyedProperty></KeyedObject>
             <KeyedObject objectId="1:11"><KeyedProperty property="y">
                 <KeyFrameDouble value="-2.7" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
@@ -1075,20 +1075,26 @@
                 <KeyFrameDouble value="2.7" frame="60"/>
             </KeyedProperty></KeyedObject>
         </LinearAnimation>
-        <LinearAnimation loopValue="loop" duration="192" fps="60" name="ambient-blink-breath" id="13:4">
+        <LinearAnimation loopValue="loop" duration="576" fps="60" name="ambient-blink-breath" id="13:4">
             <KeyedObject objectId="8:3"><KeyedProperty property="scaleY">
                 <KeyFrameDouble value="1" frame="0" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="1.012" frame="48" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="1" frame="96" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0.992" frame="144" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="1" frame="192"/>
+                <KeyFrameDouble value="1.012" frame="144" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="288" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.992" frame="432" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1" frame="576"/>
             </KeyedProperty></KeyedObject>
             <KeyedObject objectId="1:11"><KeyedProperty property="scaleY">
                 <KeyFrameDouble value="1" frame="0"/>
-                <KeyFrameDouble value="1" frame="180" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="0.06" frame="184" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="1" frame="188" interpolationType="cubic" interpolatorId="9:1"/>
-                <KeyFrameDouble value="1" frame="192"/>
+                <KeyFrameDouble value="1" frame="154" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.06" frame="156" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1.08" frame="158" interpolationType="cubic" interpolatorId="9:4"/>
+                <KeyFrameDouble value="1" frame="160"/>
+                <KeyFrameDouble value="1" frame="388" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.06" frame="390" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="1.08" frame="392" interpolationType="cubic" interpolatorId="9:4"/>
+                <KeyFrameDouble value="1" frame="394"/>
+                <KeyFrameDouble value="1" frame="574" interpolationType="cubic" interpolatorId="9:1"/>
+                <KeyFrameDouble value="0.06" frame="576"/>
             </KeyedProperty></KeyedObject>
         </LinearAnimation>
         <!-- Reaction beats: anticipation 0-18f, action 18-54f, follow-through 54-96f, then held through 240f. -->
