@@ -67,7 +67,9 @@ if (!CONTROL) {
 }
 
 // ── Serve the build with the policy enforced ─────────────────────────────────
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+// .mjs: MapLibre's worker ships as-is and starts as a module worker, which a non-JS MIME type kills
+// (Firebase Hosting and Capacitor's local server both serve .mjs as JavaScript).
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const server = createServer((req, res) => {
