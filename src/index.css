@@ -248,6 +248,11 @@
   @keyframes ff-flicker { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.06) scaleX(0.97); } }
   .ff-breathe { animation: ff-breathe 3.4s ease-in-out infinite; }
   @keyframes ff-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012) translateY(-0.6%); } }
+/* Live Fitty's aura (owner 2026-12-16: 'some particles around him, don't overdo it'): a few motes of his tier colour rise
+   slowly behind him and fade; each one's start, drift, size and timing come from inline CSS variables. */
+.ff-mote { position: absolute; border-radius: 9999px; opacity: 0; animation: ff-mote var(--d, 6s) ease-in-out var(--w, 0s) infinite; will-change: transform, opacity; }
+@keyframes ff-mote { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 20% { opacity: var(--o, 0.7); } 70% { opacity: calc(var(--o, 0.7) * 0.6); } 100% { opacity: 0; transform: translate(var(--x, 0px), var(--y, -60px)) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ff-mote { animation: none; display: none; } }
   .btn-slab:active { transform: translateY(5px); box-shadow: 0 0 0 #6B8F00; }
 
   .btn-3d {

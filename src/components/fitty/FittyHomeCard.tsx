@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, type FittyTaskKind } from './fittyVictory';
+import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, useVictoryOpen, type FittyTaskKind } from './fittyVictory';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
-import { FittyVideo } from './FittyVideo';
+import { FittyLive, type FittyLiveReaction } from './FittyLive';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
@@ -70,28 +70,34 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   }, [talking, taps]);
   const replies = [t('Ready when you are.'), t('Let’s beat yesterday.'), t('One small win. Go.')];
 
-  // Fitty answers every log (owner, 2026-12-11): a workout or steps win gets his
-  // punch, a meal or water his point. Logged from another tab, he reacts the
-  // moment Home is on screen again (the dock keeps Home mounted but hidden).
+  // Fitty answers every log (owner, 2026-12-11; live rig 2026-12-16): a workout or steps win gets his workout reaction,
+  // a streak day his streak one, a new tier his rank one, a meal mission his badge one; a small log (meal, water) the
+  // 0.9 s poke (CLAUDE.md s5). Logged from another tab, or under a full-screen win, he reacts the moment Home is on
+  // screen again (the dock keeps Home mounted but hidden).
   const card = useRef<HTMLElement | null>(null);
-  type Clip = 'punch' | 'point' | 'rest' | 'power';
+  type Clip = FittyLiveReaction | 'rest';
+  const victoryOpen = useVictoryOpen();
+  const victoryOpenRef = useRef(victoryOpen);
+  victoryOpenRef.current = victoryOpen;
   const pending = useRef<Clip | null>(null);
+  const playRef = useRef<() => void>(() => {});
   const [react, setReact] = useState<{ clip: Clip; key: number } | null>(null);
   useEffect(() => {
     const play = () => {
       const el = card.current;
-      if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
+      if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible' || victoryOpenRef.current) return;
       const clip = pending.current;
       pending.current = null;
       setReact((r) => ({ clip, key: (r?.key ?? 0) + 1 }));
     };
     const onWin = (e: Event) => {
       const kind = (e as CustomEvent<FittyTaskKind>).detail;
-      // a new tier powers him up; other big wins land a punch
-      pending.current = kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point';
+      // a new tier: his rank reaction; a workout or steps: workout; a streak day: streak; a meal mission: badge
+      pending.current = kind === 'evolve' ? 'rank' : kind === 'workout' || kind === 'steps' ? 'workout' : kind === 'streak' ? 'streak' : 'badge';
       play();
     };
-    const onLog = () => { pending.current ??= 'point'; play(); };
+    const onLog = () => { pending.current ??= 'poke'; play(); };
+    playRef.current = play;
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     window.addEventListener(FITTY_REACT_EVENT, onLog);
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(() => play()) : null;
@@ -104,6 +110,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       document.removeEventListener('visibilitychange', play);
     };
   }, []);
+  // the full-screen win closed: a reaction waiting under it plays now
+  useEffect(() => { if (!victoryOpen) playRef.current(); }, [victoryOpen]);
   // Low Flow: once a session, a few seconds after Home shows, he plays his tired
   // rest clip (dim and tired, never dead: CLAUDE.md s5)
   const lowFlow = snapshot.level === 'exhausted' || snapshot.level === 'low';
@@ -135,7 +143,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
       <div style={{ width: 150, height: 150, flex: '0 0 auto' }}>
-        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
+        {/* Low Flow's 'rest' is his sleepy pose, which the live Fitty holds by itself while the charge is low */}
+        <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} react={react && react.clip !== 'rest' ? react.clip : null} reactKey={react?.key ?? 0} className="w-full h-full" />
       </div>
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>

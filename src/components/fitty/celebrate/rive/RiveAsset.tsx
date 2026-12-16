@@ -45,12 +45,13 @@ import {
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
 
-export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'badge_crest' | 'reward_chest';
+export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
 /** The state machine each file plays, as authored in rive/<name>/scene.rml. */
 export const RIVE_STATE_MACHINE: Record<RiveAssetName, string> = {
   mascot_celebrate: 'MascotSM',
   fitty_rig: 'MascotSM',
+  fitty_live: 'MascotSM',
   badge_crest: 'BadgeSM',
   reward_chest: 'ChestSM',
 };
@@ -59,6 +60,7 @@ export const RIVE_STATE_MACHINE: Record<RiveAssetName, string> = {
 const RIVE_SPLASH: Record<RiveAssetName, boolean> = {
   mascot_celebrate: true,
   fitty_rig: false,
+  fitty_live: false,
   badge_crest: true,
   reward_chest: true,
 };
@@ -66,6 +68,9 @@ const RIVE_SPLASH: Record<RiveAssetName, boolean> = {
 /**
  * The view-model properties each file exposes (exact names):
  * - mascot_celebrate (MascotVM): trigger `celebrate`
+ * - fitty_live (MascotVM, Home's live Fitty, rive/fitty_rig built as demo D, owner-approved 2026-12-16): everything fitty_rig has,
+ *   plus triggers react-workout / react-streak / react-badge / react-chest / react-rank (5 s each), their second versions
+ *   react-<name>2, and react-poke (0.9 s tap wiggle); numbers lookX / lookY (-1..1) and mood (7 = sleepy half lids).
  * - fitty_rig (MascotVM): trigger `celebrate`; trigger `hype` (1 s opening: flex pumps and hops, the first-win screen); number `lens` (0 white lens cores, 1 the key colour for the summary's lens filter); number `ribbon` (0, the default and the summary: no arm ribbons; 1 the arm ribbon FX while he celebrates); number `mood` (0 the rig's own eyes, 1 normal, 2 happy, 3 wide, 4 blink, 5 wink,
  *   6 determined, 7 half, 8 proud, 9 sad, 10 look left, 11 look right). The bendable Fitty (bones + skinned image meshes + leg IK,
  *   rive/fitty_rig); the same handle and beats as mascot_celebrate, whose drawn scene is its fallback.
@@ -189,6 +194,7 @@ class RiveBoundary extends Component<{ fallback: ReactNode; onError: (reason: st
 const DRAWN_OF: Record<RiveAssetName, DrawnName> = {
   mascot_celebrate: 'mascot_celebrate',
   fitty_rig: 'mascot_celebrate',
+  fitty_live: 'mascot_celebrate',
   badge_crest: 'badge_crest',
   reward_chest: 'reward_chest',
 };

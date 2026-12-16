@@ -40,7 +40,7 @@ export const warmSfx = (): void => {
 // card_pop was re-normalised from 0 dBFS (x0.695), so its gain went 0.42 -> 0.6 to keep its level.
 // flame_ignite's whoosh peaks 434 ms in: its offset skips to 34 ms before that peak, so the catch
 // lands on the flame's stretch; boost_power and badge_clang skip a little more of their lead-in.
-type SampleName = 'card_pop' | 'flame_ignite' | 'badge_clang' | 'chest_shake' | 'chest_open' | 'energy_collect'
+export type SampleName = 'card_pop' | 'flame_ignite' | 'badge_clang' | 'chest_shake' | 'chest_open' | 'energy_collect'
   | 'fitty_launch' | 'fitty_land' | 'fitty_hop' | 'hero_sparkle' | 'league_surge' | 'boost_power'
   | 'firework_pop' | 'odometer_tick' | 'combo_stamp' | 'perfect_day';
 const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> = {
@@ -152,6 +152,9 @@ export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) 
   }, delayMs);
   return () => { window.clearTimeout(timer); audio?.pause(); onEnd?.(); };
 };
+
+/** One of the sound files by name, at `level` (live Fitty's reaction cues). Muted: nothing. Not ready yet: silent (no synth). */
+export const cue = (name: SampleName, level = 1): void => { sample(name, 1, level); };
 
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
 
