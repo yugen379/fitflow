@@ -14,7 +14,7 @@
 // answered the claim, and nothing but the user ever closes the finale.
 // Every reward number comes from claimTrifecta; if the server cannot pay right
 // now, the chest says so and offers a retry instead of showing made-up numbers.
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { warmConfetti } from './confettiWorker';
 import { ParticleCanvas, Rays, useStage, World } from './stage/Stage';
@@ -78,6 +78,11 @@ const TAP_GUARD_MS = 350;
 const LEAGUE_CTA_CAP_MS = 9000;
 /** The beats that play and move on by themselves. The chest and the league wait for the user. */
 const AUTO_BEAT: Partial<Record<Step, number>> = { lockup: LOCKUP_SETTLE_MS, boost: BOOST_BEAT_MS };
+/** When a self-playing beat has landed and stands in its settled pose: the lockup's crown, last pop, headline and pill are in
+ *  by about 2.2 s; the boost's three lines by about 1.15 s (see LOCKUP_SETTLE_MS and BOOST_BEAT_MS). CONTINUE pressed after
+ *  that leaves at once: the settled remount it used to make first showed the same pose and cost a 150-500 ms frame at
+ *  CPU 4x on the press (perf 2026-12-17, proof:grandprize). */
+const AUTO_LANDED: Partial<Record<Step, number>> = { lockup: 2200, boost: 1150 };
 
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -153,8 +158,10 @@ const ORDER: CatKind[] = ['workout', 'steps', 'meal'];
 const SEAT_TAP_PX = 4;
 const SEAT: Record<CatKind, { x: number; y: number }> = { workout: { x: -92, y: 18 }, meal: { x: 0, y: 70 }, steps: { x: 92, y: 18 } };
 
-/** G1: the three badges lock into the Trifecta Crown. */
-const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number; still: boolean }> = ({ streaks, master, still }) => {
+/** G1: the three badges lock into the Trifecta Crown. Memoised (below): the finale's own state changes as the lockup plays
+ *  (the server's answer, the streaks, the button's clock, the league board) and each of them re-rendered this whole tree,
+ *  the rig and four crests included, on the beat's busiest frames (perf 2026-12-17, proof:grandprize CPU 4x). */
+const LockupBeat: React.FC<{ streaks: Record<CatKind, number> | null; master: number; still: boolean }> = ({ streaks, master, still }) => {
   const [snapped, setSnapped] = useState(still);
   // the crown: anticipation squash -> 1.14x burst -> settle, on the snap
   const crown = useAnimationControls();
@@ -272,6 +279,7 @@ const Lockup: React.FC<{ streaks: Record<CatKind, number> | null; master: number
     </div>
   );
 };
+const Lockup = React.memo(LockupBeat);
 
 /** onClose(claimed): claimed is true once the server answered the Trifecta claim, so the
  *  host marks the day only then (a failed claim keeps the Grand Chest "saved for today"). */
@@ -352,7 +360,9 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     const to = order[i + 1];
     if (pref) { setStep(to); return; }
     setExiting(true);
-    exitTimer.current = window.setTimeout(() => { setExiting(false); setStep(to); }, EXIT_MS);
+    // The next screen is rendered as a transition: React builds its tree in slices between frames while the one that left
+    // stays faded out, instead of one long frame (the chest's mount alone was 230-270 ms at CPU 4x; perf 2026-12-17).
+    exitTimer.current = window.setTimeout(() => { startTransition(() => { setExiting(false); setStep(to); }); }, EXIT_MS);
   }, [order, step, leave, exiting, pref]);
   // once per chest screen: a skip remount reports the claim again and must not skip the next screen too
   const claimedOnce = useRef(false);
@@ -412,8 +422,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
       return;
     }
     if (auto) {
-      // the button on a self-playing beat: it settles, then moves on
-      if (skipped || pref) { next(); return; }
+      // the button on a self-playing beat: it settles, then moves on (already settled, or landed by itself: it moves on now)
+      if (skipped || pref || Date.now() - movedAt.current >= (AUTO_LANDED[step] ?? Infinity)) { next(); return; }
       setPressed(true);
       setSkippedStep(step);
       return;
@@ -459,7 +469,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     <motion.div role="dialog" aria-modal="true" aria-label={t('ALL DAILY MISSIONS COMPLETE!')} data-testid="grand-finale" data-step={step}
       className="fixed inset-0 z-[165] touch-none flex flex-col items-center px-6 pb-8"
       style={{ background: '#000', paddingTop: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.5rem))' }}
-      onClick={onBackgroundTap} data-skipped={skipped}
+      onClick={onBackgroundTap} data-skipped={skipped} data-exiting={exiting ? '1' : undefined}
       initial={pref ? false : { opacity: 0 }} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.3, ease: physOut }}>
       <button type="button" onClick={toggleSound} aria-label={sound ? t('Sound on') : t('Sound off')} aria-pressed={sound}
         className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-[10px]"

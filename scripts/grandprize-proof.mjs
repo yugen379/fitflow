@@ -112,14 +112,23 @@ const BASE = [
 const CONTROLS = {
   tabular: [{ file: /celebrate[\\/]Odometer\.tsx$/, from: 'style={{ ...style, originX: 0.5, originY: 0.6 }}', to: "style={{ ...style, fontVariantNumeric: 'proportional-nums', originX: 0.5, originY: 0.6 }}" }],
   final: [{ file: /celebrate[\\/]GrandChest\.tsx$/, from: '<Odometer value={chest} prefix="+"', to: '<Odometer value={chest - 1} prefix="+"' }],
-  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + COUNT_MS + COUNT_HOLD_MS;', to: 'const COUNT_AT = 450;' }],
+  // the league row starts counting with its gain (2026-12-17: REPLACES 'GAIN_AT + COUNT_MS + COUNT_HOLD_MS' -> 450, text that no
+  // longer exists since LeagueSurge got its own LEAGUE_COUNT_MS / LEAGUE_HOLD_MS, so the control was never applied)
+  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;', to: 'const COUNT_AT = GAIN_AT;' }],
   clear: [{ file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'let room = this.room(p.x, p.y, p.size);', to: 'let room = 1;' },
     { file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'room = Math.min(room, this.room(p.x - ux / 2, p.y - uy / 2, p.size), this.room(p.x - ux, p.y - uy, p.size));', to: 'room = 1;' }],
   anticipation: [{ file: /celebrate[\\/]GrandChest\.tsx$/, from: 'const popAt = rive ? RIVE_POP_MS : POP_MS;', to: 'const popAt = 0;' }],
   cta: [{ file: /celebrate[\\/]motionKit\.ts$/, from: 'export const CTA_AT_MS = 1600;', to: 'export const CTA_AT_MS = 2600;' }],
   slowtap: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '  const press = () => {\n', to: '  const press = () => {\n    { const t0 = performance.now(); while (performance.now() - t0 < 400) { /* control: a slow answer */ } }\n' }],
+  // the frame fixes of 2026-12-17 taken back out: the lockup re-rendered by every finale update, CONTINUE on a landed beat
+  // remounting it settled before it leaves, and the next screen mounted in one frame
+  oldCost: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'const Lockup = React.memo(LockupBeat);', to: 'const Lockup = LockupBeat;' },
+    { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'if (skipped || pref || Date.now() - movedAt.current >= (AUTO_LANDED[step] ?? Infinity)) { next(); return; }', to: 'if (skipped || pref) { next(); return; }' },
+    { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'startTransition(() => { setExiting(false); setStep(to); });', to: 'setExiting(false); setStep(to);' }],
   busy: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'stage.at(SNAP_MS, () => { setSnapped(true);', to: 'stage.at(SNAP_MS, () => { { const t0 = performance.now(); while (performance.now() - t0 < 150) { /* control */ } } setSnapped(true);' }],
-  shift: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'style={{ minHeight: 52 }}>', to: "style={{ minHeight: 52, paddingBottom: step === 'league' && !leagueLanded ? 30 : 0 }}>" }],
+  // the button padded until the league lands, the padding let go over 1.2 s (2026-12-17: REPLACES the instant padding change:
+  // the league now lands (LEAGUE_LANDED_MS 1.7 s) before its button is usable, so an instant change was never seen by the check)
+  shift: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'style={{ minHeight: 52 }}>', to: "style={{ minHeight: 52, paddingBottom: step === 'league' && !leagueLanded ? 30 : 0, transition: 'padding-bottom 1200ms linear' }}>" }],
   viewport: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'className="mt-4 font-display text-[34px]', to: 'className="mt-4 whitespace-nowrap font-display text-[34px]' }],
   contrast: [{ file: /celebrate[\\/]GrandChest\.tsx$/, from: "const MUTED = 'rgba(255,255,255,0.6)';", to: "const MUTED = 'rgba(255,255,255,0.3)';" }],
   fittyStill: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: "import { FittyRigFigure } from '../FittyRigLook';", to: "import { FittyRigFigure, FittyRigStill } from '../FittyRigLook';" },
@@ -625,6 +634,10 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
     const c = await fullRun({ cpu: 4, instrument: false, controls: ['busy'] });
     const jc = judge(c.pace);
     check('3 motion', 'CONTROL: a 150 ms busy loop on the lockup\'s snap FAILS the pacing check', c.applied && !jc.ok, `${c.applied ? 'applied' : 'NOT APPLIED'}; lockup max ${jc.st['G:lockup']?.max} ms`);
+    const o = await fullRun({ cpu: 4, instrument: false, controls: ['oldCost'] });
+    const jo = judge(o.pace);
+    res.paceOld = jo.st;
+    check('3 motion', 'CONTROL: the 2026-12-17 frame fixes taken back out (lockup not memoised, settled remount on CONTINUE, one-frame step mount) FAILS the pacing check', o.applied && !jo.ok, `${o.applied ? 'applied' : 'NOT APPLIED'}; ${STEPS.map((s) => (jo.st[s] ? `${s} p95 ${jo.st[s].p95} max ${jo.st[s].max}` : `${s} none`)).join('; ')}`);
   }
 
   // ══ contact sheets: a frame every 100 ms of each beat; Fitty's stills ══
@@ -678,7 +691,7 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
       const r = await fullRun({ controls: ['tabular', 'final', 'league', 'clear', 'anticipation', 'contrast', 'fittyStill'] });
       const tt = judgeTotals(r.gp); const a = anticip(r.gp);
       const ok = r.applied;
-      check('controls', 'CONTROLS applied (Odometer proportional digits, chest Odometer value - 1, league COUNT_AT 450, engine room = 1, popAt = 0, MUTED 0.3, a still Fitty)', ok);
+      check('controls', 'CONTROLS applied (Odometer proportional digits, chest Odometer value - 1, league COUNT_AT = GAIN_AT, engine room = 1, popAt = 0, MUTED 0.3, a still Fitty)', ok);
       check('controls', 'CONTROL: proportional digits FAIL the tabular-nums check', Object.entries(r.gp.tab).some(([k, v]) => k.startsWith('G:') && !v));
       const paid = r.srv.ledger[`trifecta_${today()}`] || {};
       check('controls', 'CONTROL: the chest counting to chest - 1 FAILS the exact-final-value check', num(lastVal(r.gp, 'G:chest|grand:amount')) !== paid.chest, `+${num(lastVal(r.gp, 'G:chest|grand:amount'))} vs ${paid.chest}`);
@@ -691,7 +704,7 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
     }
     {
       const r = await fullRun({ controls: ['cta', 'slowtap', 'shift', 'viewport', 'fittyTier'] });
-      check('controls', 'CONTROLS applied (CTA_AT_MS 2600, a 400 ms busy press, the button padded until the league lands, the headline on one line, Fitty on the day-1 tier)', r.applied);
+      check('controls', 'CONTROLS applied (CTA_AT_MS 2600, a 400 ms busy press, the button padded until the league lands and let go over 1.2 s, the headline on one line, Fitty on the day-1 tier)', r.applied);
       const cr = ctaRows(r.pace);
       check('controls', 'CONTROL: the button clock at 2.6 s FAILS the 2000 ms check', cr.some((x) => x.ctaMs === null || x.ctaMs > 2000), cr.map((x) => `${x.step} ${x.ctaMs}`).join(', '));
       const st = tapSettle(r.pace);

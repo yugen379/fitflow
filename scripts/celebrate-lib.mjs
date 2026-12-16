@@ -49,7 +49,10 @@ export const PACE_INSTRUMENT = () => {
     const fq = d.querySelector('[data-flying]');
     // a finale that is leaving fades out (it unmounts 320 ms later): the fade is the answer the user sees
     const fading = g && Number(getComputedStyle(g).opacity) < 0.98 ? 'fading' : '';
-    return [cur(), fading, d.getAttribute('data-skipped'), ph ? ph.getAttribute('data-phase') : '', q ? `${fq ? fq.getAttribute('data-flying') : q.getAttribute('data-fly')}${q.getAttribute('data-flown')}` : ''].join('|');
+    // a finale screen that has started its exit (it slides back and away, then the next one mounts) has answered too
+    // (2026-12-17: CONTINUE on a landed lockup or boost leaves at once instead of remounting it settled first)
+    const exiting = g && g.getAttribute('data-exiting') === '1' ? 'exiting' : '';
+    return [cur(), fading, exiting, d.getAttribute('data-skipped'), ph ? ph.getAttribute('data-phase') : '', q ? `${fq ? fq.getAttribute('data-flying') : q.getAttribute('data-fly')}${q.getAttribute('data-flown')}` : ''].join('|');
   };
   window.__sig = sig;
   let last = null; let rec = null; let prev = 0; let pending = null;
