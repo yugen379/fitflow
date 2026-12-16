@@ -52,7 +52,7 @@ const LAND = SEQ ? 56 : 42, ABSORB = SEQ ? 40 : 24, LANDF = SEQ ? 9 : 5;
 // the air. The extra air time comes out of the landing window (it lands later, the rise ends at most d-10
 // frames later), so the rest of the reaction keeps its timing.
 // per reaction (judge 2026-12-16: the five reactions all did the same jump): rank only hops; badge/workout have no jump in #base
-const JUMPH = +(process.env.JUMPH || ({ rank: 70 }[r] || 130)), JUMPT = +(process.env.JUMPT || ({ rank: 24 }[r] || 34));
+const JUMPH = +(process.env.JUMPH || ({ rank: 70 }[r.replace(/2$/, '')] || 130)), JUMPT = +(process.env.JUMPT || ({ rank: 24 }[r.replace(/2$/, '')] || 34));
 const BALL = [], ABS_AT = new Map();
 if (SEQ) for (let i = 0; i + 1 < keys.length; i++) {
   if (!(keys[i].y >= 0 && keys[i + 1].y < -15)) continue;

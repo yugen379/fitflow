@@ -14,6 +14,12 @@ const PATH = {   // [frame, step|F]; screen-left = steps < 12, screen-right = st
   rank:    [[150, F], [158, 7], [172, 7], [184, 18], [198, 18], [208, F]],   // proud "everyone see this?" scan
   chest:   [[150, F], [157, 18], [176, 18], [184, F]],                  // glance at the loot spilling out
   workout: [[128, F], [135, 17], [168, 17], [176, F]],                  // eyes on the target between punches
+  // variants (variants.cjs): a different look for the same moment
+  streak2:  [[40, F], [45, 18], [52, 18], [60, 5], [74, 5], [82, F]],      // double take: wrong way first, then the star
+  badge2:   [[42, F], [48, 6], [55, 6], [63, 20], [76, 20], [84, F]],     // double take
+  chest2:   [[150, F], [157, 7], [178, 7], [186, F]],                     // glance the other way
+  rank2:    [[150, F], [158, 17], [176, 17], [186, F]],                   // a look to his side mid-flex
+  workout2: [[128, F], [135, 7], [168, 7], [176, F]],                     // the target on the other side
 };
 const END = 300, X = 4;   // X = cross-fade frames between the original head and s12
 const ease = t => t * t * (3 - 2 * t);

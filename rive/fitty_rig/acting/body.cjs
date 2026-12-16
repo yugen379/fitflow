@@ -42,7 +42,7 @@ const POSES = {
   // a small proud hop: hands stay on the hips
   rank:   { fb: [2.55, 1.2], ft: [2.45, 1.3], ap: [2.4, 1.35], fl: [2.45, 1.3], lb: [2.55, 1.2] },
 };
-const PS = POSES[r] || POSES.default;
+const PS = POSES[r.replace(/2$/, '')] || POSES.default;   // a variant (streak2 ...) jumps like its base
 const poseOf = side => PS[side] || PS.R || PS;
 const OVER = { R: 0.18, L: 0.18 };   // after the absorb the arms drop past the pose a little, then settle (follow-through)
 const at = (line, f) => { const k = line.split(' ').slice(3).map(t => { const [a, b] = t.split(':'); return [+a, parseFloat(b)]; });

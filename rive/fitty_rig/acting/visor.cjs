@@ -5,7 +5,7 @@
 // BOOST: during the reaction body (frames A..B) the eyes stay at least this big, so feelings read in the full-body shots too.
 // Idempotent: drops old 7:71 lines and rewrites the 1:910 scale from its '#eyes0' copy.            node acting/visor.cjs
 const fs = require('fs');
-const BOOST = { streak: 1.34, chest: 1.34, badge: 1.32, rank: 1.32, workout: 1.3 };   // x1.2 of rest; more reads as goggles
+const BOOST = { streak: 1.34, chest: 1.34, badge: 1.32, rank: 1.32, workout: 1.3, streak2: 1.34, chest2: 1.34, badge2: 1.32, rank2: 1.32, workout2: 1.3 };   // x1.2 of rest; more reads as goggles
 const A = 18, B = 228, REST = 1.1;
 for (const r of Object.keys(BOOST)) {
   const F = `${__dirname}/${r}.k`; let L = fs.readFileSync(F, 'utf8').split(/\r?\n/).filter(Boolean);
