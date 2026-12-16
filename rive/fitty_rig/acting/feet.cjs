@@ -31,6 +31,10 @@ if ((process.env.MODE || '') === 'seq') {
     let j = i - 1; while (j >= 0 && (keys[j].f > fs || keys[j].y > 2)) j--;   // the slow sink and any held crouch
     keys.splice(j + 1, i - j - 1, { f: fs, y: 0, s: '' });
     i = j + 2;
+    // push-off: the legs straighten over PUSH frames, speeding up (feet still on the ground), and only
+    // then leave it; before this the whole deep bend straightened in about one frame (a visible snap)
+    const PUSH = 5;
+    if (keys[i + 1] && keys[i + 1].f > fb + PUSH + 3) { keys[i].s = 'v'; keys.splice(i + 1, 0, { f: fb + PUSH, y: 0, s: '^' }); i++; }
   }
   keys = keys.filter((k, j) => j === 0 || k.f > keys[j - 1].f);
 }
@@ -43,6 +47,17 @@ for (let i = 1; i < keys.length; i++) {
   keys = keys.filter(k => !(k.f > c && k.f < c + 5 + ABSORB));
   keys.push({ f: Math.min(239, c + 5), y: LAND, s: '' }, { f: Math.min(239, c + 13), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + 5 + ABSORB), y: 0, s: '' });
   keys.sort((a, b) => a.f - b.f); keys = keys.filter((k, j) => j === 0 || k.f !== keys[j - 1].f);
+}
+// D: a crouch that neither follows a landing nor leads into a jump is left over from a hop the landing rule
+// dropped (workout 111->112 went 0 -> 26 px in one frame); remove it
+if ((process.env.MODE || '') === 'seq') {
+  for (let i = 1; i < keys.length; i++) {
+    if (!(keys[i].y > 2 && keys[i - 1].y <= 2 && keys[i - 1].y >= -15)) continue;
+    let j = i; while (j + 1 < keys.length && keys[j + 1].y > 2) j++;
+    const next = keys[j + 1];
+    if (next && next.y < -15) { i = j; continue; }
+    keys.splice(i, j - i + 1); i--;
+  }
 }
 
 const THIGH = [13.08, 97.98], SHIN = [6.64, 81.33];   // right leg at rest, Jump space (left mirrored)
