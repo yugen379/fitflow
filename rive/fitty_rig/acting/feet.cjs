@@ -42,12 +42,16 @@ if ((process.env.MODE || '') === 'seq') {
 }
 // Every landing from a real jump gets a visible knee bend: the hips sink LAND px over 5 frames
 // after touch-down and rise back over the next ABSORB frames (small rebound hops in between are dropped).
-const LAND = 42, ABSORB = 24;
+// D (owner 2026-12-16, phone: "he jumps after he lands ... make his landing slower, I want to see it clearly"):
+// one clear jump, a soft landing (he slows into the ground instead of accelerating), a deeper bend over LANDF
+// frames and a slow rise; any hop that would start inside that window is dropped.
+const LAND = SEQ ? 56 : 42, ABSORB = SEQ ? 40 : 24, LANDF = SEQ ? 9 : 5;
+if (SEQ) for (const k of keys) if (k.s === 'v' && k.y < -15) k.s = '';
 for (let i = 1; i < keys.length; i++) {
   if (!(keys[i - 1].y < -15 && keys[i].y >= 0)) continue;
   const c = keys[i].f; keys[i] = { f: c, y: Math.max(keys[i].y * 0.4, 6), s: '' };
-  keys = keys.filter(k => !(k.f > c && k.f < c + 5 + ABSORB));
-  keys.push({ f: Math.min(239, c + 5), y: LAND, s: '' }, { f: Math.min(239, c + 13), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + 5 + ABSORB), y: 0, s: '' });
+  keys = keys.filter(k => !(k.f > c && k.f < c + LANDF + ABSORB + (SEQ ? 20 : 0)));
+  keys.push({ f: Math.min(239, c + LANDF), y: LAND, s: '' }, { f: Math.min(239, c + LANDF + 8), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + LANDF + ABSORB), y: 0, s: '' });
   keys.sort((a, b) => a.f - b.f); keys = keys.filter((k, j) => j === 0 || k.f !== keys[j - 1].f);
 }
 // D: a crouch that neither follows a landing nor leads into a jump is left over from a hop the landing rule
