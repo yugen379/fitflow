@@ -21,15 +21,36 @@ const PATH = {   // [frame, step|F]; screen-left = steps < 12, screen-right = st
   rank2:    [[150, F], [158, 17], [176, 17], [186, F]],                   // a look to his side mid-flex
   workout2: [[128, F], [135, 7], [168, 7], [176, F]],                     // the target on the other side
 };
-const END = 300, X = 4;   // X = cross-fade frames between the original head and s12
+// X = cross-fade frames between the original head and s12 (2026-12-17, owner "very smooth": 4 -> 6 frames)
+const END = 300, X = 6;
 const ease = t => t * t * (3 - 2 * t);
+// SMOOTH TURNS (2026-12-17): the sweep used to run during the cross-fades too, so the first step shown after the fade was
+// already 4-7 angles away from s12 (a pop), and short sweeps skipped up to 6 angles a frame. Now the angle holds at s12
+// while it cross-fades, the sweep runs between the fades, and every sweep is long enough that it never moves more than
+// MAXSTEP angles (7.5 deg) in a frame. A sweep that is too short starts earlier (the look leads, out of the hold before it),
+// or, with no room, ends later (and the rest of the path moves with it).
+const MAXSTEP = 2, need = d => Math.max(8, Math.ceil(1.5 * Math.abs(d) / MAXSTEP) + 2);   // 8: the eased ends hold a step, so >= 6 frames visibly move
+const sweeps = P0 => {
+  const P = P0.map(p => [...p]), S = [];
+  for (let i = 0; i + 1 < P.length; i++) {
+    const [f0, a0] = P[i], [f1, a1] = P[i + 1], s0 = a0 === F ? 12 : a0, s1 = a1 === F ? 12 : a1;
+    let sa = f0 + (a0 === F ? X : 0), sb = f1 - (a1 === F ? X : 0); const n = need(s1 - s0);
+    if (sb - sa < n) {
+      const floor = i > 0 ? S[i - 1].sb + 2 : 16;            // keep 2 frames of the hold before it (and clear the 250 ms blend)
+      const early = Math.min(sb - sa < n ? n - (sb - sa) : 0, Math.max(0, sa - (a0 === F ? X : 0) - floor - (a0 === F ? 0 : 0)));
+      sa -= early; if (a0 === F) P[i][0] -= early; else P[i][0] -= early;
+      if (sb - sa < n) { const late = n - (sb - sa); sb += late; for (let j = i + 1; j < P.length; j++) P[j][0] += late; }
+    }
+    S.push({ sa, sb, s0, s1, f0: P[i][0], f1: P[i + 1][0] });
+  }
+  return { P, S };
+};
 for (const r of Object.keys(PATH)) {
   const file = `${__dirname}/${r}.k`;
   let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l && !/^(16:2[0-4]|18:\d+|1:11|1:910|7:71) opacity /.test(l));
-  const P = PATH[r], step = new Array(END + 1).fill(null);   // null = original head
-  for (let i = 0; i + 1 < P.length; i++) {
-    const [f0, a0] = P[i], [f1, a1] = P[i + 1], s0 = a0 === F ? 12 : a0, s1 = a1 === F ? 12 : a1;
-    for (let f = f0; f <= f1; f++) step[f] = Math.round(s0 + (s1 - s0) * ease((f - f0) / (f1 - f0)));
+  const { S: SW } = sweeps(PATH[r]), step = new Array(END + 1).fill(null);   // null = original head
+  for (const { sa, sb, s0, s1, f0, f1 } of SW) {
+    for (let f = f0; f <= f1; f++) step[f] = f <= sa ? s0 : f >= sb ? s1 : Math.round(s0 + (s1 - s0) * ease((f - sa) / (sb - sa)));
   }
   const keys = {}; const add = (id, f, v) => ((keys[id] = keys[id] || []).push([f, v]));
   const runs = []; for (let f = 0; f <= END; f++) if (step[f] !== null && (f === 0 || step[f - 1] === null)) { let e = f; while (e + 1 <= END && step[e + 1] !== null) e++; runs.push([f, e]); }
