@@ -1,5 +1,5 @@
-/* MapLibre's attribution, in FitFlow's dark tokens. It must stay visible
-   (OpenFreeMap / OpenMapTiles / OpenStreetMap licences), just not as a white pill. */
+/* MapLibre's attribution, in FitFlow's tokens. It must stay visible
+   (OpenFreeMap / OpenMapTiles / OpenStreetMap licences), just not as a white pill on dark. */
 .ff-street-map .maplibregl-ctrl-attrib {
   background: rgba(10, 13, 12, 0.72);
   color: #8b95a8;
@@ -10,6 +10,13 @@
 }
 .ff-street-map .maplibregl-ctrl-attrib a {
   color: #8b95a8;
+}
+.ff-street-map[data-map-theme='light'] .maplibregl-ctrl-attrib {
+  background: rgba(255, 255, 255, 0.82);
+  color: #3f4c60;
+}
+.ff-street-map[data-map-theme='light'] .maplibregl-ctrl-attrib a {
+  color: #3f4c60;
 }
 .ff-street-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl {
   margin: 0;

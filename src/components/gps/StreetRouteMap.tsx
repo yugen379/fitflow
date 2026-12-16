@@ -26,7 +26,8 @@ import './streetMap.css';
 import { LocateFixed } from 'lucide-react';
 
 import type { GpsPoint } from '../../lib/gpsMath';
-import { ROUTE, streetMapStyle } from '../../lib/streetMapStyle';
+import { MAP_CANVAS, currentMapTheme, streetMapStyle } from '../../lib/streetMapStyle';
+import type { MapTheme } from '../../lib/streetMapStyle';
 import { t } from '../../i18n/i18n';
 
 // The bundled build cannot find the worker next to itself (it is renamed and
@@ -83,6 +84,9 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
   const followingRef = useRef(true);
   const failRef = useRef(onUnavailable);
   failRef.current = onUnavailable;
+  // The app's theme (data-theme on <html>): the map follows it, live.
+  const [theme, setTheme] = useState<MapTheme>(currentMapTheme);
+  const themeRef = useRef(theme);
   const latest = useRef({ points, accuracyM, mode });
   latest.current = { points, accuracyM, mode };
 
@@ -97,7 +101,7 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
     try {
       map = new MapLibreMap({
         container: box.current,
-        style: streetMapStyle(),
+        style: streetMapStyle(themeRef.current),
         center: first ? [first.lng, first.lat] : [0, 20],
         zoom: first ? 16 : 1.5,
         maxZoom: 18, // tiles stop at z14; vector overzoom stays sharp to ~18
@@ -137,29 +141,9 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
     map.on('dragstart', userMoved);
     map.on('zoomstart', userMoved);
 
+    // The route's sources and layers are part of the style (streetMapStyle), so they survive a
+    // live theme switch.
     map.on('load', () => {
-      const empty = fc([]);
-      map.addSource('route', { type: 'geojson', data: empty, lineMetrics: false });
-      map.addSource('ends', { type: 'geojson', data: empty });
-      map.addSource('me', { type: 'geojson', data: empty });
-      const width = (a: number, b: number, c: number) =>
-        ['interpolate', ['linear'], ['zoom'], 10, a, 15, b, 18, c] as never;
-      map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ROUTE.casing, 'line-width': width(5, 9, 14), 'line-opacity': 0.85 } });
-      map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ROUTE.line, 'line-width': width(2.5, 5, 8) } });
-      map.addLayer({ id: 'ends', type: 'circle', source: 'ends',
-        paint: {
-          'circle-radius': 7,
-          'circle-color': ['match', ['get', 'kind'], 'start', ROUTE.start, ROUTE.ring],
-          'circle-stroke-color': ['match', ['get', 'kind'], 'start', ROUTE.ring, ROUTE.line],
-          'circle-stroke-width': 3,
-        } });
-      map.addLayer({ id: 'me-accuracy', type: 'circle', source: 'me',
-        paint: { 'circle-radius': ['get', 'r'], 'circle-color': ROUTE.line, 'circle-opacity': 0.12,
-          'circle-stroke-color': ROUTE.line, 'circle-stroke-opacity': 0.35, 'circle-stroke-width': 1 } });
-      map.addLayer({ id: 'me-dot', type: 'circle', source: 'me',
-        paint: { 'circle-radius': 8, 'circle-color': ROUTE.line, 'circle-stroke-color': '#000000', 'circle-stroke-width': 3 } });
       setReady(true);
     });
 
@@ -203,6 +187,23 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
     }
   }, [ready, points, mode, accuracyM, shown]);
 
+  // Follow the app theme. Settings writes data-theme on <html>; a system switch does too.
+  useEffect(() => {
+    const root = document.documentElement;
+    const obs = new MutationObserver(() => setTheme(currentMapTheme()));
+    obs.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, []);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (theme === themeRef.current || !map) return;
+    themeRef.current = theme;
+    // diff: only paint values change, tiles stay. The diff can reset the route's GeoJSON to the
+    // style's empty data, so redraw once the new style is in.
+    map.setStyle(streetMapStyle(theme), { diff: true });
+    map.once('styledata', () => bump((n) => n + 1));
+  }, [theme]);
+
   useEffect(() => {
     const onVis = () => { if (!document.hidden) bump((n) => n + 1); };
     document.addEventListener('visibilitychange', onVis);
@@ -218,14 +219,14 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
   };
 
   return (
-    <div className="ff-street-map relative w-full overflow-hidden rounded-[10px] bg-[#0A0D0C]" style={{ height: heightPx }}>
+    <div className="ff-street-map relative w-full overflow-hidden rounded-[10px]" data-map-theme={theme} style={{ height: heightPx, background: MAP_CANVAS[theme] }}>
       <div ref={box} data-testid="street-map" data-mode={mode} className="h-full w-full" role="img" aria-label={t('Your route')} />
       {mode === 'live' && !following ? (
         <button
           type="button"
           onClick={recenter}
           data-testid="map-recenter"
-          className="absolute right-3 bottom-8 h-12 px-4 rounded-full bg-[#0A0D0C] border border-white/15 text-white text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform"
+          className="absolute right-3 bottom-8 h-12 px-4 rounded-full bg-surface border border-glass-border text-text text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform"
         >
           <LocateFixed size={16} aria-hidden="true" className="text-accent" /> {t('Recenter')}
         </button>
