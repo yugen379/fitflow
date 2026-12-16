@@ -127,6 +127,12 @@ export interface UserProfile {
   goalWeight?: number;
   /** Personal daily step goal, 1,000..50,000 (src/services/stepGoal.ts). Absent → 10,000. */
   stepGoal?: number;
+  /**
+   * "Show my streak to friends" (Friends screen). Absent = true: the streak was
+   * already on the public leaderboard before this setting existed. false hides
+   * it from friends AND from the public mirror (functions publicViewOf).
+   */
+  shareStreak?: boolean;
 }
 
 export interface Exercise {

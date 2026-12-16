@@ -366,6 +366,16 @@ export const Home: React.FC = () => {
     if (loading || !profile?.uid) return;
     void syncWidget({ streak: streakNow, missionDone: mission.done, missionTotal: mission.total, dayKey });
   }, [loading, profile?.uid, streakNow, mission.done, mission.total, dayKey]);
+  // Friends: the same streak and mission numbers, for the friends I share them
+  // with (Friends screen). Off the boot path, deduplicated in the service.
+  const shareStreak = profile?.shareStreak !== false;
+  useEffect(() => {
+    if (loading || !profile?.uid) return;
+    const uid = profile.uid;
+    void import('../services/friendsService')
+      .then((m) => m.publishMyStatus(uid, shareStreak, { streak: streakNow, day: dayKey, missionDone: mission.done, missionTotal: mission.total }))
+      .catch(() => { /* offline: the next change publishes again */ });
+  }, [loading, profile?.uid, shareStreak, streakNow, mission.done, mission.total, dayKey]);
   useEffect(() => {
     cancelSticker('point');
     if (loading || !missionNext || new Date().getHours() < 11) return;

@@ -211,6 +211,25 @@ export const Community: React.FC = () => {
         </div>
       </header>
 
+      {uid && (
+        <div className="px-4 mb-5">
+          <button
+            onClick={() => navigate('/friends')}
+            className="w-full h-14 flex items-center gap-3 border-t border-b border-white/[0.08] text-left"
+            data-testid="community-friends-link"
+          >
+            <UserPlus size={20} className="text-accent shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold text-white">{t('Friends')}</span>
+              <span className="block text-xs text-text-dim">{t('Add friends and see their streaks')}</span>
+            </span>
+            <span className="num text-sm font-semibold text-white tabular-nums">
+              {[...graph.following].filter((u) => graph.followers.has(u) && !blockedIds.has(u)).length}
+            </span>
+            <ChevronRight size={18} className="text-text-dim shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {uid && <FriendStreaksSection uid={uid} streaks={friendStreaks} />}
 
       <AnimatePresence mode="wait">
@@ -288,7 +307,10 @@ export const Community: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <p className="text-white font-medium text-sm truncate">{u.displayName}</p>
-                    <p className="num text-xs text-text-dim mt-0.5">🔥 {t('{n} day streak', { n: u.streak || 0 })}</p>
+                    {/* No streak in the mirror = the person keeps it private (Friends screen). */}
+                    {typeof u.streak === 'number' && (
+                      <p className="num text-xs text-text-dim mt-0.5">🔥 {t('{n} day streak', { n: u.streak })}</p>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-3 z-10">

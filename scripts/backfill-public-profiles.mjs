@@ -40,6 +40,8 @@ const PUBLIC_PROFILE_FIELDS = ['displayName', 'photoURL', 'points', 'streak', 'l
 const publicViewOf = (u) => {
   const out = {};
   for (const f of PUBLIC_PROFILE_FIELDS) if (u[f] !== undefined) out[f] = u[f];
+  // Same as the trigger: "Show my streak to friends" off hides it here too.
+  if (u.shareStreak === false) delete out.streak;
   return out;
 };
 

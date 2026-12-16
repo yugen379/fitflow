@@ -583,6 +583,10 @@ const PUBLIC_PROFILE_FIELDS = [
 const publicViewOf = (u: Record<string, any>): Record<string, any> => {
   const out: Record<string, any> = {};
   for (const f of PUBLIC_PROFILE_FIELDS) if (u[f] !== undefined) out[f] = u[f];
+  // "Show my streak to friends" off (Friends screen, users.shareStreak) hides
+  // the streak here too: hiding it from friends while strangers still see it on
+  // the leaderboard would make the switch a lie. Absent = shared, as before.
+  if (u.shareStreak === false) delete out.streak;
   // The streak is still computed on the device (it has to work offline), so the
   // client can write any number. Points and level are server-written since
   // v1.6.2 (see xp.ts); the streak is clamped here instead: nobody can have

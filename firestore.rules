@@ -393,6 +393,8 @@ service cloud.firestore {
           'macroTargets', 'dayTargets', 'trialEndingNotifiedAt',
           // Personal daily step goal (Steps page). Range checked below.
           'stepGoal',
+          // "Show my streak to friends" (Friends screen). A bool, checked below.
+          'shareStreak',
           // Listed ONLY so the legacy onboarding grant below can pass; any
           // other change to these three is refused by the clause after this.
           'points', 'level', 'badges',
@@ -413,6 +415,10 @@ service cloud.firestore {
         !incoming().diff(existing()).affectedKeys().hasAny(['stepGoal']) ||
         !('stepGoal' in incoming()) ||
         (incoming().stepGoal is int && incoming().stepGoal >= 1000 && incoming().stepGoal <= 50000)
+      ) && (
+        !incoming().diff(existing()).affectedKeys().hasAny(['shareStreak']) ||
+        !('shareStreak' in incoming()) ||
+        incoming().shareStreak is bool
       ) && (
         // The server keys daily XP caps by this offset (functions/src/xp.ts
         // localDay): a real UTC offset only, so no client can jump to a fresh day.
@@ -533,16 +539,102 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // Following System
-    match /users/{userId}/following/{followedUserId} {
-      allow read: if isSignedIn();
-      allow create, delete: if isOwner(userId) && userId != followedUserId;
+    // ── FRIENDS: follow graph (step6-A, 2026-12-17) ─────────────────────────
+    // A friend is a MUTUAL follow, the definition friend streaks already use.
+    // Edge shape is what followService writes: { userId: <the other person>,
+    // createdAt: serverTimestamp() } (createdAt optional: older test fixtures).
+    //
+    // Reads are OWNER-ONLY now (they were any signed-in user): who someone
+    // follows is their private data, and nothing in the app reads another
+    // person's lists. The friend checks below use exists(), which does not need
+    // read access.
+    function isValidFollowEdge(data, otherUid) {
+      return data.keys().hasAll(['userId']) &&
+             data.keys().hasOnly(['userId', 'createdAt']) &&
+             data.userId == otherUid &&
+             (!('createdAt' in data) || data.createdAt == request.time);
     }
 
-    match /users/{userId}/followers/{followerUserId} {
-      allow read: if isSignedIn();
-      allow write: if isOwner(followerUserId);
+    match /users/{userId}/following/{followedUserId} {
+      allow read: if isOwner(userId);
+      // create AND update: followService uses set(), which is an update when a
+      // stale edge is already there.
+      allow create, update: if isOwner(userId) && userId != followedUserId &&
+                            isValidFollowEdge(incoming(), followedUserId);
+      allow delete: if isOwner(userId);
     }
+
+    // My edge in someone else's followers list: only I (the follower) write
+    // it, only under my own id, and only with my own uid inside.
+    match /users/{userId}/followers/{followerUserId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(followerUserId) && userId != followerUserId &&
+                            isValidFollowEdge(incoming(), followerUserId);
+      allow delete: if isOwner(followerUserId);
+    }
+
+    // ── FRIENDS: what a friend may see, and friend codes (step6-A) ───────────
+    // Both follow each other, and neither has blocked the other. exists() needs
+    // no read permission on those paths. Four lookups, under the 10 per request.
+    function isMutualFriend(a, b) {
+      return exists(/databases/$(database)/documents/users/$(a)/following/$(b)) &&
+             exists(/databases/$(database)/documents/users/$(b)/following/$(a)) &&
+             !exists(/databases/$(database)/documents/users/$(a)/blocks/$(b)) &&
+             !exists(/databases/$(database)/documents/users/$(b)/blocks/$(a));
+    }
+
+    // FRIEND_CODE_RE in src/lib/friendsUtils.ts (no 0, O, 1, I).
+    function isFriendCode(c) {
+      return c is string && c.matches('^[A-HJ-NP-Z2-9]{8}$');
+    }
+
+    // users/{uid}/friend_status/current: written by its owner (Home publishes
+    // the streak and today's mission; the Friends screen writes the code and
+    // the share switch). Sharing off carries NO numbers at all, so turning it
+    // off really removes them.
+    function isValidFriendStatus(d) {
+      return d.keys().hasAll(['share', 'updatedAt']) &&
+             d.keys().hasOnly(['share', 'streak', 'day', 'missionDone', 'missionTotal', 'code', 'updatedAt']) &&
+             d.share is bool &&
+             d.updatedAt == request.time &&
+             (!('code' in d) || isFriendCode(d.code)) &&
+             ((d.share == false && !d.keys().hasAny(['streak', 'day', 'missionDone', 'missionTotal'])) ||
+              (d.share == true &&
+               d.keys().hasAll(['streak', 'day']) &&
+               d.streak is int && d.streak >= 0 && d.streak <= 100000 &&
+               d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+               (!('missionTotal' in d) || (d.missionTotal is int && d.missionTotal >= 1 && d.missionTotal <= 3)) &&
+               (!('missionDone' in d) || (d.missionDone is int && d.missionDone >= 0 &&
+                                         'missionTotal' in d && d.missionDone <= d.missionTotal))));
+    }
+
+    match /users/{userId}/friend_status/{docId} {
+      // A friend reads it only while it is shared; a non-friend, a blocked
+      // person or a signed-out client never. A missing doc is refused too
+      // (resource is null), which the app treats as "private".
+      allow get: if isOwner(userId) ||
+                    (isSignedIn() && docId == 'current' && resource.data.share == true &&
+                     isMutualFriend(userId, request.auth.uid));
+      allow list: if false;
+      allow create, update: if isOwner(userId) && docId == 'current' && isValidFriendStatus(incoming());
+      allow delete: if isOwner(userId);
+    }
+
+    // friend_codes/{CODE} -> { uid }. Read BY ID only (list is refused), so the
+    // codes cannot be harvested; a code is created once by the person it names
+    // and never moved to someone else (update is refused). Account deletion
+    // removes it (functions/src/account.ts).
+    match /friend_codes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn() && isFriendCode(code) &&
+                    incoming().keys().hasOnly(['uid', 'createdAt']) &&
+                    incoming().uid == request.auth.uid &&
+                    incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
+    }
+    // ── end FRIENDS ──────────────────────────────────────────────────────────
 
     // Water Logs
     match /water_logs/{logId} {
