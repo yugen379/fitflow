@@ -13,7 +13,7 @@
 const fs = require('fs');
 const r = process.argv[2];
 const file = `${__dirname}/${r}.k`;
-const DROP = /^(1:11 y|8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71|1:7[2-9]) |^1:3 scale[XY] |^1:2 y /;
+const DROP = /^(1:11 y|8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71|1:7[2-9]|1:2[0-4][0-9]|1:3[0-4][0-9]) |^1:3 scale[XY] |^1:2 y /;
 const all = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
 let base = all.find(l => l.startsWith('#base 1:2 y '));
 if (!base) { const y = all.find(l => l.startsWith('1:2 y ')); if (!y) throw new Error('no 1:2 y in ' + r); base = '#base ' + y; }
@@ -84,6 +84,29 @@ for (const side of ['R', 'L']) {
   out.push(track(shin, 'scaleX', y => fx(sS(y, side) / sT(y, side))));   // the shin inherits the thigh's scale
   out.push(track(tgt, 'x', y => fx(HIP[side][0] + m * (sT(y, side) * THIGH[0] + sS(y, side) * SHIN[0]) + m * 0.9, 2)));
   out.push(track(tgt, 'y', y => fx(HIP[side][1] + sT(y, side) * THIGH[1] + sS(y, side) * SHIN[1] - 1.1, 2)));
+  if (MODE === 'seq') {
+    // VERSION D (owner 2026-12-16: "smooth like a video, like Duolingo"): 49 knee-forward steps (RIFE
+    // in-betweens of the owner's 25/50/75% drawings, art/legseq). The bend picks the step; the next step
+    // fades in on top by the remaining fraction, so consecutive frames never jump. Straight..25% is the
+    // first step at its own length (scaleY), so standing and the start of the dip are one picture.
+    // The build hides the rig's own legs for D and shows step 0 at rest (scene defaults).
+    const K = 0.461, FULL = 232, P = [FULL - 459 * K, FULL - 419 * K, FULL - 394 * K], HH = [459, 419, 394];
+    const idxOf = x => x <= P[0] ? 0 : x <= P[1] ? 24 * (x - P[0]) / (P[1] - P[0]) : x <= P[2] ? 24 + 24 * (x - P[1]) / (P[2] - P[1]) : 48;
+    const hOf = i => i <= 24 ? HH[0] + (HH[1] - HH[0]) * i / 24 : HH[1] + (HH[2] - HH[1]) * (i - 24) / 24;
+    const base = side === 'R' ? 200 : 300, op = Array.from({ length: 49 }, () => Array(241).fill(0)), sy = [];
+    for (let f = 0; f <= 240; f++) {
+      const x = TURN.sh[f], ix = idxOf(x), i = Math.min(47, Math.floor(ix)), fr = ix - i;
+      if (ix >= 48) op[48][f] = 1; else { op[i][f] = 1; op[i + 1][f] = +fr.toFixed(3); }
+      sy.push(Math.min(K * 1.12, Math.max(K * 0.9, (FULL - x) / hOf(ix))));
+    }
+    const bake = (arr, st = 1) => { const k = []; for (let f = 0; f <= 240; f += st) k.push([f, +fx(arr[f], 3)]);
+      if (k[k.length - 1][0] !== 240) k.push([240, +fx(arr[240], 3)]);
+      return k.filter((p, j) => j === 0 || j === k.length - 1 || !(p[1] === k[j - 1][1] && p[1] === k[j + 1][1])).map(([f, v]) => `${f}:${v}`).join(' '); };
+    for (let n = 0; n <= 48; n++) if (n === 0 || op[n].some(v => v > 0)) out.push(`1:${base + n} opacity ${bake(op[n])}`);
+    out.push(`1:${base} scaleY ${bake(sy, 2)}`);
+    for (let n = 1; n <= 48; n++) if (op[n].some(v => v > 0)) out.push(`1:${base + n} scaleY ${bake(sy, 2)}`);
+    continue;
+  }
   if (MODE === 'mesh') {
     // VERSION A (mesh bend): one leg picture, never switched. The skinned thigh and shin meshes shorten
     // (the knee coming at the viewer) and the thigh swells a little at the knee, continuously.
