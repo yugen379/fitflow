@@ -67,7 +67,9 @@ if (!CONTROL) {
 }
 
 // ── Serve the build with the policy enforced ─────────────────────────────────
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+// .mjs: MapLibre's worker ships as-is and starts as a module worker, which a non-JS MIME type kills
+// (Firebase Hosting and Capacitor's local server both serve .mjs as JavaScript).
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const server = createServer((req, res) => {
@@ -170,6 +172,77 @@ if (CONTROL && signed !== true) {
   const fontsOn = await page.evaluate(() => document.getElementById('ff-fonts')?.media).catch(() => null);
   if (CONTROL) check('control: with the script hash removed the fonts are never switched on', fontsOn !== 'all', String(fontsOn));
   else check('the web fonts stylesheet is switched on (media=all)', fontsOn === 'all', String(fontsOn));
+
+  // The GPS street map (flag ?map=street, off by default): style JSON, vector
+  // tiles and glyphs from tiles.openfreemap.org, MapLibre's worker from 'self'.
+  // It only loads while recording, so record a real loop (fixtures/kl-loop.json).
+  if (!CONTROL) {
+    const loop = JSON.parse(readFileSync(new URL('./fixtures/kl-loop.json', import.meta.url), 'utf8')).lngLat;
+    await page.addInitScript((pts) => {
+      const t0 = Date.now() - pts.length * 6000;
+      const fake = {
+        getCurrentPosition: (ok) => ok({ coords: { latitude: pts[0][1], longitude: pts[0][0], accuracy: 5 }, timestamp: t0 }),
+        watchPosition: (ok) => {
+          let i = 0;
+          const id = setInterval(() => {
+            if (i >= pts.length) { clearInterval(id); return; }
+            ok({ coords: { latitude: pts[i][1], longitude: pts[i][0], accuracy: 5, altitude: null, speed: null }, timestamp: t0 + i * 6000 });
+            i++;
+          }, 15);
+          return id;
+        },
+        clearWatch: (id) => clearInterval(id),
+      };
+      Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+    }, loop);
+    const tiles = [];
+    page.on('response', (r) => { if (r.url().startsWith('https://tiles.openfreemap.org/') && r.url().endsWith('.pbf')) tiles.push(r.status()); });
+    // What the app sends the tile host, signed in (the privacy policy's OpenFreeMap section relies on it).
+    const sent = [];
+    page.on('request', (r) => { if (r.url().startsWith('https://tiles.openfreemap.org/')) sent.push({ url: r.url(), method: r.method(), headers: r.headers(), body: r.postData() }); });
+    await page.goto(BASE + '/track-activity?map=street', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+    await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15000 }).catch(() => {});
+    const drawn = await page.waitForSelector('[data-testid="street-map"][data-map-idle="1"]', { timeout: 40000 }).then(() => true, () => false);
+    await page.waitForTimeout(1000);
+    await collect('/track-activity map');
+    check('the GPS street map draws under the policy (vector tiles HTTP 200)', drawn && tiles.length > 0 && tiles.every((s) => s === 200),
+      `idle ${drawn}, ${tiles.length} tiles, statuses ${[...new Set(tiles)]}`);
+    const SHOTS = process.env.GPS_SHOTS; // optional folder for the owner's screenshots
+    const map = page.locator('[data-testid="street-map"]');
+    await page.waitForTimeout(3000); // let the replay finish so the whole loop is drawn
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/app-live.png`, fullPage: true });
+    // Finish: the SAME map switches to the summary in place (resize + fit the whole route).
+    const idleBefore = Number(await map.getAttribute('data-idle-count').catch(() => 0)) || 0;
+    await page.getByRole('button', { name: 'Finish', exact: true }).click({ timeout: 10000 }).catch(() => {});
+    const toSummary = await page.waitForSelector('[data-testid="street-map"][data-mode="summary"]', { timeout: 15000 }).then(() => true, () => false);
+    const resettled = await page.waitForFunction((n) => Number(document.querySelector('[data-testid="street-map"]')?.dataset.idleCount || 0) > n, idleBefore, { timeout: 20000 }).then(() => true, () => false);
+    await page.waitForTimeout(800);
+    const h = (await map.boundingBox())?.height || 0;
+    check('Finish turns the live map into the summary in place (300 px, redrawn)', toSummary && resettled && Math.abs(h - 300) < 2, `summary ${toSummary}, redrawn ${resettled}, height ${h}`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/app-summary.png`, fullPage: true });
+    await collect('/track-activity summary');
+
+    // A saved run in history, with the flag still on: its route on the street map.
+    await db.collection('workouts').add({ userId: UID, type: 'Running', title: 'Run · 2.8 km', duration: 16, caloriesBurned: 180,
+      timestamp: Timestamp.now(), distanceKm: 2.8, movingSeconds: 960, elevationGainM: 6, notes: '',
+      route: loop.map(([lng, lat]) => ({ lat, lng })) });
+    await page.goto(BASE + '/profile', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+    const runRow = page.getByRole('button', { name: /Run · 2\.8 km/ }).first();
+    await runRow.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
+    await runRow.scrollIntoViewIfNeeded().catch(() => {});
+    await runRow.click({ timeout: 10000 }).catch(() => {});
+    const hist = page.locator('[data-testid="history-route"] [data-testid="street-map"][data-map-idle="1"]').first();
+    const histDrawn = await hist.waitFor({ state: 'visible', timeout: 30000 }).then(() => true, () => false);
+    check('a saved run in history opens on the street map', histDrawn);
+    if (SHOTS && histDrawn) { await hist.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/app-history.png` }); }
+    await collect('/profile history map');
+    const leaky = sent.filter((r) => r.method !== 'GET' || r.body || new URL(r.url).search ||
+      Object.keys(r.headers).some((h) => /^(cookie|authorization|sentry-trace|baggage|x-firebase|x-goog)/i.test(h)) ||
+      (r.headers.referer && new URL(r.headers.referer).pathname !== '/'));
+    check('the tile host gets only plain GETs: no cookie, auth, tracing header, query string, body or page path', sent.length > 0 && leaky.length === 0,
+      leaky.length ? JSON.stringify(leaky[0]).slice(0, 200) : `${sent.length} requests, paths: ${[...new Set(sent.map((r) => new URL(r.url).pathname.split('/').slice(0, 2).join('/')))].join(' ')}`);
+    await page.goto(BASE + '/track-activity?map=basic', { waitUntil: 'load', timeout: 45000 }).catch(() => {}); // flag back off
+  }
 }
 
 await browser.close();

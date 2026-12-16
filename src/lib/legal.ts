@@ -60,7 +60,7 @@ export const LEGAL: LegalIdentity = {
   privacyEmail: 'fitflow2000@gmail.com',
   dataProtectionEmail: 'fitflow2000@gmail.com',
   supportEmail: 'fitflow2000@gmail.com',
-  lastUpdated: '2026-11-26',
+  lastUpdated: '2026-12-16',
 };
 
 /** True while any required field is still a placeholder. */

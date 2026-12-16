@@ -91,7 +91,9 @@ export default defineConfig(({mode}) => {
           // time Form Check opens. Precaching them would make every first load
           // of the app pay for a feature most sessions never touch, so they are
           // excluded here and cached on first use by the runtime rule below.
-          globIgnores: ['**/pose/**'],
+          // The GPS street map (~1 MB, flag-gated, needs the network for tiles
+          // anyway) is not precached either; offline, the route falls back to SVG.
+          globIgnores: ['**/pose/**', '**/assets/maplibre-*'],
           // Take over immediately on update and purge stale precaches so a new
           // deploy can never leave a returning user on a broken half-cached app.
           skipWaiting: true,
@@ -200,6 +202,8 @@ export default defineConfig(({mode}) => {
             if (name === 'posthog-js') return 'posthog';
 
             if (name === 'three') return 'three';
+            // GPS street map (lazy, flag-gated): its own chunk, never on the boot path.
+            if (name === 'maplibre-gl') return 'maplibre';
             if (REDUX.has(name)) return 'redux';
 
             // Capacitor's runtime is shared by every plugin. Unassigned, Rollup

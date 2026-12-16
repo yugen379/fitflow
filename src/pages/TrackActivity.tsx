@@ -7,8 +7,10 @@
  * is open and the screen is on — and says so.
  *
  * All numbers come from src/lib/gpsMath.ts (filters + smoother + auto-pause),
- * proven by `npm run proof:gps`. The route is drawn as an inline SVG polyline:
- * no map tiles, no new network hosts.
+ * proven by `npm run proof:gps`. The route is drawn as an inline SVG polyline;
+ * with the street-map flag on (lib/streetMapFlag.ts, off by default until the
+ * owner approves) it is drawn over a MapLibre street map instead
+ * (components/gps/RouteMap.tsx), with the SVG kept as the fallback.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,6 +35,7 @@ import { routeRecord, runsFromWorkouts, type RouteRun } from '../lib/routeMatch'
 import { isStaleSession } from '../lib/gpsStale';
 import { celebrateTask } from '../components/fitty/fittyVictory';
 import { awardFor } from '../services/xpService';
+import { RouteMap, useStreetMap } from '../components/gps/RouteMap';
 
 const ACTIVITIES: { id: GpsActivity; label: string; icon: typeof Bike; type: string }[] = [
   // `label` is shown with tDyn(); the saved workout title keeps the English.
@@ -281,6 +284,7 @@ export const TrackActivity: React.FC = () => {
   const last = svgPts ? svgPts.split(' ').at(-1)!.split(',') : null;
   const first = svgPts ? svgPts.split(' ')[0].split(',') : null;
   const idle = state === 'idle';
+  const streetMap = useStreetMap();
 
   return (
     <div className="pb-32 pt-4 px-4 space-y-5">
@@ -458,21 +462,28 @@ export const TrackActivity: React.FC = () => {
         ) : null}
       </section>
 
-      <section className="glass p-4">
-        <p className="text-eyebrow text-text-dim inline-flex items-center gap-1.5 mb-2">
+      {/* Street map (flag, off by default) sits flat on the canvas, not inside a card. */}
+      <section className={streetMap && summary.cleaned.length ? 'space-y-2' : 'glass p-4'}>
+        <p className={cn('text-eyebrow text-text-dim inline-flex items-center gap-1.5', streetMap && summary.cleaned.length ? '' : 'mb-2')}>
           <MapPin size={12} aria-hidden="true" /> {t('Route')}
         </p>
-        {svgPts ? (
-          <svg viewBox="0 0 320 200" className="w-full h-auto" role="img" aria-label={t('Your route')}>
-            <polyline points={svgPts} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="text-accent" />
-            {first ? <circle cx={first[0]} cy={first[1]} r={5} className="fill-white" /> : null}
-            {last ? <circle cx={last[0]} cy={last[1]} r={6} className="fill-accent" /> : null}
-          </svg>
-        ) : (
-          <p className="text-xs text-text-mute py-8 text-center">
-            {state === 'recording' ? t('Waiting for GPS — stand outside with a clear view of the sky.') : t('Your route appears here.')}
-          </p>
-        )}
+        <RouteMap
+          points={summary.cleaned}
+          mode={state === 'stopped' ? 'summary' : 'live'}
+          accuracyM={points.at(-1)?.acc}
+          heightPx={state === 'stopped' ? 300 : 360}
+          fallback={svgPts ? (
+            <svg viewBox="0 0 320 200" className="w-full h-auto" role="img" aria-label={t('Your route')}>
+              <polyline points={svgPts} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="text-accent" />
+              {first ? <circle cx={first[0]} cy={first[1]} r={5} className="fill-white" /> : null}
+              {last ? <circle cx={last[0]} cy={last[1]} r={6} className="fill-accent" /> : null}
+            </svg>
+          ) : (
+            <p className="text-xs text-text-mute py-8 text-center">
+              {state === 'recording' ? t('Waiting for GPS — stand outside with a clear view of the sky.') : t('Your route appears here.')}
+            </p>
+          )}
+        />
       </section>
 
       {summary.splits.length ? (
