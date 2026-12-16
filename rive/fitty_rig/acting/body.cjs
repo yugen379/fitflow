@@ -1,4 +1,4 @@
-﻿// body.cjs <reaction> : the arms act out the jump (owner 2026-12-16: "the body must get ready to jump ... the hands
+// body.cjs <reaction> : the arms act out the jump (owner 2026-12-16: "the body must get ready to jump ... the hands
 // doing other reaction ... after he jumps, smoothly"). Run after feet.cjs (MODE=seq); reads the baked hip height.
 //   dip      : arms swing down and in, elbows bend (winding up)
 //   take-off : arms fling up
@@ -29,10 +29,22 @@ let lb = fl; for (let f = fl; f < Math.min(240, fl + 25); f++) if (y[f] > y[lb])
 let fe = lb; while (fe < 240 && y[fe] > 0.5) fe++;
 const back = Math.min(236, lb + 26);
 
-// right-arm poses (the left mirrors: shoulder 2pi - v, elbow -v)
-const POSE = {
-  fb: [3.0, 0.45], ft: [0.95, 0.3], ap: [0.62, 0.15], fl: [1.0, 0.35], lb: [1.3, 0.55],
+// poses in right-arm values (an L line gets them mirrored: shoulder 2pi - v, elbow -v). Each reaction has its own
+// (judge 2026-12-16: every reaction repeated the same arms-up V); "L" poses apply when the reaction has L lines.
+// [shoulder, elbow]: 2.65 hanging, ~1.0 horizontal, 0.6 up; elbow < 0 lifts the forearm, > 0 folds it in
+const POSES = {
+  default: { fb: [3.0, 0.45], ft: [0.95, 0.3], ap: [0.62, 0.15], fl: [1.0, 0.35], lb: [1.3, 0.55] },
+  // one fist punched to the sky, the other arm out for balance
+  streak: { R: { fb: [3.0, 0.5], ft: [0.9, -0.3], ap: [0.5, -0.15], fl: [0.7, -0.5], lb: [0.95, -1.1] },
+            L: { fb: [3.0, 0.5], ft: [1.5, 0.2], ap: [1.15, 0.35], fl: [1.2, 0.3], lb: [1.45, 0.5] } },
+  // touchdown: both forearms up
+  chest:  { fb: [2.95, 0.6], ft: [1.1, -0.5], ap: [0.75, -1.2], fl: [0.95, -0.9], lb: [1.2, -0.5] },
+  // a small proud hop: hands stay on the hips
+  rank:   { fb: [2.55, 1.2], ft: [2.45, 1.3], ap: [2.4, 1.35], fl: [2.45, 1.3], lb: [2.55, 1.2] },
 };
+const PS = POSES[r] || POSES.default;
+const poseOf = side => PS[side] || PS.R || PS;
+const OVER = { R: 0.18, L: 0.18 };   // after the absorb the arms drop past the pose a little, then settle (follow-through)
 const at = (line, f) => { const k = line.split(' ').slice(3).map(t => { const [a, b] = t.split(':'); return [+a, parseFloat(b)]; });
   for (let i = 1; i < k.length; i++) if (f <= k[i][0]) { const t = (f - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t; }
   return k[k.length - 1][1]; };
@@ -41,10 +53,10 @@ const out = [];
 for (const [key, line] of orig) {
   out.push('#arm ' + line);
   const [side, bone] = key.split(' '), shoulder = bone === '8:10' || bone === '8:20', L = side === 'L';
-  const pv = p => { const v = POSE[p][shoulder ? 0 : 1]; return L ? (shoulder ? 6.2832 - v : -v) : v; };
+  const PO = poseOf(side), pv = (p, add = 0) => { const v = PO[p][shoulder ? 0 : 1] + (shoulder ? add : 0); return L ? (shoulder ? 6.2832 - v : -v) : v; };
   const keys = line.split(' ').slice(3).filter(t => { const f = +t.split(':')[0]; return f < fs0 || f > back; });
   const ins = [[fs0, fx(at(line, fs0))], [fb, fx(pv('fb'))], [Math.min(ft + 4, ap - 2), fx(pv('ft')) + '^'], [ap, fx(pv('ap'))],
-    [fl, fx(pv('fl'))], [lb, fx(pv('lb'))], [back, fx(at(line, back))]];
+    [fl, fx(pv('fl'))], [lb, fx(pv('lb'))], [lb + 10, fx(pv('lb', OVER[side]))], [back, fx(at(line, back))]];
   const all2 = keys.map(t => { const [f, v] = t.split(':'); return [+f, v]; }).concat(ins).sort((a, b) => a[0] - b[0])
     .filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
   out.push(`${side} ${bone} rotation ` + all2.map(([f, v]) => `${f}:${v}`).join(' '));
