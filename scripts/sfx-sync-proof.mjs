@@ -578,7 +578,10 @@ const playThrough = async (page, timeout = 90000) => {
       let op = 1;
       for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
       const usable = !b.disabled && op > 0.9 && r.height > 30 && r.top >= 0 && r.bottom <= innerHeight + 2;
-      return { up, kind: b.getAttribute('data-cta'), usable, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      // the win clip waits for its CONTINUE since 2026-12-16 (it used to move on as it ended): its footage hits are judged, so it plays out
+      const vid = document.querySelector('video[data-testid="fitty-victory-video"]');
+      const clip = !!vid && !vid.ended && !vid.paused;
+      return { up, kind: b.getAttribute('data-cta'), usable: usable && !clip, x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
     if (s.up) seen = true;
     const now = await page.evaluate(() => window.__curStep());
