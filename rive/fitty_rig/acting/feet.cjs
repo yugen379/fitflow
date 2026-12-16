@@ -13,7 +13,7 @@
 const fs = require('fs');
 const r = process.argv[2];
 const file = `${__dirname}/${r}.k`;
-const DROP = /^(8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71|1:7[2-9]) |^1:3 scale[XY] |^1:2 y /;
+const DROP = /^(1:11 y|8:30|8:31|8:40|8:41|8:51|8:52|8:32|8:42|1:70|1:71|1:7[2-9]) |^1:3 scale[XY] |^1:2 y /;
 const all = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
 let base = all.find(l => l.startsWith('#base 1:2 y '));
 if (!base) { const y = all.find(l => l.startsWith('1:2 y ')); if (!y) throw new Error('no 1:2 y in ' + r); base = '#base ' + y; }
@@ -47,9 +47,39 @@ const yAt = f => { for (let i = 1; i < keys.length; i++) if (f <= keys[i].f) { c
 const ser = m => [...m].sort((p, q) => p[0] - q[0]).map(([f, v]) => `${f}:${v}`).join(' ');
 
 const out = ['#base ' + base.slice(6).replace(/^#base /, ''), track('1:2', 'y', y => fx(y, 2))];
+// VERSION C turn amount: 0 standing, 1 fully turned; follows the bend (closed so it does not flicker)
+const TURN = (() => {
+  const R = 8, close = a0 => { const z = Array(R).fill(0), a = z.concat(a0, z);
+    const g = a.map((_, i) => Math.max(...a.slice(Math.max(0, i - R), i + R + 1)));
+    const c = g.map((_, i) => Math.min(...g.slice(Math.max(0, i - R), i + R + 1))); return c.slice(R, R + a0.length); };
+  const raw = close(Array.from({ length: 241 }, (_, f) => Math.max(shorten(yAt(f), 'R'), shorten(yAt(f), 'L'))));
+  // soften: average over 9 frames so the turn eases in and out
+  const sh = raw.map((_, i) => { let a = 0, n = 0; for (let j = i - 4; j <= i + 4; j++) if (j >= 0 && j <= 240) { a += raw[j]; n++; } return a / n; });
+  const t = sh.map(x => { const u = Math.min(1, Math.max(0, (x - 4) / 26)); return u * u * (3 - 2 * u); });
+  return { sh, t, NARROW: +(process.env.NARROW || 0.14), FOOT: +(process.env.FOOT || 6), EYE: +(process.env.EYE || 7) };
+})();
+if (MODE === 'turn') {
+  const at = fn => { const k = []; for (let f = 0; f <= 240; f += 2) k.push(`${f}:${fx(fn(f), 4)}`); return k.join(' '); };
+  out.push(`1:3 scaleX ${at(f => 1 - TURN.NARROW * TURN.t[f])}`);
+  out.push(`1:11 y ${at(f => -TURN.EYE * TURN.t[f])}`);
+}
 for (const side of ['R', 'L']) {
   const m = side === 'R' ? 1 : -1;
   const [thigh, shin, tgt, foot, bent] = side === 'R' ? ['8:30', '8:31', '8:51', '8:32', '1:70'] : ['8:40', '8:41', '8:52', '8:42', '1:71'];
+  if (MODE === 'turn') {
+    // VERSION C (3/4 turn): the straight leg pictures, never switched, never scaled. The body turns a
+    // little to the side as he bends (Squash narrows = foreshortening, eyes slide toward the turn) and
+    // both IK legs bend the SAME way (the build flips IK L), so each knee folds like a side-on jump.
+    const sh = TURN.sh, k = [];
+    for (let f = 0; f <= 240; f += 2) {
+      const sx = 1 - TURN.NARROW * TURN.t[f], s = Math.min(sh[f] * (side === 'R' ? 1 : 1), 95);
+      const ex = 210 + (HIP[side][0] + m * (THIGH[0] + SHIN[0]) + m * 0.9 - 210) * sx + TURN.FOOT * TURN.t[f];
+      const ey = HIP[side][1] + THIGH[1] + SHIN[1] - 1.1 - s;
+      k.push([f, fx(ex, 2), fx(ey, 2)]);
+    }
+    out.push(`${tgt} x ` + k.map(([f, x]) => `${f}:${x}`).join(' '), `${tgt} y ` + k.map(([f, , y]) => `${f}:${y}`).join(' '));
+    continue;
+  }
   out.push(track(thigh, 'scaleX', y => fx(sT(y, side))));
   out.push(track(shin, 'scaleX', y => fx(sS(y, side) / sT(y, side))));   // the shin inherits the thigh's scale
   out.push(track(tgt, 'x', y => fx(HIP[side][0] + m * (sT(y, side) * THIGH[0] + sS(y, side) * SHIN[0]) + m * 0.9, 2)));
