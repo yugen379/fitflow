@@ -18,12 +18,14 @@ const all = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
 let base = all.find(l => l.startsWith('#base 1:2 y '));
 if (!base) { const y = all.find(l => l.startsWith('1:2 y ')); if (!y) throw new Error('no 1:2 y in ' + r); base = '#base ' + y; }
 const lines = all.filter(l => !DROP.test(l) && !l.startsWith('#base '));
-const CROUCH = 2.6;      // crouches go this much deeper than the hand-written keys
-const TUCK = { R: 0.5, L: 0.5 };   // feet rise by this share of the jump height (a little uneven on purpose)
+// D (owner 2026-12-16): the bend must show BEFORE the jump, not in the air: deeper dip, legs nearly straight in the air
+const SEQ = (process.env.MODE || '') === 'seq';
+const CROUCH = SEQ ? 3.8 : 2.6;      // crouches go this much deeper than the hand-written keys
+const TUCK = SEQ ? { R: 0.12, L: 0.12 } : { R: 0.5, L: 0.5 };   // feet rise by this share of the jump height
 let keys = base.split(' ').slice(3).map(t => { const [f, v] = t.split(':'); const s = /[!^v]$/.test(v) ? v.slice(-1) : ''; const y = parseFloat(v); return { f: +f, y: y > 0 ? y * CROUCH : y, s }; });
 // VERSION D jumps like a person (owner 2026-12-16: "like when they squat and jump"): no held squat before a
 // take-off. Each jump starts from standing, dips in DIP frames and springs straight up out of the bottom.
-const DIP = 10;
+const DIP = 16;
 if ((process.env.MODE || '') === 'seq') {
   for (let i = 0; i + 1 < keys.length; i++) {
     if (!(keys[i].y > 0 && keys[i + 1].y < -15)) continue;
@@ -54,8 +56,9 @@ if ((process.env.MODE || '') === 'seq') {
   for (let i = 1; i < keys.length; i++) {
     if (!(keys[i].y > 2 && keys[i - 1].y <= 2 && keys[i - 1].y >= -15)) continue;
     let j = i; while (j + 1 < keys.length && keys[j + 1].y > 2) j++;
-    const next = keys[j + 1];
-    if (next && next.y < -15) { i = j; continue; }
+    const next = keys[j + 1], after = keys[j + 2];
+    // leads into a jump: straight into the air, or through the push-off key (y 0, then air within 10 frames)
+    if (next && (next.y < -15 || (after && after.y < -15 && after.f - next.f <= 10))) { i = j; continue; }
     keys.splice(i, j - i + 1); i--;
   }
 }
