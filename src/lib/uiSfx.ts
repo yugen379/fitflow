@@ -41,11 +41,11 @@ const TARGET = 'button, a[href], [role="button"], [role="tab"], [role="radio"], 
 
 // ── Test hooks: only in the emulator build (the constant folds away in a release build) ──
 type Flags = { off?: boolean; noThrottle?: boolean; noExclude?: boolean; ignoreMute?: boolean; pointerdown?: boolean; allowUntrusted?: boolean; ignoreSfxAttr?: boolean };
-type TestHook = { flags: Flags; log: Array<{ kind: UiSound; at: number; via: string }>; ctx: AudioContext | null; play?: (kind: UiSound, via?: string) => void };
+type TestHook = { flags: Flags; log: Array<{ kind: UiSound; at: number; via: string }>; skips: string[]; ctx: AudioContext | null; play?: (kind: UiSound, via?: string) => void };
 const hook = (): TestHook | null => {
   if (import.meta.env.VITE_USE_EMULATORS !== 'true') return null;
   const w = window as unknown as { __uiSfx?: TestHook; __uiSfxFlags?: Flags };
-  w.__uiSfx ??= { flags: w.__uiSfxFlags ?? {}, log: [], ctx: null };
+  w.__uiSfx ??= { flags: w.__uiSfxFlags ?? {}, log: [], skips: [], ctx: null };
   return w.__uiSfx;
 };
 const flags = (): Flags => hook()?.flags ?? {};
@@ -137,13 +137,18 @@ const start = (kind: UiSound, via: string): void => {
   } catch { /* no audio on this device */ }
 };
 
+const blocked = (): string => {
+  if (flags().off) return 'off';
+  if (!gestured) return 'no touch yet'; // nothing before the user has touched the app
+  if (!flags().ignoreMute && !soundWanted()) return 'sound switched off';
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return 'page hidden';
+  if (!flags().noExclude && isVictoryOpen()) return 'win screen open';
+  return '';
+};
 const allowed = (): boolean => {
-  if (flags().off) return false;
-  if (!gestured) return false; // nothing before the user has touched the app
-  if (!flags().ignoreMute && !soundWanted()) return false;
-  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-  if (!flags().noExclude && isVictoryOpen()) return false;
-  return true;
+  const why = blocked();
+  if (why) hook()?.skips.push(why);
+  return !why;
 };
 
 /**
@@ -185,15 +190,17 @@ export const installUiSfx = (): void => {
   installed = true;
   const h = hook();
   if (h) h.play = uiSound;
-  const touched = (e: Event) => { if (e.isTrusted) gestured = true; };
-  document.addEventListener('pointerdown', touched, { capture: true, passive: true });
-  document.addEventListener('keydown', touched, { capture: true, passive: true });
   const onTap = (e: Event) => {
     if (!e.isTrusted && !flags().allowUntrusted) return;
     if (flags().allowUntrusted) gestured = true;
     const kind = uiSoundFor(e.target as Element | null);
     if (kind) uiSound(kind, e.type);
   };
-  // pointerdown is only the proof's control (the old way that sounded on a scroll)
-  document.addEventListener(flags().pointerdown ? 'pointerdown' : 'click', onTap, { capture: true, passive: true });
+  const touched = (e: Event) => {
+    if (e.isTrusted) gestured = true;
+    if (e.type === 'pointerdown' && flags().pointerdown) onTap(e); // proof:uisfx control only: the build that sounded on a scroll
+  };
+  document.addEventListener('pointerdown', touched, { capture: true, passive: true });
+  document.addEventListener('keydown', touched, { capture: true, passive: true });
+  document.addEventListener('click', (e) => { if (!flags().pointerdown) onTap(e); }, { capture: true, passive: true });
 };
