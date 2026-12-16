@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, ReactNode, Sus
 
 import type { Toast, ToastVariant } from '../components/ToastViewport';
 import { noteReviewError } from '../lib/reviewPrompt';
+import { uiSound } from '../lib/uiSfx';
 
 // Loaded on the first toast, not at boot — see components/ToastViewport.tsx.
 const ToastViewport = lazy(() => import('../components/ToastViewport'));
@@ -19,6 +20,9 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const id = Math.random().toString(36).substring(2, 9);
     // Never ask for a review right after the user saw something go wrong.
     if (variant === 'error') noteReviewError();
+    // The toast is the confirmation: a soft chime when something landed, a low two-note when it failed.
+    if (variant === 'error') uiSound('error', 'toast');
+    else if (variant === 'success') uiSound('success', 'toast');
     setToasts((prev) => [...prev, { id, message, variant, action: options?.action }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));

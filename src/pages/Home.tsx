@@ -670,6 +670,7 @@ export const Home: React.FC = () => {
                   {units.waterPresetsMl.map(ml => (
                     <button
                       key={ml}
+                      data-sfx="log"
                       onClick={() => addWater(ml)}
                       className="glass p-3 flex flex-col items-center gap-1 hover:border-accent-3/30 active:scale-95 transition-all"
                     >

@@ -95,6 +95,7 @@
     "voice:lines": "node scripts/voice-lines.mjs",
     "proof:combo": "tsx scripts/combo-proof.mjs",
     "proof:sfxsync": "node scripts/sfx-sync-proof.mjs",
+    "proof:uisfx": "firebase emulators:exec --only auth,firestore \"node scripts/ui-sfx-proof.mjs\"",
     "proof:celebrate": "node scripts/celebrate-evidence.mjs",
     "proof:sharecard": "node scripts/sharecard-proof.mjs",
     "proof:totals": "node scripts/totals-proof.mjs",
