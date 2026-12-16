@@ -121,10 +121,9 @@ const CONTROLS = {
   cta: [{ file: /celebrate[\\/]motionKit\.ts$/, from: 'export const CTA_AT_MS = 1600;', to: 'export const CTA_AT_MS = 2600;' }],
   slowtap: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: '  const press = () => {\n', to: '  const press = () => {\n    { const t0 = performance.now(); while (performance.now() - t0 < 400) { /* control: a slow answer */ } }\n' }],
   // the frame fixes of 2026-12-17 taken back out: the lockup re-rendered by every finale update, CONTINUE on a landed beat
-  // remounting it settled before it leaves, and the next screen mounted in one frame
+  // remounting it settled before it leaves
   oldCost: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'const Lockup = React.memo(LockupBeat);', to: 'const Lockup = LockupBeat;' },
-    { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'if (skipped || pref || Date.now() - movedAt.current >= (AUTO_LANDED[step] ?? Infinity)) { next(); return; }', to: 'if (skipped || pref) { next(); return; }' },
-    { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'startTransition(() => { setExiting(false); setStep(to); });', to: 'setExiting(false); setStep(to);' }],
+    { file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'if (skipped || pref || Date.now() - movedAt.current >= (AUTO_LANDED[step] ?? Infinity)) { next(); return; }', to: 'if (skipped || pref) { next(); return; }' }],
   busy: [{ file: /celebrate[\\/]GrandFinale\.tsx$/, from: 'stage.at(SNAP_MS, () => { setSnapped(true);', to: 'stage.at(SNAP_MS, () => { { const t0 = performance.now(); while (performance.now() - t0 < 150) { /* control */ } } setSnapped(true);' }],
   // the button padded until the league lands, the padding let go over 1.2 s (2026-12-17: REPLACES the instant padding change:
   // the league now lands (LEAGUE_LANDED_MS 1.7 s) before its button is usable, so an instant change was never seen by the check)
@@ -637,7 +636,7 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
     const o = await fullRun({ cpu: 4, instrument: false, controls: ['oldCost'] });
     const jo = judge(o.pace);
     res.paceOld = jo.st;
-    check('3 motion', 'CONTROL: the 2026-12-17 frame fixes taken back out (lockup not memoised, settled remount on CONTINUE, one-frame step mount) FAILS the pacing check', o.applied && !jo.ok, `${o.applied ? 'applied' : 'NOT APPLIED'}; ${STEPS.map((s) => (jo.st[s] ? `${s} p95 ${jo.st[s].p95} max ${jo.st[s].max}` : `${s} none`)).join('; ')}`);
+    check('3 motion', 'CONTROL: the 2026-12-17 frame fixes taken back out (lockup not memoised, settled remount on CONTINUE) FAILS the pacing check', o.applied && !jo.ok, `${o.applied ? 'applied' : 'NOT APPLIED'}; ${STEPS.map((s) => (jo.st[s] ? `${s} p95 ${jo.st[s].p95} max ${jo.st[s].max}` : `${s} none`)).join('; ')}`);
   }
 
   // ══ contact sheets: a frame every 100 ms of each beat; Fitty's stills ══
