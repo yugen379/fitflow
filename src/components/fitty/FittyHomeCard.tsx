@@ -6,6 +6,7 @@ import { Flame } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { FittyVideo } from './FittyVideo';
+import { FittyHomeTouches } from './FittyHomeTouches';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
@@ -134,9 +135,11 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       data-charge={snapshot.level}
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
-      <div style={{ width: 150, height: 150, flex: '0 0 auto' }}>
+      {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
+          back, sleepy when left alone, sparks on a log. His video is unchanged. */}
+      <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} size={150}>
         <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
-      </div>
+      </FittyHomeTouches>
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
         <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
