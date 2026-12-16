@@ -17,9 +17,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import type { GeoJSONSource } from 'maplibre-gl';
-// ?worker&url: Vite bundles the worker and emits it as .js (the Android WebView's local server
-// has no MIME type for .mjs, and a module worker served as octet-stream is refused).
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+// ?url, NOT ?worker&url: the worker must ship byte-for-byte. Re-bundled by Vite it throws
+// 'e is not defined' and no tile ever draws (caught by zz-preview/gpsmap-shots.mjs on a production build).
+// .mjs is fine: Capacitor's WebViewLocalServer and Firebase Hosting both serve it as JavaScript.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './streetMap.css';
 import { LocateFixed } from 'lucide-react';
