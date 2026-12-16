@@ -562,6 +562,8 @@ const openPage = async (query = '') => {
   return { ctx, page, errors };
 };
 
+/** How long a ready button is up before the reader presses it (ms). */
+const READ_MS = Number(process.env.SFX_READ_MS ?? 1500); // SFX_READ_MS=0: the old first-poll press (its control run)
 /** Plays whatever celebration is up to its end, pressing only the button the flow waits on. */
 const playThrough = async (page, timeout = 90000) => {
   const t0 = Date.now();
@@ -583,7 +585,16 @@ const playThrough = async (page, timeout = 90000) => {
     if (process.env.SFX_DEBUG && Date.now() - (playThrough.at ?? 0) > 4000) { playThrough.at = Date.now(); dbg('   ', now, JSON.stringify(s), await page.evaluate(() => document.querySelector('[data-testid="grand-chest"]')?.getAttribute('data-phase') ?? '')); }
     if (now !== playThrough.last) { playThrough.last = now; dbg(`  [${((Date.now() - T0) / 1000).toFixed(1)} s] ${now} ${s.kind ?? ''}`); }
     if (!s.up && seen) return true;
-    if (s.up && s.usable && s.kind === 'ready') { await page.mouse.click(s.x, s.y); await sleep(700); continue; }
+    // A reader: the button is pressed once it has been up and ready for READ_MS (as proof:grandprize's runFlow, linger 1500).
+    // REPLACES (2026-12-17) a press on the first poll the button was 'ready': until 2026-12-16 a self-playing beat's button was
+    // 'optional' and never pressed here; since every screen waits for its CONTINUE (b10d307, 53ec649) the beats' buttons are
+    // 'ready' from CTA_AT_MS, so that press cut every beat short of its own impacts (25 failures, "every sound ... belongs to
+    // a visible impact"). The 120 ms-late controls below still fail with the reader.
+    if (s.up && s.usable && s.kind === 'ready') {
+      const key = `${now}|${s.x}|${s.y}`;
+      if (key !== playThrough.readyKey) { playThrough.readyKey = key; playThrough.readySince = Date.now(); }
+      if (Date.now() - playThrough.readySince >= READ_MS) { playThrough.readyKey = ''; await page.mouse.click(s.x, s.y); await sleep(700); continue; }
+    } else playThrough.readyKey = '';
     await sleep(120);
   }
   return false;
