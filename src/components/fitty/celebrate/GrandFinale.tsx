@@ -375,8 +375,10 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   nextNow.current = next;
   useEffect(() => {
     const beat = AUTO_BEAT[step];
-    if (beat === undefined || leaving) return;
-    const id = window.setTimeout(() => nextNow.current(), skipped ? (pressed ? CTA_SETTLE_MS : HURRY_HOLD_MS) : pref ? CALM_BEAT_MS : beat);
+    // Owner, 2026-12-16 ("after each one ... a button ... like Duolingo"): the lockup and the boost no longer move on
+    // by themselves; they wait for CONTINUE. A tap elsewhere only settles the beat. Pressed: it settles, then moves on.
+    if (beat === undefined || leaving || !pressed) return;
+    const id = window.setTimeout(() => nextNow.current(), CTA_SETTLE_MS);
     return () => window.clearTimeout(id);
   }, [step, skipped, pref, leaving, pressed]);
   useEffect(() => {
@@ -391,7 +393,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     if (auto) {
       if (Date.now() - movedAt.current < TAP_GUARD_MS) return;
       // a second tap (or any tap on a still screen) moves on now
-      if (skipped || pref) next(); else setSkippedStep(step);
+      // only settles the beat now; CONTINUE moves on (owner, 2026-12-16)
+      if (!skipped && !pref) setSkippedStep(step);
       return;
     }
     if (skipped || pref) return;

@@ -88,7 +88,10 @@ const LIVE_SKIP: ReadonlySet<Step> = new Set<Step>(['summary', 'badge', 'quest',
 // for a moment and move on; the quest chest opens and pays into the Energy pill by itself;
 // then one CONTINUE. A tap anywhere hurries the beat that is up. The beat that turns out to
 // be the last one always waits for its button: nothing ever closes the flow but the user.
-const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>(['summary', 'catStreak', 'badge']);
+// Owner, 2026-12-16: "after each one there should be a button down there [for] the user [to] click next, like
+// Duolingo". No beat moves on by itself any more: every screen waits for its CONTINUE (shown CTA_AT_MS in).
+// The 2026-12-13 self-playing set was ['summary', 'catStreak', 'badge'].
+const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>([]);
 /**
  * After a beat has landed it moves on this soon (review 2026-12-13: no multi-second unchanged
  * hold; first button at 6-8 s). Its words were in from the start of the beat, and it keeps
@@ -603,7 +606,11 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   useEffect(() => {
     if (step !== 'clip') return;
     if (!quick) write(`ff_win_clip_${uid}`, today);
-    const wait = quick ? QUICK_MS : ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS;
+    // Owner, 2026-12-16 ("a button down there ... like Duolingo"): the full video waits for its CONTINUE; only the
+    // quick small-log burst still moves on by itself (CLAUDE.md s5: small logs get a short inline reaction).
+    // Before: quick ? QUICK_MS : ended ? AFTER_VIDEO_MS : still ? STILL_CLOSE_MS : MAX_OPEN_MS.
+    if (!quick) return;
+    const wait = QUICK_MS;
     const timer = window.setTimeout(() => advanceClip.current(), wait);
     return () => window.clearTimeout(timer);
   }, [step, still, ended, quick, uid, today]);
@@ -643,7 +650,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // The charge screen moves on by itself. A tap meant for it, arriving just
   // after, must not also skip the screen that replaced it.
   const movedAt = useRef(0);
-  const chargeDone = () => { movedAt.current = Date.now(); advance(); };
+  // Owner, 2026-12-16: every screen waits for its button. The charge used to advance() here once the orb had filled.
+  const chargeDone = () => { /* the orb is full; CONTINUE moves on */ };
   // Tap anywhere to skip (owner benchmark): a tap on the background fast-forwards the
   // screen that is up to its settled pose and unlocks the button at once. Each screen
   // starts unskipped. Never a server claim: those live here and do not remount.
@@ -751,7 +759,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (autoNow) { hurry(); return; }
     if (skipped) return;
     // the jump has no settled pose of its own: skipping it moves on
-    if (step === 'clip') { advance(); return; }
+    // (owner, 2026-12-16: only CONTINUE moves on; a tap on the video used to skip it)
+    if (step === 'clip') return;
     setSkippedStep(step);
   };
   const press = () => {
