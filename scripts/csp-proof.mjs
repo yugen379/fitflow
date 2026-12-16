@@ -197,6 +197,9 @@ if (CONTROL && signed !== true) {
     }, loop);
     const tiles = [];
     page.on('response', (r) => { if (r.url().startsWith('https://tiles.openfreemap.org/') && r.url().endsWith('.pbf')) tiles.push(r.status()); });
+    // What the app sends the tile host, signed in (the privacy policy's OpenFreeMap section relies on it).
+    const sent = [];
+    page.on('request', (r) => { if (r.url().startsWith('https://tiles.openfreemap.org/')) sent.push({ url: r.url(), method: r.method(), headers: r.headers(), body: r.postData() }); });
     await page.goto(BASE + '/track-activity?map=street', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
     await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15000 }).catch(() => {});
     const drawn = await page.waitForSelector('[data-testid="street-map"][data-map-idle="1"]', { timeout: 40000 }).then(() => true, () => false);
@@ -233,6 +236,11 @@ if (CONTROL && signed !== true) {
     check('a saved run in history opens on the street map', histDrawn);
     if (SHOTS && histDrawn) { await hist.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/app-history.png` }); }
     await collect('/profile history map');
+    const leaky = sent.filter((r) => r.method !== 'GET' || r.body || new URL(r.url).search ||
+      Object.keys(r.headers).some((h) => /^(cookie|authorization|sentry-trace|baggage|x-firebase|x-goog)/i.test(h)) ||
+      (r.headers.referer && new URL(r.headers.referer).pathname !== '/'));
+    check('the tile host gets only plain GETs: no cookie, auth, tracing header, query string, body or page path', sent.length > 0 && leaky.length === 0,
+      leaky.length ? JSON.stringify(leaky[0]).slice(0, 200) : `${sent.length} requests, paths: ${[...new Set(sent.map((r) => new URL(r.url).pathname.split('/').slice(0, 2).join('/')))].join(' ')}`);
     await page.goto(BASE + '/track-activity?map=basic', { waitUntil: 'load', timeout: 45000 }).catch(() => {}); // flag back off
   }
 }

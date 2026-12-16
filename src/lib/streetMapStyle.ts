@@ -51,7 +51,7 @@ const DARK: Palette = {
  * street maps read; parks and water are muted so the route still wins.
  */
 const LIGHT: Palette = {
-  canvas: '#EEF2F5', residential: '#E8EDF1', park: '#D5E6C9', parkLine: '#B9D3A8', wood: '#CFE2C2',
+  canvas: '#EDF3F8', residential: '#E8EDF1', park: '#D5E6C9', parkLine: '#B9D3A8', wood: '#CFE2C2',
   water: '#B9D4E3', waterLine: '#9CC2D8', building: '#DFE4EA', buildingLine: '#CBD3DC',
   path: '#7D8A99', service: '#FFFFFF', minor: '#FFFFFF', minorCase: '#D3DAE2', mid: '#FFFFFF', major: '#FFF6DC', motorway: '#FDE7B5',
   roadCase: '#C9D1DA', rail: '#A9B3BF',
@@ -62,7 +62,7 @@ const LIGHT: Palette = {
 /**
  * Route colours per theme. Lime stays the brand on both; on the light map the
  * lime core alone would be 1.1:1 against the canvas, so it rides on a thick
- * ink casing (#0B1220 on #EEF2F5 ≈ 16:1, far above the 3:1 non-text bar) —
+ * ink casing (#0B1220 on #EDF3F8 ≈ 16:1, far above the 3:1 non-text bar) —
  * the casing is what separates the line from the map, the lime is the brand.
  */
 export const ROUTE: Record<MapTheme, { line: string; casing: string; casingOpacity: number; start: string; ring: string; dotStroke: string }> = {

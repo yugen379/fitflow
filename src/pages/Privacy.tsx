@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { LogoMark } from '../components/Logo';
 import { LEGAL, publisherBlock } from '../lib/legal';
+import { openExternal } from '../lib/openExternal';
 
 // Identity comes from src/lib/legal.ts, which is the single source of truth
 // and is gated by scripts/check-legal.mjs so a release cannot ship it unset.
@@ -101,6 +102,27 @@ export const Privacy: React.FC = () => {
             'Open Food Facts — barcode lookup, packaged-food search and serving sizes. Only the barcode number or the food name you typed is sent; no account data. Food names you search are sent through our server, which keeps a copy of the results (not of who searched) for up to 30 days so repeat searches are faster.',
             'USDA FoodData Central — food search. Only the food name you typed is sent, directly from your device; no account data.',
           ]} />
+          <SubHead>Street map for walks, runs and rides (OpenFreeMap)</SubHead>
+          <p>
+            When the street map is on, the map behind a GPS route is drawn from
+            OpenFreeMap (map data from OpenStreetMap). This covers the map while you
+            record, on the finished summary, and when you open a past activity.
+            To draw it, your device downloads map pieces (&quot;tiles&quot;) straight
+            from OpenFreeMap&apos;s servers. OpenFreeMap is an independent map
+            service, not one of our processors.
+          </p>
+          <List items={[
+            'What OpenFreeMap receives: which tiles are being shown. A tile covers an area of roughly 1 to 2.5 km across, so the requests reveal the general area you are viewing (and, while recording, roughly the areas you move through). It also receives what every web request carries: your device\'s IP address, browser or app type, and the address of the FitFlow site (not the page you are on).',
+            'What it does not receive: your name, email, account ID, sign-in cookies, or your GPS track or exact coordinates. Your route is drawn on your device; it is never sent to OpenFreeMap.',
+            'OpenFreeMap says it keeps anonymised access logs without IP addresses by default, deletes server logs after 7 days (up to 30 days during a security incident), and uses no cookies or tracking. Its servers are in Germany and Finland, and it may use Cloudflare as a content delivery network.',
+          ]} />
+          <p>
+            Read OpenFreeMap&apos;s{' '}
+            <a href="https://openfreemap.org/privacy/" onClick={(e) => { e.preventDefault(); void openExternal('https://openfreemap.org/privacy/'); }} className="text-accent">privacy policy</a>
+            {' '}and{' '}
+            <a href="https://openfreemap.org/tos/" onClick={(e) => { e.preventDefault(); void openExternal('https://openfreemap.org/tos/'); }} className="text-accent">terms of service</a>.
+            If you would rather not contact this service, leave the street map off: routes are then drawn without a map background, on your device only.
+          </p>
           <p>
             We may disclose data when required by law, court order, or to protect
             the rights, property, or safety of {COMPANY}, our users, or others.
@@ -111,6 +133,8 @@ export const Privacy: React.FC = () => {
           <p>
             Your data is processed in the United States and the European Union.
             For transfers out of the EEA/UK we rely on Standard Contractual Clauses.
+            Street-map tiles come from OpenFreeMap&apos;s servers in Germany and
+            Finland (see section 4).
           </p>
         </Section>
 
