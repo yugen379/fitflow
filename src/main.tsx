@@ -8,6 +8,7 @@ import { hasPersistedAuthSession } from './lib/authSession';
 import { runPreload, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
 import type { PreloadTask } from './lib/preload';
 import { startReviewSignals } from './lib/reviewPrompt';
+import { installUiSfx } from './lib/uiSfx';
 import { loadLanguage, resolveLanguage } from './i18n/i18n';
 
 // Both are kicked off before React renders and both are mutually exclusive in
@@ -76,6 +77,8 @@ if (appLanguage === 'en') {
 // inputs to the in-app review policy (lib/reviewPrompt.ts). A few listeners
 // and one localStorage write; the review code itself loads only on a win.
 startReviewSignals();
+// A short sound on every button, tab and switch (lib/uiSfx.ts): one delegated listener.
+installUiSfx();
 
 /**
  * The boot preload.

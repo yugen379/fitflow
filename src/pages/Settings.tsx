@@ -5,8 +5,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ChevronLeft, Globe, Ruler, Languages, Bell, Shield, FileText, Download, Trash2,
   LogOut, ChevronRight, X, Loader2, Mail, Camera, Mic, Check, Sparkles, Crown,
-  KeyRound, MailWarning, Flame,
+  KeyRound, MailWarning, Flame, Volume2, VolumeX,
 } from 'lucide-react';
+import { SOUND_KEY, soundChanged, soundWanted } from '../components/fitty/winSfx';
+import { uiSound } from '../lib/uiSfx';
 import { useUnits } from '../hooks/useUnits';
 import { LANGUAGES, getLanguage, msg, setLanguage, t, tDyn, type Lang } from '../i18n/i18n';
 import {
@@ -428,6 +430,7 @@ export const Settings: React.FC = () => {
         <Row icon={Globe} label={t('Timezone')} sub={Intl.DateTimeFormat().resolvedOptions().timeZone}>
           <button onClick={setTzOffset} className="text-xs font-semibold text-accent">{t('Sync now')}</button>
         </Row>
+        <SoundSwitch />
       </Section>
 
       {/* Everything from here down is below the first screen. It is built just
@@ -639,6 +642,28 @@ function Segmented<T extends string>({ options, value, onChange, ariaLabel }: {
     </div>
   );
 }
+
+/** The one-tap sound switch (CLAUDE.md s5): button taps, logs and the reward screens share it
+ *  (winSfx SOUND_KEY). Turning it on plays the toggle sound; turning it off is silent. */
+const SoundSwitch: React.FC = () => {
+  const [on, setOn] = useState(soundWanted);
+  const flip = () => {
+    const next = !on;
+    try { localStorage.setItem(SOUND_KEY, next ? 'on' : 'off'); } catch { /* private mode */ }
+    soundChanged();
+    setOn(next);
+    if (next) uiSound('toggle', 'settings');
+  };
+  return (
+    <button type="button" role="switch" aria-checked={on} data-sfx="none" data-testid="sound-switch" onClick={flip} className="w-full text-left">
+      <Row icon={on ? Volume2 : VolumeX} label={t('Sounds')} sub={on ? t('Taps, logs and celebrations — tap to mute') : t('Disabled — tap to enable')}>
+        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
+          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
+        </div>
+      </Row>
+    </button>
+  );
+};
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="space-y-2">
