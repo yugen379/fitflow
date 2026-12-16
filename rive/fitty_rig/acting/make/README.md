@@ -20,6 +20,16 @@ Proofs (text only, read the built scene.rml; each was shown to FAIL on a control
   inside the socket; every check is made at every blink value of the Ambient loop; the swell still shows under every mood
   (it rides on the eye slots 19:4-19:7, the moods key the lens).
 - `node acting/headsproof.cjs` : head turns never see-through, at most two views at once, <= 7.5 deg a frame.
+- `node acting/actproof.cjs` (job 3, judge G round 1) : per judged reaction, by forward kinematics (`acting/fk.cjs`):
+  eye acting (a held happy lid, a wide beat, a real blink, a pupil dart before the head turn), no frozen tail (every 0.25 s of
+  the last 1.5 s moves, a nod + an arm gesture to the viewer, arms settled to rest through an overshoot), hands never over the
+  torso or on the helmet, the star noticed within 0.15 s (rank looks up), no two reactions in the same pose at 0.25 s.
+  Control: the job-2 scene (c4a9bd3) fails 37 of 65.
+
+Job 3 re-acting (2026-12-17): `node acting/act3.cjs` rewrote the source lines of the five judged reactions ONCE (it refuses a
+second run); `node acting/heads.cjs` (earlier head turns), then the build; `node acting/startoss.cjs && bash acting/apply.sh
+chest` keys the chest star (scoop, toss, catch) from where his hands are in the built scene. `acting/make/wsheet.sh` takes
+FR= (sheet label rate: 4 for the judge's 0.25 s steps).
 
 New head angles (step2-A's turnaround, ~15 deg apart): put each image on the 320x400 head canvas of `tools/head_seq.cjs`
 (helmet top y 8, eye line 180 px below, neck x 160, transparent), save it under `art/headseq/`, then

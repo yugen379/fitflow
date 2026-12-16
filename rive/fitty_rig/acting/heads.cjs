@@ -9,10 +9,10 @@
 const fs = require('fs');
 const F = 'F';   // the original front head + live eyes
 const PATH = {   // [frame, step|F]; screen-left = steps < 12, screen-right = steps > 12
-  streak:  [[40, F], [47, 4], [64, 4], [72, F]],                        // star top-left: look at it
-  badge:   [[42, F], [49, 20], [66, 20], [74, F]],                      // star top-right
+  streak:  [[28, F], [35, 4], [64, 4], [72, F]],                        // star top-left: look at it (job 3: turn starts 0.17 s after the star, was 0.37 s)
+  badge:   [[28, F], [35, 20], [66, 20], [74, F]],                      // star top-right (job 3: noticed at once)
   rank:    [[150, F], [158, 7], [172, 7], [184, 18], [198, 18], [208, F]],   // proud "everyone see this?" scan
-  chest:   [[150, F], [157, 18], [176, 18], [184, F]],                  // glance at the loot spilling out
+  chest:   [[26, F], [33, 17], [70, 17], [78, F], [150, F], [157, 18], [176, 18], [184, F]],   // job 3: looks at the star at once, then the loot glance
   workout: [[128, F], [135, 17], [168, 17], [176, F]],                  // eyes on the target between punches
   // variants (variants.cjs): a different look for the same moment
   streak2:  [[40, F], [45, 18], [52, 18], [60, 5], [74, 5], [82, F]],      // double take: wrong way first, then the star

@@ -22,7 +22,7 @@ const lines = all.filter(l => !DROP.test(l) && !l.startsWith('#base ') && !(proc
 // D (owner 2026-12-16): the bend must show BEFORE the jump, not in the air: deeper dip, legs nearly straight in the air
 const SEQ = (process.env.MODE || '') === 'seq';
 const CROUCH = SEQ ? 3.8 : 2.6;      // crouches go this much deeper than the hand-written keys
-const TUCK = SEQ ? { R: 0.12, L: 0.12 } : { R: 0.5, L: 0.5 };   // feet rise by this share of the jump height
+const TUCK = SEQ ? (r === 'streak' ? { R: 0.42, L: 0.42 } : { R: 0.12, L: 0.12 }) : { R: 0.5, L: 0.5 };   // job 3 (judge G r1): the streak leap tucks its knees at the apex   // feet rise by this share of the jump height
 let keys = base.split(' ').slice(3).map(t => { const [f, v] = t.split(':'); const s = /[!^v]$/.test(v) ? v.slice(-1) : ''; const y = parseFloat(v); return { f: +f, y: y > 0 ? y * CROUCH : y, s }; });
 // VERSION D jumps like a person (owner 2026-12-16: "like when they squat and jump"): no held squat before a
 // take-off. Each jump starts from standing, dips in DIP frames and springs straight up out of the bottom.
