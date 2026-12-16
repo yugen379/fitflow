@@ -156,6 +156,9 @@ const FROM: Record<CatKind, { x: string; y: string }> = {
 const ORDER: CatKind[] = ['workout', 'steps', 'meal'];
 /** A badge has landed (its light tap) once it is this close to its seat. */
 const SEAT_TAP_PX = 4;
+/** The crown's ignite starts this much further into flame_ignite (s): with its usual 34 ms lead-in it was heard 52-64 ms
+ *  after the crown flashed in, while the stamp and the chime on the same frame land at +22-29 ms (proof:sfxsync 2026-12-17). */
+const LOCKUP_IGNITE_SKIP_S = 0.03;
 const SEAT: Record<CatKind, { x: number; y: number }> = { workout: { x: -92, y: 18 }, meal: { x: 0, y: 70 }, steps: { x: 92, y: 18 } };
 
 /** G1: the three badges lock into the Trifecta Crown. Memoised (below): the finale's own state changes as the lockup plays
@@ -217,7 +220,7 @@ const LockupBeat: React.FC<{ streaks: Record<CatKind, number> | null; master: nu
   const onCrown = (v: Record<string, unknown>) => {
     if (met.current || !(Number(v.opacity) >= 0.1)) return;
     met.current = true;
-    sfx.upgrade(2); sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite()); void haptic('heavy');
+    sfx.upgrade(2); sfx.chime(); sfxOr('flameIgnite', () => sfx.ignite(LOCKUP_IGNITE_SKIP_S), LOCKUP_IGNITE_SKIP_S); void haptic('heavy');
   };
   const look = tierSuitFilter(tierForStreak(master), 'full', 'dark');
   return (

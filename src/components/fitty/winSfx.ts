@@ -143,7 +143,8 @@ const stackGain = (name: SampleName): number | null => {
   return others >= 2 ? 1 / (1 + 0.4 * (others - 1)) : 1;
 };
 
-const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean => {
+/** `skip` (s): start this much further into the file than its usual offset (a cue that must peak sooner). */
+const sample = (name: SampleName, rate = 1, level = 1, cut?: number, skip = 0): boolean => {
   if (!soundWanted()) return true; // muted: nothing at all, not even the fallback
   const buf = buffers[name];
   if (!buf || !ctx) { warmSfx(); return false; }
@@ -152,7 +153,9 @@ const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean =>
     const stack = stackGain(name);
     if (stack === null) return true;
     level *= stack;
-    const { gain: fileGain, offset: base, max } = SAMPLE[name];
+    const { gain: fileGain, max } = SAMPLE[name];
+    // skip (step 1-B): a cue that must peak sooner starts further into the file
+    const base = SAMPLE[name].offset + Math.max(0, skip);
     // this play's take (see VARIANTS): its rate, level and colour
     const v = VARIANTS[pickVariant(name)];
     const r = rate * (1 + v.rate * (JITTER[name] ?? DEFAULT_JITTER));
@@ -160,7 +163,7 @@ const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean =>
     // Keep the hit on time: the plain take's hit is heard (hit - base) / rate after the call. This take
     // may skip a little more of the lead-in, then starts later (or further into the file) so its hit,
     // at its own rate, is heard at that same moment.
-    const hit = hitAt[name] ?? base;
+    const hit = Math.max(hitAt[name] ?? base, base); // skipped past the hit: it is heard at once
     const due = (hit - base) / rate;
     let offset = base + v.skip * Math.min(0.02, Math.max(0, (hit - base - 0.006) / 2));
     let delay = due - (hit - offset) / r;
@@ -272,7 +275,7 @@ export const sfx = {
     [0, 2, 4].forEach((i, k) => tone(SCALE[i] * (1 + 0.25 * level), k * 0.05, 0.28, 'triangle', 0.14));
   },
   /** The streak catching fire. */
-  ignite: () => { if (!sample('flame_ignite')) { tone(90, 0, 0.5, 'sawtooth', 0.1, 520); tone(520, 0.18, 0.45, 'triangle', 0.12, 1040); } },
+  ignite: (skip = 0) => { if (!sample('flame_ignite', 1, 1, undefined, skip)) { tone(90, 0, 0.5, 'sawtooth', 0.1, 520); tone(520, 0.18, 0.45, 'triangle', 0.12, 1040); } },
   stickerIn: () => { if (!sample('fitty_launch', 1.1, 0.7)) tone(360, 0, 0.14, 'sine', 0.12, 760); },
   stickerOut: () => { if (!sample('fitty_launch', 0.85, 0.45)) tone(620, 0, 0.12, 'sine', 0.07, 300); },
   /** The Grand Chest's drumroll: one burst of fast hits per rattle, each higher (n = 0, 1, 2). */
@@ -296,7 +299,7 @@ export const sfx = {
   /** A stat card popping in; step raises the pitch so a cascade climbs. */
   cardPop: (step = 0): void => sfx.pop(step),
   /** The category streak flame catching. */
-  flameIgnite: (): void => sfx.ignite(),
+  flameIgnite: (skip = 0): void => sfx.ignite(skip),
   /** A badge revealed or evolved. */
   badgeClang: (): void => { if (!sample('badge_clang')) sfx.upgrade(1); },
   /** One chest rattle; n = 0, 1, 2 builds up. */
