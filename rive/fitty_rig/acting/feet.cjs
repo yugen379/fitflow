@@ -1,4 +1,4 @@
-// Legs that visibly BEND in every reaction (owner, 2026-12-16: "I need to see his leg bending").
+﻿// Legs that visibly BEND in every reaction (owner, 2026-12-16: "I need to see his leg bending").
 // Fitty is drawn from the front, so a knee bending forward cannot be made by rotating the straight
 // leg pictures (that bows the knees sideways). Instead:
 //   * nearly straight (shortening < BENT): the straight legs, foreshortened by exact scaleX, with the
@@ -46,12 +46,32 @@ if ((process.env.MODE || '') === 'seq') {
 // one clear jump, a soft landing (he slows into the ground instead of accelerating), a deeper bend over LANDF
 // frames and a slow rise; any hop that would start inside that window is dropped.
 const LAND = SEQ ? 56 : 42, ABSORB = SEQ ? 40 : 24, LANDF = SEQ ? 9 : 5;
+// D (owner 2026-12-16: "make him jump higher, like real height"): every real jump becomes a ballistic arc
+// (fast up, slow at the top, fast down) JUMPH px high (~a quarter of his ~470 px height) and JUMPT frames in
+// the air. The extra air time comes out of the landing window (it lands later, the rise ends at most d-10
+// frames later), so the rest of the reaction keeps its timing.
+const JUMPH = +(process.env.JUMPH || 130), JUMPT = +(process.env.JUMPT || 34);
+const BALL = [], ABS_AT = new Map();
+if (SEQ) for (let i = 0; i + 1 < keys.length; i++) {
+  if (!(keys[i].y >= 0 && keys[i + 1].y < -15)) continue;
+  let j = i + 1; while (j < keys.length && keys[j].y < 0) j++;
+  if (j >= keys.length) break;
+  const ft = keys[i].f, oldT = keys[j].f - ft, d = Math.max(0, Math.min(30, JUMPT - oldT)), T = oldT + d;
+  const H = JUMPH * Math.min(1, (T / JUMPT) ** 2), c = keys[j].f + d;
+  BALL.push({ ft, T, H });
+  ABS_AT.set(c, ABSORB - Math.min(d, 10));
+  const land = { ...keys[j], f: c };
+  keys = keys.slice(0, i + 1).concat([{ f: ft + Math.round(T / 2), y: -H, s: '' }, land], keys.slice(j + 1).filter(k => k.f > c));
+  break;   // one real jump per reaction; later hops fall inside its landing and are dropped there
+}
 if (SEQ) for (const k of keys) if (k.s === 'v' && k.y < -15) k.s = '';
 for (let i = 1; i < keys.length; i++) {
   if (!(keys[i - 1].y < -15 && keys[i].y >= 0)) continue;
-  const c = keys[i].f; keys[i] = { f: c, y: Math.max(keys[i].y * 0.4, 6), s: '' };
-  keys = keys.filter(k => !(k.f > c && k.f < c + LANDF + ABSORB + (SEQ ? 20 : 0)));
-  keys.push({ f: Math.min(239, c + LANDF), y: LAND, s: '' }, { f: Math.min(239, c + LANDF + 8), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + LANDF + ABSORB), y: 0, s: '' });
+  const c = keys[i].f, AB = ABS_AT.get(c) || ABSORB;
+  // ballistic landings keep falling into the bend (fast, then slowing); the rest settle in softly
+  keys[i] = { f: c, y: Math.max(keys[i].y * 0.4, 6), s: ABS_AT.has(c) ? '^' : '' };
+  keys = keys.filter(k => !(k.f > c && k.f < c + LANDF + AB + (SEQ ? 20 : 0)));
+  keys.push({ f: Math.min(239, c + LANDF), y: LAND, s: '' }, { f: Math.min(239, c + LANDF + 8), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + LANDF + AB), y: 0, s: '' });
   keys.sort((a, b) => a.f - b.f); keys = keys.filter((k, j) => j === 0 || k.f !== keys[j - 1].f);
 }
 // D: a crouch that neither follows a landing nor leads into a jump is left over from a hop the landing rule
@@ -62,7 +82,7 @@ if ((process.env.MODE || '') === 'seq') {
     let j = i; while (j + 1 < keys.length && keys[j + 1].y > 2) j++;
     const next = keys[j + 1], after = keys[j + 2];
     // leads into a jump: straight into the air, or through the push-off key (y 0, then air within 10 frames)
-    if (next && (next.y < -15 || (after && after.y < -15 && after.f - next.f <= 10))) { i = j; continue; }
+    if (next && (next.y < -15 || (after && after.y < -15 && (after.f - next.f <= 10 || BALL.some(b => b.ft === next.f))))) { i = j; continue; }
     keys.splice(i, j - i + 1); i--;
   }
 }
@@ -81,7 +101,8 @@ const track = (id, prop, fn) => `${id} ${prop} ` + keys.map(k => `${k.f}:${fn(k.
 // D: the height is baked every frame from this eased curve and the legs read the same curve, so the feet
 // stay exactly on the floor (a key's mark shapes the segment after it: ^ snaps out, v falls, plain eases)
 const EASE = { '': t => t * t * (3 - 2 * t), '!': t => t * t * (3 - 2 * t), '^': t => 1 - (1 - t) ** 3, v: t => t * t };
-const yAt = f => { for (let i = 1; i < keys.length; i++) if (f <= keys[i].f) { const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f);
+const yAt = f => { for (const b of BALL) if (f > b.ft && f < b.ft + b.T) { const u = (f - b.ft) / b.T; return -b.H * 4 * u * (1 - u); }
+  for (let i = 1; i < keys.length; i++) if (f <= keys[i].f) { const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f);
   return a.y + (b.y - a.y) * (MODE === 'seq' ? EASE[a.s](t) : t); } return keys[keys.length - 1].y; };
 const ser = m => [...m].sort((p, q) => p[0] - q[0]).map(([f, v]) => `${f}:${v}`).join(' ');
 
