@@ -14,7 +14,7 @@
 // answered the claim, and nothing but the user ever closes the finale.
 // Every reward number comes from claimTrifecta; if the server cannot pay right
 // now, the chest says so and offers a retry instead of showing made-up numbers.
-import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { warmConfetti } from './confettiWorker';
 import { ParticleCanvas, Rays, useStage, World } from './stage/Stage';
@@ -363,9 +363,9 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     const to = order[i + 1];
     if (pref) { setStep(to); return; }
     setExiting(true);
-    // The next screen is rendered as a transition: React builds its tree in slices between frames while the one that left
-    // stays faded out, instead of one long frame (the chest's mount alone was 230-270 ms at CPU 4x; perf 2026-12-17).
-    exitTimer.current = window.setTimeout(() => { startTransition(() => { setExiting(false); setStep(to); }); }, EXIT_MS);
+    // (perf 2026-12-17: a startTransition here split the next screen's mount over frames, but left the screen empty for
+    //  1.0-1.3 s at CPU 4x between the press and the next screen (264 ms without it): a black gap, so not used.)
+    exitTimer.current = window.setTimeout(() => { setExiting(false); setStep(to); }, EXIT_MS);
   }, [order, step, leave, exiting, pref]);
   // once per chest screen: a skip remount reports the claim again and must not skip the next screen too
   const claimedOnce = useRef(false);
