@@ -121,7 +121,12 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
       if (e.sourceId === 'openmaptiles' && (e as { tile?: unknown }).tile) tileArrived = true;
     });
     map.on('error', () => { /* single tile errors are normal at the edge of coverage; the timer decides */ });
-    map.on('webglcontextlost', fail);
+    // A WebView can drop the GL context while the app is in the background (screen off on a
+    // run). MapLibre restores it and its style itself; we only redraw the route. If it never
+    // comes back, fall back to the SVG rather than show a dead canvas.
+    let lostTimer: ReturnType<typeof setTimeout> | undefined;
+    map.on('webglcontextlost', () => { clearTimeout(lostTimer); lostTimer = setTimeout(fail, 8000); });
+    map.on('webglcontextrestored', () => { clearTimeout(lostTimer); bump((n) => n + 1); });
 
     // A gesture by the user (not our own easeTo) stops following.
     const userMoved = (e: { originalEvent?: unknown }) => {
@@ -158,11 +163,14 @@ const StreetRouteMap: React.FC<StreetRouteMapProps> = ({ points, mode, accuracyM
       setReady(true);
     });
 
-    // For proofs / screenshots: set once the first full frame with tiles is drawn.
-    map.once('idle', () => { if (box.current) box.current.dataset.mapIdle = '1'; });
+    // For proofs / screenshots: data-map-idle once the first full frame with tiles is drawn,
+    // data-idle-count on every settle (so a proof can wait for the redraw after Finish).
+    let idles = 0;
+    map.on('idle', () => { if (box.current) { box.current.dataset.mapIdle = '1'; box.current.dataset.idleCount = String(++idles); } });
 
     return () => {
       clearTimeout(noTiles);
+      clearTimeout(lostTimer);
       mapRef.current = null;
       map.remove();
     };

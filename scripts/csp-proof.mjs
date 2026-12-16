@@ -204,6 +204,35 @@ if (CONTROL && signed !== true) {
     await collect('/track-activity map');
     check('the GPS street map draws under the policy (vector tiles HTTP 200)', drawn && tiles.length > 0 && tiles.every((s) => s === 200),
       `idle ${drawn}, ${tiles.length} tiles, statuses ${[...new Set(tiles)]}`);
+    const SHOTS = process.env.GPS_SHOTS; // optional folder for the owner's screenshots
+    const map = page.locator('[data-testid="street-map"]');
+    await page.waitForTimeout(3000); // let the replay finish so the whole loop is drawn
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/app-live.png`, fullPage: true });
+    // Finish: the SAME map switches to the summary in place (resize + fit the whole route).
+    const idleBefore = Number(await map.getAttribute('data-idle-count').catch(() => 0)) || 0;
+    await page.getByRole('button', { name: 'Finish', exact: true }).click({ timeout: 10000 }).catch(() => {});
+    const toSummary = await page.waitForSelector('[data-testid="street-map"][data-mode="summary"]', { timeout: 15000 }).then(() => true, () => false);
+    const resettled = await page.waitForFunction((n) => Number(document.querySelector('[data-testid="street-map"]')?.dataset.idleCount || 0) > n, idleBefore, { timeout: 20000 }).then(() => true, () => false);
+    await page.waitForTimeout(800);
+    const h = (await map.boundingBox())?.height || 0;
+    check('Finish turns the live map into the summary in place (300 px, redrawn)', toSummary && resettled && Math.abs(h - 300) < 2, `summary ${toSummary}, redrawn ${resettled}, height ${h}`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/app-summary.png`, fullPage: true });
+    await collect('/track-activity summary');
+
+    // A saved run in history, with the flag still on: its route on the street map.
+    await db.collection('workouts').add({ userId: UID, type: 'Running', title: 'Run · 2.8 km', duration: 16, caloriesBurned: 180,
+      timestamp: Timestamp.now(), distanceKm: 2.8, movingSeconds: 960, elevationGainM: 6, notes: '',
+      route: loop.map(([lng, lat]) => ({ lat, lng })) });
+    await page.goto(BASE + '/profile', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+    const runRow = page.getByRole('button', { name: /Run · 2\.8 km/ }).first();
+    await runRow.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
+    await runRow.scrollIntoViewIfNeeded().catch(() => {});
+    await runRow.click({ timeout: 10000 }).catch(() => {});
+    const hist = page.locator('[data-testid="history-route"] [data-testid="street-map"][data-map-idle="1"]').first();
+    const histDrawn = await hist.waitFor({ state: 'visible', timeout: 30000 }).then(() => true, () => false);
+    check('a saved run in history opens on the street map', histDrawn);
+    if (SHOTS && histDrawn) { await hist.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/app-history.png` }); }
+    await collect('/profile history map');
     await page.goto(BASE + '/track-activity?map=basic', { waitUntil: 'load', timeout: 45000 }).catch(() => {}); // flag back off
   }
 }
