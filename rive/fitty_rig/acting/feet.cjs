@@ -71,7 +71,10 @@ for (let i = 1; i < keys.length; i++) {
   if (!(keys[i - 1].y < -15 && keys[i].y >= 0)) continue;
   const c = keys[i].f, AB = ABS_AT.get(c) || ABSORB;
   // ballistic landings keep falling into the bend (fast, then slowing); the rest settle in softly
-  keys[i] = { f: c, y: Math.max(keys[i].y * 0.4, 6), s: ABS_AT.has(c) ? '^' : '' };
+  // (2026-12-17, smoothness proof: a ballistic landing used to touch down at +15 px, a 26 px one-frame pop from the arc's
+  // last frame; the arc ends at y 0 on this frame, so the bend starts at 3 px (above 2: the crouch-removal rule below must still
+  // see it as the landing's crouch) and the '^' ease carries the fall speed on)
+  keys[i] = { f: c, y: ABS_AT.has(c) ? 3 : Math.max(keys[i].y * 0.4, 6), s: ABS_AT.has(c) ? '^' : '' };
   keys = keys.filter(k => !(k.f > c && k.f < c + LANDF + AB + (SEQ ? 20 : 0)));
   keys.push({ f: Math.min(239, c + LANDF), y: LAND, s: '' }, { f: Math.min(239, c + LANDF + 8), y: LAND * 0.85, s: '' }, { f: Math.min(239, c + LANDF + AB), y: 0, s: '' });
   keys.sort((a, b) => a.f - b.f); keys = keys.filter((k, j) => j === 0 || k.f !== keys[j - 1].f);

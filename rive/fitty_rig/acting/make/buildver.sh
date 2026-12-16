@@ -2,7 +2,7 @@
 # usage: buildver.sh <A|B|C|D> : key the legs for that version in all 5 reactions, verify, publish as demo/fitty_rig_<v>.riv
 # C flips IK L (both knees bend the same way) for its build only; D hides the rig legs and shows leg step 0
 # at rest for its build only. Both are put back afterwards (KEEP=1 leaves them, for local renders).
-cd C:/Users/Yugentiran/Desktop/fitflow/fitflow_FINAL/fitty-acting/rive/fitty_rig || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 case $1 in A) M=mesh;; B) M=drawn;; C) M=turn;; D) M=seq;; *) echo "unknown version"; exit 1;; esac
 IKL='<IKConstraint targetId="8:52" parentBoneCount="1" name'
 IKLF='<IKConstraint targetId="8:52" parentBoneCount="1" invertDirection="true" name'
@@ -17,8 +17,8 @@ if grep -q 'invertDirection="true" name="IK L"\|opacity="0" rotation="1.[47]\|op
 FTR='y="405.2" name="FootTgtR"'; FTL='y="405.2" name="FootTgtL"'
 FTRH='y="405.2" opacity="0" name="FootTgtR"'; FTLH='y="405.2" opacity="0" name="FootTgtL"'
 [ "$1" = D ] && { on "$FTR" "$FTRH"; on "$FTL" "$FTLH"; }
-for r in streak workout chest badge rank streak2 workout2 chest2 badge2 rank2; do MODE=$M node acting/feet.cjs $r >/dev/null && { [ "$1" != D ] || node acting/body.cjs $r; } && node acting/drag.cjs $r >/dev/null && node acting/eyefix.cjs $r >/dev/null && node acting/camera.cjs $r >/dev/null && acting/apply.sh $r >/dev/null || echo "FAIL $r"; done
-cp acting/poke.src acting/poke.k && MODE=$M node acting/feet.cjs poke >/dev/null && node acting/drag.cjs poke >/dev/null && node acting/eyefix.cjs poke >/dev/null && DUR=54 acting/apply.sh poke >/dev/null || echo "FAIL poke"
+for r in streak workout chest badge rank streak2 workout2 chest2 badge2 rank2; do MODE=$M node acting/feet.cjs $r >/dev/null && { [ "$1" != D ] || node acting/body.cjs $r; } && node acting/drag.cjs $r >/dev/null && node acting/squash.cjs $r >/dev/null && node acting/eyefix.cjs $r >/dev/null && node acting/camera.cjs $r >/dev/null && node acting/inbetween.cjs $r >/dev/null && acting/apply.sh $r >/dev/null || echo "FAIL $r"; done
+cp acting/poke.src acting/poke.k && MODE=$M node acting/feet.cjs poke >/dev/null && node acting/drag.cjs poke >/dev/null && node acting/squash.cjs poke >/dev/null && node acting/eyefix.cjs poke >/dev/null && node acting/inbetween.cjs poke >/dev/null && DUR=54 acting/apply.sh poke >/dev/null || echo "FAIL poke"
 [ "$1" = C ] && on "$IKL" "$IKLF"
 if [ "$1" = D ]; then
   on "$TR" "${TR/rotation/opacity=\"0\" rotation}"; on "$TL" "${TL/rotation/opacity=\"0\" rotation}"
