@@ -15,8 +15,18 @@ renders) go through `heavy.ps1` (AGENT_RULES).
 
 Proofs (text only, read the built scene.rml; each was shown to FAIL on a control, 2026-12-17):
 
-- `node acting/eyeproof.cjs` : both lenses / pupils equal every frame, ONE swell that fits the socket (acting/socketfit.cjs
-  measures the socket opening from scene.rml), rest restored, glow lifted symmetrically.
+- `node acting/eyeproof.cjs` : both eyes / pupils equal every frame, ONE swell that fits the socket (acting/socketfit.cjs
+  measures the socket opening from scene.rml), rest restored, glow lifted symmetrically; idle / celebrate / hype eyes equal and
+  inside the socket; every check is made at every blink value of the Ambient loop; the swell still shows under every mood
+  (it rides on the eye slots 19:4-19:7, the moods key the lens).
+- `node acting/headsproof.cjs` : head turns never see-through, at most two views at once, <= 7.5 deg a frame.
+
+New head angles (step2-A's turnaround, ~15 deg apart): put each image on the 320x400 head canvas of `tools/head_seq.cjs`
+(helmet top y 8, eye line 180 px below, neck x 160, transparent), save it under `art/headseq/`, then
+`node acting/headviews.cjs add <yaw> <pitch> art/headseq/<file>.webp` for a new angle, or
+`node acting/headviews.cjs replace s16 art/headseq/<file>.webp` for real art at an angle the set has (s16 = +15, s20 = +30,
+s24 = +45, s08 = -15, s04 = -30, s00 = -45). `node acting/heads.cjs` then sweeps through every view (neighbours further than one
+step apart cross-fade), `node acting/headsproof.cjs`, then the build. A PATH target past +-45 deg is step 12 + yaw / 3.75.
 - `node acting/ftmeasure.cjs scene.rml --before <old scene.rml> --min 2` : forearm/chest overlap lag, shard overshoot+settle.
 - `node acting/smooth.cjs --gate` : 60 fps FK of head/lenses/chest (jerk, pops), >= 4 in-betweens and eased keys on every
   pose change, head turns <= 2 angle steps a frame over >= 6 frames with 6-frame cross-fades.

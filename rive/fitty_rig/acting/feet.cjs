@@ -128,7 +128,7 @@ const TURN = (() => {
 if (MODE === 'turn') {
   const at = fn => { const k = []; for (let f = 0; f <= 240; f += 2) k.push(`${f}:${fx(fn(f), 4)}`); return k.join(' '); };
   out.push(`1:3 scaleX ${at(f => 1 - TURN.NARROW * TURN.t[f])}`);
-  out.push(`1:11 y ${at(f => -TURN.EYE * TURN.t[f])}`);
+  out.push(`1:11 y ${at(f => -9.5 - TURN.EYE * TURN.t[f])}`);   // -9.5: Eyes 1:11 rest y (its pivot sits on the lens line since 2026-12-17)
 }
 for (const side of ['R', 'L']) {
   const m = side === 'R' ? 1 : -1;

@@ -9,7 +9,7 @@
 // Usage: node acting/socketfit.cjs [scale] [eyesScaleY]   -> prints clearance; with no scale, prints the largest fitting scale.
 // Exported: fit(scale, eyesScaleY, side) for proof scripts.
 const fs = require('fs');
-const S = fs.readFileSync(`${__dirname}/../scene.rml`, 'utf8');
+const S = fs.readFileSync(process.env.SOCKET_SCENE || `${__dirname}/../scene.rml`, 'utf8');   // SOCKET_SCENE: the scene a proof is reading
 const num = (s, k, d = 0) => { const m = s.match(new RegExp(`\\b${k}="([-0-9.]+)"`)); return m ? +m[1] : d; };
 const pathAfter = (anchor, name) => {
   const i = S.indexOf(anchor); if (i < 0) throw new Error('missing ' + anchor);
@@ -45,22 +45,23 @@ const dist = (p, poly) => { let d = Infinity; for (let i = 0; i < poly.length; i
 const lensV = pathAfter('name="Lens" id="7:53"', 'Path');
 const rim = num(S.slice(S.indexOf('name="Lens" id="7:53"')).match(/<Stroke [^>]*name="Rim"/)[0], 'thickness') / 2;
 const slot = side => { const m = S.match(new RegExp(`<Node ([^>]*)name="Eye${side}Slot"`)); return { x: num(m[1], 'x'), y: num(m[1], 'y'), sx: num(m[1], 'scaleX', 1), sy: num(m[1], 'scaleY', 1) }; };
+const eyes = (() => { const m = S.match(/<Node ([^>]*)name="Eyes" id="1:11"/); return { x: num(m[1], 'x'), y: num(m[1], 'y') }; })();   // Eyes 1:11 rest offset (its origin is the blink pivot)
 const socketV = { L: pathAfter('name="Visor" id="7:71"', 'SocketL'), R: pathAfter('name="Visor" id="7:71"', 'SocketR') };
 // lens outer edge in lens-local units: push each outline point outward by the half rim (normal from neighbours)
 const lensOut = (() => { const o = outline(lensV); const cx = o.reduce((s, p) => s + p[0], 0) / o.length, cy = o.reduce((s, p) => s + p[1], 0) / o.length;
   return o.map((p, i) => { const a = o[(i - 1 + o.length) % o.length], b = o[(i + 1) % o.length]; let nx = b[1] - a[1], ny = -(b[0] - a[0]); const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
     if ((p[0] - cx) * nx + (p[1] - cy) * ny < 0) { nx = -nx; ny = -ny; } return [p[0] + nx * rim, p[1] + ny * rim]; }); })();
 const sock = { L: outline(socketV.L), R: outline(socketV.R) };
-function fit(scale, eyesScaleY = 1, side = 'L', scaleY = scale) {
+function fit(scale, eyesScaleY = 1, side = 'L', scaleY = scale, gx = 0, gy = 0) {   // gx/gy: gaze offset of Eyes 1:11 from its rest
   const sl = slot(side), poly = sock[side]; let worst = Infinity, out = 0;
   for (const [x, y] of lensOut) {
-    const ex = sl.x + sl.sx * scale * x, ey = (sl.y + sl.sy * scaleY * y) * eyesScaleY;   // EyeL scale, slot, then Eyes scaleY about its origin
+    const ex = eyes.x + gx + sl.x + sl.sx * scale * x, ey = eyes.y + gy + (sl.y + sl.sy * scaleY * y) * eyesScaleY;   // EyeL scale, slot, then Eyes scaleY about its origin, then its offset
     const d = dist([ex, ey], poly) * (inside([ex, ey], poly) ? 1 : -1); if (d < 0) out++; worst = Math.min(worst, d);
   }
   return { clearance: +worst.toFixed(3), pointsOutside: out };
 }
 function maxScale(eyesScaleY = 1) { let lo = 0.5, hi = 2; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; (Math.min(fit(m, eyesScaleY, 'L').clearance, fit(m, eyesScaleY, 'R').clearance) >= 0 ? lo = m : hi = m); } return lo; }
-module.exports = { fit, maxScale, rim };
+module.exports = { fit, maxScale, rim, eyes };
 if (require.main === module) {
   const s = process.argv[2] ? +process.argv[2] : null, ey = process.argv[3] ? +process.argv[3] : 1;
   if (s) for (const side of ['L', 'R']) console.log(`scale ${s} eyesScaleY ${ey} ${side}:`, JSON.stringify(fit(s, ey, side)));
