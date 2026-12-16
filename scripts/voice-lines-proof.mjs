@@ -29,7 +29,9 @@ const COUNTS = { streak: 15, workout: 15, meal: 15, steps: 15, comeback: 15, che
 const MOMENTS = Object.keys(COUNTS);
 const WORDS_PER_SEC = 2.7;
 const MAX_WORDS = 8;
-const MAX_SLACK = 0.75;
+// 2026-12-17 (lead): the real AI voice (Mako, sped up 1.12x, inner pauses <= 0.22 s) measured up to 1.2 s longer than the
+// 2.7 w/s estimate on two-sentence lines (the beat between sentences is the punch), so maxSec was set from the\n// measured clips. Slack 1.25 s still catches a padded maxSec (the control sets 3 s on a 0.74 s line).
+const MAX_SLACK = 1.25;
 
 // Spoken words: split on whitespace and hyphens, keep tokens with a letter or digit.
 export const words = (text) => text.split(/[\s-]+/).filter((w) => /[A-Za-z0-9]/.test(w));
