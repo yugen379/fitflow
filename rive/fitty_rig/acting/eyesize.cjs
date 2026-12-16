@@ -16,13 +16,15 @@ const P = {
 };
 for (const [r, p] of Object.entries(P)) {
   const F = `${__dirname}/${r}.k`;
-  let L = fs.readFileSync(F, 'utf8').split(/\r?\n/).filter(l => l && !/^1:910 scale[XY] /.test(l));
+  let L = fs.readFileSync(F, 'utf8').split(/\r?\n/).filter(l => l && !/^(1:910|8:6) scale[XY] /.test(l));
   for (const [pre, f0, keys] of p.set || []) {
     let i = L.findIndex(l => l.startsWith('#arm ' + pre + ' ')); const arm = i >= 0; if (!arm) i = L.findIndex(l => l.startsWith(pre + ' '));
     const head = (arm ? '#arm ' : '') + pre, ks = i < 0 ? [] : L[i].slice(head.length + 1).split(' ').filter(t => +t.split(':')[0] < f0);
     const line = `${head} ${ks.concat(keys.split(' ')).join(' ')}`; if (i < 0) L.push(line); else L[i] = line;
   }
   const sw = swell(p.eyes), b = L.findIndex(l => l.startsWith('#base'));
-  L.splice(b, 0, `1:910 scaleX ${sw}`, `1:910 scaleY ${sw}`);
+  // the head pops with the eyes (cartoon squash-and-stretch of the head, the art itself unchanged); rest scale 1
+  const hs = swell(p.eyes.map(([s, e, k]) => [s, e, 1 + (k - 1) * 0.6])).split(' ').map(t => { const [f, v] = t.split(':'); return f + ':' + (+v / S).toFixed(3); }).join(' ');
+  L.splice(b, 0, `1:910 scaleX ${sw}`, `1:910 scaleY ${sw}`);   // head pop dropped: at 180 px a 1.3x helmet reads as a ball (r12)
   fs.writeFileSync(F, L.join('\n') + '\n'); console.log(r, 'eyes', sw);
 }
