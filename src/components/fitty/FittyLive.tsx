@@ -3,12 +3,11 @@ import { useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { FittyLensFilter, FittyRigStill, rigLook } from './FittyRigLook';
-import { cue, say, type SampleName } from './winSfx';
+import { cue, type SampleName } from './winSfx';
+import { sayMoment, warmVoice, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
 import { isVictoryOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
 import type { FittyTier } from './fittyTier';
-import goodJobVoice from '../../assets/fitty/voice/goodjob.mp3';
-import champVoice from '../../assets/fitty/voice/champ.mp3';
 
 /**
  * Live Fitty on Home (owner-approved demo D, 2026-12-16: "put it in the app"). The rig (fitty_live.riv) plays his acting:
@@ -31,8 +30,10 @@ const CUES: Record<Exclude<FittyLiveReaction, 'poke'>, [number, SampleName][]> =
   chest: [[0.45, 'hero_sparkle'], [1.6, 'chest_shake'], [2.32, 'chest_open'], [2.85, 'fitty_land'], [3.93, 'energy_collect']],
   rank: [[0.45, 'hero_sparkle'], [1.38, 'fitty_hop'], [1.75, 'fitty_land'], [2.4, 'league_surge'], [3.93, 'energy_collect']],
 };
-const VOICE: Record<Exclude<FittyLiveReaction, 'poke'>, string> = {
-  workout: goodJobVoice, streak: goodJobVoice, badge: goodJobVoice, chest: champVoice, rank: champVoice,
+// The voice line at the end: a random recorded line of the moment (voice/voicePlayer), never the same twice in a row.
+// Until the owner's recordings exist each falls back to the clip it always played (goodjob / champ).
+const VOICE: Record<Exclude<FittyLiveReaction, 'poke'>, [VoiceMoment, VoiceFallback]> = {
+  workout: ['workout', 'goodjob'], streak: ['streak', 'goodjob'], badge: ['levelup', 'goodjob'], chest: ['chest', 'champ'], rank: ['levelup', 'champ'],
 };
 const REACT_MS = 5300, POKE_MS = 950, SLEEP_AFTER_MS = 45000, MOOD_SLEEPY = 7, MOOD_WIDE = 3;
 
@@ -130,7 +131,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     busyUntil.current = Date.now() + REACT_MS;
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       for (const [at, name] of CUES[what]) later(at * 1000, () => cue(name));
-      stopVoice.current = say(VOICE[what], VOICE_AT * 1000);
+      const [moment, fallback] = VOICE[what];
+      stopVoice.current = sayMoment(moment, { delayMs: VOICE_AT * 1000, fallback });
     }
     later(REACT_MS, rest);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +140,11 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
 
   useEffect(() => { if (react) play(react); }, [react, reactKey, play]);
   useEffect(() => () => clear(), []);
+  // Probe and preload his lines once Home has settled, so a reaction's line starts on its frame.
+  useEffect(() => {
+    const id = window.setTimeout(() => { void warmVoice(['workout', 'streak', 'levelup', 'chest']); }, 2500); // also preloads goodjob + champ
+    return () => window.clearTimeout(id);
+  }, []);
 
   // He watches the finger: any touch or pointer move over the page, relative to his head (about a third down his box).
   useEffect(() => {
