@@ -64,6 +64,55 @@ const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> 
 const buffers: Partial<Record<SampleName, AudioBuffer>> = {};
 let loading = false;
 
+// ── Variation (owner, 2026-12-17: "2-3 versions of every sound, picked at random with slight pitch
+// changes so they never sound robotic") ─────────────────────────────────────────────────────────
+// Every play of a file is one of three takes made from the same file: the plain take; a take a
+// little lower, softer and darker; a take a little higher, brighter in level, thinner in the low end
+// and (when the file has a lead-in) starting a little later in it. A sound never plays the same take
+// twice in a row. The pitch step is a playbackRate change, which moves the hit inside the file, so
+// the start is shifted to keep the HIT on the same moment as the plain take (the moment the picture
+// lands on, proof:sfxsync); proof:sfxvariety checks the hit, the ranges and the no-repeat rule.
+type Colour = 'none' | 'dark' | 'thin';
+/** rate: -1, 0 or +1 times the sound's JITTER; db: level change; skip: 1 = start later in the lead-in. */
+const VARIANTS: ReadonlyArray<{ rate: number; db: number; colour: Colour; skip: number }> = [
+  { rate: 0, db: 0, colour: 'none', skip: 0 },
+  { rate: -1, db: -1.2, colour: 'dark', skip: 0 },
+  { rate: 1, db: 0.8, colour: 'thin', skip: 1 },
+];
+/** Pitch spread (fraction of the rate) per sound. Sounds a caller pitches up step by step (a cascade,
+ *  an odometer, a chest's rising taps) get a spread under half their step, so a ladder still climbs. */
+const DEFAULT_JITTER = 0.035;
+const JITTER: Partial<Record<SampleName, number>> = {
+  odometer_tick: 0.006, // tick() +2% per step up to 15
+  energy_collect: 0.012, // orb() +4% per step up to 10
+  card_pop: 0.018, // pop() +6% per step up to 8
+  combo_stamp: 0.02, // upgrade() +6%, comboStamp() -5% per level
+  chest_shake: 0.03, // tap() +8%, drumroll() +10% per step
+  firework_pop: 0.025, // fireworkPop() +6% per n
+};
+/** Where each file's hit is (s into the file): the first sample at -6 dB of the peak of the slice it plays (as proof:sfxsync measures it). */
+const hitAt: Partial<Record<SampleName, number>> = {};
+const lastVariant: Partial<Record<SampleName, number>> = {};
+const findHit = (name: SampleName, buf: AudioBuffer): number => {
+  const { offset, max } = SAMPLE[name];
+  const from = Math.floor(offset * buf.sampleRate);
+  const to = Math.min(buf.length, Math.ceil((offset + max) * buf.sampleRate));
+  const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+  const amp = (i: number): number => { let a = 0; for (const ch of chans) a = Math.max(a, Math.abs(ch[i])); return a; };
+  let peak = 0;
+  for (let i = from; i < to; i += 1) peak = Math.max(peak, amp(i));
+  for (let i = from; i < to; i += 1) if (amp(i) >= peak / 2) return i / buf.sampleRate;
+  return offset;
+};
+/** A random take for this sound, never the one it played last. */
+const pickVariant = (name: SampleName): number => {
+  const last = lastVariant[name];
+  const choices = VARIANTS.map((_, i) => i).filter((i) => i !== last);
+  const pick = choices[Math.floor(Math.random() * choices.length)];
+  lastVariant[name] = pick;
+  return pick;
+};
+
 const loadSamples = (): void => {
   if (loading || !ctx) return;
   loading = true;
@@ -72,7 +121,7 @@ const loadSamples = (): void => {
     fetch(`${base}sounds/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((data) => ctx!.decodeAudioData(data))
-      .then((buf) => { buffers[name] = buf; })
+      .then((buf) => { hitAt[name] = findHit(name, buf); buffers[name] = buf; })
       .catch(() => { /* this one keeps its synth fallback */ });
   });
 };
@@ -103,18 +152,38 @@ const sample = (name: SampleName, rate = 1, level = 1, cut?: number): boolean =>
     const stack = stackGain(name);
     if (stack === null) return true;
     level *= stack;
-    const { gain, offset, max } = SAMPLE[name];
+    const { gain: fileGain, offset: base, max } = SAMPLE[name];
+    // this play's take (see VARIANTS): its rate, level and colour
+    const v = VARIANTS[pickVariant(name)];
+    const r = rate * (1 + v.rate * (JITTER[name] ?? DEFAULT_JITTER));
+    const gain = fileGain * 10 ** (v.db / 20);
+    // Keep the hit on time: the plain take's hit is heard (hit - base) / rate after the call. This take
+    // may skip a little more of the lead-in, then starts later (or further into the file) so its hit,
+    // at its own rate, is heard at that same moment.
+    const hit = hitAt[name] ?? base;
+    const due = (hit - base) / rate;
+    let offset = base + v.skip * Math.min(0.02, Math.max(0, (hit - base - 0.006) / 2));
+    let delay = due - (hit - offset) / r;
+    if (delay < 0) { offset = hit - due * r; delay = 0; }
+    const end = base + Math.min(cut ?? max, max, buf.duration - base); // where the plain take is cut, in the file
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = rate;
+    src.playbackRate.value = r;
     const g = ctx.createGain();
-    const now = ctx.currentTime;
-    const len = Math.min(cut ?? max, max, buf.duration - offset) / rate;
+    const now = ctx.currentTime + delay;
+    const len = (end - offset) / r;
     // a slice that starts well inside its sound fades in over 4 ms, so it never clicks
     if (offset >= 0.05) { g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(gain * level, now + 0.004); } else g.gain.setValueAtTime(gain * level, now);
     g.gain.setValueAtTime(gain * level, now + Math.max(0, len - Math.min(0.12, len * 0.4)));
     g.gain.linearRampToValueAtTime(0.0001, now + len);
-    src.connect(g).connect(ctx.destination);
+    src.connect(g);
+    if (v.colour === 'none') g.connect(ctx.destination);
+    else {
+      // a light colour: a gentle top cut (dark) or a small low-shelf dip (thin); neither boosts, so the peak never rises
+      const f = ctx.createBiquadFilter();
+      if (v.colour === 'dark') { f.type = 'lowpass'; f.frequency.value = 6500; f.Q.value = 0.5; } else { f.type = 'lowshelf'; f.frequency.value = 220; f.gain.value = -2.5; }
+      g.connect(f).connect(ctx.destination);
+    }
     src.start(now, offset);
     src.stop(now + len + 0.02);
     return true;
