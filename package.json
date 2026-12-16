@@ -77,6 +77,7 @@
     "proof:i18n": "tsx scripts/i18n-proof.mjs",
     "proof:ailanguage": "tsx scripts/ai-language-proof.mjs",
     "proof:voice": "node scripts/voice-lines.mjs --check",
+    "proof:voiceplayer": "node scripts/voice-player-proof.mjs",
     "proof:setlog": "tsx scripts/setlog-proof.mjs",
     "proof:routes": "tsx scripts/routes-proof.mjs",
     "proof:aisheet": "node scripts/aisheet-proof.mjs",
