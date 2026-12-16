@@ -201,7 +201,7 @@ const DRAWN_OF: Record<RiveAssetName, DrawnName> = {
 
 /** The file each screen plays when its RIVE_SCREENS flag is on (only these are fetched ahead). */
 const SCREEN_FILE: Record<keyof typeof RIVE_SCREENS, RiveAssetName> = {
-  summary: 'fitty_rig',
+  summary: 'fitty_live',
   badge: 'badge_crest',
   questChest: 'reward_chest',
   grandChest: 'reward_chest',

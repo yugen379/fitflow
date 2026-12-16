@@ -8,7 +8,7 @@ import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { tierForStreak, tierRigFilterSteps } from './fittyTier';
-import { FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook } from './FittyRigLook';
+import { CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
 import { say, sfx } from './winSfx';
 import champVoice from '../../assets/fitty/voice/champ.mp3';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
@@ -72,7 +72,7 @@ const squash = (calm: boolean, delay: number) => (calm
 // ── Result ─────────────────────────────────────────────────────────────────
 interface Stat { label: string; value: number | null; color: string; decimals?: number; prefix?: string }
 
-export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean }> = ({ title, line, stats, streak, cheer = false }) => {
+export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean; reaction?: FittyRigReaction }> = ({ title, line, stats, streak, cheer = false, reaction }) => {
   // His shout as the punch lands (about 1.1s into the clip).
   useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
   const [xp, setXp] = useState<number | null>(null);
@@ -117,7 +117,7 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
         {/* the ONE Fitty (the rig), jumping as the screen opens; his box is the rig's canvas shape, as tall as the room allows */}
         <div className="relative h-full" style={{ maxHeight: 'min(52dvh, 440px)', minHeight: 200, aspectRatio: '480 / 780' }}>
-          <FittyRigFigure tier={tierForStreak(streak)} testId="win-stats-fitty" />
+          <FittyRigFigure tier={tierForStreak(streak)} reaction={reaction} testId="win-stats-fitty" />
         </div>
       </motion.div>
       <motion.h2 {...squash(calm, 0.14)}
@@ -291,7 +291,7 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
       {calm || art.mode === 'fallback' ? still : (
         <>
           {look.keyed && <FittyLensFilter tier={tier} />}
-          <RiveAsset ref={rig} name="fitty_rig" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+          <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
             onPlaying={onPlaying}
             className="pointer-events-none absolute left-1/2"
             style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
@@ -798,7 +798,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
         style={{ originX: 0.5, originY: feet }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
-        <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? 'fitty_rig' : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
+        <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? CELEBRATION_RIG : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
           numbers={rigNumbers}
           className="pointer-events-none absolute left-1/2" alignBottom
           style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />

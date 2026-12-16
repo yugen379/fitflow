@@ -61,11 +61,17 @@ export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ 
 };
 
 /**
- * The ONE Fitty, live: the rig (fitty_rig.riv) in the tier's look, jumping (`celebrate`) once as he appears. Reduced
+ * The ONE Fitty, live: the rig in the tier's look, jumping (`celebrate`) once as he appears, or, given a `reaction`, playing one of
+ * its two acted versions (react-<name> / react-<name>2). Owner, 2026-12-16: the new Fitty (fitty_live.riv, rig demo D) plays in the
+ * celebrations; Home keeps the Fitty video. Reduced
  * motion, or a rig that cannot load, shows FittyRigStill. Fill a box whose height sets his size (the canvas is
  * bottom-aligned, 480 / 780: standing, he is 440 / 780 of the box's height).
  */
-export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; testId?: string }> = ({ tier, celebrate = true, testId = 'fitty-rig' }) => {
+export type FittyRigReaction = 'workout' | 'streak' | 'badge' | 'chest' | 'rank';
+/** The celebrations' Fitty file: the new rig (owner, 2026-12-16). fitty_rig.riv stays on disk as the old build. */
+export const CELEBRATION_RIG = 'fitty_live' as const;
+
+export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; reaction?: FittyRigReaction; testId?: string }> = ({ tier, celebrate = true, reaction, testId = 'fitty-rig' }) => {
   const look = rigLook(tier);
   const art = useRiveArt(false, false);
   const rig = useRef<RiveAssetHandle | null>(null);
@@ -77,8 +83,12 @@ export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; te
       {art.mode === 'fallback' ? still : (
         <>
           {look.keyed && <FittyLensFilter tier={tier} />}
-          <RiveAsset ref={rig} name="fitty_rig" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
-            onPlaying={() => { art.props.onPlaying?.(); if (celebrate) rig.current?.fire('celebrate'); }}
+          <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+            onPlaying={() => {
+              art.props.onPlaying?.();
+              if (reaction) rig.current?.fire(`react-${reaction}${Math.random() < 0.5 ? '2' : ''}`);
+              else if (celebrate) rig.current?.fire('celebrate');
+            }}
             className="pointer-events-none absolute left-1/2"
             style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
         </>
