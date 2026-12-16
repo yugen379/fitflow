@@ -25,6 +25,7 @@
     "test:rules:leagues": "firebase emulators:exec --only firestore --project fitflow-rules-test \"node scripts/rules-leagues-test.mjs\"",
     "proof:squads": "tsx scripts/squad-proof.mjs",
     "proof:friendstreaks": "tsx scripts/friendstreaks-proof.mjs",
+    "proof:friends": "firebase emulators:exec --only auth,firestore \"node scripts/friends-proof.mjs\"",
     "proof:leagues": "tsx scripts/leagues-proof.mjs",
     "proof:telemetry": "node scripts/telemetry-proof.mjs",
     "check:legal": "node scripts/check-legal.mjs",

@@ -12,6 +12,7 @@
 // rules proves nothing, and this is how that gets caught.
 
 import { friendStreakRulesChecks } from './rules-friendstreaks-checks.mjs';
+import { friendsRulesChecks } from './rules-friends-checks.mjs';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
@@ -248,6 +249,7 @@ await guard('a map is refused', setStepGoal({ goal: 8000 }));
 await works('a step-goal write still cannot smuggle in a paid plan', assertFails(setStepGoal(8000, { plan: 'yearly' })));
 
 await friendStreakRulesChecks({ testEnv, attack, fixed, works, guard, section, ALICE, BOB });
+await friendsRulesChecks({ testEnv, attack, fixed, works, guard, section });
 await testEnv.cleanup();
 
 const of = (k) => results.filter((r) => r.kind === k);

@@ -93,6 +93,12 @@ export const deleteUserData = async (uid: string): Promise<void> => {
     ...followers.docs.map((d) => db.doc(`users/${d.id}/following/${uid}`)),
   ]);
 
+  // Friend codes point at the user by `uid`; a deleted account must not stay
+  // findable by its code. (Their friend_status doc is a subcollection of the
+  // user doc and goes with the recursive delete below.)
+  const codes = await db.collection("friend_codes").where("uid", "==", uid).get();
+  if (!codes.empty) await deleteRefs(codes.docs.map((d) => d.ref));
+
   // Docs keyed by uid rather than a userId field.
   await db.doc(`meal_plans/${uid}`).delete();
   const recaps = await db.collection("weekly_recaps")
@@ -108,7 +114,7 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   await removeUserFromAllFriendStreaks(uid);
 
   // The user doc and every subcollection (progression, blocks, following,
-  // followers, xp_awards, xp_days). The public mirror is removed explicitly
+  // followers, friend_status, xp_awards, xp_days). The public mirror is removed explicitly
   // rather than left to the syncPublicProfile trigger.
   await db.recursiveDelete(userRef);
 
