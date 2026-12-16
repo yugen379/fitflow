@@ -34,6 +34,26 @@ const saveToken = async (uid: string, token: string) => {
 };
 
 /**
+ * Where the OS / browser notification permission stands, without asking.
+ * 'prompt': it can still be asked. 'denied': hard-blocked, asking does nothing.
+ * The Android WebView usually has no `Notification`, so native reads the plugin.
+ */
+export type PushPermState = 'granted' | 'denied' | 'prompt' | 'unsupported';
+export const getPushPermissionState = async (): Promise<PushPermState> => {
+  if (!isNativeApp()) {
+    if (typeof Notification === 'undefined') return 'unsupported';
+    return Notification.permission === 'default' ? 'prompt' : Notification.permission;
+  }
+  try {
+    const { PushNotifications } = await import('@capacitor/push-notifications');
+    const perm = await PushNotifications.checkPermissions();
+    return perm.receive === 'granted' ? 'granted' : perm.receive === 'denied' ? 'denied' : 'prompt';
+  } catch {
+    return 'unsupported';
+  }
+};
+
+/**
  * Cross-platform "enable notifications".
  * - Native: OS runtime prompt (Android 13+) via @capacitor/push-notifications,
  *   then registers for FCM and saves the DEVICE token to users/{uid}.fcmToken —

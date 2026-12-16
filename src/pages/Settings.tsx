@@ -14,6 +14,7 @@ import {
   type UnitPrefs, type UnitPreset, type EnergyUnit,
 } from '../lib/units';
 import { PermissionsPrompt } from '../components/PermissionsPrompt';
+import { NotificationPrefsRows } from '../components/NotificationPrefsRows';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { allFeaturesFree, getEntitlement, computeEntitlement, isPlayStoreBuild } from '../lib/billing';
@@ -452,6 +453,8 @@ export const Settings: React.FC = () => {
             </div>
           </Row>
         </button>
+        {/* Per-type switches (users/{uid}.notifPrefs), owner 2026-12-17 */}
+        <NotificationPrefsRows uid={profile?.uid} prefs={profile?.notifPrefs} masterOn={!!profile?.notificationsEnabled} />
       </Section>
 
       <Section title={t('Device permissions')}>

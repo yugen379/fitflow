@@ -16,13 +16,15 @@ interface Props {
   onClose: () => void;
   /** Called once all three prompts have been attempted (granted or denied). */
   onComplete?: (result: { camera: PermState; mic: PermState; notifications: PermState }) => void;
+  /** False on the first-launch auto-pop: notifications are asked after the first mission (PushPrimer). */
+  withNotifications?: boolean;
 }
 
 /**
  * Single-tap permissions flow. Fires camera → mic → notifications in sequence,
  * each as a real browser prompt. Users never need to dig into Chrome settings.
  */
-export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onComplete }) => {
+export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onComplete, withNotifications = true }) => {
   const waiting = useVictoryOpen(); // Fitty's full-screen moments go first
   const [cam, setCam] = useState<PermState>('idle');
   const [mic, setMic] = useState<PermState>('idle');
@@ -159,11 +161,11 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
     } else {
       both = { cam: cam === 'granted' ? 'granted' : await requestCameraOnly(), mic };
     }
-    const n = notif === 'granted' ? 'granted' : await requestNotif();
+    const n = !withNotifications || notif === 'granted' ? notif : await requestNotif();
     setRunning(false);
     onComplete?.({ camera: both.cam, mic: both.mic, notifications: n });
     const micOk = !withMic || both.mic === 'granted';
-    if (both.cam === 'granted' && micOk && n === 'granted') {
+    if (both.cam === 'granted' && micOk && (!withNotifications || n === 'granted')) {
       setTimeout(() => onClose(), 900);
     }
   };
@@ -204,7 +206,11 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
                 {t('Unlock the full FitFlow.')}
               </h2>
               <p className="text-text-dim text-sm leading-relaxed">
-                {withMic
+                {!withNotifications
+                  ? (withMic
+                    ? t('Allow camera and mic in one go — your browser will pop a prompt for each.')
+                    : t('Allow the camera in one tap — Android will pop the prompt.'))
+                  : withMic
                   ? t('Allow camera, mic, and notifications in one go — your browser will pop a prompt for each.')
                   : t('Allow camera and notifications in one go — Android will pop a prompt for each.')}
               </p>
@@ -215,7 +221,9 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
               {withMic && (
                 <PermLine icon={<Mic size={16} />} label={t('Microphone')} sub={t('Voice questions to AI Coach, hands-free logging')} state={mic} />
               )}
-              <PermLine icon={<Bell size={16} />} label={t('Notifications')} sub={t('Smart workout reminders, weekly recap')} state={notif} />
+              {withNotifications && (
+                <PermLine icon={<Bell size={16} />} label={t('Notifications')} sub={t('Smart workout reminders, weekly recap')} state={notif} />
+              )}
             </div>
 
             <div className="space-y-2 pt-1">
@@ -240,7 +248,7 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
               )}
             </div>
 
-            {(cam === 'denied' || (withMic && mic === 'denied') || notif === 'denied') && (
+            {(cam === 'denied' || (withMic && mic === 'denied') || (withNotifications && notif === 'denied')) && (
               <div className="space-y-2">
                 <p className="text-xs text-accent-3 leading-snug">
                   {denyReason || (isNativeApp()

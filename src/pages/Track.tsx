@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Camera, CameraOff, Sparkles, X, Loader2, ScanBarcode, Image as ImageIcon, Aperture, Pencil, Settings, ChefHat, Trash2 } from 'lucide-react';
 import { canOpenAppSettings, openAppSettings } from '../lib/appSettings';
+import { OPEN_MEAL_LOG_EVENT } from '../lib/pushRoute';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { MacroVessel } from '../components/MacroVessel';
 import { SwipeRow } from '../components/SwipeRow';
@@ -81,14 +82,20 @@ export const Track: React.FC = () => {
   const tabVisible = useTabVisible();
   // Home's "Log meal" leaves a one-shot flag; the moment this tab is on screen the AI log sheet opens,
   // so logging is one tap from Home to typing. Cleared on use, so nothing reopens it later.
+  // A tapped meals push leaves the same flag; its event covers this tab already being on show.
   useEffect(() => {
     if (!tabVisible) return;
-    try {
-      if (sessionStorage.getItem('ff_open_ai') === '1') {
-        sessionStorage.removeItem('ff_open_ai');
-        setAiOpen(true);
-      }
-    } catch { /* storage blocked: the user just taps the buttons */ }
+    const take = () => {
+      try {
+        if (sessionStorage.getItem('ff_open_ai') === '1') {
+          sessionStorage.removeItem('ff_open_ai');
+          setAiOpen(true);
+        }
+      } catch { /* storage blocked: the user just taps the buttons */ }
+    };
+    take();
+    window.addEventListener(OPEN_MEAL_LOG_EVENT, take);
+    return () => window.removeEventListener(OPEN_MEAL_LOG_EVENT, take);
   }, [tabVisible]);
   useEffect(() => {
     if (!tabVisible) setScanOpen(false);

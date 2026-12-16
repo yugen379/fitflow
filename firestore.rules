@@ -230,6 +230,17 @@ service cloud.firestore {
              u.energy in ['kcal', 'kJ'];
     }
 
+    // Per-type push opt-outs on the user doc (src/components/NotificationPrefsRows.tsx).
+    // Only the four known types, each a bool; a missing key means on.
+    function isValidNotifPrefs(p) {
+      return p is map &&
+             p.keys().hasOnly(['streak', 'meals', 'comeback', 'social']) &&
+             (!('streak' in p) || p.streak is bool) &&
+             (!('meals' in p) || p.meals is bool) &&
+             (!('comeback' in p) || p.comeback is bool) &&
+             (!('social' in p) || p.social is bool);
+    }
+
     function isValidWeightRecord(data) {
       return data.keys().hasAll(['userId', 'weight', 'timestamp']) &&
              data.keys().hasOnly(['userId', 'weight', 'timestamp', 'source']) &&
@@ -365,6 +376,8 @@ service cloud.firestore {
           'streak',
           'healthConditions', 'dietaryPreferences',
           'fcmToken', 'notificationsEnabled', 'lastReminderDate',
+          // Per-type push opt-outs (Settings > Notifications). Shape checked below.
+          'notifPrefs',
           // Denormalized engagement fields read by the proactive-nudge functions.
           // (Server idempotency fields — streakRiskNotifiedDate, mealNudgeDate — are
           // written only by the admin SDK, which bypasses these rules.)
@@ -404,6 +417,10 @@ service cloud.firestore {
         !incoming().diff(existing()).affectedKeys().hasAny(['units']) ||
         !('units' in incoming()) ||
         isValidUnits(incoming().units)
+      ) && (
+        !incoming().diff(existing()).affectedKeys().hasAny(['notifPrefs']) ||
+        !('notifPrefs' in incoming()) ||
+        isValidNotifPrefs(incoming().notifPrefs)
       ) && (
         !incoming().diff(existing()).affectedKeys().hasAny(['language']) ||
         !('language' in incoming()) ||

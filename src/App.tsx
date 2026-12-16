@@ -4,9 +4,10 @@ import { installBackButton, setBackFallback } from './lib/backButton';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
 import { Logo } from './components/Logo';
-import { requestNotificationPermission, onMessageListener } from './lib/firebase';
+import { onMessageListener } from './lib/firebase';
 import { isNativeApp } from './lib/pushPermission';
-import { notePushOpened, startPushOpenTracking } from './services/pushOpenService';
+import { handlePushOpen, startPushOpenTracking } from './services/pushOpenService';
+import { PushRouteHandler } from './components/PushRouteHandler';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { EmailPasswordForm } from './components/EmailPasswordForm';
 import { FacebookSignInButton, AppleSignInButton } from './components/SocialSignInButtons';
@@ -36,6 +37,8 @@ const GrandFinaleHost = lazy(() => import('./components/fitty/celebrate/GrandFin
 const SquadSyncWatcher = lazy(() => import('./components/SquadSyncWatcher').then(m => ({ default: m.SquadSyncWatcher })));
 const FloatingDock = lazy(() => import('./components/layout/FloatingDock').then(m => ({ default: m.FloatingDock })));
 const FittyIntro = lazy(() => import('./components/fitty/FittyIntro').then(m => ({ default: m.FittyIntro })));
+// Asks for notifications after the first finished mission, never at launch.
+const PushPrimer = lazy(() => import('./components/PushPrimer').then(m => ({ default: m.PushPrimer })));
 
 initTelemetry();
 
@@ -134,26 +137,10 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     void import('./services/offlineService').then((m) => m.startOfflineSync());
   }, [user, loading]);
 
-  React.useEffect(() => {
-    // Only request push permission if the browser hasn't already decided AND we haven't asked this session.
-    const askedKey = user ? `ff_asked_notif_${user.uid}` : null;
-    const shouldAsk =
-      user && profile && !profile.notificationsEnabled &&
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'default' &&
-      askedKey && !sessionStorage.getItem(askedKey);
-
-    if (shouldAsk) {
-      sessionStorage.setItem(askedKey!, '1');
-      // Wait a moment so the prompt doesn't slam the user at login.
-      const timer = setTimeout(() => {
-        requestNotificationPermission(user!.uid).then(token => {
-          if (token) showToast(t('Notifications on'), 'info');
-        });
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [user, profile]);
+  // Push permission is no longer requested 1.5 s after sign-in (owner,
+  // 2026-12-17: ask "after the user's first completed mission ... not on first
+  // launch"). PushPrimer asks then, in Fitty's voice, at most once a week;
+  // Settings and Onboarding keep their own tap-to-allow controls.
 
   React.useEffect(() => {
     // Web: FCM foreground messages arrive via the messaging SDK.
@@ -167,9 +154,10 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     if (isNativeApp()) {
       import('@capacitor/push-notifications')
         .then(({ PushNotifications }) => {
-          // Tested reminders: a tapped push reports its logId (queued until signed in).
+          // A tapped push reports its logId (tested reminders) and opens the
+          // screen its type is about; both wait until signed in (cold start).
           PushNotifications.addListener('pushNotificationActionPerformed', a => {
-            notePushOpened(a.notification?.data?.logId);
+            handlePushOpen(a.notification?.data, a.notification?.id);
           }).then(h => { tapHandle = h; }).catch(() => {});
           return PushNotifications.addListener('pushNotificationReceived', n => {
             const text = [n.title, n.body].filter(Boolean).join(': ');
@@ -271,6 +259,9 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
       {/* all 3 missions done: the Grand Finale (owner spec 2026-12-13) */}
       {!isProfileIncomplete && <Suspense fallback={null}><GrandFinaleHost /></Suspense>}
       {!isProfileIncomplete && <Suspense fallback={null}><SquadSyncWatcher /></Suspense>}
+      {!isProfileIncomplete && <Suspense fallback={null}><PushPrimer uid={profile?.uid} notificationsEnabled={profile?.notificationsEnabled} /></Suspense>}
+      {/* a tapped push opens its screen here, once signed in with a complete profile */}
+      {!isProfileIncomplete && <PushRouteHandler />}
       {!DOCK_PATHS.has(pathname) && <SpatialPageTransition>{children}</SpatialPageTransition>}
       {!isProfileIncomplete && pathname !== '/onboarding' && (
         <Suspense fallback={null}>

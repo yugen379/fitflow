@@ -86,18 +86,19 @@ export const Home: React.FC = () => {
   }, [profile?.uid, profile?.preferredWorkoutTime]);
 
   // First-launch permissions prompt — single-tap "Allow everything" flow so the
-  // user never has to dig through browser settings to enable camera/mic/push.
+  // user never has to dig through browser settings to enable camera/mic.
+  // Notifications are no longer part of it (owner, 2026-12-17: not on first
+  // launch): PushPrimer asks after the first finished mission.
   useEffect(() => {
     if (!profile?.uid) return;
     const key = `ff_perms_prompted_${profile.uid}`;
     if (localStorage.getItem(key)) return;
-    // Don't auto-pop if all three are already granted; just mark as seen.
+    // Don't auto-pop if the camera is already granted; just mark as seen.
     const camOk = navigator.permissions
       ? navigator.permissions.query({ name: 'camera' as any }).then(r => r.state === 'granted').catch(() => false)
       : Promise.resolve(false);
     Promise.resolve(camOk).then(ok => {
-      const notifOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
-      if (ok && notifOk) {
+      if (ok) {
         localStorage.setItem(key, '1');
         return;
       }
@@ -797,7 +798,7 @@ export const Home: React.FC = () => {
       </motion.button>
 
       <WeeklyRecap manualOpen={showRecap} onManualClose={() => setShowRecap(false)} />
-      <PermissionsPrompt open={permsOpen} uid={profile?.uid} onClose={closePermsPrompt} />
+      <PermissionsPrompt open={permsOpen} uid={profile?.uid} onClose={closePermsPrompt} withNotifications={false} />
 
       </div>
 

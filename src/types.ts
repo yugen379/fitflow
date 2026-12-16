@@ -2,6 +2,9 @@ import type { UnitPrefs } from './lib/units';
 
 export type BillingPlan = 'monthly' | 'yearly';
 
+/** users/{uid}.notifPrefs keys (server push jobs read them; missing = true). */
+export type NotifPrefKey = 'streak' | 'meals' | 'comeback' | 'social';
+
 export type SubscriptionStatus =
   | 'trialing'
   | 'active'
@@ -111,6 +114,8 @@ export interface UserProfile {
   preferredWorkoutTime?: string; // e.g., "08:00"
   fcmToken?: string;
   notificationsEnabled?: boolean;
+  /** Per-type push opt-outs, read by the server push jobs. A missing key means on. */
+  notifPrefs?: Partial<Record<NotifPrefKey, boolean>>;
   latestBodyFat?: number;
   latestMuscleMass?: number;
   voiceSpeed?: 'normal' | 'slow';
