@@ -437,7 +437,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const ctaShown = auto ? ctaDue : step === 'chest' ? chestCta : step !== 'league' || leagueLanded || still || ctaDue;
   // what the button is, for the proofs: 'optional' on a beat that moves on by itself anyway,
   // 'early' while the screen is still playing, 'ready' once it waits for the user
-  const ctaKind = auto ? 'optional' : (step === 'chest' && !!reward && !opened) || (step === 'league' && !leagueLanded && !still) ? 'early' : 'ready';
+  // (since 2026-12-16 the lockup and the boost wait for their button: 'ready', no longer 'optional')
+  const ctaKind = auto ? 'ready' : (step === 'chest' && !!reward && !opened) || (step === 'league' && !leagueLanded && !still) ? 'early' : 'ready';
 
   // the Escape key, the page behind not scrolling
   useEffect(() => {

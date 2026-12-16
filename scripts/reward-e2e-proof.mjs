@@ -174,9 +174,10 @@ const STUB_OF = [
   [/(^|\/)services\/dataService(\.ts)?$/, 'data'],
   [/(^|\/)services\/reviewService(\.ts)?$/, 'review'],
 ];
-// CONTROL: the beats wait for a button again, as before the self-playing flow.
+// CONTROL (since 2026-12-16): the 2026-12-13 self-playing beats put back (summary, streak and badge move on by
+// themselves). The "every screen waits for its own button" check must then FAIL.
 const CONTROLS = {
-  auto: [{ file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'const autoNow = isAutoBeat && !finalBeat && pausedStep !== step;', to: 'const autoNow = false;' }],
+  auto: [{ file: /components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/, from: 'const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>([]);', to: "const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>(['summary', 'catStreak', 'badge']);" }],
   // CONTROL (Codex r8): the button's own clock switched off (it shows when the beats end, as before),
   // and the chest's Energy flies with nothing to keep clear of (as before)
   r8: [
@@ -404,7 +405,7 @@ const INSTRUMENTS = () => {
     if (step === 'summary') {
       const poll = setInterval(() => {
         if (!still()) { clearInterval(poll); return; }
-        const f = document.querySelector('[data-rive-name="fitty_rig"][data-rive="playing"] canvas, [data-drawn-name="mascot_celebrate"][data-drawn="playing"]');
+        const f = document.querySelector('[data-rive-name="fitty_live"][data-rive="playing"] canvas, [data-drawn-name="mascot_celebrate"][data-drawn="playing"]');
         if (f) { rec.fitty = document.querySelector('[data-testid="win-summary-fitty"]')?.getAttribute('data-art-kind') ?? null; clearInterval(poll); }
       }, 50);
       setTimeout(() => { if (still()) rec.ctaSummary = ctaNow(); }, 300);
@@ -812,7 +813,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
     }
     return null;
   });
-  let lastStep = null; let framesOpen = frames; let questAt = 0; let tracking = false; let summaryAt = 0;
+  let lastStep = null; let framesOpen = frames; let questAt = 0; let tracking = false; let summaryAt = 0; let stepAt = 0;
   while (Date.now() - t0 < 90000) {
     const step = await pg.getAttribute('[data-testid="fitty-victory"]', 'data-step', { timeout: 500 }).catch(() => null);
     if (step === null) { if (lastStep !== null) break; await sleep(100); continue; }
@@ -821,6 +822,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
       // the summary's frames: from the flow's first frame until the summary has moved on
       if (lastStep === 'summary' && framesOpen) { framesOpen = false; res.frames = frameStats(await pg.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; })); }
       lastStep = step;
+      stepAt = Date.now();
       if (step === 'summary') summaryAt = Date.now();
       if (step === 'summary' && skipOn === 'summary') {
         await sleep(200); // some of it has played: the cards are still on their way in (they start ~0.1 s in since the Codex round-5 pacing)
@@ -831,7 +833,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
         await sleep(120);
         const cards = await pg.evaluate(() => [...(document.querySelector('[data-testid="win-summary-cards"]')?.children || [])].map((c) => `${getComputedStyle(c).opacity}|${c.textContent}`));
         const still = (await pg.getAttribute('[data-testid="fitty-victory"]', 'data-step').catch(() => null)) === 'summary';
-        // it moves on by itself shortly after, with no button
+        // since 2026-12-16 it must NOT move on by itself: watched for 2 s after the tap, movedMs stays null
         let movedMs = null;
         for (let i = 0; i < 40 && movedMs === null; i += 1) {
           await sleep(50);
@@ -862,6 +864,9 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
     }
     // while the summary's cards cascade the page is left alone (the cascade is timed per frame)
     if (!eager && step === 'summary' && Date.now() - summaryAt < 1500) { await sleep(150); continue; }
+    // since 2026-12-16 these screens wait for their button: the patient run reads each for 2 s before pressing,
+    // as a reader would (and as long as they used to play by themselves), so its motion can be sampled
+    if (!eager && (step === 'summary' || step === 'catStreak' || step === 'badge') && Date.now() - stepAt < 2000) { await sleep(100); continue; }
     const c = await cta();
     if (step === 'quest') {
       res.meter.push({ at: 'fly', m: await meterValue(pg) });
@@ -874,8 +879,9 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
       if (frames) res.frames = { ...(res.frames || {}), chest: frameStats(await pg.evaluate(() => { const d = window.__ft || []; window.__ft = null; return d; })) };
       res.meter.push({ at: 'landed', m: await meterValue(pg) });
     }
-    // a button is up: the flow waits for the user here (the jump's own button is optional, it plays through)
-    if (c.usable && step !== 'clip' && (eager || c.kind === 'ready')) {
+    // a button is up: the flow waits for the user here. Since 2026-12-16 (owner: "the user must click then go")
+    // every screen waits for its own button, the jump's included; only a later win's quick jump plays through.
+    if (c.usable && (eager || c.kind === 'ready')) {
       if (eager) { const mv = await meterValue(pg); if (mv) res.meter.push({ at: 'before', m: mv }); }
       res.tapped.push(`${step} "${c.text}"`); await pg.mouse.click(c.x, c.y);
       if (!eager) { await sleep(700); continue; }
@@ -903,7 +909,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
   res.cta = Object.fromEntries((await pg.evaluate(() => window.__ctaLog)).filter((e) => e.step.startsWith(`${kind}:`)).map((e) => [e.step.split(':')[1], e]));
   res.clear = (await pg.evaluate(() => window.__clear))[`${kind}:quest`] ?? null;
   // every button press of the run, and how long the screen it was on stayed up after it
-  res.presses = await pg.evaluate((n) => window.__taps.slice(n).filter((x) => x.on !== 'background').map((x) => ({ step: x.step, t: x.t, leftMs: Math.round((window.__stepLog.find((e) => e.t > x.t)?.t ?? NaN) - x.t) })), tapsFrom);
+  res.presses = await pg.evaluate((n) => window.__taps.slice(n).filter((x) => x.on !== 'background').map((x) => ({ step: x.step, t: x.t, leftMs: Math.round((window.__stepLog.find((e) => e.t > x.t - 100 && e.step !== x.step)?.t ?? NaN) - x.t) })), tapsFrom);
   res.samples = await pg.evaluate((k) => window.__samples[k] || {}, kind);
   for (const f of res.samples.flames ?? []) for (const c of f.colors.map(toHex).filter(Boolean)) { flameSamples.push(c); flameFrom.set(c, f.sel); }
   if (res.samples.badge) {
@@ -941,23 +947,20 @@ const reportFlow = (r, label) => {
   const flow = r.seen.filter((s) => s !== 'clip');
   check(`${label}: beats 1-4 run in order (summary > category streak > badge > quest chest)`, flow.join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > ') || 'nothing');
   // the taps
-  check(`${label}: ONE tap finishes the flow: the final CONTINUE, after the chest has paid`, r.taps === 1 && r.tapped.length === 1 && /^quest "continue"$/i.test(r.tapped[0]), `${r.taps} tap(s): ${r.tapped.join(' ; ') || 'none'}`);
-  const auto = ['summary', 'catStreak', 'badge'];
-  // REPLACES "summary, streak and badge ... (no button on them)" (Codex r8: a button by ~1.8 s on every
-  // screen). What still holds: they all move on by themselves, untapped; the streak (~1.1 s) and the
-  // medal (~1.4 s) are over before a button would be due and show none; the summary shows none as it
-  // starts. What is new: the summary and the chest each have a usable button 1.4-2.0 s in.
-  const hidden = [r.samples.ctaSummary, r.samples.ctaStreak, r.samples.badge?.cta];
-  check(`${label}: summary, streak and badge play and move on by themselves, untapped; no button as the summary starts, none on the short streak and medal beats`, hidden.every((c) => c && c.hidden) && auto.every((b) => beatMs(r, b) !== null) && r.cta.catStreak?.at === null && r.cta.badge?.at === null,
-    `buttons hidden: ${hidden.map((c) => (c ? c.hidden : 'not sampled')).join(', ')}; streak button ${r.cta.catStreak?.at ?? 'none'}, medal button ${r.cta.badge?.at ?? 'none'}`);
-  if (r.skip?.step === 'summary') skip(`${label}: the summary has a usable button 1.4-2.0 s in`, 'this run hurried the summary on purpose (it left before its button was due)');
-  else check(`${label}: the summary has a usable button 1.4-2.0 s in, while Fitty is still playing (optional: the beat moves on by itself)`, inCtaWindow(r.cta.summary?.at) && r.cta.summary?.kind === 'optional' && beatMs(r, 'summary') > r.cta.summary.at + 300, `button ${r.cta.summary?.at} ms (${r.cta.summary?.kind}), beat ${beatMs(r, 'summary')} ms`);
+  // Owner, 2026-12-16 ("a button down there ... like Duolingo"; "it not automatically go, the user must click
+  // then go"): REPLACES "ONE tap finishes the flow" and "summary, streak and badge move on by themselves".
+  // Every screen waits for its own button: one press per screen, in order, and no screen ever left without one.
+  const pressed = r.tapped.map((x) => x.split(' ')[0]).filter((s) => s !== 'clip');
+  check(`${label}: every screen waits for its own button: one press each on the summary, streak, badge and chest`, pressed.join(' > ') === 'summary > catStreak > badge > quest' && r.taps === r.tapped.length, `${r.taps} tap(s): ${r.tapped.join(' ; ') || 'none'}`);
+  const onOwn = r.beats.filter((b, i) => b.step !== 'clip' && b.ms !== null && i < r.beats.length - 1 && !r.presses.some((p) => p.step.endsWith(`:${b.step}`)));
+  check(`${label}: no screen moves on by itself: each one left only after its press (within 1.5 s of it)`, onOwn.length === 0 && r.presses.every((p) => p.leftMs <= 1500), `left untapped: ${onOwn.map((b) => b.step).join(', ') || 'none'}; ${r.presses.map((p) => `${p.step} ${p.leftMs} ms`).join(', ')}`);
+  if (r.skip?.step === 'summary') skip(`${label}: the summary has a usable button 1.4-2.0 s in`, 'this run hurried the summary on purpose (its button was unlocked by the tap)');
+  else check(`${label}: the summary has a usable button 1.4-2.0 s in, while Fitty is still playing, and it is the one the screen waits on`, inCtaWindow(r.cta.summary?.at) && r.cta.summary?.kind === 'ready', `button ${r.cta.summary?.at} ms (${r.cta.summary?.kind}), beat ${beatMs(r, 'summary')} ms`);
   if (r.skip?.step === 'quest') check(`${label}: the hurried chest has a usable button within 2.0 s`, r.cta.quest?.at !== null && r.cta.quest?.at <= CTA_WINDOW[1], `button ${r.cta.quest?.at} ms (${r.cta.quest?.kind})`);
   else check(`${label}: the quest chest has a usable CONTINUE 1.4-2.0 s in, while it is still paying ("early"); it is the one the chest waits on only once every ball has landed`, inCtaWindow(r.cta.quest?.at) && r.cta.quest?.kind === 'early' && r.cta.quest?.readyAt > r.cta.quest.at, `button ${r.cta.quest?.at} ms (${r.cta.quest?.kind}), ready ${r.cta.quest?.readyAt} ms`);
   // Review 2026-12-13 (Codex r6): no multi-second unchanged hold. Each beat has its own window:
   // Fitty 1.5-2.0 s (plus the rig's start), the streak ignition 0.8-1.2 s, the medal 1.2-1.5 s.
-  const slow = auto.filter((b) => r.skip?.step !== b && !inBeatWindow(b, beatMs(r, b)));
-  check(`${label}: each self-playing beat plays through and moves on inside its window (summary 2.6-4.7 s: the hero pose and the wink are never cut; streak 0.8-1.5 s, medal 1.2-1.9 s)`, slow.length === 0, r.beats.map((b) => `${b.step} ${b.ms === null ? '-' : (b.ms / 1000).toFixed(1)} s`).join(', '));
+  // (the self-playing beat windows were retired on 2026-12-16: a screen now lasts until it is pressed)
   check(`${label}: the streak flame keeps flickering after it has caught (its transform moves between two samples)`, Array.isArray(r.samples.flicker) && r.samples.flicker.length === 2 && r.samples.flicker[0] !== r.samples.flicker[1], JSON.stringify(r.samples.flicker));
   // stagger
   const at = r.cats?.at ?? [];
@@ -1005,11 +1008,14 @@ section('Mission 1: workout 1/1');
 await page.evaluate(() => window.__do.workout());
 const w = await runFlow('workout', { skipOn: 'summary', frames: true });
 reportFlow(w, 'workout');
+// owner 2026-12-16: the day's first win plays the full video, which now waits for its CONTINUE (a later win's quick jump still plays through)
+check('the first win\'s full video waits for its own CONTINUE (pressed on the video, then the summary)', /^clip /.test(w.tapped[0] ?? '') && (beatMs(w, 'clip') ?? 0) >= 1400, `${w.tapped[0] ?? 'no press'}; video up ${beatMs(w, 'clip')} ms`);
 check('tap-anywhere-to-hurry (summary): the background tap hit the stage, not a button', !!w.skip?.pt, JSON.stringify(w.skip?.pt));
 // Since the Codex round-5 pacing the summary is a ~1.9 s beat whose cards land with Fitty: a tap
 // there settles what is left (checked here) and the real goal is the beat's own length (below).
 check('tap-anywhere-to-hurry (summary): after the tap the cards are at their settled state', !!w.skip?.settled, `before ${JSON.stringify(w.skip?.before)}`);
-check('tap-anywhere-to-hurry (summary): the beat then moves on by itself within 1 s, its settled pose seen first (>= 300 ms)', w.skip?.movedMs >= 300 && w.skip?.movedMs <= 1000, `${w.skip?.movedMs} ms after the tap`);
+// REPLACES "the beat then moves on by itself within 1 s" (owner 2026-12-16: only the button moves on)
+check('tap-anywhere-to-hurry (summary): the settled screen then WAITS for its button (still up 2 s after the tap)', !!w.skip && w.skip.movedMs === null, `${w.skip?.movedMs ?? 'stayed'}${w.skip?.movedMs != null ? ' ms after the tap it left by itself' : ''}`);
 check('Screen 5: back on Home after mission 1 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
 check('Screen 5: Home shows the workout done crest', await page.evaluate(() => document.querySelectorAll('[data-testid="rw-home"] [data-testid="mission-badge"]').length >= 1));
 
@@ -1045,7 +1051,8 @@ reportFlow(s, 'steps');
 // REPLACES "the summary beat, untapped, moves on within 2.2 s" (Codex r8 reversed that budget: the 1.7 s
 // beat cut Fitty's pump and wink). Untapped it now holds his hero pose and wink (2.6-4.7 s in all, its three counts taking turns); the button
 // that is up by 2.0 s is how a user who will not wait moves on, and a background tap still hurries it.
-check('the summary beat, untapped, never cuts the hero pose or the wink (2.6-4.7 s), and its button was up by 2.0 s; hurried by a tap it is far shorter', inBeatWindow('summary', beatMs(s, 'summary')) && s.cta.summary?.at <= CTA_WINDOW[1] && beatMs(w, 'summary') < beatMs(s, 'summary') - 800, `hurried ${beatMs(w, 'summary')} ms, untapped ${beatMs(s, 'summary')} ms, button ${s.cta.summary?.at} ms`);
+// REPLACES the untapped summary window (2.6-4.7 s): since 2026-12-16 the summary lasts until it is pressed
+check('the summary\'s button was up by 2.0 s, and the summary lasted until that press', s.cta.summary?.at <= CTA_WINDOW[1] && beatMs(s, 'summary') >= s.cta.summary?.at, `button ${s.cta.summary?.at} ms, summary ${beatMs(s, 'summary')} ms`);
 check('...and the chest hurry is real: untapped, CONTINUE comes at least 0.8 s later', s.questMs - (m.questMs ?? 0) >= 800, `hurried ${m.questMs} ms, untapped ${s.questMs} ms`);
 check('frame timing, steps summary: p95 <= 16.7 ms', s.frames?.p95 <= 16.7, JSON.stringify(s.frames));
 check('frame timing, workout summary: p95 <= 16.7 ms', w.frames?.p95 <= 16.7, JSON.stringify(w.frames));
@@ -1081,8 +1088,13 @@ if (await page.$('[data-testid="grand-finale"]')) {
   const g1btn = (await page.evaluate(() => window.__ctaLog)).find((e) => e.step === 'G:lockup');
   void g1cta;
   check('G1: the lockup plays by itself: no button in its first 1.4 s (its button comes 1.4-2.0 s in: see the eager Grand Finale below)', !!g1btn && (g1btn.at === null || g1btn.at >= CTA_WINDOW[0]), JSON.stringify(g1btn));
+  // REPLACES "tap-anywhere-to-hurry moves it into the Grand Chest" (owner 2026-12-16: only the button moves on)
+  await sleep(3500); // longer than the lockup's old 3.2 s self-play
+  const g1stays = await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null);
+  check('G1: a tap anywhere only settles the lockup; it still waits for its button 4.8 s in (it used to leave by itself at 3.2 s)', g1stays === 'lockup', `${g1stays} ${Date.now() - g1at} ms in`);
+  await clickCta(true);
   const g1moved = await page.waitForSelector('[data-testid="grand-finale"][data-step="chest"]', { timeout: 8000 }).then(() => Date.now() - g1at, () => null);
-  check('G1: tap-anywhere-to-hurry moves it into the Grand Chest, with no button pressed (before its own 3.2 s are up)', g1moved !== null && g1moved < 2700, `${g1moved} ms`);
+  check('G1: its CONTINUE moves it into the Grand Chest', g1moved !== null, `${g1moved} ms`);
   // G2
   await page.waitForSelector('[data-testid="grand-finale"][data-step="chest"]', { timeout: 6000 }).catch(() => {});
   grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
@@ -1155,21 +1167,16 @@ if (await page.$('[data-testid="grand-finale"]')) {
   check('G3: "2x XP BOOST ACTIVATED!" with 30 minutes of double XP', /2x XP BOOST ACTIVATED!/.test(g3) && /30/.test(g3), g3.slice(0, 120));
   const boostColors = await colorsIn(page, '[data-testid="grand-boost"]');
   check('G3: the boost bottle is lime/gold, no purple', !boostColors.some((c) => classOf(c) === 'violet'), [...new Set(boostColors)].slice(0, 8).join(' '));
-  const g3cta = await ctaState(true);
-  void g3cta;
-  // G4
-  const g3log = () => page.evaluate(() => window.__stepLog.filter((e) => e.step === 'G:boost' || e.step === 'G:league'));
-  await page.waitForSelector('[data-testid="grand-finale"][data-step="league"]', { timeout: 8000 }).catch(() => {});
-  const g3beat = await g3log();
-  const boostMs = g3beat.length === 2 ? Math.round(g3beat[1].t - g3beat[0].t) : null;
-  // REPLACES "holds 2-4 s" (Codex r8: a post-reveal hold of 0.9-1.2 s). Its three lines are in by 1.0 s;
-  // it then stays 0.9-1.6 s on them, so the whole beat is 1.9-2.6 s.
-  const boostWin = (ms) => ms !== null && ms >= 1900 && ms <= 2600;
-  check('G3: ...its lines are in by 1.0 s, it holds 0.9-1.6 s on them (1.9-2.6 s in all), then moves on to the league by itself', boostWin(boostMs), `${boostMs} ms`);
-  check('CONTROL: the old boost beat (2.8 s: a 1.8 s hold) fails the same window', !boostWin(2800) && !boostWin(null));
+  // G4. REPLACES "the boost holds 1.9-2.6 s, then moves on to the league by itself" (owner 2026-12-16):
+  // it waits for its CONTINUE. Watched 4 s (longer than its old 2.6 s), then pressed.
+  await sleep(4000);
+  const g3stays = await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null);
+  check('G3: the boost waits for its button (still up 4 s in; it used to leave by itself at 2.6 s)', g3stays === 'boost', String(g3stays));
   // REPLACES "G3: no button" (Codex r8): none while its lines come in (0.8 s), then one within 2.0 s
   const g3btn = (await page.evaluate(() => window.__ctaLog)).find((e) => e.step === 'G:boost');
-  check('G3: the boost plays by itself: no button while its lines come in (0.8 s), a usable one within 2.0 s (optional)', !!g3btn && g3btn.at >= 800 && g3btn.at <= CTA_WINDOW[1] && g3btn.kind === 'optional', JSON.stringify(g3btn));
+  check('G3: no button while its lines come in (0.8 s), a usable one within 2.0 s, the one the screen waits on', !!g3btn && g3btn.at >= 800 && g3btn.at <= CTA_WINDOW[1] && g3btn.kind === 'ready', JSON.stringify(g3btn));
+  await clickCta(true);
+  await page.waitForSelector('[data-testid="grand-finale"][data-step="league"]', { timeout: 8000 }).catch(() => {});
   grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
   const myRow = () => page.evaluate(() => {
     const you = [...document.querySelectorAll('[data-testid="grand-league"] span')].find((e) => e.children.length === 0 && (e.textContent || '').trim() === 'You');
@@ -1239,7 +1246,8 @@ if (await page.$('[data-testid="grand-finale"]')) {
   }));
   check('G1-G4 ran in order', grand.seen.join(' > ') === 'lockup > chest > boost > league', grand.seen.join(' > '));
   const gTaps = (await page.evaluate((n) => window.__taps.slice(n), tapsG)).filter((x) => x.on !== 'background');
-  check('the whole Grand Finale takes TWO taps: CLAIM REWARDS, then CONTINUE', gTaps.length === 2 && gTaps.every((x) => x.on === 'grand-cta') && gTaps[0].step === 'G:chest' && gTaps[1].step === 'G:league', gTaps.map((x) => `${x.step} ${x.on}`).join(' ; '));
+  // REPLACES "TWO taps" (owner 2026-12-16: every screen waits for its button)
+  check('the Grand Finale takes one button press per screen: lockup CONTINUE, CLAIM REWARDS, boost CONTINUE, league CONTINUE', gTaps.length === 4 && gTaps.every((x) => x.on === 'grand-cta') && gTaps.map((x) => x.step).join() === 'G:lockup,G:chest,G:boost,G:league', gTaps.map((x) => `${x.step} ${x.on}`).join(' ; '));
   check('G5: back on the Perfect Day Home', (await stepNow()) === 'home', await stepNow());
   check(`G5: footer banner reads exactly "${BANNER}"`, g5.banner === BANNER, g5.banner ?? 'none');
   check('G5: all three missions show their done crest', g5.crests >= 3, `${g5.crests}`);
@@ -1277,9 +1285,10 @@ for (const n of RIVS) {
   const hits = drawnPlayed.filter((x) => x.name === n);
   check(`${n}: the drawn art plays on screen`, hits.length > 0 && hits.every((x) => x.layers > 0), `${hits.length} mount(s), ${hits[0]?.layers ?? 0} leaves`);
 }
-check('the only Rive canvas shown is the rig (fitty_rig, no splash file)', rivePlayed.length > 0 && rivePlayed.every((x) => x.name === 'fitty_rig'), `${rivePlayed.length} Rive mount(s): ${[...new Set(rivePlayed.map((x) => x.name))].join(' ')}`);
-check('the only .riv file downloaded is fitty_rig.riv', responses.some((r) => /\/animations\/fitty_rig\.riv/.test(r.url) && r.status < 400) && !responses.some((r) => /\/animations\/(?!fitty_rig\.)[a-z_]+\.riv/.test(r.url)), responses.filter((r) => /\.riv|rive\.wasm/.test(r.url)).map((r) => r.url.split('/').pop()).join(' ') || 'none');
-check('Fitty on the summary is the bendable rig (fitty_rig.riv, not the drawn fallback)', [w, m, s].every((r) => r.fitty === 'rive'), [w, m, s].map((r) => `${r.kind}:${r.fitty}`).join(' '));
+// since 6c41d34 (owner 2026-12-16: "only use the new one in the celebration") the celebrations load the new rig, fitty_live.riv
+check('the only Rive canvas shown is the new rig (fitty_live, no splash file)', rivePlayed.length > 0 && rivePlayed.every((x) => x.name === 'fitty_live'), `${rivePlayed.length} Rive mount(s): ${[...new Set(rivePlayed.map((x) => x.name))].join(' ')}`);
+check('the only .riv file downloaded is fitty_live.riv', responses.some((r) => /\/animations\/fitty_live\.riv/.test(r.url) && r.status < 400) && !responses.some((r) => /\/animations\/(?!fitty_live\.)[a-z_]+\.riv/.test(r.url)), responses.filter((r) => /\.riv|rive\.wasm/.test(r.url)).map((r) => r.url.split('/').pop()).join(' ') || 'none');
+check('Fitty on the summary is the bendable rig (fitty_live.riv, not the drawn fallback)', [w, m, s].every((r) => r.fitty === 'rive'), [w, m, s].map((r) => `${r.kind}:${r.fitty}`).join(' '));
 check('the badge screens ran on the drawn crest', [w, m, s].every((r) => r.badge?.art === 'rive' && r.badge?.kind === 'drawn'), [w, m, s].map((r) => `${r.kind}:${r.badge?.kind}`).join(' '));
 check('the Grand Chest ran on the drawn chest', grand.art === 'rive' && grand.kind === 'drawn', `${grand.art}/${grand.kind}`);
 const rivErrors = consoleErrors.filter((e) => /rive|\.riv|wasm/i.test(e));
@@ -1340,8 +1349,10 @@ const soloRun = async (reduce, quest = {}, opts = {}) => {
 {
   const { r, claims, errs } = await soloRun(true);
   check('reduced motion: the same beats, in order, as still screens', r.seen.filter((x) => x !== 'clip').join(' > ') === 'summary > catStreak > badge > quest', r.seen.join(' > '));
-  check('reduced motion: still ONE tap (no extra taps for a still flow)', r.taps === 1 && /^quest "continue"$/i.test(r.tapped[0] ?? ''), `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
-  check('reduced motion: every still beat stays up long enough to read (>= 1.8 s)', ['summary', 'catStreak', 'badge'].every((b) => beatMs(r, b) >= 1800), r.beats.map((b) => `${b.step} ${b.ms}`).join(', '));
+  check('reduced motion: one press per screen, as in the animated flow (no extra taps for a still flow)', r.tapped.map((x) => x.split(' ')[0]).filter((s) => s !== 'clip').join(' > ') === 'summary > catStreak > badge > quest' && r.taps === r.tapped.length, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+  // REPLACES "every still beat stays up >= 1.8 s" (their self-timed hold): since 2026-12-16 a still screen stays until its press
+  const onOwnR = r.beats.filter((b, i) => b.step !== 'clip' && b.ms !== null && i < r.beats.length - 1 && !r.presses.some((p) => p.step.endsWith(`:${b.step}`)));
+  check('reduced motion: no still screen leaves on its own; each stays until its press', onOwnR.length === 0, `left untapped: ${onOwnR.map((b) => b.step).join(', ') || 'none'}; ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
   check('reduced motion: the quest chest was claimed once, and the flow closed', claims === 'workout' && r.closed, claims);
   check('reduced motion: zero page errors', errs.length === 0, errs[0]);
 }
@@ -1351,14 +1362,14 @@ const soloRun = async (reduce, quest = {}, opts = {}) => {
   const q = r.beats.findIndex((b) => b.step === 'quest');
   const before = r.beats.slice(0, q).reduce((a, b) => a + (b.ms ?? 0), 0);
   check('slow claim (4 s): the chest step only appears once the server has confirmed it', q > 0 && before >= 4000, `quest after ${before} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
-  check('slow claim (4 s): the badge holds for it, nothing closes, and it is still ONE tap', r.taps === 1 && /^quest /.test(r.tapped[0] ?? '') && r.closed && claims === 'workout', `${r.taps} tap(s): ${r.tapped.join(' ; ')} claims ${claims}`);
+  check('slow claim (4 s): nothing closes early, the chest still comes and is pressed last, claimed once', r.tapped.map((x) => x.split(' ')[0]).filter((s) => s !== 'clip').at(-1) === 'quest' && r.closed && claims === 'workout', `${r.taps} tap(s): ${r.tapped.join(' ; ')} claims ${claims}`);
   check('slow claim (4 s): zero page errors', errs.length === 0, errs[0]);
 }
 {
   // the claim fails: no chest and no Energy shown; the badge becomes the last beat, with its button
   const { r, claims, errs } = await soloRun(false, { fail: true });
   check('failed claim: no chest step and no claim recorded', !r.seen.includes('quest') && claims === '', `${r.seen.join(' > ')} claims "${claims}"`);
-  check('failed claim: the badge keeps its button and one tap closes the flow', r.taps === 1 && /^badge /.test(r.tapped[0] ?? '') && r.closed, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+  check('failed claim: the badge keeps its button, and its press closes the flow', r.tapped.map((x) => x.split(' ')[0]).filter((s) => s !== 'clip').join(' > ') === 'summary > catStreak > badge' && r.closed, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
   check('failed claim: zero page errors', errs.length === 0, errs[0]);
 }
 section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
@@ -1374,7 +1385,10 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   const seen = r.meter.filter((x) => x.at === 'pressed' && x.m).map((x) => x.m.value);
   check('eager: the first button of the flow can be pressed 1.4-2.0 s into the summary', inCtaWindow(first?.at), `${first?.at} ms (${first?.kind})`);
   check('eager: every pressed screen settles and leaves within 0.6 s of its press', r.presses.length >= 2 && slowLeave.length === 0, r.presses.map((p) => `${p.step} ${p.leftMs} ms`).join(', '));
-  check('eager: summary to the end of the chest in under 5 s (untapped it is about 8 s)', total > 0 && total < 5000, `${total} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
+  // REPLACES "summary to the end of the chest in under 5 s" (two of its screens used to play by themselves).
+  // Since 2026-12-16 each of the four screens has its own button, usable within 2.0 s: an eager user is through in under 9 s.
+  const eagerBtn = ['summary', 'catStreak', 'badge', 'quest'].map((st) => r.cta[st]?.at ?? null);
+  check('eager: every screen\'s button is usable within 2.0 s of it, so summary to the end of the chest takes under 9 s', eagerBtn.every((a) => a !== null && a <= CTA_WINDOW[1]) && total > 0 && total < 9000, `buttons ${eagerBtn.join(', ')} ms; ${total} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
   check('eager: CONTINUE pressed while the chest is paying: the meter shows the whole total at once (485 = 470 + 15, never a part of it) before the flow leaves', seen.length > 0 && seen.every((v) => v === 485), `${[...new Set(seen)].join(', ')} over ${seen.length} reads`);
   check('eager: the same beats in order, the quest chest claimed once, and the flow closed', r.seen.filter((x) => x !== 'clip').join(' > ') === 'summary > catStreak > badge > quest' && claims === 'workout' && r.closed, `${r.seen.join(' > ')} claims ${claims}`);
   check('eager: zero page errors', errs.length === 0, errs[0]);
@@ -1417,7 +1431,8 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   while (Date.now() - t0 < 30000) {
     const st = await gStep();
     if (st === null) { if (Date.now() - t0 > 2000 && !(await pg.$('[data-testid="grand-finale"]'))) break; await sleep(40); continue; }
-    if (st === 'chest' || st === 'league') {
+    // since 2026-12-16 the lockup and the boost wait for their buttons too: every screen is pressed
+    if (st === 'lockup' || st === 'chest' || st === 'boost' || st === 'league') {
       if (st === 'chest' && !meter0) meter0 = await meterValue(pg);
       const c = await gCta();
       if (c?.usable) {
@@ -1433,17 +1448,19 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   }
   await sleep(600);
   const log = Object.fromEntries((await pg.evaluate(() => window.__ctaLog)).filter((e) => e.step.startsWith('G:')).map((e) => [e.step.slice(2), e]));
-  const presses = await pg.evaluate((n) => window.__taps.slice(n).filter((x) => x.on !== 'background').map((x) => ({ step: x.step, leftMs: Math.round((window.__stepLog.find((e) => e.t > x.t)?.t ?? NaN) - x.t) })), tapsFrom);
+  const presses = await pg.evaluate((n) => window.__taps.slice(n).filter((x) => x.on !== 'background').map((x) => ({ step: x.step, leftMs: Math.round((window.__stepLog.find((e) => e.t > x.t - 100 && e.step !== x.step)?.t ?? NaN) - x.t) })), tapsFrom);
   const beats = await pg.evaluate(() => window.__stepLog.filter((e) => e.step.startsWith('G:') || e.step === 'home').map((e, i, a) => ({ step: e.step, ms: a[i + 1] ? Math.round(a[i + 1].t - e.t) : null })).filter((e) => e.step.startsWith('G:')));
   const claims = await pg.evaluate(() => (window.__claims || []).join(','));
   const home = await pg.evaluate(() => ({ step: window.__curStep(), banner: !!document.querySelector('[data-testid="perfect-trifecta"]') }));
   await c2.close();
-  check('eager Grand Finale: G1 lockup has a usable button 1.4-2.0 s in (optional: it still moves on by itself)', inCtaWindow(log.lockup?.at) && log.lockup?.kind === 'optional', `${log.lockup?.at} ms (${log.lockup?.kind})`);
+  // since 2026-12-16 (owner): the lockup and the boost wait for their buttons ('ready'), so four presses in all
+  const pressOn = (st) => presses.find((p) => p.step === `G:${st}`);
+  check('eager Grand Finale: G1 lockup has a usable button 1.4-2.0 s in, the one it waits on', inCtaWindow(log.lockup?.at) && log.lockup?.kind === 'ready', `${log.lockup?.at} ms (${log.lockup?.kind})`);
   check('eager Grand Finale: G2 CLAIM REWARDS can be pressed 1.4-2.0 s in, before the chest has opened by itself ("early")', inCtaWindow(log.chest?.at) && log.chest?.kind === 'early' && /ready|rattle|drop/.test(phaseAtPress ?? ''), `${log.chest?.at} ms (${log.chest?.kind}), chest phase at the press "${phaseAtPress}"`);
-  check('eager Grand Finale: pressed early, the chest opens, the meter takes the whole +100 and the screen leaves within 1 s', presses[0]?.step === 'G:chest' && presses[0].leftMs <= 1000 && !!meter0 && !!meterBoost && meterBoost.value - meter0.value === 100, `left ${presses[0]?.leftMs} ms, meter ${meter0?.value} -> ${meterBoost?.value}`);
-  check('eager Grand Finale: G3 boost has a usable button within 2.0 s (optional), and still moves on by itself', log.boost?.at !== null && log.boost?.at <= CTA_WINDOW[1] && log.boost?.kind === 'optional' && beats.find((b) => b.step === 'G:boost')?.ms >= 1900, `${log.boost?.at} ms (${log.boost?.kind}), beat ${beats.find((b) => b.step === 'G:boost')?.ms} ms`);
-  check('eager Grand Finale: G4 CONTINUE can be pressed 1.4-2.0 s in, while the rank beat plays ("early"), and the finale closes within 0.6 s of it', inCtaWindow(log.league?.at) && log.league?.kind === 'early' && presses[1]?.step === 'G:league' && presses[1].leftMs <= 600, `${log.league?.at} ms (${log.league?.kind}), left ${presses[1]?.leftMs} ms`);
-  check('eager Grand Finale: still TWO taps, every reward claimed once, and Home shows the Perfect Day', presses.length === 2 && claims === 'workout,meal,steps,trifecta' && home.step === 'home' && home.banner, `${presses.map((p) => p.step).join(' ; ')} claims ${claims} ${JSON.stringify(home)}`);
+  check('eager Grand Finale: pressed early, the chest opens, the meter takes the whole +100 and the screen leaves within 1 s', pressOn('chest')?.leftMs <= 1000 && !!meter0 && !!meterBoost && meterBoost.value - meter0.value === 100, `left ${pressOn('chest')?.leftMs} ms, meter ${meter0?.value} -> ${meterBoost?.value}`);
+  check('eager Grand Finale: G3 boost has a usable button within 2.0 s, the one it waits on, and leaves within 0.6 s of its press', log.boost?.at !== null && log.boost?.at <= CTA_WINDOW[1] && log.boost?.kind === 'ready' && pressOn('boost')?.leftMs <= 600, `${log.boost?.at} ms (${log.boost?.kind}), left ${pressOn('boost')?.leftMs} ms`);
+  check('eager Grand Finale: G4 CONTINUE can be pressed 1.4-2.0 s in, while the rank beat plays ("early"), and the finale closes within 0.6 s of it', inCtaWindow(log.league?.at) && log.league?.kind === 'early' && pressOn('league')?.leftMs <= 600, `${log.league?.at} ms (${log.league?.kind}), left ${pressOn('league')?.leftMs} ms`);
+  check('eager Grand Finale: one press per screen (4), every reward claimed once, and Home shows the Perfect Day', presses.map((p) => p.step).join() === 'G:lockup,G:chest,G:boost,G:league' && claims === 'workout,meal,steps,trifecta' && home.step === 'home' && home.banner, `${presses.map((p) => p.step).join(' ; ')} claims ${claims} ${JSON.stringify(home)}`);
   check('eager Grand Finale: zero page errors', errs.length === 0, errs[0]);
 }
 controlOn = 'r8';
@@ -1458,7 +1475,9 @@ controlOn = 'auto';
 vite.moduleGraph.invalidateAll();
 {
   const { r } = await soloRun(false);
-  check('CONTROL (self-playing beats switched off): the one-tap check FAILS, every beat needs its button again', [...controlHits].some((h) => h.startsWith('auto:')) && r.taps >= 4, `${r.taps} tap(s): ${r.tapped.join(' ; ')}`);
+  const pressedC = r.tapped.map((x) => x.split(' ')[0]).filter((s) => s !== 'clip');
+  const onOwnC = r.beats.filter((b, i) => b.step !== 'clip' && b.ms !== null && i < r.beats.length - 1 && !r.presses.some((p) => p.step.endsWith(`:${b.step}`)));
+  check('CONTROL (the old self-playing beats put back): the "every screen waits for its own button" check FAILS', [...controlHits].some((h) => h.startsWith('auto:')) && pressedC.join(' > ') !== 'summary > catStreak > badge > quest' && onOwnC.length > 0, `${r.taps} tap(s): ${r.tapped.join(' ; ')}; left untapped: ${onOwnC.map((b) => b.step).join(', ')}`);
 }
 controlOn = false;
 

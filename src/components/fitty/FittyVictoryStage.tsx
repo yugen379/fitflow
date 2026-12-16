@@ -826,10 +826,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // reads as the first beat and the mission stays one tap (a tap anywhere still skips it).
   // Since Codex r8 every one of them still gets its button CTA_AT_MS in (the quick jump is over
   // before that; the long, voiced first-win jump can be skipped with it), and the beats go on behind it.
-  const ctaHidden = (autoNow && !ctaDue) || (step === 'quest' && !flown && !ctaDue) || (step === 'clip' && !!cat && (quick || !ctaDue));
+  // The 2026-12-13 self-playing beats wait for their button now (owner 2026-12-16), and keep its clock: it comes in
+  // once the moment has landed (CTA_AT_MS; the routine streak ROUTINE_STREAK_CTA_MS), never on their first frame.
+  const timedBeat = !!cat && (step === 'summary' || step === 'catStreak' || step === 'badge');
+  const ctaHidden = ((autoNow || timedBeat) && !ctaDue) || (step === 'quest' && !flown && !ctaDue) || (step === 'clip' && !!cat && (quick || !ctaDue));
   // what the button is, for the proofs: 'optional' on a screen that moves on by itself anyway,
   // 'early' while the last screen is still paying, 'ready' on a screen that waits for the user
-  const ctaKind = ctaHidden ? 'hidden' : autoNow || (step === 'clip' && !!cat) ? 'optional' : step === 'quest' && !flown ? 'early' : 'ready';
+  const ctaKind = ctaHidden ? 'hidden' : autoNow ? 'optional' : step === 'quest' && !flown ? 'early' : 'ready';
   // the beats of this flow, for the progress ticks (the jump is not one of them)
   const beats: Step[] = cat ? steps.filter((s) => s !== 'clip') : [];
   const beatAt = beats.indexOf(step);
