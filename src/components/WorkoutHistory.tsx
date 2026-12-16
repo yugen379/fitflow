@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Dumbbell, Zap, Bike, Waves, Activity, Clock, Flame, ChevronDown, Trash2 } from 'lucide-react';
 import { collection, query, where, orderBy, limit, onSnapshot, deleteDoc, doc } from 'firebase/firestore';
@@ -9,12 +9,15 @@ import { useUnits } from '../hooks/useUnits';
 import { getLanguage, t, tDyn } from '../i18n/i18n';
 import { cn } from '../lib/utils';
 import { formatDistance, formatDuration, formatPace, formatSpeed, routeToSvgPoints, type UnitSystem } from '../lib/gpsMath';
+import { RouteMap as RouteMapView } from './gps/RouteMap';
 
 const joinVU = (v: { value: string; unit: string }) => `${v.value} ${v.unit}`;
 
 /** A saved walk / run / ride: the route as recorded, with distance, time, pace and climb. */
 const RouteMap: React.FC<{ w: WorkoutEntry; system: UnitSystem }> = ({ w, system }) => {
   const pts = routeToSvgPoints(w.route || [], 320, 180);
+  // Stable identity, so the street map does not re-fit on every parent render.
+  const mapPoints = useMemo(() => (w.route || []).map((p) => ({ lat: p.lat, lng: p.lng, t: 0 })), [w.route]);
   if (!pts) return null;
   const xy = pts.split(' ');
   const [fx, fy] = xy[0].split(',');
@@ -24,11 +27,18 @@ const RouteMap: React.FC<{ w: WorkoutEntry; system: UnitSystem }> = ({ w, system
   const pace = ride ? formatSpeed(secs > 0 ? (km * 1000) / secs : 0, system) : formatPace(km > 0 ? secs / km : 0, system);
   return (
     <div className="pt-2 space-y-2" data-testid="history-route">
-      <svg viewBox="0 0 320 180" className="w-full h-auto rounded-xl bg-white/[0.02]" role="img" aria-label={t('Your route')}>
-        <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="text-accent" />
-        <circle cx={fx} cy={fy} r={5} className="fill-white" />
-        <circle cx={lx} cy={ly} r={6} className="fill-accent" />
-      </svg>
+      <RouteMapView
+        points={mapPoints}
+        mode="summary"
+        heightPx={220}
+        fallback={(
+          <svg viewBox="0 0 320 180" className="w-full h-auto rounded-xl bg-white/[0.02]" role="img" aria-label={t('Your route')}>
+            <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="text-accent" />
+            <circle cx={fx} cy={fy} r={5} className="fill-white" />
+            <circle cx={lx} cy={ly} r={6} className="fill-accent" />
+          </svg>
+        )}
+      />
       <div className="grid grid-cols-4 gap-2 text-center num">
         <div><p className="text-sm font-semibold text-white">{joinVU(formatDistance(km * 1000, system))}</p><p className="text-[10px] text-text-dim">{t('Distance')}</p></div>
         <div><p className="text-sm font-semibold text-white">{formatDuration(secs)}</p><p className="text-[10px] text-text-dim">{t('Moving time')}</p></div>

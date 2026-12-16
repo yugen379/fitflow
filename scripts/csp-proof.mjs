@@ -170,6 +170,40 @@ if (CONTROL && signed !== true) {
   const fontsOn = await page.evaluate(() => document.getElementById('ff-fonts')?.media).catch(() => null);
   if (CONTROL) check('control: with the script hash removed the fonts are never switched on', fontsOn !== 'all', String(fontsOn));
   else check('the web fonts stylesheet is switched on (media=all)', fontsOn === 'all', String(fontsOn));
+
+  // The GPS street map (flag ?map=street, off by default): style JSON, vector
+  // tiles and glyphs from tiles.openfreemap.org, MapLibre's worker from 'self'.
+  // It only loads while recording, so record a real loop (fixtures/kl-loop.json).
+  if (!CONTROL) {
+    const loop = JSON.parse(readFileSync(new URL('./fixtures/kl-loop.json', import.meta.url), 'utf8')).lngLat;
+    await page.addInitScript((pts) => {
+      const t0 = Date.now() - pts.length * 6000;
+      const fake = {
+        getCurrentPosition: (ok) => ok({ coords: { latitude: pts[0][1], longitude: pts[0][0], accuracy: 5 }, timestamp: t0 }),
+        watchPosition: (ok) => {
+          let i = 0;
+          const id = setInterval(() => {
+            if (i >= pts.length) { clearInterval(id); return; }
+            ok({ coords: { latitude: pts[i][1], longitude: pts[i][0], accuracy: 5, altitude: null, speed: null }, timestamp: t0 + i * 6000 });
+            i++;
+          }, 15);
+          return id;
+        },
+        clearWatch: (id) => clearInterval(id),
+      };
+      Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+    }, loop);
+    const tiles = [];
+    page.on('response', (r) => { if (r.url().startsWith('https://tiles.openfreemap.org/') && r.url().endsWith('.pbf')) tiles.push(r.status()); });
+    await page.goto(BASE + '/track-activity?map=street', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+    await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15000 }).catch(() => {});
+    const drawn = await page.waitForSelector('[data-testid="street-map"][data-map-idle="1"]', { timeout: 40000 }).then(() => true, () => false);
+    await page.waitForTimeout(1000);
+    await collect('/track-activity map');
+    check('the GPS street map draws under the policy (vector tiles HTTP 200)', drawn && tiles.length > 0 && tiles.every((s) => s === 200),
+      `idle ${drawn}, ${tiles.length} tiles, statuses ${[...new Set(tiles)]}`);
+    await page.goto(BASE + '/track-activity?map=basic', { waitUntil: 'load', timeout: 45000 }).catch(() => {}); // flag back off
+  }
 }
 
 await browser.close();

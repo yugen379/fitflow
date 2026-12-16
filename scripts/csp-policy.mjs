@@ -65,6 +65,7 @@ export const directives = ({ scriptHashes = inlineScriptHashes(), reportUri = nu
     'https://accounts.google.com', 'https://www.google.com', 'https://www.gstatic.com', 'https://www.recaptcha.net',
     'https://api.nal.usda.gov', 'https://world.openfoodfacts.org',
     'https://api.dicebear.com',
+    'https://tiles.openfreemap.org',            // GPS street map: style JSON, vector tiles, glyphs (src/lib/streetMapStyle.ts)
     'https://*.sentry.io', 'https://us.i.posthog.com', 'https://us-assets.i.posthog.com'],
   // Firebase's sign-in helper, Google's sign-in, reCAPTCHA, exercise videos.
   'frame-src': ["'self'", `https://${PROJECT}.firebaseapp.com`, `https://${PROJECT}.web.app`,

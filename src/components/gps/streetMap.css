@@ -1,0 +1,16 @@
+/* MapLibre's attribution, in FitFlow's dark tokens. It must stay visible
+   (OpenFreeMap / OpenMapTiles / OpenStreetMap licences), just not as a white pill. */
+.ff-street-map .maplibregl-ctrl-attrib {
+  background: rgba(10, 13, 12, 0.72);
+  color: #8b95a8;
+  font-size: 10px;
+  line-height: 14px;
+  padding: 2px 6px;
+  border-radius: 6px 0 0 0;
+}
+.ff-street-map .maplibregl-ctrl-attrib a {
+  color: #8b95a8;
+}
+.ff-street-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl {
+  margin: 0;
+}
