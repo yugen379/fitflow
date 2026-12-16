@@ -6,17 +6,22 @@
 //                                                  (colour divided back out of the mask, so edges carry no black fringe)
 const sharp = require(process.env.SHARP || 'sharp');
 const fs = require('fs');
-const W = 400, H = 520, OX = 200, OY = 15;
-const LEG = { 1: [252, 503, 0.8029, 0.0286], 2: [105, 459, 0.5154, 0.0314], 3: [112, 419, 0.5209, 0.0344], 4: [116, 394, 0.514, 0.0365] };
+// v2 (2026-12-16): the owner's ORIGINAL leg design, Gemini sheet leg_bend_sheet_v2_original_design.png cut by
+// leg_frames.cjs (PREFIX=leg_o): sizes and hip anchors from its output. Canvas 200x560, hip point at (100,40).
+const W = 200, H = 560, OX = 100, OY = 40;
+// LEGJSON (env): the JSON leg_frames.cjs printed; otherwise the 4-pose v2 sheet below
+const LEG = process.env.LEGJSON
+  ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(process.env.LEGJSON, 'utf8'))).filter(([k]) => k.endsWith('_l')).map(([k, v]) => [k.slice(1, -2), [v.w, v.h, v.originX, v.originY]]))
+  : { 1: [98, 507, 0.5, 0.0528], 2: [98, 462, 0.5034, 0.0581], 3: [101, 417, 0.45, 0.0643], 4: [117, 382, 0.38, 0.0702] };
 // the b1 origin was realigned in the rig by the leg's centre of mass (scene originX 0.7876 for b1_l, 0.4319/0.4526/0.4796 b2..b4)
-const ALIGN = { 1: 0.7876, 2: 0.4319, 3: 0.4526, 4: 0.4796 };
+const ALIGN = Object.fromEntries(Object.entries(LEG).map(([k, v]) => [k, v[2]]));
 const [cmd, work, outdir] = process.argv.slice(2);
 (async () => {
   if (cmd === 'prep') {
     fs.mkdirSync(work, { recursive: true });
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= Object.keys(LEG).length; i++) {
       const [w, h, , oy] = LEG[i];
-      const src = `${__dirname}/../art/leg_b${i}_l.webp`;
+      const src = `${__dirname}/../art/leg_o${i}_l.webp`;
       const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
       if (info.width !== w || info.height !== h) throw new Error(`b${i} size ${info.width}x${info.height}`);
       const left = Math.round(OX - ALIGN[i] * w), top = Math.round(OY - oy * h);

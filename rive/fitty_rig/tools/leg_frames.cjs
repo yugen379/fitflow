@@ -35,11 +35,13 @@ async function cut(img, flop) {
 }
 (async () => {
   const m = await sharp(src).metadata(); const res = {};
-  const cols = [[0, 760], [760, 1290], [1290, 1800], [1800, m.width]];   // one pose per column band
-  for (let k = 0; k < 4; k++) {
+  // one pose per column band; COLS="0,380,740,1100" (env) for another sheet, PREFIX names the output (default leg_b)
+  const edges = process.env.COLS ? process.env.COLS.split(',').map(Number).concat(m.width) : [0, 760, 1290, 1800, m.width];
+  const cols = edges.slice(0, -1).map((a, i) => [a, edges[i + 1]]), PREFIX = process.env.PREFIX || 'leg_b';
+  for (let k = 0; k < cols.length; k++) {
     const [a, b] = cols[k]; const part = await sharp(src).extract({ left: a, top: 0, width: b - a, height: m.height }).png().toBuffer();
     for (const [side, flop] of [['l', false], ['r', true]]) {
-      const c = await cut(part, flop); await sharp(c.buf).toFile(`art/leg_b${k + 1}_${side}.webp`);
+      const c = await cut(part, flop); await sharp(c.buf).toFile(`art/${PREFIX}${k + 1}_${side}.webp`);
       res[`b${k + 1}_${side}`] = { w: c.w, h: c.h, originX: c.originX, originY: c.originY };
     }
   }

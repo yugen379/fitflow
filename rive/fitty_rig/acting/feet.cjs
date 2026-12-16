@@ -21,6 +21,19 @@ const lines = all.filter(l => !DROP.test(l) && !l.startsWith('#base '));
 const CROUCH = 2.6;      // crouches go this much deeper than the hand-written keys
 const TUCK = { R: 0.5, L: 0.5 };   // feet rise by this share of the jump height (a little uneven on purpose)
 let keys = base.split(' ').slice(3).map(t => { const [f, v] = t.split(':'); const s = /[!^v]$/.test(v) ? v.slice(-1) : ''; const y = parseFloat(v); return { f: +f, y: y > 0 ? y * CROUCH : y, s }; });
+// VERSION D jumps like a person (owner 2026-12-16: "like when they squat and jump"): no held squat before a
+// take-off. Each jump starts from standing, dips in DIP frames and springs straight up out of the bottom.
+const DIP = 10;
+if ((process.env.MODE || '') === 'seq') {
+  for (let i = 0; i + 1 < keys.length; i++) {
+    if (!(keys[i].y > 0 && keys[i + 1].y < -15)) continue;
+    const fb = keys[i].f, fs = Math.max(16, fb - DIP);
+    let j = i - 1; while (j >= 0 && (keys[j].f > fs || keys[j].y > 2)) j--;   // the slow sink and any held crouch
+    keys.splice(j + 1, i - j - 1, { f: fs, y: 0, s: '' });
+    i = j + 2;
+  }
+  keys = keys.filter((k, j) => j === 0 || k.f > keys[j - 1].f);
+}
 // Every landing from a real jump gets a visible knee bend: the hips sink LAND px over 5 frames
 // after touch-down and rise back over the next ABSORB frames (small rebound hops in between are dropped).
 const LAND = 42, ABSORB = 24;
@@ -43,10 +56,16 @@ const shorten = (y, side) => (y > 0 ? y : TUCK[side] * -y);
 const sT = (y, sd) => 1 - (KT * Math.min(shorten(y, sd), BENT)) / THIGH[1];
 const sS = (y, sd) => 1 - (KS * Math.min(shorten(y, sd), BENT)) / SHIN[1];
 const track = (id, prop, fn) => `${id} ${prop} ` + keys.map(k => `${k.f}:${fn(k.y)}${k.s}`).join(' ');
-const yAt = f => { for (let i = 1; i < keys.length; i++) if (f <= keys[i].f) { const a = keys[i - 1], b = keys[i]; return a.y + (b.y - a.y) * (f - a.f) / (b.f - a.f); } return keys[keys.length - 1].y; };
+// D: the height is baked every frame from this eased curve and the legs read the same curve, so the feet
+// stay exactly on the floor (a key's mark shapes the segment after it: ^ snaps out, v falls, plain eases)
+const EASE = { '': t => t * t * (3 - 2 * t), '!': t => t * t * (3 - 2 * t), '^': t => 1 - (1 - t) ** 3, v: t => t * t };
+const yAt = f => { for (let i = 1; i < keys.length; i++) if (f <= keys[i].f) { const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f);
+  return a.y + (b.y - a.y) * (MODE === 'seq' ? EASE[a.s](t) : t); } return keys[keys.length - 1].y; };
 const ser = m => [...m].sort((p, q) => p[0] - q[0]).map(([f, v]) => `${f}:${v}`).join(' ');
 
-const out = ['#base ' + base.slice(6).replace(/^#base /, ''), track('1:2', 'y', y => fx(y, 2))];
+const out = ['#base ' + base.slice(6).replace(/^#base /, ''), MODE === 'seq'
+  ? '1:2 y ' + Array.from({ length: 241 }, (_, f) => `${f}:${fx(yAt(f), 2)}`).join(' ')
+  : track('1:2', 'y', y => fx(y, 2))];
 // VERSION C turn amount: 0 standing, 1 fully turned; follows the bend (closed so it does not flicker)
 const TURN = (() => {
   const R = 8, close = a0 => { const z = Array(R).fill(0), a = z.concat(a0, z);
@@ -90,12 +109,18 @@ for (const side of ['R', 'L']) {
     // fades in on top by the remaining fraction, so consecutive frames never jump. Straight..25% is the
     // first step at its own length (scaleY), so standing and the start of the dip are one picture.
     // The build hides the rig's own legs for D and shows step 0 at rest (scene defaults).
-    const K = 0.461, FULL = 232, P = [FULL - 459 * K, FULL - 419 * K, FULL - 394 * K], HH = [459, 419, 394];
-    const idxOf = x => x <= P[0] ? 0 : x <= P[1] ? 24 * (x - P[0]) / (P[1] - P[0]) : x <= P[2] ? 24 + 24 * (x - P[1]) / (P[2] - P[1]) : 48;
-    const hOf = i => i <= 24 ? HH[0] + (HH[1] - HH[0]) * i / 24 : HH[1] + (HH[2] - HH[1]) * (i - 24) / 24;
+    // KH: stored heights (px) of the key drawings, spread evenly over steps 0..48 (tools/leg_seq.cjs);
+    // the step shown is the one whose leg length at scale K matches the hip-to-sole length right now
+    const K = 0.461, FULL = 232, KH = (process.env.KH || '510,488,464,441,418,396,384').split(',').map(Number), SEG = 48 / (KH.length - 1);
+    const hOf = i => { const j = Math.min(KH.length - 2, Math.floor(i / SEG)); return KH[j] + (KH[j + 1] - KH[j]) * (i - j * SEG) / SEG; };
+    const idxOf = x => { const want = (FULL - x) / K; if (want >= KH[0]) return 0; if (want <= KH[KH.length - 1]) return 48;
+      let lo = 0, hi = 48; for (let n = 0; n < 30; n++) { const mid = (lo + hi) / 2; if (hOf(mid) > want) lo = mid; else hi = mid; } return (lo + hi) / 2; };
     const base = side === 'R' ? 200 : 300, op = Array.from({ length: 49 }, () => Array(241).fill(0)), sy = [];
+    // the leg follows the exact baked height: straight at take-off and touch-down, no closing filter
+    const raw = Array.from({ length: 241 }, (_, f) => shorten(yAt(f), side));
+    const SH = raw.map((v, f) => (raw[Math.max(0, f - 1)] + 2 * v + raw[Math.min(240, f + 1)]) / 4);
     for (let f = 0; f <= 240; f++) {
-      const x = TURN.sh[f], ix = idxOf(x), i = Math.min(47, Math.floor(ix)), fr = ix - i;
+      const x = SH[f], ix = idxOf(x), i = Math.min(47, Math.floor(ix)), fr = ix - i;
       if (ix >= 48) op[48][f] = 1; else { op[i][f] = 1; op[i + 1][f] = +fr.toFixed(3); }
       sy.push(Math.min(K * 1.12, Math.max(K * 0.9, (FULL - x) / hOf(ix))));
     }
