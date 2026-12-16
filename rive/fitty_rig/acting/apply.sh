@@ -10,6 +10,6 @@ $1=="E"{ m["eye"]="7:50 scaleY|7:60 scaleY|7:50 scaleX|7:60 scaleX"; m["lidt"]="
    n=split(m[$2],t,"|"); rest=substr($0,index($0,$3)); for(j=1;j<=n;j++) if(!(t[j] in ex)) print t[j],rest; next}
 {print}' acting/$r.k acting/$r.k > /tmp/$r.t
 awk '$1!="M"' /tmp/$r.t > /tmp/$r.x; awk '$1=="M"{sub(/^M /,""); print}' /tmp/$r.t | while read a b rest; do grep -q "^$a $b " /tmp/$r.x || echo "$a $b $rest" >> /tmp/$r.x; done; sort -s -k1,1 /tmp/$r.x -o /tmp/$r.x
-{ echo "        <LinearAnimation duration=\"240\" fps=\"60\" name=\"react-$r\" id=\"$id\">"; awk -f acting/keys2xml.awk /tmp/$r.x; echo "        </LinearAnimation>"; } > /tmp/$r.rml
+{ echo "        <LinearAnimation duration=\"${DUR:-300}\" fps=\"60\" name=\"react-$r\" id=\"$id\">"; awk -f acting/keys2xml.awk /tmp/$r.x; echo "        </LinearAnimation>"; } > /tmp/$r.rml
 s=$(grep -n "<LinearAnimation [^>]*name=\"react-$r\" id=\"$id\"" scene.rml | cut -d: -f1); e=$(awk -v s=$s 'NR>s && /<\/LinearAnimation>/{print NR; exit}' scene.rml)
 sed -i "${s},${e}d" scene.rml; sed -i "$((s-1))r /tmp/$r.rml" scene.rml; echo "react-$r applied"
