@@ -772,6 +772,99 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // ── Friend social: KUDOS and FRIEND QUESTS (2026-12-17) ──────────────────
+    // Built on the friend streak pair above, the app's one friend relation:
+    // two users are friends here when friendStreaks/<sorted uids joined by _>
+    // exists and is 'active'. Rules read that doc with exists()/get(), which
+    // is not limited by its read rule. Only these two match blocks and the two
+    // helpers below belong to this feature.
+    function socialPairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+    function isActiveFriendOf(other) {
+      let pairPath = /databases/$(database)/documents/friendStreaks/$(socialPairId(request.auth.uid, other));
+      return isSignedIn() && other is string && other != request.auth.uid &&
+             exists(pairPath) && get(pairPath).data.status == 'active';
+    }
+
+    // KUDOS on a friend's workout: one doc per giver, id = the giver's uid, so
+    // one kudos per user per workout (a second write is an update: refused).
+    // Undo = delete your own. The count is the number of docs, so no counter
+    // can be forged. The workout's owner reads who gave; friends of the owner
+    // read the count. The owner can never give themselves kudos.
+    match /workouts/{workoutId}/kudos/{giverUid} {
+      function kudosWorkoutOwner() {
+        return get(/databases/$(database)/documents/workouts/$(workoutId)).data.userId;
+      }
+      allow get, list: if isSignedIn() &&
+                       (kudosWorkoutOwner() == request.auth.uid || isActiveFriendOf(kudosWorkoutOwner()));
+      allow create: if isOwner(giverUid) &&
+                    exists(/databases/$(database)/documents/workouts/$(workoutId)) &&
+                    isActiveFriendOf(kudosWorkoutOwner()) &&
+                    incoming().keys().hasAll(['uid', 'at']) && incoming().keys().hasOnly(['uid', 'at']) &&
+                    incoming().uid == giverUid &&
+                    incoming().at == request.time;
+      allow update: if false;
+      allow delete: if isOwner(giverUid);
+    }
+
+    // FRIEND QUESTS: one shared weekly goal per friend pair per UTC week,
+    // id `<weekKey>_<pairId>` (functions/src/friendQuestCore.ts). Only the two
+    // members read it. Either member may start it this week; after that each
+    // member may change ONLY their own progress number (display only: the
+    // reward recounts real workouts on the server, functions/src/friendQuests.ts).
+    // `claimed` is server-written; no client may touch it. No deletes: a
+    // quest simply expires with its week. Bounds mirror friendQuestCore.ts.
+    function questGoalOk(metric, goal) {
+      return goal is int &&
+             ((metric == 'workouts' && goal >= 2 && goal <= 30) ||
+              (metric == 'minutes' && goal >= 30 && goal <= 1500));
+    }
+    function questProgressOk(metric, v) {
+      return v is int && v >= 0 && v <= (metric == 'workouts' ? 50 : 3000);
+    }
+    function isCurrentQuestWeek(weekKey) {
+      let monday = timestamp.date(int(weekKey[0:4]), int(weekKey[5:7]), int(weekKey[8:10]));
+      return monday.dayOfWeek() == 1 &&
+             request.time >= monday && request.time < monday + duration.value(7, 'd');
+    }
+    function questOtherMember(members) {
+      return members[0] == request.auth.uid ? members[1] : members[0];
+    }
+
+    match /friendQuests/{questId} {
+      allow get, list: if isSignedIn() && request.auth.uid in resource.data.members;
+      allow create: if isSignedIn() &&
+                    incoming().keys().hasAll(['members', 'pairId', 'weekKey', 'metric', 'goal', 'createdBy', 'createdAt', 'progress']) &&
+                    incoming().keys().hasOnly(['members', 'pairId', 'weekKey', 'metric', 'goal', 'createdBy', 'createdAt', 'progress', 'updatedAt']) &&
+                    incoming().members is list && incoming().members.size() == 2 &&
+                    incoming().members[0] is string && incoming().members[1] is string &&
+                    incoming().members[0] < incoming().members[1] &&
+                    request.auth.uid in incoming().members &&
+                    incoming().pairId == incoming().members[0] + '_' + incoming().members[1] &&
+                    incoming().weekKey is string && incoming().weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                    questId == incoming().weekKey + '_' + incoming().pairId &&
+                    isCurrentQuestWeek(incoming().weekKey) &&
+                    incoming().metric in ['workouts', 'minutes'] &&
+                    questGoalOk(incoming().metric, incoming().goal) &&
+                    incoming().createdBy == request.auth.uid &&
+                    incoming().createdAt == request.time &&
+                    (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+                    incoming().progress is map &&
+                    incoming().progress.keys().hasOnly([request.auth.uid]) &&
+                    questProgressOk(incoming().metric, incoming().progress.get(request.auth.uid, 0)) &&
+                    isActiveFriendOf(questOtherMember(incoming().members));
+      allow update: if isSignedIn() && request.auth.uid in existing().members &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'updatedAt']) &&
+                    incoming().progress is map &&
+                    incoming().progress.diff(existing().progress).affectedKeys().hasOnly([request.auth.uid]) &&
+                    questProgressOk(existing().metric, incoming().progress[request.auth.uid]) &&
+                    incoming().updatedAt == request.time &&
+                    isCurrentQuestWeek(existing().weekKey);
+      allow delete: if false;
+    }
+    // ── end friend social ────────────────────────────────────────────────────
+
     // Weekly AI Recaps — id format: <uid>_<weekId>, client reads, only server writes
     match /weekly_recaps/{docId} {
       allow read: if isSignedIn() && docId.matches('^' + request.auth.uid + '_.*$');

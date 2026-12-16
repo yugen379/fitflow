@@ -23,6 +23,8 @@
     "test:rules:security": "firebase emulators:exec --only firestore --project fitflow-rules-test \"node scripts/rules-security-test.mjs\"",
     "test:rules:squads": "firebase emulators:exec --only firestore --project fitflow-rules-test \"node scripts/rules-squads-test.mjs\"",
     "test:rules:leagues": "firebase emulators:exec --only firestore --project fitflow-rules-test \"node scripts/rules-leagues-test.mjs\"",
+    "test:rules:social": "firebase emulators:exec --only firestore --project fitflow-rules-test \"node scripts/rules-social-test.mjs\"",
+    "test:friendquest": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-fitflow \"tsx scripts/friendquest-server-test.mjs\"",
     "proof:squads": "tsx scripts/squad-proof.mjs",
     "proof:friendstreaks": "tsx scripts/friendstreaks-proof.mjs",
     "proof:leagues": "tsx scripts/leagues-proof.mjs",
@@ -98,7 +100,8 @@
     "proof:celebrate": "node scripts/celebrate-evidence.mjs",
     "proof:sharecard": "node scripts/sharecard-proof.mjs",
     "proof:totals": "node scripts/totals-proof.mjs",
-    "proof:grandprize": "node scripts/grandprize-proof.mjs"
+    "proof:grandprize": "node scripts/grandprize-proof.mjs",
+    "proof:socialquest": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/social-quest-proof.mjs\""
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "8.0.0",
