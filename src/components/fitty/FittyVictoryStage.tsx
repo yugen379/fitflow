@@ -35,7 +35,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
-import champVoice from '../../assets/fitty/voice/champ.mp3';
+import { warmVoice } from './voice/voicePlayer';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -174,7 +174,7 @@ export const warmVictoryMedia = (): void => {
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryPoster).catch(() => {});
   warmRigStills();
-  void fetch(champVoice).catch(() => {});
+  void warmVoice(['workout'], 'champ');
 };
 
 const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: string } => {

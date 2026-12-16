@@ -9,8 +9,8 @@ import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
 import { tierForStreak, tierRigFilterSteps } from './fittyTier';
 import { CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
-import { say, sfx } from './winSfx';
-import champVoice from '../../assets/fitty/voice/champ.mp3';
+import { sfx } from './winSfx';
+import { sayMoment } from './voice/voicePlayer';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem } from './StreakFx';
@@ -74,7 +74,7 @@ interface Stat { label: string; value: number | null; color: string; decimals?: 
 
 export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStats; streak: number; cheer?: boolean; reaction?: FittyRigReaction }> = ({ title, line, stats, streak, cheer = false, reaction }) => {
   // His shout as the punch lands (about 1.1s into the clip).
-  useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
+  useEffect(() => (cheer ? sayMoment('workout', { delayMs: 1050, fallback: 'champ' }) : undefined), [cheer]);
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
   const calm = useCalm();
@@ -826,7 +826,7 @@ const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; strea
 };
 
 const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onCounted?: () => void }> = ({ kind, stats, cheer = false, onCounted }) => {
-  useEffect(() => (cheer ? say(champVoice, 1050) : undefined), [cheer]);
+  useEffect(() => (cheer ? sayMoment('workout', { delayMs: 1050, fallback: 'champ' }) : undefined), [cheer]);
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
