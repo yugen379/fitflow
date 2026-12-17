@@ -89,6 +89,7 @@
     "proof:eyes": "node scripts/fitty-eyes-proof.mjs",
     "proof:reward": "node scripts/reward-e2e-proof.mjs",
     "proof:perfectweek": "node scripts/perfectweek-proof.mjs",
+    "proof:fittysmooth": "node scripts/fitty-smooth-proof.mjs",
     "proof:tier": "tsx scripts/tier-proof.mjs",
     "live:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-live.mjs\"",
     "demo:fitty": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/fitty-demo.mjs\"",
