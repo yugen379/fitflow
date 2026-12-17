@@ -112,7 +112,11 @@ const initScript = ({ flags, uid }) => {
     const a = location.pathname === '/' && document.querySelector('#bottom-nav a[href="/"]');
     if (!a) return;
     clearInterval(poll);
-    setTimeout(() => { a.click(); window.__loadClicked = true; }, 300);
+    setTimeout(() => {
+      a.click();
+      window.__loadClicked = true;
+      window.__loadClickInfo = `at ${location.pathname}, ${Math.round(performance.now())} ms, win screen open: ${!!document.querySelector('[data-testid="fitty-victory"],[data-testid="grand-finale"]')}, visibility ${document.visibilityState}, after it: log ${window.__uiSfx?.log.length}, skipped [${window.__uiSfx?.skips.join('; ')}], flags ${JSON.stringify(window.__uiSfx?.flags)}`;
+    }, 300);
   }, 100);
   setTimeout(() => clearInterval(poll), 30000);
 };
@@ -140,7 +144,7 @@ const since = (page, m) => page.evaluate((m) => {
   const spans = nodes.map((s) => (s.stopWhen ?? Infinity) - s.startWhen);
   return { log, nodes: nodes.length, maxSpan: spans.length ? Math.max(...spans) : 0 };
 }, m);
-const setFlags = (page, f) => page.evaluate((f) => { window.__uiSfx ??= { flags: {}, log: [], ctx: null }; Object.assign(window.__uiSfx.flags, f); }, f);
+const setFlags = (page, f) => page.evaluate((f) => { window.__uiSfx ??= { flags: {}, log: [], skips: [], ctx: null }; Object.assign(window.__uiSfx.flags, f); }, f);
 const resetFlags = (page) => page.evaluate(() => { if (window.__uiSfx) window.__uiSfx.flags = {}; });
 const fmt = (r) => `log [${r.log.join(', ')}], ${r.nodes} node start(s) on the UI audio context`;
 const one = (r, kind) => r.log.length === 1 && r.nodes === 1 && (!kind || r.log[0] === kind);
@@ -209,18 +213,40 @@ await visible(page, 'button.btn-ghost:has-text("Cancel")').click().catch(() => {
 
 // ── 5. Double tap ────────────────────────────────────────────────────────────
 console.log(`\n${C.b}Double tap${C.x}`);
+// Two real clicks; the browser's own click timestamps say how far apart they landed. Only a pair
+// under 60 ms is a fair test of the gap rule, so a slower pair (a busy runner) is tried again.
 const dblTap = async () => {
-  const m = await mark(page);
-  await visible(page, '#bottom-nav a[href="/track"]').click({ clickCount: 2, delay: 15 });
-  await page.waitForTimeout(600);
-  return since(page, m);
+  const box = await visible(page, '#bottom-nav a[href="/track"]').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  let r;
+  // the closing water sheet's scrim must be gone: the point has to be on the tab itself
+  const onTab = () => page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#bottom-nav a[href="/track"]'), [x, y]);
+  for (let i = 0; i < 20 && !(await onTab()); i++) await page.waitForTimeout(250);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      window.__clickAt = [];
+      if (!window.__clickRec) { window.__clickRec = true; document.addEventListener('click', (e) => { if (e.isTrusted) window.__clickAt.push(e.timeStamp); }, true); }
+    });
+    const m = await mark(page);
+    await page.mouse.click(x, y, { clickCount: 2 });
+    await page.waitForTimeout(600);
+    r = await since(page, m);
+    const at = await page.evaluate(() => window.__clickAt);
+    r.gap = at.length === 2 ? at[1] - at[0] : NaN;
+    if (r.gap < 60) break;
+  }
+  r.onTab = await onTab();
+  r.log.push(`clicks ${r.gap.toFixed(1)} ms apart, on the tab: ${r.onTab}`);
+  return r;
 };
+const dblOk = (r) => r.gap < 60 && r.log.filter((k) => k === 'nav').length === 1 && r.nodes === 1;
 const dbl = await dblTap();
-check('a fast double tap on a tab plays one sound', dbl.log.length === 1 && dbl.nodes === 1, fmt(dbl));
+check('a fast double tap on a tab (two clicks under 60 ms apart) plays one sound', dblOk(dbl), fmt(dbl));
 await setFlags(page, { noThrottle: true });
 const dblCtl = await dblTap();
 await resetFlags(page);
-control('without the 60 ms gap the double tap plays two', dblCtl.log.length === 1 && dblCtl.nodes === 1, fmt(dblCtl));
+control('without the 60 ms gap the double tap plays two', dblOk(dblCtl), fmt(dblCtl));
 
 // ── 6. Switch (toggle) ───────────────────────────────────────────────────────
 console.log(`\n${C.b}Switches${C.x}`);
@@ -391,11 +417,14 @@ check('the drag starts on a button (the Hydration card) and really scrolls the p
 check('a scroll that starts on a button plays no sound', scroll.log.length === 0 && scroll.nodes === 0, fmt(scroll));
 check('no page error on the way', errors.length === 0, errors.slice(0, 3).join(' | '));
 
-const ctl = await signedInPage({ pointerdown: true, allowUntrusted: true });
+const ctl = await signedInPage({ allowUntrusted: true });
 await ctl.page.waitForFunction(() => window.__loadClicked === true, null, { timeout: 20000 }).catch(() => {});
 await ctl.page.waitForTimeout(500);
 const loadCtl = await since(ctl.page, { log: 0, starts: 0 });
-control('a listener that takes synthetic clicks sounds on page load', loadCtl.log.length === 0 && loadCtl.nodes === 0, fmt(loadCtl));
+control('a listener that takes synthetic clicks sounds on page load', loadCtl.log.length === 0 && loadCtl.nodes === 0,
+  `${fmt(loadCtl)}; click ${await ctl.page.evaluate(() => window.__loadClickInfo ?? 'never ran')}`);
+// the scroll control: a fresh load (no synthetic-click flag), then the listener switched to pointerdown
+await ctl.page.addInitScript(() => { window.__uiSfxFlags = { pointerdown: true }; });
 const scrollCtl = await touchScroll(ctl.page);
 check('the control\'s drag also starts on the button and scrolls', scrollCtl.onButton && scrollCtl.scrolled > 0, `on button ${scrollCtl.onButton}, scrolled ${scrollCtl.scrolled}px`);
 control('a pointerdown listener (the obvious build) sounds when a scroll starts on a button', scrollCtl.log.length === 0 && scrollCtl.nodes === 0, fmt(scrollCtl));
