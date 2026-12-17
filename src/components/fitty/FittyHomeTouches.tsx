@@ -56,15 +56,25 @@ export interface FittyHomeTouchesProps {
   lowFlow?: boolean;
   /** A new value plays the spark burst (a log or win landed on Home). 0 = none. */
   burstKey?: number;
-  /** Box size in px (Home: 150). */
+  /** Box size in px (a square; the old Home card: 150). */
   size?: number;
+  /** A tall box instead (Home's hero Fitty, owner-approved variant A 2026-12-18): its width and height, CSS px, and his body
+   *  column's width (the glow and the flash stay inside it, so at hero size they never read as a circle or fog behind him). */
+  w?: number;
+  h?: number;
+  bodyW?: number;
+  /** The box's top `hitTop` px are his headroom, under the rows above (the header, the level bar): taps go through it to
+   *  them. Only the Fitty inside takes taps there (FittyLive's own hit area), so his jumps can still be drawn over them. */
+  hitTop?: number;
   /** The CSS motes and the log sparks. Off when the Fitty inside draws its own (the live Fitty's FittyAura, owner
    *  2026-12-17: one particle layer, never two); the tap ripple, the brighten, the glow and sleepy stay either way. */
   particles?: boolean;
   children: React.ReactNode;
 }
 
-export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlow = false, burstKey = 0, size = 150, particles = true, children }) => {
+export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlow = false, burstKey = 0, size = 150, w, h, bodyW, hitTop, particles = true, children }) => {
+  const W = w ?? size, H = h ?? size;
+  const tall = H > W * 1.05 && !!bodyW;
   const reduced = !!useReducedMotion();
   const root = useRef<HTMLDivElement | null>(null);
   const flashEl = useRef<HTMLSpanElement | null>(null);
@@ -165,11 +175,13 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
     seenBurst.current = burstKey;
     if (!burstKey || reduced) return;
     wake();
-    const cx = size / 2 + BLEED, cy = size * 0.6 + BLEED;
+    // a tall box: from his middle, sized to his body (never the whole tall box)
+    const cx = W / 2 + BLEED, cy = (tall ? H * 0.74 : H * 0.6) + BLEED;
+    const s0 = tall ? Math.min((bodyW ?? W) * 1.6, H) : W;
     sparks.current.forEach((s, i) => {
       if (!s) return;
       const ang = (SPARKS[i] * Math.PI) / 180;
-      const r0 = size * 0.26, r1 = size * 0.5 + (i % 3) * 5;
+      const r0 = s0 * 0.26, r1 = s0 * 0.5 + (i % 3) * 5;
       const p = (r: number) => `translate(${(cx + Math.cos(ang) * r - 2).toFixed(1)}px, ${(cy + Math.sin(ang) * r - 2).toFixed(1)}px)`;
       s.animate(
         [{ opacity: 0, transform: `${p(r0)} scale(1)` }, { opacity: 1, transform: `${p(r0 + (r1 - r0) * 0.35)} scale(1.15)`, offset: 0.25 }, { opacity: 0, transform: `${p(r1)} scale(0.4)` }],
@@ -182,6 +194,11 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
 
   const glowBg = `radial-gradient(closest-side, ${a}38, ${a}14 55%, ${a}00 100%)`;
   const abs: React.CSSProperties = { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' };
+  // the glow and the flash: the square box's own shapes, or (tall) his body column only, from his chest down
+  const gw = tall ? Math.min(W, (bodyW ?? W) * 1.5) : 0;
+  const gl = (W - gw) / 2 + BLEED;
+  const glowBox: React.CSSProperties = tall ? { left: gl, width: gw, top: '52%', bottom: '2%' } : { left: '8%', right: '8%', top: '30%', bottom: '-2%' };
+  const flashBox: React.CSSProperties = tall ? { left: gl - gw * 0.1, width: gw * 1.2, top: '40%', bottom: '0%' } : { left: '2%', right: '2%', top: '14%', bottom: '-4%' };
   return (
     <div
       ref={root}
@@ -191,17 +208,17 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
       data-low={lowFlow ? '1' : '0'}
       data-tier={tier}
       onPointerDown={onPointerDown}
-      style={{ position: 'relative', width: size, height: size, flex: '0 0 auto', isolation: 'isolate' }}
+      style={{ position: 'relative', width: W, height: H, flex: '0 0 auto', isolation: 'isolate', pointerEvents: hitTop ? 'none' : undefined }}
     >
       {/* everything here is BEHIND him (z 0); he is z 1 */}
       {/* the layer fades out softly toward its own edge, so a ring from a tap at his side never runs past the card
           or ends on a hard line */}
       <div aria-hidden="true" data-touch-layer="back" style={{ position: 'absolute', inset: -BLEED, zIndex: 0, pointerEvents: 'none', WebkitMaskImage: EDGE, maskImage: EDGE }}>
         {/* his own soft light, low on his body so it never haloes his head as a ring */}
-        <span className="ff-touch-glow" style={{ position: 'absolute', left: '8%', right: '8%', top: '30%', bottom: '-2%', borderRadius: '50%', background: glowBg }} />
+        <span className="ff-touch-glow" style={{ position: 'absolute', ...glowBox, borderRadius: '50%', background: glowBg }} />
         {!reduced && (
           <>
-            <span ref={flashEl} className="ff-touch-flash" style={{ position: 'absolute', left: '2%', right: '2%', top: '14%', bottom: '-4%', borderRadius: '50%', opacity: 0, background: `radial-gradient(closest-side, ${a}66, ${a}22 60%, ${a}00 100%)` }} />
+            <span ref={flashEl} className="ff-touch-flash" style={{ position: 'absolute', ...flashBox, borderRadius: '50%', opacity: 0, background: `radial-gradient(closest-side, ${a}66, ${a}22 60%, ${a}00 100%)` }} />
             {particles && <div className="ff-touch-motes" style={{ position: 'absolute', inset: BLEED }}>
               {MOTES.map((m, i) => (
                 <span key={i} className="ff-mote" style={{

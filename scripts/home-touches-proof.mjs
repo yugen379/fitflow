@@ -90,7 +90,7 @@ const tired = q.get('tired') === '1';
 try { localStorage.setItem('ff_theme', 'dark'); sessionStorage.setItem('ff_fitty_rest', '1'); } catch {}
 const input = tired ? { recoveryScore: 12, workoutsToday: 0, sleepHours: 4, steps: 200, waterMl: 0 } : { recoveryScore: 82, workoutsToday: 1, sleepHours: 8, steps: 9000, waterMl: 2000 };
 window.__log = () => fittyReact();
-createRoot(document.getElementById('root')).render(h('main', { style: { background: '#000', padding: '24px 16px' } },
+createRoot(document.getElementById('root')).render(h('main', { style: { background: '#000', padding: '300px 16px 24px' } },
   h(FittyHomeCard, { streak, input, activeToday: true }),
   h('div', { id: 'spacer', style: { height: 2400 } })));
 window.__ready = true;
@@ -154,6 +154,17 @@ const open = async ({ edits = [], query = '', reduced = false } = {}) => {
   return { page, ctx, errors, close: () => ctx.close() };
 };
 const boxOf = (page) => page.evaluate(() => { const r = document.querySelector('[data-testid="fitty-touches"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+/** His frame: the touches box, or on Home's hero (a tall box whose top is headroom, owner-approved variant A 2026-12-18)
+ *  the square video Fitty standing on its floor. Taps and his eyes are placed in it; the back layer still spans the box. */
+const frameOf = (page) => page.evaluate(() => {
+  const t = document.querySelector('[data-testid="fitty-touches"]');
+  const tr = t.getBoundingClientRect();
+  const v = t.querySelector('[data-testid="fitty-video"]');
+  const r = tr.height > tr.width * 1.05 && v ? v.getBoundingClientRect() : tr;
+  return { x: r.left, y: r.top, w: r.width, h: r.height, tall: r !== tr };
+});
+/** The tap near his lower-left edge: the old square's corner, or on the tall box a point beside his body as far into the soft edge (on him, a tap swaps his clip and his own pixels change). */
+const edgeTap = (f) => (f.tall ? { x: f.x + f.w * 0.08, y: f.y + f.h * 0.55 } : { x: f.x + 24, y: f.y + f.h - 30 });
 /** Raw RGB pixels of a page region (CSS px). */
 const grab = async (page, clip) => {
   const png = await page.screenshot({ clip });
@@ -206,7 +217,10 @@ const rippleRun = async (edits, label) => {
   const { page } = s;
   await freezeFitty(page);
   const bx = await boxOf(page);
-  const tap = { x: bx.x + 24, y: bx.y + bx.h - 30 };
+  const fr0 = await frameOf(page);
+  // the tall hero box spreads its drifting motes over the tap's clip: held off here, this check is about the ripple only
+  if (fr0.tall) await page.addStyleTag({ content: '.ff-touch-motes{display:none!important}' });
+  const tap = edgeTap(fr0);
   const clip = { x: Math.round(tap.x - 40), y: Math.round(tap.y - 40), width: 80, height: 80 };
   const before = await grab(page, clip);
   await page.mouse.click(tap.x, tap.y);
@@ -356,7 +370,8 @@ const faceRun = async (edits, label) => {
   await freezeFitty(page);
   const bx = await boxOf(page);
   // his eyes in the idle frame: x 196-266, y 134-148 of 480 (FittyVideo EYES), so x 39-58 %, y 25-34 %
-  const eyes = { x: Math.round(bx.x + bx.w * 0.39), y: Math.round(bx.y + bx.h * 0.25), width: Math.round(bx.w * 0.19), height: Math.round(bx.h * 0.09) };
+  const fr = await frameOf(page);
+  const eyes = { x: Math.round(fr.x + fr.w * 0.39), y: Math.round(fr.y + fr.h * 0.25), width: Math.round(fr.w * 0.19), height: Math.round(fr.h * 0.09) };
   await page.addStyleTag({ content: '#ht-off [data-touch-layer="back"]{display:none!important}' });
   await page.evaluate(() => { document.querySelector('main').id = 'ht-off'; });
   await page.waitForTimeout(150);
@@ -366,7 +381,7 @@ const faceRun = async (edits, label) => {
     [data-touch-layer="back"] [data-touch="ring"], [data-touch-layer="back"] [data-touch="dot"] { opacity: 1 !important; transform: translate(${ex - 44}px, ${ey - 44}px) scale(0.6) !important; }
     [data-touch-layer="back"] [data-touch="spark"] { opacity: 1 !important; transform: translate(${ex - 2}px, ${ey - 2}px) scale(3) !important; }
     [data-touch-layer="back"] .ff-touch-flash, [data-touch-layer="back"] .ff-touch-glow { opacity: 1 !important; animation: none !important; }
-    [data-touch-layer="back"] .ff-mote { opacity: 1 !important; animation: none !important; left: ${(ex - 14) / 1.5}% !important; bottom: 70% !important; }` });
+    [data-touch-layer="back"] .ff-mote { opacity: 1 !important; animation: none !important; left: ${((ex - 14) / bx.w) * 100}% !important; bottom: 70% !important; }` });
   await page.evaluate(() => { document.querySelector('main').id = ''; });
   await page.waitForTimeout(150);
   const withT = await grab(page, eyes);
@@ -416,8 +431,8 @@ console.log(`\n${C.b}7 Low Flow${C.x}`);
 const reducedRun = async (edits) => {
   const s = await open({ edits, reduced: true });
   const { page } = s;
-  const bx = await boxOf(page);
-  await page.mouse.click(bx.x + 24, bx.y + bx.h - 30);
+  const tp = edgeTap(await frameOf(page));
+  await page.mouse.click(tp.x, tp.y);
   await page.evaluate(() => window.__log());
   await page.waitForTimeout(200);
   const anims = await touchAnims(page);
@@ -438,7 +453,7 @@ const paceRun = async (edits, { off = false } = {}) => {
   const s = await open({ edits });
   const { page } = s;
   if (off) await page.addStyleTag({ content: '[data-touch-layer="back"]{display:none!important}' });
-  const bx = await boxOf(page);
+  const bx = await frameOf(page);
   await page.evaluate(() => {
     window.__gaps = []; let last = 0; window.__pacing = true;
     const loop = (ts) => { if (last) window.__gaps.push(ts - last); last = ts; if (window.__pacing) requestAnimationFrame(loop); };

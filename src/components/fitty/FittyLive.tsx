@@ -73,12 +73,15 @@ export interface FittyLiveProps {
   onFail?: () => void;
   /** Stop the aura (a full-screen win covers Home). */
   paused?: boolean;
+  /** Only the box below its top `hitTop` px takes taps (Home's hero: that headroom lies over the header and the level
+   *  bar, which keep their taps). Unset: the whole box. */
+  hitTop?: number;
   className?: string;
 }
 
 type Depth = 'awake' | AwayDepth;
 
-export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, className = '' }) => {
+export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, hitTop, className = '' }) => {
   const reduced = !!useReducedMotion();
   const art = useRiveArt(false, false);
   const look = rigLook(tier);
@@ -378,7 +381,9 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   return (
     <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge} data-clip="idle" data-depth="awake"
       className={`relative block overflow-hidden rounded-[10px] p-0 border-0 ${className}`}
-      style={{ background: theme === 'dark' ? 'transparent' : '#000000', cursor: 'pointer' }}>
+      style={{ background: theme === 'dark' ? 'transparent' : '#000000', cursor: 'pointer', pointerEvents: hitTop != null ? 'none' : undefined }}>
+      {/* his hit area when the top of the box is headroom over other rows (a click on it is the button's click) */}
+      {hitTop != null && <span aria-hidden="true" data-hit="fitty" style={{ position: 'absolute', left: 0, right: 0, top: hitTop, bottom: 0, pointerEvents: 'auto' }} />}
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired or asleep */}
       <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
         <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out' }}>

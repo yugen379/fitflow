@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
+import { useTheme } from '../hooks/useTheme';
 import { motion, AnimatePresence } from 'motion/react';
 import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDoc, doc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { auth, handleFirestoreError } from '../lib/firebase';
@@ -54,6 +55,7 @@ const ROW = 'w-full flex items-center gap-3 py-4 min-h-[56px] text-left border-y
 export const Home: React.FC = () => {
   const { profile } = useAuth();
   const units = useUnits();
+  const { theme } = useTheme();
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   // Matches Tailwind's `sm` breakpoint: where the water sheet's drop renders.
@@ -403,9 +405,12 @@ export const Home: React.FC = () => {
   };
 
   return (
-    <div className="pb-24 pt-4 px-4 space-y-6 bg-bg overflow-x-hidden relative">
-      {/* One still, quiet glow behind the header. It replaces a drifting three-colour mesh and grid. */}
-      <div className="absolute inset-x-0 top-0 h-72 pointer-events-none" aria-hidden="true"
+    // Dark Home is pure #000 (CLAUDE.md s5: pure black behind every mascot animation; Fitty is the screen's hero now,
+    // variant A, owner 2026-12-18). Light keeps its own canvas.
+    <div className="pb-24 pt-4 px-4 space-y-6 bg-bg overflow-x-hidden relative" style={theme === 'dark' ? { background: '#000000' } : undefined}>
+      {/* One still, quiet glow behind the header. It replaces a drifting three-colour mesh and grid. It ends above
+          Fitty's head (h-36), so his background stays pure black. */}
+      <div className="absolute inset-x-0 top-0 h-36 pointer-events-none" aria-hidden="true"
         style={{ background: 'radial-gradient(ellipse at 15% 0%, rgba(198,255,61,0.10), transparent 62%)' }} />
       {/* `relative` with NO z-index. A z-index here forms a stacking context,
           which capped every modal rendered inside this page (the water picker

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, isVictoryOpen, useVictoryOpen, type FittyTaskKind } from './fittyVictory';
 import { sayMoment, warmVoice, type VoiceMoment } from './voice/voicePlayer';
 import { VOICE_AFTER_HIT_MS, takeMealVoice, tapMaySpeak, tapSpoke } from './voice/voiceCues';
@@ -17,6 +17,13 @@ import type { HomeRecoveryInput } from './fittyCharge';
 
 /** Owner reward spec 2026-12-13: one physical spring for the flame's moments. */
 const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as const;
+/** Measured on the rig (idle, read off 1080 px renders): his figure from the top of his head to his soles is FIG of the
+ *  box height; his head starts HEAD down from the top; his soles sit FEET up from the bottom. */
+const FIG = 0.575, HEAD = 0.385, FEET = 0.037;
+/** His figure's height as a share of the screen's height (variant A "Hero"). */
+const HERO_SHARE = 0.45;
+/** The rig canvas's width over its height (480 x 780 artboard, bottom-aligned, as tall as the box). */
+const RIG_ASPECT = 480 / 780;
 
 export interface FittyHomeCardProps {
   streak: number;
@@ -202,47 +209,94 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const base = TIER_MIN_DAYS[tier];
   const pct = next ? Math.min(100, Math.round(((days - base) / (TIER_MIN_DAYS[next.tier] - base)) * 100)) : 100;
 
+  // ── Layout: Fitty is the screen's hero (owner-approved variant A, 2026-12-18: "1A"): no card, full bleed, his figure
+  // about 45% of the screen's height (~404 px on a 411 x 903 phone), the streak, his line and the evolve bar under him.
+  // His box's empty headroom slides up under the rows above (header, level bar): it takes no taps there (FittyLive's hit
+  // area starts at his head), and his jumps are drawn over those rows, never behind them.
+  const [vh, setVh] = useState(() => window.innerHeight);
+  const [w, setW] = useState(() => document.documentElement.clientWidth);
+  useLayoutEffect(() => {
+    const el = card.current;
+    const onResize = () => setVh(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(() => setW(el.clientWidth)) : null;
+    if (el) { ro?.observe(el); setW(el.clientWidth); }
+    return () => { window.removeEventListener('resize', onResize); ro?.disconnect(); };
+  }, []);
+  const boxH = Math.round((vh * HERO_SHARE) / FIG);
+  const tuck = Math.round(HEAD * boxH);
+  const feet = Math.round(FEET * boxH);
+  // on a wide screen (tablet, landscape) his box keeps about his own proportions, centred (a phone is narrower: full width)
+  const fw = Math.max(1, Math.min(w, Math.round(boxH * 0.8)));
+  const bodyW = boxH * RIG_ASPECT * 0.42;
+  // sharp: RivePlayer draws at most 2x; on a 2.6x phone that canvas would be stretched. The rig is laid out k times bigger
+  // and scaled back down, so its 2x backing store lands 1:1 on the screen's pixels.
+  const k = Math.max(1, (window.devicePixelRatio || 1) / 2);
+  // light theme: the rig draws on its own black (CLAUDE.md s5), so his headroom is cut off there (no black slab over the
+  // header); in dark mode Home is pure black and he may jump over the rows above
+  const clip = theme === 'light' ? `inset(${tuck}px 0 0 0)` : undefined;
+  const videoSide = Math.min(fw, boxH - tuck);
+
   return (
     <section
       ref={card}
       data-testid="fitty-home-card"
       data-tier={tier}
       data-charge={snapshot.level}
-      className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
+      data-variant="hero"
+      className={`relative flow-root -mx-4 ${className}`}
     >
-      {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
-          back, sleepy when left alone, sparks on a log. The live Fitty draws the particles itself (FittyAura: the motes
-          and the log/win sparks), so the touches keep only their own motes and sparks for the video fallback. */}
-      <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} size={150} particles={rigFailed}>
-        {rigFailed
-          ? <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onMove} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
-          : <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onLiveMove} onFail={onRigFail} paused={victoryOpen}
-            react={react?.live ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />}
-      </FittyHomeTouches>
-      <div className="min-w-0 flex-1">
-        <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
-        <div className="mt-2 flex items-center gap-1.5" data-testid="fitty-flame">
+      {/* the box takes no taps itself (its headroom lies over the rows above); his hit area and the video take them. The section
+          is a flow root, so this negative margin does not collapse through it (the section's own box would then cover the header) */}
+      <div style={{ position: 'relative', marginTop: -tuck, height: boxH, clipPath: clip, pointerEvents: 'none' }}>
+        <div style={{ width: fw, margin: '0 auto' }}>
+          {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
+              back, sleepy when left alone, sparks on a log. The live Fitty draws the particles itself (FittyAura: the motes
+              and the log/win sparks), so the touches keep only their own motes and sparks for the video fallback. */}
+          <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} w={fw} h={boxH} bodyW={bodyW} hitTop={tuck} particles={rigFailed}>
+            {rigFailed
+              ? (
+                // the video is a square bust clip: as wide as the box, on its floor, never under the rows above
+                <div style={{ position: 'absolute', bottom: 0, left: (fw - videoSide) / 2, width: videoSide, height: videoSide, pointerEvents: 'auto' }}>
+                  <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onMove} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
+                </div>
+              )
+              : (
+                <div data-sharp={k.toFixed(3)} style={{ position: 'absolute', left: 0, top: 0, width: fw * k, height: boxH * k, transform: k === 1 ? undefined : `scale(${1 / k})`, transformOrigin: '0 0' }}>
+                  <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onLiveMove} onFail={onRigFail} paused={victoryOpen}
+                    react={react?.live ?? null} reactKey={react?.key ?? 0} hitTop={tuck * k} className="w-full h-full" />
+                </div>
+              )}
+          </FittyHomeTouches>
+        </div>
+      </div>
+      <div className="px-4" style={{ marginTop: -feet + 8 }}>
+        <div className="mb-3 flex items-center gap-2" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
           {/* Lit when today has a finished mission; the colour is always the existing flame colour. */}
-          <motion.span key={`f${days}-${lit ? 1 : 0}-${perfectDay ? 1 : 0}`} className="inline-flex" data-lit={lit ? '1' : '0'}
-            initial={(popDay || ignite) && !still ? { scale: 0.8 } : false}
-            animate={{ scale: 1, opacity: lit ? 1 : 0.45 }}
-            transition={{ ...SPRING, stiffness: 520, damping: 14 }}>
-            <Flame size={perfectDay ? 22 : 18} aria-hidden="true" className={lit ? 'ff-flicker' : undefined} style={{ color: flame }} fill="currentColor" />
-          </motion.span>
-          {perfectDay && (
-            <motion.span data-testid="super-streak" className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: flame }}
-              initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING}>
-              {t('Super')}
+          <div className="flex items-center gap-1.5">
+            <motion.span key={`f${days}-${lit ? 1 : 0}-${perfectDay ? 1 : 0}`} className="inline-flex" data-lit={lit ? '1' : '0'}
+              initial={(popDay || ignite) && !still ? { scale: 0.8 } : false}
+              animate={{ scale: 1, opacity: lit ? 1 : 0.45 }}
+              transition={{ ...SPRING, stiffness: 520, damping: 14 }}>
+              <Flame size={perfectDay ? 30 : 26} aria-hidden="true" className={lit ? 'ff-flicker' : undefined} style={{ color: flame }} fill="currentColor" />
             </motion.span>
-          )}
-          <motion.span key={`d${days}`} className="text-base font-extrabold tabular-nums" style={{ color: flame }} initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={SPRING}>{days}</motion.span>
-          <span className="text-xs text-text-dim">{t('day streak')}</span>
+            {perfectDay && (
+              <motion.span data-testid="super-streak" className="text-xs font-extrabold uppercase tracking-wider" style={{ color: flame }}
+                initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING}>
+                {t('Super')}
+              </motion.span>
+            )}
+            <motion.span key={`d${days}`} className="font-display text-[40px] font-bold tabular-nums leading-none" style={{ color: flame }}
+              initial={popDay ? { y: 8, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={SPRING}>{days}</motion.span>
+          </div>
+          <span className="text-[13px] text-text-dim">{t('day streak')}</span>
         </div>
-        <div className="mt-2 h-1.5 rounded-full bg-white/[0.08] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <p aria-live="polite" className="text-[15px] font-semibold text-white leading-snug">{line}</p>
+        <div className="mt-3 h-1.5 rounded-full bg-white/[0.08] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div style={{ width: `${pct}%`, backgroundColor: accent, transition: 'width 400ms ease-out' }} className="h-full rounded-full" />
         </div>
-        <p className="mt-1 text-[11px] text-text-dim">
+        <p className="mt-2 text-xs text-text-dim">
           {!next ? t('Fitty is fully evolved') : next.daysLeft === 1 ? t('1 day to evolve') : t('{n} days to evolve', { n: next.daysLeft })}
         </p>
       </div>
