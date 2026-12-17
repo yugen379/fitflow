@@ -3,8 +3,8 @@
 // the motion. Fitty's are silent."). Fitty's recorded lines (src/components/fitty/voice) must play at the real
 // moments of the app, each just after the hit of the reaction it goes with.
 //
-// The real hosts run in headless Chrome through Vite with stand-in services (as proof:sfxsync): Home's video
-// Fitty (FittyHomeCard), the victory watcher and stage, the meal host (LogChestHost), the Grand Finale, the
+// The real hosts run in headless Chrome through Vite with stand-in services (as proof:sfxsync): Home's live
+// Fitty (FittyHomeCard > FittyLive, since 2026-12-17; its moves show as data-clip, like the video's did), the victory watcher and stage, the meal host (LogChestHost), the Grand Finale, the
 // level-up card and the re-entry screen. The recorded clips are the real files in public/sounds/voice
 // (streak, workout, meal today); the other moments have none yet. In the page every media play() and pause is
 // logged, every audible media element is sampled every 5 ms, every sayMoment call is logged (a log line the
@@ -67,13 +67,14 @@ import { CAT_STREAK_VOICE_MS } from '/src/components/fitty/celebrate/CategoryStr
 import { CHEST_VOICE_AFTER_LID_SFX_MS } from '/src/components/fitty/FittyVictoryStage.tsx';
 import { FINALE_VOICE_MS } from '/src/components/fitty/celebrate/GrandFinale.tsx';
 import { moveHitMs } from '/src/components/fitty/FittyVideo.tsx';
+import { POKE_HIT_MS } from '/src/components/fitty/FittyLive.tsx';
 import { VOICE_AFTER_HIT_MS, MEAL_GAP_MS, TAP_EVERY, TAP_GAP_MS } from '/src/components/fitty/voice/voiceCues.ts';
 const h = React.createElement;
 const S = window.__rw;
 window.__mission = () => buildMission({ hour: 18, goal: 'fat_loss', weightKg: 72, calorieTarget: 2000,
   caloriesConsumed: S.meals * 650, mealsLogged: S.meals, workoutsToday: S.workouts, steps: S.steps, stepGoal: 8000, streak: 14 });
 window.__K = { SUMMARY_VOICE_MS, STREAK_VOICE_MS, CAT_STREAK_VOICE_MS, CHEST_VOICE_AFTER_LID_SFX_MS, FINALE_VOICE_MS, LEVELUP_VOICE_MS,
-  COMEBACK_VOICE_MS, VOICE_AFTER_HIT_MS, MEAL_GAP_MS, TAP_EVERY, TAP_GAP_MS, POINT_HIT: moveHitMs('point'), PUNCH_HIT: moveHitMs('punch') };
+  COMEBACK_VOICE_MS, VOICE_AFTER_HIT_MS, MEAL_GAP_MS, TAP_EVERY, TAP_GAP_MS, POINT_HIT: moveHitMs('point'), PUNCH_HIT: moveHitMs('punch'), POKE_HIT: POKE_HIT_MS };
 const Reentry = () => {
   const [on, setOn] = useState(false);
   useEffect(() => { const o = () => setOn(true); window.addEventListener('rw:reentry', o); return () => window.removeEventListener('rw:reentry', o); }, []);
@@ -252,7 +253,7 @@ const INSTRUMENTS = () => {
   const read = () => {
     const v = document.querySelector('[data-testid="fitty-victory"]');
     const g = document.querySelector('[data-testid="grand-finale"]');
-    const c = document.querySelector('[data-testid="fitty-video"]');
+    const c = document.querySelector('[data-testid="fitty-live"]');
     const parts = {
       V: v ? `${v.getAttribute('data-kind')}:${v.getAttribute('data-step')}` : '-',
       G: g ? g.getAttribute('data-step') : '-',
@@ -301,7 +302,7 @@ const openPage = async ({ mute = false, comebackClip = false } = {}) => {
     try {
       await page.goto(`${base}/vw-harness.html${mute ? '?mute=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
       await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
-      await page.waitForSelector('[data-testid="fitty-video"]', { timeout: 30000 });
+      await page.waitForSelector('[data-testid="fitty-live"]', { timeout: 30000 });
       break;
     } catch (e) {
       if (attempt === 1) throw new Error(`harness did not load: ${errors.join(' | ') || e.message}`);
@@ -339,7 +340,7 @@ const playThrough = async (page, timeout = 90000) => {
   }
   return false;
 };
-const clipIdle = (page) => waitFor(page, () => document.querySelector('[data-testid="fitty-video"]')?.getAttribute('data-clip') === 'idle', 15000);
+const clipIdle = (page) => waitFor(page, () => document.querySelector('[data-testid="fitty-live"]')?.getAttribute('data-clip') === 'idle', 15000);
 const now = (page) => page.evaluate(() => performance.now());
 
 /** One day. `parts` picks the scenes (controls run only the ones they need). */
@@ -363,7 +364,7 @@ const playDay = async (page, parts) => {
     T.tap = await now(page);
     for (let i = 0; i < 3; i += 1) {
       await clipIdle(page);
-      await page.click('[data-testid="fitty-video"]');
+      await page.click('[data-testid="fitty-live"]');
       await sleep(400);
     }
     await sleep(2000);
@@ -491,16 +492,16 @@ const report = (d, errors) => {
   const K = d.K;
   const T = d.T;
   section('Meal on Home (the nod a log gets)');
-  const nod = markAfter(d, 'C=point', T.meal1, T.meal2);
-  lineCheck(d, 'meal: a meal line, just after the nod\'s point lands', 'meal', nod, K.POINT_HIT + K.VOICE_AFTER_HIT_MS, T.meal2);
+  const nod = markAfter(d, 'C=poke', T.meal1, T.meal2);
+  lineCheck(d, 'meal: a meal line, just after the nod (his poke) lands', 'meal', nod, K.POKE_HIT + K.VOICE_AFTER_HIT_MS, T.meal2);
   const second = d.plays.filter((p) => p.t >= T.meal2 && p.t <= T.mealEnd && isLine(p, 'meal'));
   const secondCalls = d.says.filter((s) => s.moment === 'meal' && s.t >= T.meal2 && s.t <= T.mealEnd);
-  check(`meal: a second log within ${K.MEAL_GAP_MS / 1000} s says nothing`, second.length === 0 && secondCalls.length === 0 && !!markAfter(d, 'C=point', T.meal2, T.mealEnd),
-    `nod ${markAfter(d, 'C=point', T.meal2, T.mealEnd) ? 'played' : 'missing'}; meal calls ${secondCalls.length}, meal lines ${second.length}`);
+  check(`meal: a second log within ${K.MEAL_GAP_MS / 1000} s says nothing`, second.length === 0 && secondCalls.length === 0 && !!markAfter(d, 'C=poke', T.meal2, T.mealEnd),
+    `nod ${markAfter(d, 'C=poke', T.meal2, T.mealEnd) ? 'played' : 'missing'}; meal calls ${secondCalls.length}, meal lines ${second.length}`);
 
   section('Tap on Home');
-  const tapMove = markAfter(d, 'C=point', T.tap, T.tapEnd);
-  silentCheck(d, 'tap: one line asked on the first tap, after his point lands; nothing plays (no clips yet)', 'tap', tapMove, K.POINT_HIT + K.VOICE_AFTER_HIT_MS, T.tapEnd, false);
+  const tapMove = markAfter(d, 'C=poke', T.tap, T.tapEnd);
+  silentCheck(d, 'tap: one line asked on the first tap, after his poke lands; nothing plays (no clips yet)', 'tap', tapMove, K.POKE_HIT + K.VOICE_AFTER_HIT_MS, T.tapEnd, false);
   const tapCalls = d.says.filter((s) => s.moment === 'tap' && s.t >= T.tap && s.t <= T.tapEnd);
   check(`tap: three taps ask for one line (1 in ${K.TAP_EVERY}, ${K.TAP_GAP_MS / 1000} s apart)`, tapCalls.length === 1, `tap calls ${tapCalls.length}`);
 
@@ -528,7 +529,7 @@ const report = (d, errors) => {
 
   section('A later log that is not a meal');
   check('meal: the 4th meal (no nod) then a water log: the water nod says no meal line', staleOk(d),
-    `water nod ${markAfter(d, 'C=point', T.stale, T.staleEnd) ? 'played' : 'missing'}; meal calls ${d.says.filter((s) => s.moment === 'meal' && s.t >= T.stale && s.t <= T.staleEnd).length}`);
+    `water nod ${markAfter(d, 'C=poke', T.stale, T.staleEnd) ? 'played' : 'missing'}; meal calls ${d.says.filter((s) => s.moment === 'meal' && s.t >= T.stale && s.t <= T.staleEnd).length}`);
 
   section('Re-entry and level-up');
   const re = markAfter(d, 'R=1', T.reentry);
@@ -554,7 +555,7 @@ const report = (d, errors) => {
 
 const ALL = new Set(['meal', 'tap', 'workout', 'mealFlow', 'steps', 'streak', 'stale', 'reentry', 'level']);
 // the water nod played, and no meal line was asked for in that window
-const staleOk = (d) => !!markAfter(d, 'C=point', d.T.stale, d.T.staleEnd)
+const staleOk = (d) => !!markAfter(d, 'C=poke', d.T.stale, d.T.staleEnd)
   && !d.says.some((s) => s.moment === 'meal' && s.t >= d.T.stale && s.t <= d.T.staleEnd);
 const mutedVoices = (d) => d.plays.filter(isVoice);
 // the streak line that was playing pauses (not ends) within 300 ms of the sound button
@@ -567,9 +568,9 @@ const muteMidRead = (d) => {
   };
 };
 const mealOk = (d) => {
-  const nod = markAfter(d, 'C=point', d.T.meal1, d.T.meal2);
+  const nod = markAfter(d, 'C=poke', d.T.meal1, d.T.meal2);
   const p = nod && d.plays.find((x) => x.t >= nod.t && x.t <= d.T.meal2 && isLine(x, 'meal'));
-  return !!p && Math.abs(p.t - nod.t - (d.K.POINT_HIT + d.K.VOICE_AFTER_HIT_MS)) <= TOL_MS;
+  return !!p && Math.abs(p.t - nod.t - (d.K.POKE_HIT + d.K.VOICE_AFTER_HIT_MS)) <= TOL_MS;
 };
 
 try {

@@ -5,6 +5,9 @@
 // responses around him, not to him ("motion or animation around him, not to him ... Don't overdo it").
 //
 // The REAL FittyHomeCard (with the real FittyVideo clips) runs in headless Chrome at 360 x 790, DPR 2.
+// Since 2026-12-17 Home shows the live Fitty (FittyLive, with its own particle aura, FittyAura) and keeps the video as
+// the fallback when the rig cannot load; the touches' motes and sparks are drawn only in that fallback. So this proof
+// makes /animations/fitty_live.riv unavailable (the app's own fallback path) and checks the touches around the video.
 // Checks, each with a CONTROL that re-injects the bad behaviour into the component's source (served
 // through a Vite transform, src/ is never changed) and must go red:
 //   1 tap ripple: appears AT the tap point (DOM geometry and pixels) and fades out    controls: no ripple, ripple 60 px off, ripple that never fades
@@ -143,8 +146,10 @@ const open = async ({ edits = [], query = '', reduced = false } = {}) => {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  // the rig cannot load: Home falls back to the video Fitty, around which the touches draw their motes and sparks
+  await page.route('**/animations/fitty_live.riv', (r) => r.fulfill({ status: 404, body: '' }));
   await page.goto(`${base}/ht-harness.html?${query}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__ready && document.querySelector('[data-testid="fitty-touches"]'), null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__ready && document.querySelector('[data-testid="fitty-touches"] [data-testid="fitty-video"], [data-testid="fitty-touches"] [data-testid="fitty-live-still"]'), null, { timeout: 60000 });
   await page.waitForTimeout(400);
   return { page, ctx, errors, close: () => ctx.close() };
 };

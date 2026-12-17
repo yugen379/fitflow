@@ -31,12 +31,18 @@ const BODY_HALF = 0.21;
 const BODY_TOP = 0.4;
 /** Where the orbit ring and the burst sit (his waist), as a share of the box height. */
 const WAIST = 0.74;
+/** His head and raised arms, as shares of the box height, and how far beside him (in body half-widths) motes stay away. */
+const HEAD_TOP = 0.3;
+const HEAD_BOTTOM = 0.62;
+const HEAD_CLEAR = 1.9;
 const DIP = 0.4;
 const DIP_FROM_MS = 1500;
 const DIP_TO_MS = 3000;
-/** Burst directions in degrees (0 = right, 90 = down): to the sides and below, never up across his face. */
-const BURST_ANGLES = [-35, -20, -5, 10, 25, 40, 60, 80, 100, 120, 140, 155, 170, 185, 200, 215];
+/** Burst directions in degrees (0 = right, 90 = down): out to his sides, a little up or down, never up across his face
+ *  and never straight down across his legs (motion-watch 2026-12-17: 60-120 degrees started on his legs). */
+const BURST_ANGLES = [-35, -22, -10, 2, 14, 26, 38, 50, 130, 142, 154, 166, 178, 190, 202, 215];
 const LIME = '#9DFF00';
+const WHITE_CORE = true;
 
 const hexToRgb = (hex: string) => {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -68,13 +74,16 @@ export interface FittyAuraProps {
   strength?: number;
   /** Stop drawing (e.g. a full-screen win covers Home). */
   paused?: boolean;
+  /** false: no sparkles at all (canvases hidden). Turn the aura off with this, never by unwrapping: changing the element
+   *  tree around the rig remounts RiveAsset, which reloads it and shows a blank gap (motion-watch, 2026-12-17). */
+  on?: boolean;
   className?: string;
   style?: React.CSSProperties;
   children: React.ReactNode;
 }
 
 function FittyAuraImpl(
-  { color, dim = false, strength = 1, paused = false, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
+  { color, dim = false, strength = 1, paused = false, on = true, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
 ) {
   const root = useRef<HTMLDivElement | null>(null);
   const back = useRef<HTMLCanvasElement | null>(null);
@@ -82,8 +91,8 @@ function FittyAuraImpl(
   const sparks = useRef<Spark[]>([]);
   const size = useRef({ w: 0, h: 0 });
   const lastBurst = useRef(-1e9);
-  const live = useRef({ dim, strength, paused });
-  live.current = { dim, strength, paused };
+  const live = useRef({ dim, strength, paused: paused || !on });
+  live.current = { dim, strength, paused: paused || !on };
   const kick = useRef<() => void>(() => {});
 
   useImperativeHandle(ref, () => ({
@@ -109,7 +118,7 @@ function FittyAuraImpl(
     const bg = bc?.getContext('2d'), fg = fc?.getContext('2d');
     if (!bc || !fc || !box || !bg || !fg) return undefined;
     const lime = color.toUpperCase() === LIME;
-    const glow = sprite(hexToRgb(color), lime);
+    const glow = sprite(hexToRgb(color), WHITE_CORE && lime);
     const blend: GlobalCompositeOperation = lime ? 'lighter' : 'source-over';
     const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -143,6 +152,7 @@ function FittyAuraImpl(
       const since = now - lastBurst.current;
       const target = (live.current.dim || (since >= DIP_FROM_MS && since <= DIP_TO_MS) ? DIP : 1) * Math.max(0, Math.min(1, live.current.strength));
       level += (target - level) * Math.min(1, dt / 140);
+      const strengthNow = Math.max(0, Math.min(1, live.current.strength));
       const cx = w / 2;
       const half = Math.min(w * 0.45, BODY_HALF * RIG_ASPECT * h);
       const room = Math.max(4, w / 2 - half * 1.15);
@@ -156,6 +166,8 @@ function FittyAuraImpl(
         const k = m.life / m.max;
         const fade = Math.min(1, k * 5) * Math.min(1, (1 - k) * 3);
         const twinkle = 0.7 + 0.3 * Math.sin(t / 260 + m.phase * 3);
+        // his head keeps a wider clear zone than his body (proof:eyes reads his moods from the lens pixels and their outline)
+        if (m.y > HEAD_TOP && m.y < HEAD_BOTTOM && Math.abs(x - cx) < half * HEAD_CLEAR) continue;
         dot(i % 3 === 0 ? fg : bg, x, m.y * h, m.size, fade * twinkle * 0.85 * level);
       }
 
@@ -181,7 +193,8 @@ function FittyAuraImpl(
         const s = list[i];
         s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.03 * dt / 16; s.vx *= 0.985; s.life -= dt / 1100;
         if (s.life <= 0) { list.splice(i, 1); continue; }
-        dot(fg, s.x, s.y, s.size * (0.5 + s.life * 0.5), s.life * Math.max(level, 0.6));
+        // the hero dip leaves a burst at 60% or more; a tired Fitty's lower strength applies to it too
+        dot(fg, s.x, s.y, s.size * (0.5 + s.life * 0.5), s.life * Math.max(level, 0.6 * strengthNow));
       }
       bg.globalAlpha = fg.globalAlpha = 1;
     };
@@ -221,9 +234,9 @@ function FittyAuraImpl(
   }, [color]);
 
   // paused toggled: resume the loop
-  useEffect(() => { if (!paused) kick.current(); }, [paused]);
+  useEffect(() => { if (!paused && on) kick.current(); }, [paused, on]);
 
-  const layer: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' };
+  const layer: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', display: on ? 'block' : 'none' };
   return (
     <div ref={root} data-testid="fitty-aura" data-dim={dim ? '1' : '0'} className={className} style={{ position: 'relative', ...style }}>
       <canvas ref={back} style={layer} aria-hidden="true" data-aura="back" />

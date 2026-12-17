@@ -129,14 +129,20 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const victoryOpenRef = useRef(victoryOpen);
   victoryOpenRef.current = victoryOpen;
   const playRef = useRef<() => void>(() => {});
+  const heldUnderWin = useRef(false);
   useEffect(() => {
     const play = () => {
       const el = card.current;
+      if (pending.current && victoryOpenRef.current) heldUnderWin.current = true;
       if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible' || victoryOpenRef.current) return;
       const { clip, live } = pending.current;
       pending.current = null;
       // only a meal's nod may carry a meal line (onMove): never a water, wellness or win reaction
       reactArmed.current = pendingMeal.current;
+      // a nod held back under a full-screen win: the win said its own line, so the late nod stays quiet
+      // (before, the nod played under the win and its line was dropped there by the isVictoryOpen check)
+      if (heldUnderWin.current) reactArmed.current = false;
+      heldUnderWin.current = false;
       pendingMeal.current = false;
       setReact((r) => ({ clip, live, key: (r?.key ?? 0) + 1 }));
     };

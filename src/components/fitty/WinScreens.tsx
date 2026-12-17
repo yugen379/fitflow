@@ -803,7 +803,10 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     return (
       <motion.div className="mx-auto min-h-0 flex-1 flex items-center justify-center" style={{ originY: 0.9 }} {...squash(calm, 0)}>
         <div className="relative h-full" style={{ maxHeight: 'min(60dvh, 520px)', aspectRatio: '480 / 780' }} data-testid="win-summary-fitty" data-art="fallback" data-kind={kind}>
-          <FittyRigStill tier={tier} testId="win-summary-fitty-still" />
+          {/* the same aura as the live rig gets (one still frame under reduced motion) */}
+          <FittyAura color={TIER_VISUALS[tier].energyDark} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+            <FittyRigStill tier={tier} testId="win-summary-fitty-still" />
+          </FittyAura>
         </div>
       </motion.div>
     );

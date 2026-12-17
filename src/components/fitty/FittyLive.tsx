@@ -42,8 +42,10 @@ const REACT_MS = 5300, POKE_MS = 950, SLEEP_AFTER_MS = 45000, MOOD_SLEEPY = 7, M
 export const POKE_HIT_MS = 200;
 /** A reaction's first beat, the star (hero_sparkle, 0.45 s): the aura's burst goes with it. */
 const BURST_AT_MS = 450;
-/** Home waits this long for the rig before the card falls back to the Fitty video (a cold start loads the runtime and wasm). */
-const HOME_RIG_WAIT_MS = 6000;
+/** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
+ *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
+ *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
+const HOME_RIG_WAIT_MS = 0;
 // The sparkle aura is FittyAura (owner-approved 2026-12-17). The old CSS motes and floor glow that sat here are gone:
 // s5 forbids a floor glow under Fitty, and two mote layers would double up.
 
@@ -103,6 +105,17 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     return true;
   };
 
+  // The move on screen, as data-clip on his button ('idle' between moves), the same attribute the video Fitty carries:
+  // the frame a move starts, for the voice-wire proof. Set on the element, so it costs no render.
+  const moveEnd = useRef(0);
+  const showMove = (what: FittyLiveReaction, ms: number) => {
+    const el = box.current;
+    if (!el) return;
+    el.dataset.clip = what;
+    window.clearTimeout(moveEnd.current);
+    moveEnd.current = window.setTimeout(() => { if (box.current) box.current.dataset.clip = 'idle'; }, ms);
+  };
+  useEffect(() => () => window.clearTimeout(moveEnd.current), []);
   // `tapped`: a poke from a finger (the card shows its own tap ripple, no sparks); a poke from a log gets a small burst
   const play = useCallback((what: FittyLiveReaction, tapped = false) => {
     if (reduced || !rig.current) { moved.current?.(what, null); return; }
@@ -111,13 +124,14 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (what === 'poke') {
       if (Date.now() < busyUntil.current) { moved.current?.(what, null); return; }
       const lead = woke ? 450 : 0;
-      later(lead, () => { rig.current?.fire('react-poke'); cue('card_pop', 0.6); if (!tapped) aura.current?.burst({ small: true }); });
+      later(lead, () => { rig.current?.fire('react-poke'); showMove('poke', POKE_MS); cue('card_pop', 0.6); if (!tapped) aura.current?.burst({ small: true }); });
       busyUntil.current = Date.now() + POKE_MS + lead;
       moved.current?.(what, lead + POKE_HIT_MS);
       return;
     }
     clear(); setLook(0, 0); setMood(0);
     rig.current.fire(`react-${what}${Math.random() < 0.5 ? '2' : ''}`);
+    showMove(what, REACT_MS);
     busyUntil.current = Date.now() + REACT_MS;
     later(BURST_AT_MS, () => aura.current?.burst());
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
@@ -189,7 +203,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const dim = charge === 'exhausted' ? 0.7 : charge === 'low' ? 0.85 : 1;
   const still = <FittyRigStill tier={tier} testId="fitty-live-still" />;
   return (
-    <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge}
+    <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge} data-clip="idle"
       className={`relative block overflow-hidden rounded-[10px] p-0 border-0 ${className}`}
       style={{ background: theme === 'dark' ? 'transparent' : '#000000', cursor: 'pointer' }}>
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired */}
