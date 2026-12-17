@@ -22,7 +22,7 @@
 //   - the same day muted: not one voice play.
 //   - a stand-in comeback clip: the line plays on its beat, pauses the re-entry hum, and the hum carries on after.
 // CONTROLS (each must FAIL): the meal wiring taken out of FittyHomeCard -> the meal check fails; the player's
-// mute guards taken out -> the muted run plays.
+// three mute guards taken out -> the muted run plays (Home's meal line: the card leaves the mute to the player).
 //
 //   node scripts/voice-wire-proof.mjs     (npm run proof:voicewire)   VW_DEBUG=1 for the logs
 
@@ -163,8 +163,12 @@ const SAY_LOG = {
 const CONTROLS = {
   // the meal wiring on Home taken out: the arm is still taken, no line is asked for
   meal: [{ file: HOME, from: "if (takeMealVoice()) moment = 'meal';", to: 'takeMealVoice();' }],
-  // the player's two mute guards taken out (as proof:voiceplayer's mute control)
-  mute: [{ file: PLAYER, from: 'if (!soundWanted()) return noop;', to: '' }, { file: PLAYER, from: 'if (!soundWanted()) { end(); return; }', to: '' }],
+  // the player's three mute guards taken out: the call, the timer, and the warm-up (without it no line is ever known)
+  mute: [
+    { file: PLAYER, from: 'if (!soundWanted()) return noop;', to: '' },
+    { file: PLAYER, from: 'if (!soundWanted()) { end(); return; }', to: '' },
+    { file: PLAYER, from: "if (!soundWanted() || typeof window === 'undefined') return Promise.resolve();", to: "if (typeof window === 'undefined') return Promise.resolve();" },
+  ],
 };
 let control = null;
 const plugin = {
