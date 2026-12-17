@@ -17,7 +17,10 @@ if (BIG) {
   const fr = [0, IN]; for (let f = IN + 2; f < OUT; f += 2) fr.push(f); fr.push(OUT);
   const sc = fr.map(f => `${f}:${fx(1 + (S - 1) * amt(f))}`).join(' ');
   const y = fr.map(f => `${f}:${fx(O[1] + (CY - O[1]) * amt(f))}`).join(' ');
-  L.push(`1:1 scaleX ${sc}`, `1:1 scaleY ${sc}`, `1:1 y ${y}`, `1:1 x 0:${O[0]} ${OUT}:${O[0]}`);
+  // job 4: on the chest the push-in frames head + the raised thumbs-up: the frame centre sits DX = 40 px to his left of the
+  // head (his right hand is on the viewer's right), so the thumb (Root x up to ~380) stays inside the 2.2x frame
+  const DX = r.replace(/2$/, '') === 'chest' ? 40 : 0, x = DX ? fr.map(f => `${f}:${fx(O[0] - S * DX * amt(f))}`).join(' ') : `0:${O[0]} ${OUT}:${O[0]}`;
+  L.push(`1:1 scaleX ${sc}`, `1:1 scaleY ${sc}`, `1:1 y ${y}`, `1:1 x ${x}`);
 }
 const body = L.filter(l => !l.startsWith('#')), notes = L.filter(l => l.startsWith('#'));
 fs.writeFileSync(file, [...body, ...notes].join('\n') + '\n');
