@@ -27,6 +27,10 @@ import {
   type PushExperimentTag, type Winners,
 } from "./reminderCore";
 import { loadWinners, newPushLogRef, writePushLog } from "./reminderExperiments";
+// Fitty's voice (copy bank) and the learned send hour, both pure.
+import { pickLine, renderLine, type FittyNudgeKind } from "./fittyNudgeLines";
+import { isDaytimeHour, localDayAt, nudgeSlotHour, nudgeSlotHourUtc, usualHourOf } from "./nudgeTiming";
+import type { Assignment } from "./reminderCore";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -112,7 +116,41 @@ export const pushFieldsFor = (u: Record<string, any>) => {
     // floor: a +5:30 user at 08:00 is 02:30 UTC. Comparing that 2.5 to a whole
     // target hour never matched, so half-hour zones got no reminders at all.
     pushReminderHourUtc: Number.isNaN(hour) ? null : Math.floor((((hour - tz) % 24) + 24) % 24),
+    // The daily nudge's learned slot (nudgeTiming.ts), null until there are
+    // enough days of activity to learn from.
+    pushNudgeHourUtc: nudgeSlotHourUtc(usualHourOf(u.activityHours), tz),
   };
+};
+
+/** True when any field pushFieldsFor keeps differs from what the doc holds. */
+export const pushFieldsStale = (u: Record<string, any>): boolean => {
+  const want = pushFieldsFor(u) as Record<string, unknown>;
+  return Object.keys(want).some((k) => (u[k] ?? null) !== want[k]);
+};
+
+// --- One push a day, across every kind -----------------------------------------
+//
+// users/{uid}.lastNudgeDay is the user's LOCAL day of the last engagement push
+// or workout reminder. Both jobs check it and stamp it, so a user gets at most
+// one of them per local day. The older per-kind fields are read too, so the
+// day this ships nobody who already had a push today gets a second one.
+const nudgedToday = (u: Record<string, any>, localDay: string): boolean =>
+  u.lastNudgeDay === localDay || u.streakRiskNotifiedDate === localDay || u.mealNudgeDate === localDay;
+
+/**
+ * Per-kind opt-outs: users/{uid}.notifPrefs = { streak, meals, comeback, social }
+ * (booleans, written by Settings). Missing or anything but `false` means on.
+ * `social` has no server-sent push yet; it is honoured here for when it does.
+ */
+export type NotifPrefKey = "streak" | "meals" | "comeback" | "social";
+export const prefAllows = (u: Record<string, any>, key: NotifPrefKey): boolean => {
+  const p = u?.notifPrefs;
+  return !(p && typeof p === "object" && p[key] === false);
+};
+export const PREF_OF: Readonly<Record<FittyNudgeKind, NotifPrefKey>> = {
+  streak_risk: "streak",
+  winback: "comeback",
+  meal_nudge: "meals",
 };
 
 const pushableUsers = () => db.collection("users").where("notificationsEnabled", "==", true);
@@ -136,22 +174,40 @@ export const runWorkoutReminders = async (opts: JobOptions): Promise<JobReport> 
     report,
     (docs) => runPool(docs, opts.concurrency ?? 25, async (doc) => {
       const u = doc.data();
-      if (!u.fcmToken || !u.preferredWorkoutTime || u.lastReminderDate === today) return;
-      const time = { time: u.preferredWorkoutTime };
-      // Copy experiment only: the hour is the user's own choice, so it is never moved.
-      const copy = assignArm(doc.id, COPY_EXPERIMENT.workout_reminder, winners);
-      const keys = copyKeysFor(copy.experimentId, copy.arm);
-      const push: PushContent = {
-        title: pushText(u.language, keys.title as PushTextKey),
-        body: pushText(u.language, keys.body as PushTextKey, time),
-        type: "workout_reminder",
-        exp: { copy, dayKey: today },
-      };
-      await deliver(doc, u.fcmToken, push, { lastReminderDate: today }, "reminder",
-        pushText(u.language, "workout.inbox", time), opts, report);
+      const r = decideWorkoutReminder(u, now, doc.id, winners);
+      if (!r) return;
+      const { update, inbox, ...push } = r;
+      await deliver(doc, u.fcmToken, push, update, "reminder", inbox, opts, report);
     }),
   );
   return report;
+};
+
+/**
+ * The workout reminder for this user at `now`, or null. It shares the one-a-day
+ * cap with the engagement nudges (lastNudgeDay, the user's local day of the
+ * workout time), so a day never brings both.
+ */
+export const decideWorkoutReminder = (
+  u: Record<string, any>, now: number, uid?: string, winners?: Winners,
+): (PushContent & { update: Record<string, unknown>; inbox: string }) | null => {
+  const target = new Date(now + 30 * 60_000);
+  const today = target.toISOString().slice(0, 10);
+  if (!u.fcmToken || !u.preferredWorkoutTime || u.lastReminderDate === today) return null;
+  const localDay = localDayAt(target.getTime(), u.tzOffsetHours);
+  if (nudgedToday(u, localDay)) return null;
+  const time = { time: u.preferredWorkoutTime };
+  // Copy experiment only: the hour is the user's own choice, so it is never moved.
+  const copy = assignArm(uid, COPY_EXPERIMENT.workout_reminder, winners);
+  const keys = copyKeysFor(copy.experimentId, copy.arm);
+  return {
+    title: pushText(u.language, keys.title as PushTextKey),
+    body: pushText(u.language, keys.body as PushTextKey, time),
+    type: "workout_reminder",
+    ...(uid ? { exp: { copy, dayKey: today } } : {}),
+    update: { lastReminderDate: today, lastNudgeDay: localDay },
+    inbox: pushText(u.language, "workout.inbox", time),
+  };
 };
 
 const deliver = async (
@@ -226,42 +282,54 @@ export const runTrialReminders = async (opts: JobOptions & { trialDays: number }
 
 // --- Engagement nudges ------------------------------------------------------
 //
-// All decision logic mirrors src/services/engagementUtils.ts (proven by
-// `npm run proof:engagement`). KEEP THESE CONSTANTS IN SYNC with that module.
-//   streak-risk: streak >= 2, active yesterday (not today), local hour >= 19
-//   meal-nudge : local hour 12–15, nothing logged today
-//   win-back   : exactly 1/3/7/14/30 days since last active, fired at ~10:00 local
-// Idempotency lives in user-doc fields written here via the admin SDK (which
-// bypasses Firestore rules): streakRiskNotifiedDate, mealNudgeDate, winbackLastTier.
-// The client resets winbackLastTier to 0 on every active day (analyticsService).
+// One push a day at most, in Fitty's voice, at the time the user usually starts.
+//
+// WHICH push (the day's plan, from days since the last active day, `gap`):
+//   gap 0      meal_nudge   if no meal is logged yet today
+//   gap 1      streak_risk  if the streak is 2+ (else the comeback line),
+//              falling back to meal_nudge when that kind is switched off
+//   gap 2..5   winback      the comeback line, one a day
+//   gap 6+     nothing      the missed-streak nudges pause after Day 5
+//                           (owner rule, CLAUDE.md s5: "capped at 1 per day for
+//                           5 days, then auto-pause after Day 5"). They start
+//                           again when the user is active again.
+//   A kind switched off in users/{uid}.notifPrefs is skipped.
+//
+// WHEN (users/{uid}.activityHours, learned by nudgeLearning.ts):
+//   learned  the local hour LEAD_HOURS before the usual first-activity hour,
+//            kept inside 08:00-21:59 (nudgeTiming.nudgeSlotHour)
+//   not yet  the fixed hours the job always used: streak-risk from 19:00 (or
+//            its tested 17:00 arm), comeback at 10:00 (or 08:00 arm), meal
+//            12:00-14:59. These still mirror src/services/engagementUtils.ts
+//            (STREAK_RISK_MIN/HOUR, MEAL_NUDGE_HOUR_*): KEEP IN SYNC.
+//   never    22:00-07:59 local (quiet hours), whatever the plan says.
+//
+// TEXT: a line from fittyNudgeLines.ts, never the user's previous line
+// (lastNudgeLineId), in the user's language.
+//
+// The stamp is lastNudgeDay (local day) + lastNudgeLineId; the older per-kind
+// fields (streakRiskNotifiedDate, mealNudgeDate, winbackLastTier) are still
+// written so anything reading them keeps working.
 const ENG = {
   STREAK_RISK_MIN: 2,
   STREAK_RISK_HOUR: 19,
   MEAL_NUDGE_HOUR_START: 12,
   MEAL_NUDGE_HOUR_END: 15,
-  WINBACK_TIERS: [1, 3, 7, 14, 30] as readonly number[],
-  WINBACK_HOUR: 10, // local hour to send the daily win-back check (once/day/user)
+  WINBACK_HOUR: 10,
 };
+/** Days after the last active day that may bring a missed-streak nudge. */
+export const COMEBACK_DAYS = 5;
 
-// Tested reminders (reminderCore.ts) change only WHICH sentence a nudge uses and,
-// for streak-risk and win-back, which local hour it fires at. The control arms
-// are exactly ENG.STREAK_RISK_HOUR / ENG.WINBACK_HOUR and the original text, and
-// every once-a-day guard below applies to every arm unchanged.
+// Tested reminders (reminderCore.ts): the fixed-hour fallback keeps its timing
+// arms. The copy experiments for these three kinds ended when Fitty's lines
+// replaced their text; each push now logs its line id as the copy "arm" of
+// FITTY_COPY_EXP, so open rates per line stay measurable in pushLog.
 const STREAK_TIME = TIME_EXPERIMENT.streak_risk!;
 const WINBACK_TIME = TIME_EXPERIMENT.winback!;
 const STREAK_EARLIEST_HOUR = Math.min(...sendHoursOf(STREAK_TIME));
 const WINBACK_HOURS = sendHoursOf(WINBACK_TIME);
-
-/** Title and body for a copy arm (win-back control picks its text by tier). */
-const armCopy = (
-  experimentId: string, arm: string, lang: unknown, vars?: Record<string, string | number>, tier?: number,
-): { title: string; body: string } => {
-  const keys = copyKeysFor(experimentId, arm, tier);
-  return {
-    title: pushText(lang, keys.title as PushTextKey, vars),
-    body: pushText(lang, keys.body as PushTextKey, vars),
-  };
-};
+export const FITTY_COPY_EXP = "fitty_lines_v1";
+export const LEARNED_TIME_EXP = "nudge_learned_hour_v1";
 
 // 'YYYY-MM-DD' (UTC fields of a wall-clock-shifted instant) → whole-day ordinal.
 const dayOrdinal = (key: string): number | null => {
@@ -273,11 +341,11 @@ const dayOrdinal = (key: string): number | null => {
 export type Nudge = PushContent & { update: Record<string, unknown> };
 
 /**
- * Whether this user gets a push right now, and which. At most one per run.
+ * Whether this user gets a push right now, and which. At most one per local day.
  *
- * `uid` places the user in the reminder experiments; without it (callers
- * outside a scheduled run) every experiment gives its control arm, which is
- * exactly the behaviour before experiments existed. `winners` pins decided
+ * `uid` seeds the line choice and the timing arms and tags the push for
+ * pushLog; without it (callers outside a scheduled run) the timing arms are
+ * the control hours and no tag is attached. `winners` pins decided timing
  * experiments to their winning arm.
  */
 export const decideNudge = (u: Record<string, any>, now: number, uid?: string, winners?: Winners): Nudge | null => {
@@ -291,87 +359,91 @@ export const decideNudge = (u: Record<string, any>, now: number, uid?: string, w
   const todayOrd = dayOrdinal(today)!;
   const startOfTodayMs = Math.floor(localMs / DAY_MS) * DAY_MS - offsetHours * HOUR_MS;
 
+  // Quiet hours and the one-a-day cap come before anything else.
+  if (!isDaytimeHour(hourLocal)) return null;
+  if (nudgedToday(u, today)) return null;
+
   const lastActiveDay: string | null = typeof u.lastActiveDay === "string" ? u.lastActiveDay : null;
   const lastActiveOrd = lastActiveDay ? dayOrdinal(lastActiveDay) : null;
+  if (lastActiveOrd === null) return null;
+  const gap = todayOrd - lastActiveOrd;
+  // After Day 5 the missed-streak nudges pause until the user is back.
+  if (gap < 0 || gap > COMEBACK_DAYS) return null;
   const streak = Number(u.currentStreak) || 0;
-  // Experiment tags ride on the push only inside a scheduled run (uid given).
-  const tag = (copy: ReturnType<typeof assignArm>, time?: ReturnType<typeof assignArm>) =>
-    uid ? { exp: { copy, ...(time ? { time } : {}), dayKey: today } } : {};
 
-  // --- 1. Streak-at-risk (highest priority) ---
-  const streakTime = assignArm(uid, STREAK_TIME, winners);
-  if (
-    streak >= ENG.STREAK_RISK_MIN &&
-    lastActiveOrd !== null &&
-    todayOrd - lastActiveOrd === 1 &&
-    hourLocal >= sendHourFor(STREAK_TIME, streakTime.arm) &&
-    u.streakRiskNotifiedDate !== today
-  ) {
-    const copyArm = assignArm(uid, COPY_EXPERIMENT.streak_risk, winners);
-    const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language, { n: streak });
-    return {
-      title: copy.title,
-      body: copy.body,
-      type: "streak_risk",
-      update: { streakRiskNotifiedDate: today },
-      ...tag(copyArm, streakTime),
-    };
+  const lastMealMs = u.lastMealAt?.toMillis ? u.lastMealAt.toMillis()
+    : (typeof u.lastMealAt?._seconds === "number" ? u.lastMealAt._seconds * 1000 : null);
+  const mealToday = lastMealMs != null && lastMealMs >= startOfTodayMs;
+
+  // The day's plan: the first kind that applies and is switched on.
+  const candidates: FittyNudgeKind[] =
+    gap === 0 ? ["meal_nudge"]
+      : gap === 1 ? [streak >= ENG.STREAK_RISK_MIN ? "streak_risk" : "winback", "meal_nudge"]
+        : ["winback"];
+  const kind = candidates.find((k) => prefAllows(u, PREF_OF[k]) && (k !== "meal_nudge" || !mealToday));
+  if (!kind) return null;
+
+  // When: the learned slot, else the kind's fixed hour.
+  const slot = nudgeSlotHour(usualHourOf(u.activityHours));
+  let time: Assignment | undefined;
+  if (slot !== null) {
+    if (hourLocal !== slot) return null;
+    time = { experimentId: LEARNED_TIME_EXP, arm: "learned", locked: false };
+  } else if (kind === "streak_risk") {
+    time = assignArm(uid, STREAK_TIME, winners);
+    if (hourLocal < sendHourFor(STREAK_TIME, time.arm)) return null;
+  } else if (kind === "winback") {
+    time = assignArm(uid, WINBACK_TIME, winners);
+    if (hourLocal !== sendHourFor(WINBACK_TIME, time.arm)) return null;
+  } else if (hourLocal < ENG.MEAL_NUDGE_HOUR_START || hourLocal >= ENG.MEAL_NUDGE_HOUR_END) {
+    return null;
   }
 
-  // --- 2. Win-back (fired once/day at the arm's local hour, ~10:00 control) ---
-  const winbackTime = assignArm(uid, WINBACK_TIME, winners);
-  if (lastActiveOrd !== null && hourLocal === sendHourFor(WINBACK_TIME, winbackTime.arm)) {
-    const gap = todayOrd - lastActiveOrd;
-    const lastTier = Number(u.winbackLastTier) || 0;
-    if (ENG.WINBACK_TIERS.includes(gap) && gap > lastTier) {
-      const copyArm = assignArm(uid, COPY_EXPERIMENT.winback, winners);
-      const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language, undefined, gap);
-      return {
-        title: copy.title, body: copy.body, type: "winback", update: { winbackLastTier: gap },
-        ...tag(copyArm, winbackTime),
-      };
-    }
-  }
-
-  // --- 3. Meal-time nudge (lowest priority, midday) ---
-  if (hourLocal >= ENG.MEAL_NUDGE_HOUR_START && hourLocal < ENG.MEAL_NUDGE_HOUR_END && u.mealNudgeDate !== today) {
-    const lastMealMs = u.lastMealAt?.toMillis ? u.lastMealAt.toMillis()
-      : (typeof u.lastMealAt?._seconds === "number" ? u.lastMealAt._seconds * 1000 : null);
-    if (!(lastMealMs != null && lastMealMs >= startOfTodayMs)) {
-      const copyArm = assignArm(uid, COPY_EXPERIMENT.meal_nudge, winners);
-      const copy = armCopy(copyArm.experimentId, copyArm.arm, u.language);
-      return {
-        title: copy.title,
-        body: copy.body,
-        type: "meal_nudge",
-        update: { mealNudgeDate: today },
-        ...tag(copyArm),
-      };
-    }
-  }
-  return null;
+  const line = pickLine(kind, u.lastNudgeLineId, `${uid ?? ""}:${today}`);
+  const text = renderLine(line, u.language, { n: streak });
+  const legacy: Record<string, unknown> =
+    kind === "streak_risk" ? { streakRiskNotifiedDate: today }
+      : kind === "meal_nudge" ? { mealNudgeDate: today }
+        : { winbackLastTier: gap };
+  return {
+    title: text.title,
+    body: text.body,
+    type: kind,
+    data: { lineId: line.id },
+    update: { lastNudgeDay: today, lastNudgeLineId: line.id, ...legacy },
+    ...(uid ? {
+      exp: {
+        copy: { experimentId: FITTY_COPY_EXP, arm: line.id, locked: false },
+        ...(time ? { time } : {}),
+        dayKey: today,
+      },
+    } : {}),
+  };
 };
 
 // Every UTC offset in use today falls on a quarter hour between -12 and +14.
 const TZ_BUCKETS = Array.from({ length: 109 }, (_, i) => -12 + i * 0.25);
 
 /**
- * The one query each time zone needs right now. The three triggers fire in
- * separate local hours, so each zone has at most one shape, and most of the day
- * it needs no query at all.
+ * The queries that can hold someone due right now. First, everyone whose
+ * learned slot starts in this UTC hour (one indexed query). Then the fixed-hour
+ * fallback, one query per time zone at most: the three kinds fire in separate
+ * local hours, so most of the day a zone needs no query at all. The queries
+ * only narrow the candidates; decideNudge decides.
  */
 export const nudgeQueriesAt = (now: number): Query[] => {
-  const out: Query[] = [];
+  const out: Query[] = [pushableUsers().where("pushNudgeHourUtc", "==", new Date(now).getUTCHours())];
   for (const tz of TZ_BUCKETS) {
     const localMs = now + tz * HOUR_MS;
     const hour = new Date(localMs).getUTCHours();
     const dayKey = (daysAgo: number) => new Date(localMs - daysAgo * DAY_MS).toISOString().slice(0, 10);
     const zone = pushableUsers().where("pushTzBucket", "==", tz);
-    // Earliest hour any streak / win-back timing arm can fire (decideNudge
+    // Earliest hour any streak / comeback timing arm can fire (decideNudge
     // checks each user's own arm), so no arm's users are left unqueried.
-    if (hour >= STREAK_EARLIEST_HOUR) out.push(zone.where("lastActiveDay", "==", dayKey(1)));
-    else if (WINBACK_HOURS.includes(hour)) out.push(zone.where("lastActiveDay", "in", ENG.WINBACK_TIERS.map(dayKey)));
-    else if (hour >= ENG.MEAL_NUDGE_HOUR_START && hour < ENG.MEAL_NUDGE_HOUR_END) out.push(zone);
+    if (hour >= STREAK_EARLIEST_HOUR && hour < 22) out.push(zone.where("lastActiveDay", "==", dayKey(1)));
+    else if (WINBACK_HOURS.includes(hour)) {
+      out.push(zone.where("lastActiveDay", "in", Array.from({ length: COMEBACK_DAYS }, (_, i) => dayKey(i + 1))));
+    } else if (hour >= ENG.MEAL_NUDGE_HOUR_START && hour < ENG.MEAL_NUDGE_HOUR_END) out.push(zone);
   }
   return out;
 };
@@ -381,16 +453,25 @@ export const runEngagementNudges = async (opts: JobOptions): Promise<JobReport> 
   const report = newReport();
   const deadline = Date.now() + (opts.budgetMs ?? 8 * 60_000);
   const winners = opts.winners ?? await loadWinners();
+  // A user can match the learned-slot query and a fallback query in one run.
+  const seen = new Set<string>();
   for (const query of nudgeQueriesAt(now)) {
-    await forEachPage(query, opts.pageSize ?? 500, deadline, report, (docs) =>
-      runPool(docs, opts.concurrency ?? 25, async (doc) => {
-        const u = doc.data();
-        const nudge = decideNudge(u, now, doc.id, winners);
-        if (!nudge) return;
-        const { update, ...push } = nudge;
-        await deliver(doc, u.fcmToken, push, update, "reminder", push.body, opts, report);
-      }),
-    );
+    try {
+      await forEachPage(query, opts.pageSize ?? 500, deadline, report, (docs) =>
+        runPool(docs, opts.concurrency ?? 25, async (doc) => {
+          if (seen.has(doc.id)) return;
+          seen.add(doc.id);
+          const u = doc.data();
+          const nudge = decideNudge(u, now, doc.id, winners);
+          if (!nudge) return;
+          const { update, ...push } = nudge;
+          await deliver(doc, u.fcmToken, push, update, "reminder", push.body, opts, report);
+        }),
+      );
+    } catch (err) {
+      // One failed query (say, an index still building) must not stop the rest.
+      console.warn("engagement query failed", err);
+    }
     if (report.stoppedEarly) break;
   }
   return report;

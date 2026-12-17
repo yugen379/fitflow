@@ -247,6 +247,20 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "pushNudgeHourUtc",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "notificationsEnabled",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "pushTzBucket",
           "order": "ASCENDING"
         }

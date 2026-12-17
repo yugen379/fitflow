@@ -233,27 +233,34 @@ const OLD = {
 const oldBad = Object.entries(OLD).filter(([k, v]) => PT.PUSH_TEXT[k]?.en !== v).map(([k]) => k);
 check(`English push sentences byte-identical to before (${Object.keys(OLD).length})`, oldBad.length === 0, oldBad.join(', '));
 
-// decideNudge: English user unchanged, Malay user reads Malay, junk reads English.
+// decideNudge (since 2026-12-17 the engagement pushes speak in Fitty's lines,
+// functions/src/fittyNudgeLines.ts, and the per-kind pushText sentences above
+// are kept for history): English for no/unknown language, Malay for "ms", etc.
+const FL = await import('../functions/src/fittyNudgeLines.ts');
+const lineText = (n, lang, vars = {}) => FL.renderLine(FL.LINE_BY_ID[n.data.lineId], lang, vars);
 const NOW = Date.UTC(2026, 10, 26, 20, 0); // 20:00 UTC
 const dayKey = (d) => new Date(NOW - d * 86_400_000).toISOString().slice(0, 10);
 const streakUser = (language) => ({ fcmToken: 't', currentStreak: 5, lastActiveDay: dayKey(1), tzOffsetHours: 0, ...(language === undefined ? {} : { language }) });
 const sEn = decideNudge(streakUser(undefined), NOW);
-check('streak-risk push, no language field: the old English text', sEn?.title === '🔥 Your 5-day streak ends at midnight' &&
-  sEn?.body === "Don't lose it now — a quick log keeps your 5-day streak alive.", JSON.stringify(sEn));
+check('streak-risk push, no language field: Fitty\'s English line, {n} filled', sEn?.type === 'streak_risk' &&
+  sEn.title === lineText(sEn, 'en', { n: 5 }).title && sEn.body === lineText(sEn, 'en', { n: 5 }).body && !/\{n\}/.test(sEn.title + sEn.body), JSON.stringify(sEn));
 check('streak-risk push, language "xx" or "en": same English', JSON.stringify(decideNudge(streakUser('xx'), NOW)) === JSON.stringify(sEn) &&
   JSON.stringify(decideNudge(streakUser('en'), NOW)) === JSON.stringify(sEn));
 const sMs = decideNudge(streakUser('ms'), NOW);
-check('streak-risk push, language "ms": Malay, same type and update', sMs?.title === '🔥 Rentetan 5 hari anda tamat tengah malam ini' &&
-  sMs.type === sEn.type && JSON.stringify(sMs.update) === JSON.stringify(sEn.update), JSON.stringify(sMs));
+check('streak-risk push, language "ms": Malay, same type, line and update', sMs?.title === FL.LINE_BY_ID[sEn.data.lineId].title.ms.replace('{n}', '5') &&
+  sMs.title !== sEn.title && sMs.type === sEn.type && JSON.stringify(sMs.update) === JSON.stringify(sEn.update), JSON.stringify(sMs));
 const NOON = Date.UTC(2026, 10, 26, 13, 0);
-const mealEn = decideNudge({ fcmToken: 't', tzOffsetHours: 0 }, NOON);
-const mealHi = decideNudge({ fcmToken: 't', tzOffsetHours: 0, language: 'hi' }, NOON);
-check('meal nudge: English unchanged, Hindi translated', mealEn?.title === "Haven't logged today?" && mealHi?.title === 'आज अभी तक लॉग नहीं किया?');
+const nKey = (d) => new Date(NOON - d * 86_400_000).toISOString().slice(0, 10);
+const mealEn = decideNudge({ fcmToken: 't', tzOffsetHours: 0, lastActiveDay: nKey(0) }, NOON);
+const mealHi = decideNudge({ fcmToken: 't', tzOffsetHours: 0, lastActiveDay: nKey(0), language: 'hi' }, NOON);
+check('meal nudge: English line, Hindi translated', mealEn?.type === 'meal_nudge' && mealEn.title === lineText(mealEn, 'en').title &&
+  mealHi?.title === lineText(mealEn, 'hi').title && mealHi.title !== mealEn.title, `${mealEn?.title} / ${mealHi?.title}`);
 const TEN = Date.UTC(2026, 10, 26, 10, 0);
 const wbKey = (d) => new Date(TEN - d * 86_400_000).toISOString().slice(0, 10);
 const wb = (gap, language) => decideNudge({ fcmToken: 't', tzOffsetHours: 0, lastActiveDay: wbKey(gap), winbackLastTier: 0, language }, TEN);
-check('win-back: every tier English unchanged', [1, 3, 7, 14, 30].every((g) => wb(g)?.title === OLD[`winback.${g}.title`] && wb(g)?.body === OLD[`winback.${g}.body`]));
-check('win-back: every tier in Portuguese', [1, 3, 7, 14, 30].every((g) => wb(g, 'pt')?.title === PT.PUSH_TEXT[`winback.${g}.title`].pt && wb(g, 'pt')?.update.winbackLastTier === g));
+check('comeback: every day 1-5 English line, paused after', [1, 2, 3, 4, 5].every((g) => wb(g)?.type === 'winback' && wb(g).title === lineText(wb(g), 'en').title) &&
+  [6, 7, 14, 30].every((g) => wb(g) === null));
+check('comeback: every day 1-5 in Portuguese', [1, 2, 3, 4, 5].every((g) => wb(g, 'pt')?.title === lineText(wb(g), 'pt').title && wb(g, 'pt')?.update.winbackLastTier === g));
 
 // The no-AI recap, against a copy of the code as it was before this change.
 const oldFallbackRecap = (s, streak, units) => {

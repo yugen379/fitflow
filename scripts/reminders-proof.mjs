@@ -14,6 +14,7 @@ const CORE = await import('../functions/src/reminderCore.ts');
 const PT = await import('../functions/src/pushText.ts');
 const { decideNudge } = await import('../functions/src/pushJobs.ts');
 const ENGU = await import('../src/services/engagementUtils.ts');
+const FL = await import('../functions/src/fittyNudgeLines.ts');
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
 let pass = 0, fail = 0;
@@ -152,7 +153,7 @@ const simulate = (uid, tz, active, days = 12) => {
     }
     const n = decideNudge(u, t, uid);
     if (n) {
-      sends.push({ type: n.type, day: dayKeyOf(t, tz), hour: loc.getUTCHours(), exp: n.exp, title: n.title });
+      sends.push({ type: n.type, day: dayKeyOf(t, tz), hour: loc.getUTCHours(), exp: n.exp, title: n.title, lineId: n.data?.lineId });
       Object.assign(u, n.update);
     }
   }
@@ -179,25 +180,27 @@ for (let i = 0; i < SIM_USERS; i++) {
   if (key(withArms) === key(control)) equal++;
   const perDay = {};
   for (const s of withArms) {
-    const k = `${s.day}|${s.type}`;
+    // Since 2026-12-17: one engagement push per local day across all kinds.
+    const k = s.day;
     perDay[k] = (perDay[k] || 0) + 1;
     if (!CORE.allowedHour(s.hour)) hoursOk = false;
     if (!['streak_risk', 'winback', 'meal_nudge'].includes(s.type)) kindsOk = false;
-    if (!s.exp || s.exp.copy.experimentId !== COPY_EXPERIMENT[s.type] || s.exp.dayKey !== s.day) tagsOk = false;
+    // The copy experiments for these kinds ended when Fitty's lines replaced
+    // their text: the push logs its line as the copy arm of fitty_lines_v1.
+    if (!s.exp || s.exp.copy.experimentId !== 'fitty_lines_v1' || s.exp.copy.arm !== s.lineId || s.exp.dayKey !== s.day) tagsOk = false;
     if (s.exp?.time) armsSeen.add(`${s.exp.time.experimentId}:${s.exp.time.arm}`);
     if (s.exp) armsSeen.add(`${s.exp.copy.experimentId}:${s.exp.copy.arm}`);
   }
   if (Object.values(perDay).some((c) => c > 1)) capOk = false;
 }
 check(`same (user, day, type) pushes as before experiments, for all ${SIM_USERS} users × 12 days`, equal === SIM_USERS && total > 2000, `${equal}/${SIM_USERS} equal, ${total} pushes`);
-check('at most one push of each type per user per local day', capOk);
+check('at most one push per user per local day (all kinds together)', capOk);
 check('every push lands in daytime hours', hoursOk);
 check('no new kinds of push', kindsOk);
-check('every scheduled push carries its experiment tag and local day', tagsOk);
-check('the simulation reached every arm of every engagement experiment',
-  ['streak_copy_v1:a', 'streak_copy_v1:b', 'streak_copy_v1:c', 'streak_time_v1:h19', 'streak_time_v1:h17',
-    'meal_copy_v1:a', 'meal_copy_v1:b', 'winback_copy_v1:a', 'winback_copy_v1:b', 'winback_time_v1:h10', 'winback_time_v1:h8']
-    .every((a) => armsSeen.has(a)), [...armsSeen].sort().join());
+check('every scheduled push carries its tag (Fitty line as copy arm) and local day', tagsOk);
+check('the simulation reached every timing arm, and many Fitty lines',
+  ['streak_time_v1:h19', 'streak_time_v1:h17', 'winback_time_v1:h10', 'winback_time_v1:h8'].every((a) => armsSeen.has(a)) &&
+    [...armsSeen].filter((a) => a.startsWith('fitty_lines_v1:')).length >= 16, [...armsSeen].sort().join());
 
 // Script B: activity at random hours. Timing can now change which day-sends
 // happen (a user active at 09:00 gets an 08:00 win-back but not a 10:00 one), so
@@ -209,19 +212,16 @@ for (let i = 0; i < SIM_USERS; i++) {
   const sends = simulate(simUids[i], tz, (d, h) => hours[d] === h);
   totalB += sends.length;
   const perDay = {};
-  for (const s of sends) { const k = `${s.day}|${s.type}`; perDay[k] = (perDay[k] || 0) + 1; }
+  for (const s of sends) { const k = s.day; perDay[k] = (perDay[k] || 0) + 1; }
   if (Object.values(perDay).some((c) => c > 1)) capB = false;
-  // Win-back only on a tier day: check from the sends' own titles via the arm text.
+  // Comeback pushes speak one of Fitty's comeback lines, the one they log.
   for (const s of sends.filter((x) => x.type === 'winback')) {
-    const arm = s.exp.copy.arm;
-    const ok = arm === 'b'
-      ? s.title === PT.pushText('en', 'winback.b.title')
-      : TIERS.some((t) => s.title === PT.pushText('en', `winback.${t}.title`));
-    if (!ok) tierB = false;
+    const line = FL.FITTY_LINES.winback.find((l) => l.id === s.lineId);
+    if (!line || s.title !== line.title.en) tierB = false;
   }
 }
-check('random activity hours: still at most one push per type per local day', capB && totalB > 1000, `${totalB} pushes`);
-check('win-back text always matches its arm (tier text for control)', tierB);
+check('random activity hours: still at most one push per local day', capB && totalB > 1000, `${totalB} pushes`);
+check('comeback text is always the Fitty comeback line it logs', tierB);
 
 // The streak-risk early arm fires at 17:00, the control at 19:00, nothing earlier.
 const early = simUids.find((u) => CORE.assignArm(u, 'streak_time_v1').arm === 'h17');
@@ -235,19 +235,19 @@ const firstWbHour = (uid) => simulate(uid, 0, () => false, 2).find((s) => s.type
 check('win-back: early arm at 08:00, control at 10:00', firstWbHour(wbEarly) === 8 && firstWbHour(wbLate) === 10,
   `${firstWbHour(wbEarly)} / ${firstWbHour(wbLate)}`);
 
-// Copy arms produce their own text, in the user's language.
+// Fitty's line, in the user's language (fittyNudgeLines.ts; proof:nudges covers the bank).
 const NOW = Date.UTC(2026, 11, 3, 20, 0);
 const yKey = new Date(NOW - DAY).toISOString().slice(0, 10);
 const sUser = (language) => ({ fcmToken: 't', currentStreak: 5, lastActiveDay: yKey, tzOffsetHours: 0, language });
-const byArm = {};
-for (const u of simUids) { const a = CORE.assignArm(u, 'streak_copy_v1').arm; byArm[a] ||= u; }
-const sB = decideNudge(sUser('es'), NOW, byArm.b);
-check('streak arm b in Spanish: the variant text, {n} filled', sB?.title === PT.PUSH_TEXT['streak.b.title'].es &&
-  sB?.body === PT.PUSH_TEXT['streak.b.body'].es.replace('{n}', '5'), JSON.stringify(sB));
-const sA = decideNudge(sUser('en'), NOW, byArm.a);
-check('streak arm a: the original English text', sA?.title === '🔥 Your 5-day streak ends at midnight', sA?.title);
+const sEs = decideNudge(sUser('es'), NOW, simUids[0]);
+const esLine = FL.LINE_BY_ID[sEs?.data?.lineId];
+check('streak push in Spanish: Fitty\'s line, {n} filled', !!esLine && sEs.title === esLine.title.es.replace('{n}', '5') &&
+  sEs.body === esLine.body.es.replace('{n}', '5'), JSON.stringify(sEs));
 check('no uid: no experiment tag on the push (nothing to log)', decideNudge(sUser('en'), NOW).exp === undefined);
-check('a winner overrides the user\'s own arm', decideNudge(sUser('en'), NOW, byArm.a, { streak_copy_v1: 'c' })?.title === '5 days strong 💪');
+// A timing winner pins everyone: an h19 user gets the streak push at 17:00 once h17 wins.
+const AT17 = Date.UTC(2026, 11, 3, 17, 0);
+check('a timing winner overrides the user\'s own arm', decideNudge(sUser('en'), AT17, late) === null &&
+  decideNudge(sUser('en'), AT17, late, { streak_time_v1: 'h17' })?.type === 'streak_risk');
 
 console.log(`\n${fail ? C.r : C.g}${pass}/${pass + fail} passed${C.x}\n`);
 process.exit(fail ? 1 : 0);
