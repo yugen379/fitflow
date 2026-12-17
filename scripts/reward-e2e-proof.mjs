@@ -311,12 +311,18 @@ const INSTRUMENTS = () => {
     return out;
   };
   let zf = -1; let zs = [];
+  // The screen is read once a frame, and a canvas is measured only on a chest screen. (2026-12-17: Rive's canvas
+  // renderer calls drawImage once per mesh, many times a frame; reading the screen and the canvas box on every one
+  // forced a layout each time, ~200 ms of every 3 s on the summary, a cost the app itself never pays.)
+  let cf = -1; let cs = 'home';
   const oImg = CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage = function drawImage(...a) {
     try {
-      const cv = this.canvas; const r = cv.getBoundingClientRect();
-      const cur = W.__curStep();
-      if ((/:quest$/.test(cur) || cur === 'G:chest') && r.width >= innerWidth - 2 && r.height >= innerHeight - 2 && (a.length === 5 || a.length === 9)) {
+      if (cf !== W.__frame) { cf = W.__frame; cs = W.__curStep(); }
+      const cur = cs;
+      const r = (/:quest$/.test(cur) || cur === 'G:chest') ? this.canvas.getBoundingClientRect() : null;
+      const cv = this.canvas;
+      if (r && r.width >= innerWidth - 2 && r.height >= innerHeight - 2 && (a.length === 5 || a.length === 9)) {
         const [x, y, w] = a.length === 9 ? [a[5] + a[7] / 2, a[6] + a[8] / 2, a[7]] : [a[1] + a[3] / 2, a[2] + a[4] / 2, a[3]];
         const tr = this.getTransform(); const k = r.width / cv.width;
         const X = (tr.a * x + tr.c * y + tr.e) * k + r.left; const Y = (tr.b * x + tr.d * y + tr.f) * k + r.top; const R = (w / 2) * tr.a * k;
