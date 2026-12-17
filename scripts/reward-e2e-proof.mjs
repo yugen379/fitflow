@@ -1532,13 +1532,19 @@ section('Reading the stage through a busy main thread; the Rive warm after a cel
 
   // the warm after a celebration: the celebration's hold stops a warm in progress; its release must let a
   // later warm play its whole move (WARM_PLAY_MS 2.7 s), not end on its first frame
-  const warmRun = await page.evaluate(async () => {
+  // on a fresh harness page: no celebration has run there, so no hold is left over and the warm's
+  // stop starts unset (the precondition below then shows RiveAsset's hold reaches this RivePlayer)
+  const wp = await ctx.newPage();
+  await wp.goto(`${base}/rw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await wp.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }).catch(() => {});
+  const warmRun = await wp.evaluate(async () => {
     const A = await import('/src/components/fitty/celebrate/rive/RiveAsset.tsx');
     const P = await import('/src/components/fitty/celebrate/rive/RivePlayer.tsx');
     const buf = async () => (await fetch('/animations/fitty_live.riv')).arrayBuffer();
     const timed = async (b) => { const t = performance.now(); await P.warmGpu(b, 'mascot_celebrate', 120, 195); return Math.round(performance.now() - t); };
     A.warmRive({ gpu: false }); // RiveAsset loads its player module (the one P is, checked below)
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 1500));
+    const fresh = await timed(await buf()); // (long: nothing has stopped a warm on this page yet)
     const release = A.holdRiveWarm(); // a celebration mounts: it stops any warm ...
     const whileHeld = await timed(await buf()); // (short: RiveAsset's hold reaches this RivePlayer)
     release(); // ... and unmounts
@@ -1549,9 +1555,11 @@ section('Reading the stage through a busy main thread; the Rive warm after a cel
     // the idle warm's rule: a full-screen moment open at idle (PushPrimer, re-entry, welcome) waits and tries again
     const open = { done: false, holds: 0, open: true, visible: true };
     const oldRule = (s) => (s.done || s.holds > 0 || s.open || !s.visible ? 'stop' : 'run');
-    return { whileHeld, afterRelease, oldRelease, step: A.gpuWarmStep(open), hidden: A.gpuWarmStep({ ...open, open: false, visible: false }), held: A.gpuWarmStep({ ...open, holds: 1 }), quiet: A.gpuWarmStep({ ...open, open: false }), old: oldRule(open) };
+    return { fresh, whileHeld, afterRelease, oldRelease, step: A.gpuWarmStep(open), hidden: A.gpuWarmStep({ ...open, open: false, visible: false }), held: A.gpuWarmStep({ ...open, holds: 1 }), quiet: A.gpuWarmStep({ ...open, open: false }), old: oldRule(open) };
   }).catch((e) => ({ error: String(e) }));
-  check('precondition: while a celebration holds it, a warm ends at once (RiveAsset drives this RivePlayer)', warmRun.whileHeld < 1000, `${warmRun.whileHeld} ms`);
+  await wp.close();
+  check('precondition: a warm plays its whole move on a fresh page, and ends at once while a celebration holds it (RiveAsset drives this RivePlayer)',
+    warmRun.fresh >= 2500 && warmRun.whileHeld < 1000, `fresh ${warmRun.fresh} ms, held ${warmRun.whileHeld} ms${warmRun.error ? `; ${warmRun.error}` : ''}`);
   check('after a celebration unmounts, a later Rive warm plays its whole move (>= 2.5 s)', warmRun.afterRelease >= 2500, JSON.stringify(warmRun));
   check('CONTROL (the stop never undone, as before): that warm ends on its first frames (the check FAILS on it)', !(warmRun.oldRelease >= 2500), `${warmRun.oldRelease} ms`);
   check('the idle warm retries (never gives up) while a full-screen moment is open or the page is hidden, and stops only when done or held',
