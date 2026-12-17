@@ -439,11 +439,13 @@ const levels = await page.evaluate(async (KINDS) => {
   });
   return { out, ref, capped, longCue, swell, loud, hot };
 }, KINDS);
-const lenOk = (r, limit) => r.ms > 5 && r.ms <= limit;
+// audible: at least 2 ms over the floor and a peak of at least 0.02 (Kenney's click_002 and click_004
+// are real 4 ms clicks; the old "> 5 ms" floor was written for the synth and failed them)
+const lenOk = (r, limit) => r.ms >= 2 && r.peak >= 0.02 && r.ms <= limit;
 const attackOk = (r) => r.onsetMs <= 5 && r.attackMs <= 12;
 for (const [k, r] of Object.entries(levels.out)) {
   const lim = LIMIT_MS[r.kind];
-  check(`${k}: ${r.ms.toFixed(0)} ms (<= ${lim}), onset ${r.onsetMs.toFixed(1)} ms (<= 5), half level after ${r.attackMs.toFixed(1)} ms (<= 12), peak ${r.peak.toFixed(3)} under the quietest celebration cue ${levels.ref.peak.toFixed(3)}`,
+  check(`${k}: audible, ${r.ms.toFixed(0)} ms (2-${lim}), onset ${r.onsetMs.toFixed(1)} ms (<= 5), half level after ${r.attackMs.toFixed(1)} ms (<= 12), peak ${r.peak.toFixed(3)} under the quietest celebration cue ${levels.ref.peak.toFixed(3)}`,
     lenOk(r, lim) && attackOk(r) && r.peak < levels.ref.peak);
 }
 check(`a long file played as a tap is cut to ${levels.capped.ms.toFixed(0)} ms (<= 80)`, lenOk(levels.capped, 80));
