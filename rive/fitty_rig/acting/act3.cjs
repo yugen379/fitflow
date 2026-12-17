@@ -106,15 +106,15 @@ const A = {
   // recoil), a body compress, a small hop toward it (no jump: hips -14 px), scoops it (it bursts in his palm), the thumbs-up
   chest: {
     flash: [[50, 66, 'wide'], [118, 140, 'happy'], [236, 268, 'happy']],   // the live eyes are hidden 10-44 and 76-118 (3/4 views)
-    R: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, 'startle', '!'], [56, 'startle'], [64, 'low'], [72, 'perk'], [84, 'scoop', '!'], [96, 'scoop2'],
-      [108, 'catch'], [120, 'cheer', '!'], [150, 'cheerO'], [180, 'cheer'], [214, 'cheerO'], [226, 'low'], [238, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [300, 'thumb']],
-    L: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, 'startle', '!'], [56, 'startle'], [64, 'low'], [72, 'perk'], [84, [2.45, 0.2]], [108, [2.3, 0.2]],
-      [120, 'cheer', '!'], [150, 'cheerO'], [180, 'cheer'], [216, 'cheerO'], [226, [2.5, -0.2]], [238, [2.36, 1.2]], [300, [2.36, 1.2]]],   // hand on hip, elbow a little wider (HANDS: off the torso)
+    R: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, [2.45, -1.45], '!'], [56, [2.45, -1.45]], [64, 'low'], [72, 'perk'], [84, 'scoop', '!'], [96, 'scoop2'],
+      [108, 'catch'], [120, 'hips', '!'], [150, 'hipsO'], [180, 'hips'], [214, 'hipsO'], [226, 'low'], [238, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [300, 'thumb']],
+    L: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, [2.45, -1.45], '!'], [56, [2.45, -1.45]], [64, 'low'], [72, 'perk'], [84, [2.45, 0.2]], [108, [2.3, 0.2]],
+      [120, 'hips', '!'], [150, 'hipsO'], [180, 'hips'], [216, 'hipsO'], [238, [2.36, 1.2]], [300, [2.36, 1.2]]],   // hand on hip, elbow a little wider (HANDS: off the torso)
     sway: { x: [[0, 0], [40, 0], [48, -10], [58, -10], [76, 34], [100, 34], [124, 0], [300, 0]],
       rot: [[0, 0], [40, 0], [48, -0.03], [58, -0.03], [76, 0.05], [100, 0.05], [124, 0], [300, 0]],
-      spine: [[0, 0], [10, -0.03], [30, 0], [46, -0.1], [58, -0.06], [64, 0.06], [76, 0.2], [100, 0.25], [114, -0.06], [126, 0], [186, 0], [198, 0.078],
+      spine: [[0, 0], [10, -0.03], [30, 0], [46, -0.06], [58, -0.04], [64, 0.04], [76, 0.1], [100, 0.12], [114, -0.04], [126, 0], [186, 0], [198, 0.078],
         [210, -0.078], [222, 0.06], [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
-    head: [[0, 1.5708], [10, 1.66], [24, 1.64], [40, 1.5708], [49, 1.74], [60, 1.72], [76, 1.70], [100, 1.78], [124, 1.5708], [190, 1.6708], [202, 1.4708],
+    head: [[0, 1.5708], [10, 1.66], [24, 1.64], [40, 1.5708], [49, 1.66], [60, 1.65], [76, 1.63], [100, 1.64], [124, 1.5708], [190, 1.6708], [202, 1.4708],
       [214, 1.6508], [228, 1.5708], [250, 1.62], [270, 1.5708], [300, 1.5708]],
     nodx: [[0, 12], [10, 14], [24, 10], [40, 12], [49, 15], [60, 14], [70, 12], [90, 8], [104, 8], [118, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
     eyes: [[0, 'open'], [10, 'focus'], [24, 'focus'], [40, 'open'], [46, 'wide', 0.75], [64, 'wide', 0.75], [72, 'open'], [118, 'happy'], [140, 'happy'],
@@ -123,6 +123,10 @@ const A = {
     hands: { R: [[0, 'open'], [46, 'palm'], [66, 'open'], [84, 'palm'], [114, 'fist'], [228, 'thumb']], L: [[0, 'open'], [46, 'palm'], [66, 'open'], [114, 'fist'], [226, 'open']] },
     handR: [[0, 0.0923], [84, 0.2], [100, 0.2], [112, 0.0923], [216, 0.0923], [236, 1.55], [300, 1.55]],
     hero: { R: [[226, 1], [240, 1.2], [300, 1.2]] },   // job 5: hero hand ~20% bigger on the thumbs-up
+    // job 6 (lead): arms in 2.0-3.75 s (hands on the hips, elbows bent); head roll <= ~5 deg (~12 deg with the spine): no broken-neck roll
+    // job 6 (eyelight MASK): the eyes' glance toward the low star (socket offset, old .k 3.2 / +2.8) is smaller, so the wide halo stays on the helmet
+    eyesX: [[0, 0], [26, 0], [40, 1.2], [74, 1.2], [86, -0.8], [112, -0.8], [128, 0], [300, 0]],
+    eyesY: [[0, -28.6], [26, -28.6], [40, -27.6], [74, -27.6], [86, -29.8], [112, -29.8], [128, -28.6], [300, -28.6]],
     baseY: '0:0 63:0 70:-14 77:0 240:0',
     sq: [[54, 1], [62, 0.92], [68, 1.08], [74, 1], [80, 0.94], [88, 1.02], [96, 1], [222, 1], [230, 0.95], [238, 1.03], [246, 1]],
     star: true,
@@ -229,6 +233,7 @@ for (const r of BASE) {
   if (a.starK) drop.push(/^1:900 /);
   drop.push(/^8:(12|22) scale[XY] /);
   if (a.eyesY) drop.push(/^(1:910|7:71) y /);
+  if (a.eyesX) drop.push(/^(1:910|7:71) x /);
   L = L.filter(l => !drop.some(d => d.test(l)));
   const [r10, r11] = armR(a.R), [l20, l21] = armL(a.L), pre = a.jumpArms ? '#arm ' : '';
   L.push(`${pre}R 8:10 rotation ${r10}`, `${pre}R 8:11 rotation ${r11}`, `${pre}L 8:20 rotation ${l20}`, `${pre}L 8:21 rotation ${l21}`);
@@ -236,6 +241,7 @@ for (const r of BASE) {
     line('8:3', 'rotation', a.sway.spine.map(([f, v]) => [f, v * 0.8])), '#drag0 ' + line('8:6', 'rotation', a.head), line('8:5', 'x', a.nodx));
   L.push(...eyes(a.eyes), ...darts(a.dart), ...hands('R', a.hands.R), ...hands('L', a.hands.L));
   if (a.eyesY) L.push(line('1:910', 'y', a.eyesY), line('7:71', 'y', a.eyesY));
+  if (a.eyesX) L.push(line('1:910', 'x', a.eyesX), line('7:71', 'x', a.eyesX));
   // job 4: a bow from the front = the torso foreshortens (Spine/Chest bone length), on top of the head dip
   // the bone scale reaches everything under the Chest: the Neck (8:4) gives the head back most of it (helmet 0.9 tall at the bottom of
   // the bow: the head tips forward too), the hanging arms keep it (they hang toward the viewer, so they foreshorten with the torso)
