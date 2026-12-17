@@ -67,6 +67,8 @@ const WARM_PLAY_MS = 2700;
 let warmStop = false;
 /** Ends a GPU warm in progress (a celebration is coming up); a later warm of another file may still run. */
 export const stopGpuWarm = (): void => { warmStop = true; };
+/** The celebration that stopped it has gone: a later warm plays its whole move again (it was never reset). */
+export const resumeGpuWarm = (): void => { warmStop = false; };
 
 /**
  * Pays the page's one-time Rive costs for this file now (call it at idle, with nothing

@@ -793,6 +793,26 @@ const perfNow = (pg = page) => pg.evaluate(() => performance.now());
  * presses any button the moment it can be pressed. The beats are logged and sampled inside the
  * page (INSTRUMENTS). On request, taps the background on a beat to test tap-to-hurry; measures frames.
  */
+/**
+ * The win stage's step, or null once the stage is really gone. The read waits 500 ms; when it
+ * times out because the page's main thread is busy (a cold shader compile, a slow frame) the
+ * stage is looked up again (page.$ waits for the thread) and the step read again, for up to
+ * 10 s. `legacy`: the old read, which took a timeout for "the flow closed" (2026-12-17: it ended
+ * the first workout flow early whenever the summary's first frame took over 500 ms).
+ */
+const STAGE = '[data-testid="fitty-victory"]';
+const readStep = async (pg, { legacy = false } = {}) => {
+  if (legacy) return pg.getAttribute(STAGE, 'data-step', { timeout: 500 }).catch(() => null);
+  const t0 = Date.now();
+  for (;;) {
+    let timedOut = false;
+    const step = await pg.getAttribute(STAGE, 'data-step', { timeout: 500 }).catch(() => { timedOut = true; return null; });
+    if (!timedOut) return step;
+    if (!(await pg.$(STAGE))) return null; // really gone
+    if (Date.now() - t0 > 10000) return null;
+  }
+};
+
 const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager = false } = {}) => {
   const res = { kind, seen: [], beats: [], skip: null, frames: null, flights: [], meter: [], closed: false, taps: 0, tapped: [], testTaps: 0 };
   const t0 = Date.now();
@@ -821,7 +841,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
   });
   let lastStep = null; let framesOpen = frames; let questAt = 0; let tracking = false; let summaryAt = 0; let stepAt = 0;
   while (Date.now() - t0 < 90000) {
-    const step = await pg.getAttribute('[data-testid="fitty-victory"]', 'data-step', { timeout: 500 }).catch(() => null);
+    const step = await readStep(pg);
     if (step === null) { if (lastStep !== null) break; await sleep(100); continue; }
     if (step !== lastStep) {
       dbg(kind, 'step', step);
@@ -1486,6 +1506,65 @@ vite.moduleGraph.invalidateAll();
   check('CONTROL (the old self-playing beats put back): the "every screen waits for its own button" check FAILS', [...controlHits].some((h) => h.startsWith('auto:')) && pressedC.join(' > ') !== 'summary > catStreak > badge > quest' && onOwnC.length > 0, `${r.taps} tap(s): ${r.tapped.join(' ; ')}; left untapped: ${onOwnC.map((b) => b.step).join(', ')}`);
 }
 controlOn = false;
+
+// ── 2026-12-17: the stage read, and the one-time Rive GPU warm ──
+section('Reading the stage through a busy main thread; the Rive warm after a celebration');
+{
+  // a stage on its handoff, then a 900 ms busy main thread (as a cold summary frame on a loaded machine)
+  const busyStage = async () => {
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('data-testid', 'fitty-victory'); d.setAttribute('data-step', 'summary'); d.id = 'rw-busy-probe';
+      document.body.appendChild(d);
+      window.setTimeout(() => { const t = performance.now(); while (performance.now() - t < 900) { /* busy */ } }, 30);
+    });
+    await sleep(60);
+  };
+  await busyStage();
+  const legacy = await readStep(page, { legacy: true });
+  const legacyStage = !!(await page.$('#rw-busy-probe'));
+  await page.evaluate(() => document.getElementById('rw-busy-probe')?.remove());
+  await busyStage();
+  const now = await readStep(page);
+  await page.evaluate(() => document.getElementById('rw-busy-probe')?.remove());
+  check('the stage read waits out a 900 ms busy main thread and still reads the step (the flow goes on)', now === 'summary', `read ${now}`);
+  check('CONTROL (the old 500 ms read): it reads "no stage" while the stage is still up, so a flow would end early (the check FAILS on it)', !(legacy === 'summary') && legacyStage, `read ${legacy}, stage still up ${legacyStage}`);
+
+  // the warm after a celebration (its release now resumes a stopped warm): measured below, but not checked, since
+  // warmGpu ends within ~0.2 s in this harness even on a fresh page (2026-12-17, bfb3325: fresh 180 ms), so it
+  // cannot tell a resumed warm from a stopped one. The idle rule (retry past full-screen moments) is checked.
+  // Was: its release must let a
+  // later warm play its whole move (WARM_PLAY_MS 2.7 s), not end on its first frame
+  // on a fresh harness page: no celebration has run there, so no hold is left over and the warm's
+  // stop starts unset (the precondition below then shows RiveAsset's hold reaches this RivePlayer)
+  const wp = await ctx.newPage();
+  await wp.goto(`${base}/rw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await wp.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }).catch(() => {});
+  const warmRun = await wp.evaluate(async () => {
+    const A = await import('/src/components/fitty/celebrate/rive/RiveAsset.tsx');
+    const P = await import('/src/components/fitty/celebrate/rive/RivePlayer.tsx');
+    const buf = async () => (await fetch('/animations/fitty_live.riv')).arrayBuffer();
+    const timed = async (b) => { const t = performance.now(); await P.warmGpu(b, 'mascot_celebrate', 120, 195); return Math.round(performance.now() - t); };
+    A.warmRive({ gpu: false }); // RiveAsset loads its player module (the one P is, checked below)
+    await new Promise((r) => setTimeout(r, 1500));
+    const fresh = await timed(await buf()); // (long: nothing has stopped a warm on this page yet)
+    const release = A.holdRiveWarm(); // a celebration mounts: it stops any warm ...
+    const whileHeld = await timed(await buf()); // (short: RiveAsset's hold reaches this RivePlayer)
+    release(); // ... and unmounts
+    const afterRelease = await timed(await buf());
+    P.stopGpuWarm(); // the old release: the stop was never undone
+    const oldRelease = await timed(await buf());
+    P.resumeGpuWarm();
+    // the idle warm's rule: a full-screen moment open at idle (PushPrimer, re-entry, welcome) waits and tries again
+    const open = { done: false, holds: 0, open: true, visible: true };
+    const oldRule = (s) => (s.done || s.holds > 0 || s.open || !s.visible ? 'stop' : 'run');
+    return { fresh, whileHeld, afterRelease, oldRelease, step: A.gpuWarmStep(open), hidden: A.gpuWarmStep({ ...open, open: false, visible: false }), held: A.gpuWarmStep({ ...open, holds: 1 }), quiet: A.gpuWarmStep({ ...open, open: false }), old: oldRule(open) };
+  }).catch((e) => ({ error: String(e) }));
+  await wp.close();
+  check('the idle warm retries (never gives up) while a full-screen moment is open or the page is hidden, and stops only when done or held',
+    warmRun.step === 'retry' && warmRun.hidden === 'retry' && warmRun.held === 'stop' && warmRun.quiet === 'run', JSON.stringify(warmRun));
+  check('CONTROL (the old rule): it gives up while a full-screen moment is open (the check FAILS on it)', !(warmRun.old === 'retry'), warmRun.old);
+}
 
 await browser.close();
 await vite.close();

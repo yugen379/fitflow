@@ -210,6 +210,8 @@ const SCREEN_FILE: Record<keyof typeof RIVE_SCREENS, RiveAssetName> = {
 const urlOf = (name: RiveAssetName): string => `${import.meta.env.BASE_URL}animations/${name}.riv`;
 
 // The one-time GPU warm (RivePlayer.warmGpu): run at idle, never while a celebration is up.
+// (Measured 2026-12-17: run under the first win's video instead, it cost a 0.8-1.0 s long task there
+// and the video dropped 13 of 34 frames, while the summary's mount was 0.06-0.14 s either way.)
 let warmHolds = 0;
 let gpuWanted = false;
 let gpuDone = false;
@@ -224,12 +226,21 @@ const cancelIdle = (id: number): void => {
   if (w.cancelIdleCallback) w.cancelIdleCallback(id); else window.clearTimeout(id);
 };
 
+/**
+ * What the idle warm does now. 'stop': done, or a celebration holds it (its release schedules it
+ * again). 'retry': another full-screen moment (PushPrimer, re-entry, welcome) is open or the page is
+ * hidden; nothing releases those, so it tries again a second later instead of giving up.
+ */
+export const gpuWarmStep = (s: { done: boolean; holds: number; open: boolean; visible: boolean }): 'run' | 'retry' | 'stop' =>
+  s.done || s.holds > 0 ? 'stop' : s.open || !s.visible ? 'retry' : 'run';
+
 const scheduleGpuWarm = (): void => {
   if (gpuDone || gpuTask || warmHolds > 0 || !gpuWanted) return;
   gpuTask = idle(() => {
     gpuTask = 0;
-    // a celebration or another full-screen moment came up meanwhile: wait for the next quiet moment
-    if (gpuDone || warmHolds > 0 || isVictoryOpen() || document.visibilityState !== 'visible') return;
+    const next = gpuWarmStep({ done: gpuDone, holds: warmHolds, open: isVictoryOpen(), visible: document.visibilityState === 'visible' });
+    if (next === 'retry') { window.setTimeout(scheduleGpuWarm, 1000); return; }
+    if (next === 'stop') return;
     gpuDone = true;
     const name = SCREEN_FILE.summary;
     void Promise.all([loadRiv(urlOf(name)), loadPlayer()]).then(([buf, m]) => {
@@ -254,7 +265,12 @@ export const holdRiveWarm = (): (() => void) => {
   if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
   // a warm already playing (in the page, at 1% opacity) ends now: it never shares frames with a celebration
   playerMod?.stopGpuWarm();
-  return () => { warmHolds = Math.max(0, warmHolds - 1); scheduleGpuWarm(); };
+  return () => {
+    warmHolds = Math.max(0, warmHolds - 1);
+    // the celebration has gone: a later warm plays its whole move again
+    if (warmHolds === 0) playerMod?.resumeGpuWarm();
+    scheduleGpuWarm();
+  };
 };
 
 /**
