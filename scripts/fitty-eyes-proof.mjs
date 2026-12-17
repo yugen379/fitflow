@@ -148,14 +148,23 @@ const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', s
   cacheDir: join(tmpdir(), `fitflow-fitty-eyes-vite-${PORT}`) });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
-const launch = async () => {
-  const args = ['--autoplay-policy=no-user-gesture-required'];
+const launch = async (extra = []) => {
+  const args = ['--autoplay-policy=no-user-gesture-required', ...extra];
   for (const channel of ['chrome', 'msedge', undefined]) {
     try { return await chromium.launch(channel ? { channel, headless: true, args } : { headless: true, args }); } catch { /* next */ }
   }
   throw new Error('no browser');
 };
-const browser = await launch();
+// The stepped screenshots draw the rig's 2D canvas in software. On the GPU-accelerated 2D canvas the lens edges came out a
+// little different from run to run (headless Chrome picks its raster path by load), and the proud lens's fill sits close to its
+// 0.73 cut (0.73-0.74 at rest): any extra canvas work on the page, even the sparkle aura drawing nothing at all, tipped one
+// proud sample to 'between' (2026-12-17: "proud" read 2 samples with the aura, 5 without; with the aura's canvases kept but no
+// pixel drawn, still 2; the aura hidden but its frame loop running, 5; and the aura hidden with one more screenshot per step,
+// 2 on one run and 5 on the next). In software every run reads the same frames, aura or not.
+// The real-clock runs (confetti, frame rate) keep the default browser: they measure the app's speed as it ships.
+const browser = await launch(['--disable-accelerated-2d-canvas']);
+let paceBrowser = null;
+const pacer = async () => { paceBrowser ??= await launch(); return paceBrowser; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── pixels ──
@@ -739,7 +748,7 @@ const main = async () => {
  * `eyeBoxes` are the eye regions the stepped run measured, by time.
  */
 async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
-  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
+  const ctx = await (await pacer()).newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   await page.goto(`${base}/fe-harness.html?streak=${streak}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
@@ -789,5 +798,5 @@ async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
   return { ...out, gaps: undefined, frames: g.length, gapP95: g.length ? g[Math.floor(g.length * 0.95)] : null, gapMax: g.length ? g[g.length - 1] : null };
 }
 
-try { await main(); } finally { await browser.close(); await vite.close(); }
+try { await main(); } finally { await browser.close(); await paceBrowser?.close(); await vite.close(); }
 process.exit(failCount ? 1 : 0);
