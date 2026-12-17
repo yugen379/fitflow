@@ -6,6 +6,8 @@ import { celebrateLevelUp } from '../lib/celebrate';
 import { useBackHandler } from '../lib/backButton';
 import { t } from '../i18n/i18n';
 import { useVictoryOpen } from './fitty/fittyVictory';
+import { sayMoment, warmVoice } from './fitty/voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS } from './fitty/voice/voiceCues';
 
 // ---------------------------------------------------------------------------
 // App-wide level-up moment.
@@ -19,6 +21,8 @@ import { useVictoryOpen } from './fitty/fittyVictory';
 
 const seenKey = (uid: string) => `ff_level_seen_${uid}`;
 const HOLD_MS = 4000;
+/** The card's spring (stiffness 260, damping 18) peaks ~235 ms in: the line starts just after that hit. */
+export const LEVELUP_VOICE_MS = 235 + VOICE_AFTER_HIT_MS;
 
 export const LevelUpWatcher: React.FC = () => {
   const { profile } = useAuth();
@@ -36,6 +40,10 @@ export const LevelUpWatcher: React.FC = () => {
   const visible = open && shown !== null;
   useBackHandler(visible, () => setShown(null));
   useEffect(() => { if (visible) celebrateLevelUp(); }, [visible]);
+  // Fitty's level-up line: his lines are buffered while the card holds back, and one lands just after the
+  // card's spring has popped it in (the confetti and the buzz are the hit). Closing the card stops it.
+  useEffect(() => { if (shown !== null) void warmVoice(['levelup'], false); }, [shown]);
+  useEffect(() => (visible ? sayMoment('levelup', { delayMs: LEVELUP_VOICE_MS, fallback: false }) : undefined), [visible]);
 
   useEffect(() => {
     const uid = profile?.uid;

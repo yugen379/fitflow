@@ -8,6 +8,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { setWinStats, type WinStats } from './winStats';
+import { armMealVoice } from './voice/voiceCues';
 
 export type FittyTaskKind = 'meal' | 'workout' | 'steps' | 'streak' | 'evolve';
 
@@ -25,8 +26,9 @@ let early: FittyTaskKind[] = [];
 
 export const celebrateTask = (kind: FittyTaskKind, stats?: WinStats): void => {
   // A meal plays its flow once the server has paid it: LogChestHost sends it with
-  // its XP. The bare calls from the log screens (no stats) only mark the moment.
-  if (kind === 'meal' && !stats) return;
+  // its XP. The bare calls from the log screens (no stats) only mark the moment:
+  // one call per log action, so Home's Fitty says one meal line with his nod.
+  if (kind === 'meal' && !stats) { armMealVoice(); return; }
   if (stats) setWinStats(kind, stats);
   if (!watching) { early.push(kind); return; }
   window.dispatchEvent(new CustomEvent<FittyTaskKind>(FITTY_VICTORY_EVENT, { detail: kind }));

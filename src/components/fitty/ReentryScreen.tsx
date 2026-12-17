@@ -13,6 +13,8 @@ import { TIER_INK, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { sfx, soundWanted } from './winSfx';
 import { playVoice } from './voiceChannel';
+import { sayMoment } from './voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS } from './voice/voiceCues';
 import beforeSound from '../../assets/fitty/voice/reentry-before.m4a';
 import chargeSound from '../../assets/fitty/voice/reentry-charge.m4a';
 
@@ -21,6 +23,10 @@ const LIME = '#CCFF00';
 const EDGES = 'linear-gradient(transparent, #000 7%, #000 90%, transparent)';
 const SIDES = 'linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent)';
 const reduced = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** The screen's heavy beat (its title has nearly landed). */
+const REENTRY_BEAT_MS = 900;
+/** Fitty's comeback line: just after that beat. */
+export const COMEBACK_VOICE_MS = REENTRY_BEAT_MS + VOICE_AFTER_HIT_MS;
 
 export interface ReentryProps {
   streak: number;
@@ -45,6 +51,8 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
   // The owner's two sounds (2026-12-09): a low hum while he rests, the charge-up when a way back is chosen.
   // Same mute switch as the other win sounds.
   const sounds = useRef<{ before: HTMLAudioElement; charge: HTMLAudioElement } | null>(null);
+  const stopLine = useRef<() => void>(() => {});
+  const wakingNow = useRef(false);
   useEffect(() => {
     if (!soundWanted()) return;
     const before = new Audio(beforeSound);
@@ -52,14 +60,25 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     charge.preload = 'auto';
     sounds.current = { before, charge };
     void playVoice(before).catch(() => { /* sound refused: the picture carries on */ });
-    return () => { before.pause(); charge.pause(); sounds.current = null; };
+    // Fitty's comeback line, just after the screen's heavy beat. One voice at a time: the line pauses the hum,
+    // and the hum carries on from where it was once the line is over (never once he is powering up).
+    stopLine.current = sayMoment('comeback', {
+      delayMs: COMEBACK_VOICE_MS,
+      fallback: false,
+      onEnd: () => {
+        const s = sounds.current;
+        if (!s || wakingNow.current || !s.before.paused || s.before.ended) return;
+        void playVoice(s.before).catch(() => {});
+      },
+    });
+    return () => { sounds.current = null; stopLine.current(); before.pause(); charge.pause(); };
   }, []);
 
   useEffect(() => {
     first.current?.focus({ preventScroll: true });
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const beat = window.setTimeout(() => { void haptic('heavy'); }, 900);
+    const beat = window.setTimeout(() => { void haptic('heavy'); }, REENTRY_BEAT_MS);
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = overflow; window.clearTimeout(beat); window.removeEventListener('keydown', onKey); };
@@ -77,6 +96,9 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     if (waking) { leave(waking); return; }
     if (reduced()) { go(); return; }
     setWaking(() => go);
+    // the charge-up is his voice now: a comeback line still waiting or speaking stops
+    wakingNow.current = true;
+    stopLine.current();
     if (sounds.current) {
       sounds.current.before.pause();
       void playVoice(sounds.current.charge).catch(() => {});
