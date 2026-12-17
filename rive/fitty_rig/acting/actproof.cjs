@@ -26,9 +26,16 @@ const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2;
   return { t, d: Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) }; };
 const start = {};
+// LIDS (job 4 item 3): the reactions shutter their own lid nodes (ReactLidTop/ReactLidBot 19:11-19:14), which no mood-* or other
+// non-reaction animation keys, so the app's mood (Eyes layer, drawn over the Body layer) cannot overwrite a reaction's lid acting
+{ const S = require('fs').readFileSync(file, 'utf8'), keyers = id => [...S.matchAll(/<LinearAnimation [^>]*name="([^"]+)"[^/>]*>([\s\S]*?)<\/LinearAnimation>/g)]
+    .filter(m => m[2].includes(`objectId="${id}"`)).map(m => m[1]);
+  for (const id of ['19:11', '19:12', '19:13', '19:14']) { const k = keyers(id), other = k.filter(n => !n.startsWith('react-'));
+    ok(R5.every(r => k.includes('react-' + r)) && !other.length, `LIDS ${id}: keyed by ${k.length ? k.join(',') : 'nothing'} (needs all 5 reactions, no mood)`); }
+  console.log('lids: reactions key 19:11-19:14; moods key', ['7:51', '7:52'].map(id => keyers(id).filter(n => n.startsWith('mood-')).length).join('/'), 'mood animations on the old lids'); }
 for (const r of R5) {
   const a = 'react-' + r, N = 300, line = [];
-  const vis = tk(a, '1:910', 'opacity', 1), lt = tk(a, '7:51', 'y', -25), lb = tk(a, '7:52', 'y', 46), pu = tk(a, '7:56', 'scaleX', 0);
+  const vis = tk(a, '1:910', 'opacity', 1), lt = tk(a, '19:11', 'y', -25), lb = tk(a, '19:12', 'y', 46), pu = tk(a, '7:56', 'scaleX', 0);
   const px = tk(a, '7:56', 'x', 1), qx = tk(a, '7:66', 'x', 1), py = tk(a, '7:56', 'y', 1);
   const front = tk(a, '16:20', 'opacity', 1), star = T.track(a, '1:900', 'opacity');
   // EYES

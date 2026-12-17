@@ -42,7 +42,7 @@ if (PEAK === null) {
 }
 if (process.env.PEAK) PEAK = +process.env.PEAK;   // controls only (proof): never set in a build
 let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
-L = L.filter(l => !/^(1:910 scale[XY]|7:71 scale[XY]|7:[56]\d scale[XY]|19:[123] opacity|19:[4-7] scale[XY]|E eye) /.test(l));
+L = L.filter(l => !/^(1:910 scale[XY]|7:71 scale[XY]|7:[56]\d scale[XY]|19:[123] opacity|19:[4-7] scale[XY]|E eye|7:[56]4 opacity|19:3 (scaleY|y)) /.test(l));
 // the face-visible stretches (1:910 opacity 1) inside [18, end of the acting]
 const op = L.find(l => l.startsWith('1:910 opacity '));
 const vis = f => { if (!op) return true; const k = op.split(' ').slice(2).map(t => t.split(':').map(Number)); let v = k[0][1];
@@ -60,7 +60,25 @@ L.push(`E eye 0:${REST} ${dur}:${REST}`);
 for (const [id, sgn] of [['19:4', 1], ['19:5', -1], ['19:6', 1], ['19:7', -1]]) {
   L.push(`${id} scaleX ${curve(sgn * sv(1), sgn * sv(K))}`, `${id} scaleY ${curve(sv(1), sv(K))}`);
 }
-L.push(`19:1 opacity ${curve(...GLOW)}`, `19:2 opacity ${curve(...GLOW)}`, `19:3 opacity ${curve(...SPILL)}`);
+// LIGHT ACTING (job 4, lead: "eye emotion must read at 180 px ... use LIGHT"): '#flash <from> <to> <happy|wide>' notes in the .k
+// (written by act3.cjs) flash the eye light on each emotion beat, on top of the swell: the socket glow rings (19:1/19:2) and the
+// lens glow (7:54/7:64, both eyes the same keys) to full, and the face spill (19:3, the bloom on the plate around the eyes, inside
+// the mask) to 0.8. Its shape carries the emotion: wide = a taller, rounder bloom; happy = a flatter bloom lifted above the bottom
+// lid's arc, so the lit area's lower edge is the happy curve. Ramps: 5 frames up, 8 down (smoothstep). Colours are untouched
+// (the tier tint stays), so only opacity and the spill's shape move.
+const FL = L.filter(l => l.startsWith('#flash ')).map(l => { const w = l.split(' '); return [+w[1], +w[2], w[3]]; });
+if (!FL.length) L.push(`19:1 opacity ${curve(...GLOW)}`, `19:2 opacity ${curve(...GLOW)}`, `19:3 opacity ${curve(...SPILL)}`);
+else {
+  const ck = c => c.split(' ').map(t => t.split(':').map(Number)), at = (k, f) => { for (let i = 1; i < k.length; i++) if (f <= k[i][0]) return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * (f - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[k.length - 1][1]; };
+  const g0 = ck(curve(...GLOW)), s0 = ck(curve(...SPILL)), sm = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  const amp = (f, kind) => Math.max(0, ...FL.filter(x => !kind || x[2] === kind).map(([a1, b1]) => f < a1 ? sm((f - (a1 - 5)) / 5) : f <= b1 ? 1 : sm(1 - (f - b1) / 8)));
+  const fr = []; for (let f = 0; f <= dur; f += 2) fr.push(f); if (fr[fr.length - 1] !== dur) fr.push(dur);
+  const ln = (id, p, fn) => `${id} ${p} ` + fr.map(f => `${f}:${+fn(f).toFixed(4)}`).join(' ');
+  const gl = f => { const b = at(g0, f); return b + (1 - b) * amp(f); };
+  L.push(ln('19:1', 'opacity', gl), ln('19:2', 'opacity', gl), ln('19:3', 'opacity', f => { const b = at(s0, f); return b + (0.8 - b) * amp(f); }),
+    ln('7:54', 'opacity', f => 0.6 + 0.4 * amp(f)), ln('7:64', 'opacity', f => 0.6 + 0.4 * amp(f)),
+    ln('19:3', 'scaleY', f => 1.1 * (1 - 0.3 * amp(f, 'happy') + 0.3 * amp(f, 'wide'))), ln('19:3', 'y', f => -28.6 - 2 * amp(f, 'happy')));
+}
 L.push(`1:910 scaleX 0:1.1 ${dur}:1.1`, `1:910 scaleY 0:1.1 ${dur}:1.1`);
 const body = L.filter(l => !l.startsWith('#')), notes = L.filter(l => l.startsWith('#'));
 fs.writeFileSync(file, [...body, ...notes].join('\n') + '\n');
