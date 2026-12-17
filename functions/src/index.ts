@@ -13,7 +13,7 @@ import {
   AI_PROXY, INTERACTIVE, PAYMENTS, SCHEDULED_JOB, SCHEDULED_RECAP, USER_TRIGGER,
 } from "./capacity";
 import {
-  PushContent, pushFieldsFor, refreshCommunityStats,
+  PushContent, pushFieldsFor, pushFieldsStale, refreshCommunityStats,
   runEngagementNudges, runTrialReminders, runWorkoutReminders,
 } from "./pushJobs";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
@@ -34,6 +34,8 @@ export { inviteFriendStreak, respondFriendStreak, endFriendStreak } from "./frie
 // Tested reminders: tap tracking, daily per-arm results, admin report.
 export { recordPushOpen, aggregateReminderExperiments, reminderExperimentsReport } from "./reminderExperiments";
 export { onXpAwardedLeague, rolloverLeagues } from "./leagues";
+// Learns each user's usual activity hour for the daily nudge (nudgeTiming.ts).
+export { learnActivityHour } from "./nudgeLearning";
 import { correctedTrialStart } from "./trialGuard";
 // From the package entry, not admin.firestore.*: the emulator's binding of
 // admin.firestore drops these statics.
@@ -661,7 +663,7 @@ export const syncPublicProfile = onDocumentWritten(
     // Keep the fields the scheduled push jobs select on (see pushJobs.ts). The
     // equality check is what stops this write re-triggering itself forever.
     const push = pushFieldsFor(data);
-    if (data.pushTzBucket !== push.pushTzBucket || data.pushReminderHourUtc !== push.pushReminderHourUtc) {
+    if (pushFieldsStale(data)) {
       await db.doc(`users/${uid}`).update(push).catch((e) => {
         console.error("push fields update failed for", uid, e);
       });

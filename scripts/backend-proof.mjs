@@ -435,6 +435,9 @@ const everyone = (await adb.collection('users').where('notificationsEnabled', '=
 let mismatches = 0, expectedTotal = 0, candidatesRead = 0, fullScanReads = 0;
 const kinds = new Set();
 const noSend = async () => { throw new Error('the comparison must not send'); };
+// The half-hour with the most sends, for the paging check below (since the
+// 2026-12-17 one-a-day rules, midday at UTC+1 can have no one due).
+let busiest = { n: 0, at: NOW };
 for (let step = 0; step < 96; step++) {
   const at = NOW + step * 30 * 60_000;
   // d.id places each user in the reminder experiments (timing arms), as the job does.
@@ -447,6 +450,7 @@ for (let step = 0; step < 96; step++) {
   candidatesRead += rep.candidates;
   fullScanReads += everyone.length;
   expectedTotal += expected.size;
+  if (expected.size > busiest.n) busiest = { n: expected.size, at };
   const missed = [...expected].filter((x) => !got.has(x));
   const extra = [...got].filter((x) => !expected.has(x));
   if (missed.length || extra.length) {
@@ -460,7 +464,7 @@ const readRatio = candidatesRead / fullScanReads;
 console.log(`    ${C.d}reads over 48 h: ${candidatesRead} vs ${fullScanReads} for a full scan (${Math.round(readRatio * 100)}%)${C.x}`);
 check('those selections read well under half as many users', readRatio < 0.4, `${Math.round(readRatio * 100)}%`);
 
-const atMeal = NOW + 11 * 3_600_000; // midday in UTC+1
+const atMeal = busiest.at;
 const decisions = async (pageSize) => {
   const got = [];
   await runEngagementNudges({ now: atMeal, send: noSend, stamp: false, pageSize, onDecision: (uid) => got.push(uid) });
