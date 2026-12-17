@@ -9,6 +9,7 @@ import { isVictoryOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
 import { TIER_VISUALS, type FittyTier } from './fittyTier';
 import { FittyAura, type AuraHandle } from './FittyAura';
+import { NAP_LOOK_Y, TIRED_LOOK_Y, WAKE_LOOK_Y, lookToward } from './fittyLook';
 
 /**
  * Live Fitty on Home (owner-approved demo D, 2026-12-16: "put it in the app"). The rig (fitty_live.riv) plays his acting:
@@ -91,16 +92,20 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, ms)); };
   const clear = () => { timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
   const onScreen = () => { const el = box.current; return !!el && el.getClientRects().length > 0 && document.visibilityState === 'visible'; };
-  const setLook = (x: number, y: number) => { rig.current?.setNumber('lookX', x); rig.current?.setNumber('lookY', y); };
+  // the look on screen as data-look="x,y" (proof:look reads it; set on the element, so it costs no render)
+  const setLook = (x: number, y: number) => {
+    rig.current?.setNumber('lookX', x); rig.current?.setNumber('lookY', y);
+    if (box.current) box.current.dataset.look = `${x.toFixed(3)},${y.toFixed(3)}`;
+  };
   const setMood = (m: number) => rig.current?.setNumber('mood', m);
   // Low Flow rests in the sleepy pose; otherwise his own eyes (mood 0)
-  const rest = useCallback(() => { setMood(tired ? MOOD_SLEEPY : 0); setLook(0, tired ? -0.45 : 0); }, [tired]);
+  const rest = useCallback(() => { setMood(tired ? MOOD_SLEEPY : 0); setLook(0, tired ? TIRED_LOOK_Y : 0); }, [tired]);
   useEffect(() => { if (!sleepy.current && Date.now() > busyUntil.current) rest(); }, [rest]);
 
   const wake = (): boolean => {
     if (!sleepy.current) return false;
     sleepy.current = false;
-    setMood(MOOD_WIDE); setLook(0, 0.2);
+    setMood(MOOD_WIDE); setLook(0, WAKE_LOOK_Y);
     later(450, rest);
     return true;
   };
@@ -170,10 +175,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
         raf = 0;
         const el = box.current;
         if (!el || !onScreen()) return;
-        const r = el.getBoundingClientRect();
-        const reach = Math.max(r.width, 260);
-        const x = Math.max(-1, Math.min(1, (clientX - (r.left + r.width / 2)) / reach));
-        const y = Math.max(-1, Math.min(1, ((r.top + r.height * 0.3) - clientY) / reach));
+        const { x, y } = lookToward(clientX, clientY, el.getBoundingClientRect());
         setLook(x, y);
         window.clearTimeout(home);
         home = window.setTimeout(() => { if (!sleepy.current && Date.now() > busyUntil.current) rest(); }, 1500);
@@ -187,7 +189,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // Left alone (on screen, nothing touched) he gets sleepy; back after a long time away, he starts sleepy and wakes up.
   useEffect(() => {
     if (reduced) return undefined;
-    const nap = () => { if (sleepy.current || Date.now() < busyUntil.current) return; sleepy.current = true; setMood(MOOD_SLEEPY); setLook(0, -0.55); };
+    const nap = () => { if (sleepy.current || Date.now() < busyUntil.current) return; sleepy.current = true; setMood(MOOD_SLEEPY); setLook(0, NAP_LOOK_Y); };
     const id = window.setInterval(() => { if (onScreen() && Date.now() - lastTouch.current > SLEEP_AFTER_MS) nap(); }, 2000);
     let hiddenAt = 0;
     const onVis = () => {
