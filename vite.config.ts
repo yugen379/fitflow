@@ -120,11 +120,12 @@ export default defineConfig(({mode}) => {
               // Reward system (2026-12-13): Rive scenes, the Rive runtime wasm and the six
               // reward SFX. Cached on first use, so celebrations work offline after that.
               // StaleWhileRevalidate because the .riv files are republished without renaming.
-              urlPattern: /\/(animations\/[^/]+\.riv|rive\/rive\.wasm|sounds\/[^/]+\.mp3)$/i,
+              // Also the 17 UI sounds in sounds/ui (2026-12-17), so taps sound offline too.
+              urlPattern: /\/(animations\/[^/]+\.riv|rive\/rive\.wasm|sounds\/(ui\/)?[^/]+\.mp3)$/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'reward-assets',
-                expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 180 },
                 cacheableResponse: { statuses: [200] }
               }
             },

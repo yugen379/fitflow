@@ -5,8 +5,9 @@
 // the sound, data-sfx="none" silences a button and everything inside it.
 //
 // Rules (CLAUDE.md s5, "UI SFX stay crisp and short, honour device mute, one-tap SFX toggle"):
-// - every sound is one source, under 120 ms from start to stop, and quieter than any
-//   celebration sound (peak about 0.11 against the celebrations' 0.13 to 0.67);
+// - every sound is one source (a recorded take, 2-3 per sound, never the same twice in a row):
+//   taps and tabs <= 80 ms, switches <= 120 ms, confirmations <= 250 ms, and quieter than any
+//   celebration sound (peak about 0.11 against the celebrations' 0.3 to 0.67);
 // - the one switch is the reward-sound switch (winSfx SOUND_KEY, Settings > Display > Sounds);
 // - at most one UI sound per 60 ms (a double tap is one sound); a confirmation that lands
 //   inside that window waits for it to end instead of being lost;
@@ -15,20 +16,18 @@
 // - no audio engine is made before the first real touch or key;
 // - celebration screens play their own sounds: taps inside them, and any UI sound while a
 //   full-screen win is open, stay silent.
-// Built on winSfx (its switch and its odometer_tick file); winSfx itself is not changed.
+// Uses winSfx's sound switch; winSfx itself is not changed. Files: public/sounds/ui (credits in docs/SOUND.md).
 // Device mute: on iPhone, Web Audio follows the ring/silent switch; on Android it plays on the
 // media stream, so the media volume governs it (the page cannot read the ringer mode).
-import { soundWanted, type SampleName } from '../components/fitty/winSfx';
+import { soundWanted } from '../components/fitty/winSfx';
 import { isVictoryOpen } from '../components/fitty/fittyVictory';
 
-export type UiSound = 'tap' | 'toggle' | 'success' | 'error' | 'log' | 'nav';
-const KINDS: readonly UiSound[] = ['tap', 'toggle', 'success', 'error', 'log', 'nav'];
+export type UiSound = 'tap' | 'toggle' | 'success' | 'error' | 'log' | 'water' | 'nav';
+const KINDS: readonly UiSound[] = ['tap', 'toggle', 'success', 'error', 'log', 'water', 'nav'];
 const isUiSound = (v: unknown): v is UiSound => typeof v === 'string' && (KINDS as readonly string[]).includes(v);
 
 /** Gap under which a second UI sound is not started. */
 export const UI_SFX_GAP_MS = 60;
-/** Longest a UI sound may run, start to stop. */
-export const UI_SFX_MAX_S = 0.12;
 
 /** Subtrees that play their own sounds (celebrations, Fitty's own reactions). */
 const OWN_SOUND = [
@@ -40,8 +39,8 @@ const OWN_SOUND = [
 const TARGET = 'button, a[href], [role="button"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"], [role="menuitem"], input[type="checkbox"], input[type="radio"], summary, [data-sfx]';
 
 // ── Test hooks: only in the emulator build (the constant folds away in a release build) ──
-type Flags = { off?: boolean; noThrottle?: boolean; noExclude?: boolean; ignoreMute?: boolean; pointerdown?: boolean; allowUntrusted?: boolean; ignoreSfxAttr?: boolean };
-type TestHook = { flags: Flags; log: Array<{ kind: UiSound; at: number; via: string }>; skips: string[]; ctx: AudioContext | null; play?: (kind: UiSound, via?: string) => void };
+type Flags = { off?: boolean; noThrottle?: boolean; noExclude?: boolean; ignoreMute?: boolean; pointerdown?: boolean; allowUntrusted?: boolean; ignoreSfxAttr?: boolean; synthOnly?: boolean; noVariety?: boolean };
+type TestHook = { flags: Flags; log: Array<{ kind: UiSound; at: number; via: string; take: string }>; skips: string[]; ctx: AudioContext | null; play?: (kind: UiSound, via?: string) => void };
 const hook = (): TestHook | null => {
   if (import.meta.env.VITE_USE_EMULATORS !== 'true') return null;
   const w = window as unknown as { __uiSfx?: TestHook; __uiSfxFlags?: Flags };
@@ -51,59 +50,76 @@ const hook = (): TestHook | null => {
 const flags = (): Flags => hook()?.flags ?? {};
 
 // ── The sounds ───────────────────────────────────────────────────────────────
-// file: a winSfx sound file cut short; synth: one oscillator, its pitch path in Hz over `len` s.
+// takes: real recordings in public/sounds/ui (Kenney "Interface Sounds", CC0; built by
+// scripts/ui-sfx-master.mjs: trimmed, every take levelled to RMS -25 dBFS), 2-3 per sound,
+// picked at random but never the same take twice in a row. gain: the playback level, the same
+// for every sound so they stay matched; the loudest take (tap_1) peaks at about 0.11 (the
+// quietest celebration cue peaks at about 0.3).
+// max: the longest a take may run. synth: one oscillator (its pitch path in Hz over `len` s),
+// played only until the takes have loaded or if they fail to.
 type Voice = {
+  takes: number; gain: number; max: number;
   len: number; level: number; type: OscillatorType; pitch: Array<[number, number]>;
-  file?: { name: SampleName; rate: number; gain: number };
 };
 const VOICES: Record<UiSound, Voice> = {
-  // the odometer tick (a 70 ms click file); its synth stand-in is a 35 ms high blip
-  tap: { len: 0.045, level: 0.05, type: 'sine', pitch: [[0, 1800], [0.035, 1200]], file: { name: 'odometer_tick', rate: 1, gain: 0.16 } },
-  nav: { len: 0.06, level: 0.05, type: 'triangle', pitch: [[0, 1100], [0.05, 900]], file: { name: 'odometer_tick', rate: 0.8, gain: 0.16 } },
-  // a short rising flick
-  toggle: { len: 0.07, level: 0.06, type: 'triangle', pitch: [[0, 880], [0.06, 1320]] },
-  // two quick notes up (C6 -> G6)
-  success: { len: 0.1, level: 0.07, type: 'sine', pitch: [[0, 1046.5], [0.045, 1568]] },
-  // three quick notes up (G5 -> B5 -> E6): a drop going in
-  log: { len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
-  // two notes down, soft and low (E4 -> B3): never a buzzer
-  error: { len: 0.11, level: 0.07, type: 'triangle', pitch: [[0, 329.6], [0.055, 246.9]] },
+  tap: { takes: 3, gain: 0.18, max: 0.08, len: 0.045, level: 0.05, type: 'sine', pitch: [[0, 1800], [0.035, 1200]] },
+  nav: { takes: 3, gain: 0.18, max: 0.08, len: 0.06, level: 0.05, type: 'triangle', pitch: [[0, 1100], [0.05, 900]] },
+  toggle: { takes: 2, gain: 0.18, max: 0.12, len: 0.07, level: 0.06, type: 'triangle', pitch: [[0, 880], [0.06, 1320]] },
+  success: { takes: 2, gain: 0.18, max: 0.25, len: 0.1, level: 0.07, type: 'sine', pitch: [[0, 1046.5], [0.045, 1568]] },
+  log: { takes: 2, gain: 0.18, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
+  water: { takes: 3, gain: 0.18, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
+  error: { takes: 2, gain: 0.18, max: 0.25, len: 0.11, level: 0.07, type: 'triangle', pitch: [[0, 329.6], [0.055, 246.9]] },
 };
+/** The file names of a sound's takes (public/sounds/ui/<kind>_<n>.mp3). */
+export const uiTakes = (kind: UiSound): string[] => Array.from({ length: VOICES[kind].takes }, (_, i) => `${kind}_${i + 1}`);
+/** Playback level and length cap of a sound (proof:uisfx renders with them). */
+export const uiVoice = (kind: UiSound): { gain: number; max: number } => ({ gain: VOICES[kind].gain, max: VOICES[kind].max });
 
 let ctx: AudioContext | null = null;
 let gestured = false;
-const buffers: Partial<Record<SampleName, AudioBuffer>> = {};
+const buffers: Record<string, AudioBuffer> = {};
 let loading = false;
 const loadFiles = (): void => {
   if (loading || !ctx) return;
   loading = true;
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
-  const names = [...new Set(Object.values(VOICES).map((v) => v.file?.name).filter(Boolean))] as SampleName[];
-  names.forEach((name) => {
-    fetch(`${base}sounds/${name}.mp3`)
+  KINDS.flatMap(uiTakes).forEach((name) => {
+    fetch(`${base}sounds/ui/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((data) => ctx!.decodeAudioData(data))
       .then((buf) => { buffers[name] = buf; })
-      .catch(() => { /* the synth stand-in plays */ });
+      .catch(() => { /* this take is skipped; with none loaded the synth plays */ });
   });
 };
 
-/** Schedules one UI sound on `on` at time `at`. Exported so proof:uisfx can render it offline and measure it. */
+// never the same take twice in a row (like winSfx's variants)
+const lastTake: Partial<Record<UiSound, string>> = {};
+const pickTake = (kind: UiSound): string | null => {
+  const ready = uiTakes(kind).filter((n) => buffers[n]);
+  if (!ready.length || flags().synthOnly) return null;
+  const fresh = flags().noVariety ? ready.slice(0, 1) : ready.filter((n) => n !== lastTake[kind]);
+  const pool = fresh.length ? fresh : ready;
+  const take = pool[Math.floor(Math.random() * pool.length)];
+  lastTake[kind] = take;
+  return take;
+};
+
+/** Schedules one UI sound on `on` at time `at`: the take in `buffer`, or the synth without one.
+ *  Exported so proof:uisfx can render it offline and measure it. */
 export const scheduleUiSound = (on: BaseAudioContext, kind: UiSound, at: number, buffer?: AudioBuffer): void => {
   const v = VOICES[kind];
   const g = on.createGain();
   g.connect(on.destination);
-  if (v.file && buffer) {
+  if (buffer) {
     const src = on.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.value = v.file.rate;
-    const len = Math.min(v.len, buffer.duration / v.file.rate);
-    g.gain.setValueAtTime(v.file.gain, at);
-    g.gain.setValueAtTime(v.file.gain, at + len * 0.6);
-    g.gain.linearRampToValueAtTime(0.0001, at + len);
+    const len = Math.min(v.max, buffer.duration);
+    g.gain.setValueAtTime(v.gain, at);
+    g.gain.setValueAtTime(v.gain, at + Math.max(0, len - 0.008));
+    g.gain.linearRampToValueAtTime(0.0001, at + len); // a cap never clicks
     src.connect(g);
     src.start(at);
-    src.stop(at + len + 0.005);
+    src.stop(at + len + 0.002);
     return;
   }
   const osc = on.createOscillator();
@@ -131,9 +147,9 @@ const start = (kind: UiSound, via: string): void => {
     const h = hook();
     if (h) h.ctx = ctx;
     if (ctx.state === 'suspended') void ctx.resume();
-    const name = VOICES[kind].file?.name;
-    scheduleUiSound(ctx, kind, ctx.currentTime, name ? buffers[name] : undefined);
-    h?.log.push({ kind, at: lastAt, via });
+    const take = pickTake(kind);
+    scheduleUiSound(ctx, kind, ctx.currentTime, take ? buffers[take] : undefined);
+    h?.log.push({ kind, at: lastAt, via, take: take ?? 'synth' });
   } catch { /* no audio on this device */ }
 };
 

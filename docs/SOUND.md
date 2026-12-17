@@ -2,6 +2,34 @@
 
 The reward and Fitty sounds live in `src/components/fitty/winSfx.ts`. The 16 files are in `public/sounds`, and their licences are in `public/sounds/LICENSES.md`.
 
+## UI sounds: taps, tabs, switches and logs (2026-12-17)
+
+`src/lib/uiSfx.ts` plays a short sound on every button, tab, switch and log. It uses 17 recorded takes in `public/sounds/ui`, with 2 or 3 takes per sound. A take is picked at random, and the same take never plays twice in a row. Until the files load, or if they fail to load, a small synth plays instead. The Sounds switch in Settings turns these sounds off together with the reward sounds.
+
+| Sound | Takes (from Kenney) | Length limit |
+|---|---|---|
+| tap (any button) | click_001, click_002, click_004 | 80 ms |
+| nav (tab bar) | select_001, select_002, select_007 | 80 ms |
+| toggle (switch, tab, radio) | toggle_002, toggle_004 | 120 ms |
+| success (a save that lands) | confirmation_001, confirmation_003 | 250 ms |
+| log | pluck_001, pluck_002 | 250 ms |
+| water (water log) | drop_001, drop_002, drop_003 | 250 ms |
+| error (error toast) | error_004, error_001 | 250 ms |
+
+**How the files were made.** Run `node scripts/ui-sfx-master.mjs <pack folder>`. For each take, the script:
+
+- cuts it from where the sound starts to where it falls 50 dB below its peak, capped at the sound's limit;
+- adds a 15 ms fade at the end;
+- converts it to mono 44.1 kHz;
+- levels it to RMS -25 dBFS, which is low enough that no peak passes -3 dBFS, so every take is matched;
+- saves it as a 96 kbps mp3.
+
+`uiSfx.ts` plays every sound at the same gain (0.18), so the sounds stay matched to each other. The loudest take, tap_1, peaks at about 0.11. The quietest celebration cue peaks at about 0.3.
+
+`npm run proof:uisfx` measures what the app actually plays.
+
+**Credits.** The UI sounds come from "Interface Sounds" 1.0 by Kenney (www.kenney.nl), licensed under Creative Commons Zero (CC0): http://creativecommons.org/publicdomain/zero/1.0/. Kenney says crediting is not required; we credit them anyway.
+
 ## Variation: no sound plays the same way twice in a row (2026-12-17)
 
 The owner asked for this on 2026-12-17: "2-3 versions of every sound (tap, chest, flame, badge, energy), picked at random with slight pitch changes so they never sound robotic".
