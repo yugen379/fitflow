@@ -7,8 +7,9 @@ import { t } from '../../i18n/i18n';
 import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
-import { tierForStreak, tierRigFilterSteps } from './fittyTier';
-import { CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
+import { TIER_VISUALS, tierForStreak, tierRigFilterSteps } from './fittyTier';
+import { AURA_BURST_MS, CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
+import { FittyAura, type AuraHandle } from './FittyAura';
 import { sfx } from './winSfx';
 import { sayMoment } from './voice/voicePlayer';
 import { VOICE_AFTER_HIT_MS } from './voice/voiceCues';
@@ -257,6 +258,14 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
     return () => window.clearTimeout(id);
   }, [calm, fallback]);
   const still = <FittyRigStill tier={tier} testId="streak-fitty-still" />;
+  // the aura bursts once, with the first move of his celebration (the leap, or the walk over to hug the flame)
+  const aura = useRef<AuraHandle | null>(null);
+  const burst = leap || hug;
+  useEffect(() => {
+    if (!burst || calm) return undefined;
+    const id = window.setTimeout(() => aura.current?.burst(), AURA_BURST_MS);
+    return () => window.clearTimeout(id);
+  }, [burst, calm]);
   // His place: standing in FRONT of the flame's lower right (the ring partly behind him), feet on an implied
   // floor STREAK_FITTY_FLOOR px above the number. `emblem` is the flame's box; his canvas is 480 x 780 with
   // the floor 40 units up, and standing he is 440 of its 780 units tall (STREAK_FITTY_BODY of the flame).
@@ -291,15 +300,18 @@ const StreakFitty: React.FC<{ tier: ReturnType<typeof tierForStreak>; calm: bool
       transition={move}>
       {/* where his eyes are in the 480 x 780 canvas (an empty box: the evidence harness checks nothing covers it) */}
       <span aria-hidden="true" data-testid="streak-fitty-eyes" className="pointer-events-none absolute" style={{ left: '30%', width: '40%', top: '44%', height: '12%' }} />
-      {calm || art.mode === 'fallback' ? still : (
-        <>
-          {look.keyed && <FittyLensFilter tier={tier} />}
-          <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
-            onPlaying={onPlaying}
-            className="pointer-events-none absolute left-1/2"
-            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
-        </>
-      )}
+      {/* the sparkle aura around him (owner-approved 2026-12-17), bursting as he leaps or goes over to hug the flame */}
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+        {calm || art.mode === 'fallback' ? still : (
+          <>
+            {look.keyed && <FittyLensFilter tier={tier} />}
+            <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+              onPlaying={onPlaying}
+              className="pointer-events-none absolute left-1/2"
+              style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+          </>
+        )}
+      </FittyAura>
     </motion.div>
   );
 };
@@ -736,6 +748,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     return () => { seen?.disconnect(); window.removeEventListener('resize', fit); };
   }, [art.mode]);
   const fitty = useRef<RiveAssetHandle | null>(null);
+  const aura = useRef<AuraHandle | null>(null);
+  // his hero pose is held: the aura dims to about 40% (judges' note, 2026-12-17)
+  const [heroHold, setHeroHold] = useState(false);
   const tier = tierForStreak(streak);
   // the rig's art is the Day 1-6 lime and has its own tier filters; the app-drawn stand-in keeps the suit's
   // (the rig's tint is FittyLensFilter, which also keeps his lenses white; Day 1-6 has no tint, so no filter: the rig's own white lenses)
@@ -761,6 +776,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
         // the clock the proofs read his beats against (scripts/fitty-eyes-proof.mjs)
         if (box.current) box.current.dataset.celebrateAt = String(performance.now());
         ids = [
+          window.setTimeout(() => aura.current?.burst(), AURA_BURST_MS),
           // The confetti goes up beside him, never across his face (Codex r10: the eye region stays clear of
           // particles): two cannons either side of his shoulders, each firing up and away from him, and
           // gone (CONFETTI_TICKS) before he lands in his hero pose.
@@ -773,7 +789,8 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
           window.setTimeout(() => { void haptic('medium'); setAirborne(false); }, MASCOT_LAND_MS),
           window.setTimeout(() => sfxOr('hop', () => {}), beats.hop),
           window.setTimeout(() => sfx.land(true), beats.hero - LAND_HIT_MS),
-          window.setTimeout(() => { void haptic('light'); }, beats.hero),
+          window.setTimeout(() => { void haptic('light'); setHeroHold(true); }, beats.hero),
+          window.setTimeout(() => setHeroHold(false), beats.hero + beats.hold),
           // his hero pose, the two pumps included, has been seen: the summary may move on
           window.setTimeout(() => tell(), beats.hero + beats.hold),
         ];
@@ -803,10 +820,15 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       {/* the camera has its own layer (transform only), under the breathing one */}
       <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
         style={{ originX: 0.5, originY: feet }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
-        <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? CELEBRATION_RIG : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
-          numbers={rigNumbers}
-          className="pointer-events-none absolute left-1/2" alignBottom
-          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look === 'none' ? undefined : look }} />
+        {/* the sparkle aura around him (owner-approved 2026-12-17): its box is his canvas (same place and size as before),
+            bursting as he jumps and dimmed to about 40% while he holds his hero pose */}
+        <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} dim={heroHold} className="pointer-events-none absolute left-1/2"
+          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)' }}>
+          <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? CELEBRATION_RIG : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
+            numbers={rigNumbers}
+            className="pointer-events-none absolute inset-0" alignBottom
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', filter: look === 'none' ? undefined : look }} />
+        </FittyAura>
       </motion.div>
     </motion.div>
   );

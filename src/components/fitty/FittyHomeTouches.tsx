@@ -58,10 +58,13 @@ export interface FittyHomeTouchesProps {
   burstKey?: number;
   /** Box size in px (Home: 150). */
   size?: number;
+  /** The CSS motes and the log sparks. Off when the Fitty inside draws its own (the live Fitty's FittyAura, owner
+   *  2026-12-17: one particle layer, never two); the tap ripple, the brighten, the glow and sleepy stay either way. */
+  particles?: boolean;
   children: React.ReactNode;
 }
 
-export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlow = false, burstKey = 0, size = 150, children }) => {
+export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlow = false, burstKey = 0, size = 150, particles = true, children }) => {
   const reduced = !!useReducedMotion();
   const root = useRef<HTMLDivElement | null>(null);
   const flashEl = useRef<HTMLSpanElement | null>(null);
@@ -199,7 +202,7 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
         {!reduced && (
           <>
             <span ref={flashEl} className="ff-touch-flash" style={{ position: 'absolute', left: '2%', right: '2%', top: '14%', bottom: '-4%', borderRadius: '50%', opacity: 0, background: `radial-gradient(closest-side, ${a}66, ${a}22 60%, ${a}00 100%)` }} />
-            <div className="ff-touch-motes" style={{ position: 'absolute', inset: BLEED }}>
+            {particles && <div className="ff-touch-motes" style={{ position: 'absolute', inset: BLEED }}>
               {MOTES.map((m, i) => (
                 <span key={i} className="ff-mote" style={{
                   left: `${m.l}%`, bottom: `${m.b}%`, width: m.s, height: m.s,
@@ -207,14 +210,14 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
                   ['--x' as string]: `${m.x}px`, ['--y' as string]: `${m.y}px`, ['--d' as string]: `${m.d}s`, ['--w' as string]: `${m.w}s`, ['--o' as string]: m.o,
                 } as React.CSSProperties} />
               ))}
-            </div>
+            </div>}
             {[0, 1, 2].map((i) => (
               <React.Fragment key={i}>
                 <span ref={(el) => { dots.current[i] = el; }} data-touch="dot" className="ff-touch-fx" style={{ ...abs, width: RING * 2, height: RING * 2, borderRadius: '50%', opacity: 0, background: `radial-gradient(closest-side, ${a}55, ${a}00)` }} />
                 <span ref={(el) => { rings.current[i] = el; }} data-touch="ring" className="ff-touch-fx" style={{ ...abs, width: RING * 2, height: RING * 2, borderRadius: '50%', opacity: 0, border: `2px solid ${a}`, boxShadow: `0 0 10px ${a}88` }} />
               </React.Fragment>
             ))}
-            {SPARKS.map((_, i) => (
+            {particles && SPARKS.map((_, i) => (
               <span key={i} ref={(el) => { sparks.current[i] = el; }} data-touch="spark" className="ff-touch-fx" style={{ ...abs, width: 4, height: 4, borderRadius: '50%', opacity: 0, background: i % 2 ? b : a, boxShadow: `0 0 6px ${i % 2 ? b : a}` }} />
             ))}
           </>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, isVictoryOpen, type FittyTaskKind } from './fittyVictory';
+import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, isVictoryOpen, useVictoryOpen, type FittyTaskKind } from './fittyVictory';
 import { sayMoment, warmVoice, type VoiceMoment } from './voice/voicePlayer';
 import { VOICE_AFTER_HIT_MS, takeMealVoice, tapMaySpeak, tapSpoke } from './voice/voiceCues';
 import { haptic } from '../../lib/haptics';
@@ -9,6 +9,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { FittyVideo, moveHitMs, type FittyClip } from './FittyVideo';
 import { FittyHomeTouches } from './FittyHomeTouches';
+import { FittyLive, type FittyLiveReaction } from './FittyLive';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
@@ -74,12 +75,14 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     setTalking(true);
     if (tapMaySpeak()) {
       tapArmed.current = true;
-      // FittyVideo starts the tap's move in this same click; a tap mid-move starts none, and gets no line
+      // FittyLive (or the FittyVideo fallback) starts the tap's move in this same click; a tap mid-move starts none, and gets no line
       queueMicrotask(() => { tapArmed.current = false; });
     }
   }, []);
-  const onMove = useCallback((m: Exclude<FittyClip, 'idle'>) => {
-    if (m === 'rest') return;
+  // A move started (the live Fitty, or the video when it is the fallback): its line comes `hitMs` after now.
+  // null: the move asked for did not start (he was mid-move), so nothing is armed for a later one.
+  const speakAfter = useCallback((hitMs: number | null) => {
+    if (hitMs === null) { tapArmed.current = false; reactArmed.current = false; return; }
     let moment: VoiceMoment | null = null;
     if (tapArmed.current) { tapArmed.current = false; moment = 'tap'; tapSpoke(); } else if (reactArmed.current) {
       reactArmed.current = false;
@@ -93,8 +96,10 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       if (isVictoryOpen()) return;
       stopLine.current?.();
       stopLine.current = sayMoment(say, { fallback: false });
-    }, moveHitMs(m) + VOICE_AFTER_HIT_MS);
+    }, hitMs + VOICE_AFTER_HIT_MS);
   }, []);
+  const onMove = useCallback((m: Exclude<FittyClip, 'idle'>) => { if (m !== 'rest') speakAfter(moveHitMs(m)); }, [speakAfter]);
+  const onLiveMove = useCallback((_: FittyLiveReaction, hitMs: number | null) => speakAfter(hitMs), [speakAfter]);
   useEffect(() => {
     // his lines are probed and buffered once Home has settled, so a line starts on its frame
     const warm = window.setTimeout(() => { void warmVoice(['meal', 'tap'], false); }, 2500);
@@ -110,32 +115,45 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // Fitty answers every log (owner, 2026-12-11): a workout or steps win gets his
   // punch, a meal or water his point. Logged from another tab, he reacts the
   // moment Home is on screen again (the dock keeps Home mounted but hidden).
+  // The live Fitty (owner, 2026-12-17: "put him on Home") answers with his acted reactions: a workout or steps win his
+  // workout one, a streak day his streak one, a new tier his rank one, a meal mission his badge one, a small log (meal,
+  // water) the 0.9 s poke. Each reaction keeps the video's clip beside it, for when the video is the fallback.
   const card = useRef<HTMLElement | null>(null);
   type Clip = 'punch' | 'point' | 'rest' | 'power';
-  const pending = useRef<Clip | null>(null);
+  type Pending = { clip: Clip; live: FittyLiveReaction | null };
+  const pending = useRef<Pending | null>(null);
   const pendingMeal = useRef(false);
-  const [react, setReact] = useState<{ clip: Clip; key: number } | null>(null);
+  const [react, setReact] = useState<{ clip: Clip; live: FittyLiveReaction | null; key: number } | null>(null);
+  // a reaction that lands while a full-screen win is up waits for it to close (he would act unseen under it)
+  const victoryOpen = useVictoryOpen();
+  const victoryOpenRef = useRef(victoryOpen);
+  victoryOpenRef.current = victoryOpen;
+  const playRef = useRef<() => void>(() => {});
   useEffect(() => {
     const play = () => {
       const el = card.current;
-      if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
-      const clip = pending.current;
+      if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible' || victoryOpenRef.current) return;
+      const { clip, live } = pending.current;
       pending.current = null;
       // only a meal's nod may carry a meal line (onMove): never a water, wellness or win reaction
       reactArmed.current = pendingMeal.current;
       pendingMeal.current = false;
-      setReact((r) => ({ clip, key: (r?.key ?? 0) + 1 }));
+      setReact((r) => ({ clip, live, key: (r?.key ?? 0) + 1 }));
     };
+    playRef.current = play;
     const onWin = (e: Event) => {
       const kind = (e as CustomEvent<FittyTaskKind>).detail;
       // a new tier powers him up; other big wins land a punch
-      pending.current = kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point';
+      pending.current = {
+        clip: kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point',
+        live: kind === 'evolve' ? 'rank' : kind === 'workout' || kind === 'steps' ? 'workout' : kind === 'streak' ? 'streak' : 'badge',
+      };
       pendingMeal.current = false;
       play();
     };
     const onLog = (e: Event) => {
       if ((e as CustomEvent<'meal' | null>).detail === 'meal') pendingMeal.current = true;
-      pending.current ??= 'point';
+      pending.current ??= { clip: 'point', live: 'poke' };
       play();
     };
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
@@ -150,6 +168,11 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       document.removeEventListener('visibilitychange', play);
     };
   }, []);
+  // the full-screen win closed: a reaction waiting under it plays now
+  useEffect(() => { if (!victoryOpen) playRef.current(); }, [victoryOpen]);
+  // the rig cannot load on this device: the Fitty video takes his place, with every behaviour it had
+  const [rigFailed, setRigFailed] = useState(false);
+  const onRigFail = useCallback(() => setRigFailed(true), []);
   // Low Flow: once a session, a few seconds after Home shows, he plays his tired
   // rest clip (dim and tired, never dead: CLAUDE.md s5)
   const lowFlow = snapshot.level === 'exhausted' || snapshot.level === 'low';
@@ -162,7 +185,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       const el = card.current;
       if (!el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
       try { sessionStorage.setItem('ff_fitty_rest', '1'); } catch { /* fine */ }
-      setReact((r) => ({ clip: 'rest', key: (r?.key ?? 0) + 1 }));
+      // the live Fitty holds his sleepy pose by itself while the charge is low: 'rest' is the video's clip only
+      setReact((r) => ({ clip: 'rest', live: null, key: (r?.key ?? 0) + 1 }));
     }, 3000);
     return () => window.clearTimeout(id);
   }, [lowFlow]);
@@ -181,9 +205,13 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       className={`flex items-center gap-3 rounded-2xl bg-surface border border-white/[0.08] px-3 py-2 ${className}`}
     >
       {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
-          back, sleepy when left alone, sparks on a log. His video is unchanged. */}
-      <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} size={150}>
-        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onMove} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
+          back, sleepy when left alone, sparks on a log. The live Fitty draws the particles itself (FittyAura: the motes
+          and the log/win sparks), so the touches keep only their own motes and sparks for the video fallback. */}
+      <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} size={150} particles={rigFailed}>
+        {rigFailed
+          ? <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onMove} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
+          : <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onLiveMove} onFail={onRigFail} paused={victoryOpen}
+            react={react?.live ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />}
       </FittyHomeTouches>
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>

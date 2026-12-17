@@ -1,8 +1,9 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { FittyAura, type AuraHandle } from './FittyAura';
 import heroStill from '../../assets/fitty/rig/hero.webp';
 import heroStillKey from '../../assets/fitty/rig/hero-key.webp';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
-import { RIG_LENS_LIGHT, tierRigFilterSteps, type FittyTier } from './fittyTier';
+import { RIG_LENS_LIGHT, TIER_VISUALS, tierRigFilterSteps, type FittyTier } from './fittyTier';
 
 /**
  * The streak-tier look of the rig (fitty_rig.riv), wherever it is drawn: one SVG filter per tier.
@@ -63,7 +64,7 @@ export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ 
 /**
  * The ONE Fitty, live: the rig in the tier's look, jumping (`celebrate`) once as he appears, or, given a `reaction`, playing one of
  * its two acted versions (react-<name> / react-<name>2). Owner, 2026-12-16: the new Fitty (fitty_live.riv, rig demo D) plays in the
- * celebrations; Home keeps the Fitty video. Reduced
+ * celebrations; 2026-12-17 he is on Home too (FittyLive), and wears the sparkle aura (FittyAura) in both. Reduced
  * motion, or a rig that cannot load, shows FittyRigStill. Fill a box whose height sets his size (the canvas is
  * bottom-aligned, 480 / 780: standing, he is 440 / 780 of the box's height).
  */
@@ -71,28 +72,38 @@ export type FittyRigReaction = 'workout' | 'streak' | 'badge' | 'chest' | 'rank'
 /** The celebrations' Fitty file: the new rig (owner, 2026-12-16). fitty_rig.riv stays on disk as the old build. */
 export const CELEBRATION_RIG = 'fitty_live' as const;
 
+/** From the rig's trigger to the aura's burst (as in the approved demo): his first beat. */
+export const AURA_BURST_MS = 350;
+
 export const FittyRigFigure: React.FC<{ tier: FittyTier; celebrate?: boolean; reaction?: FittyRigReaction; testId?: string }> = ({ tier, celebrate = true, reaction, testId = 'fitty-rig' }) => {
   const look = rigLook(tier);
   const art = useRiveArt(false, false);
   const rig = useRef<RiveAssetHandle | null>(null);
+  const aura = useRef<AuraHandle | null>(null);
+  const burstId = useRef(0);
+  useEffect(() => () => window.clearTimeout(burstId.current), []);
   // ribbon 1: the beats outside the summary keep the arm ribbon FX (owner, 2026-12-14: only the summary loses them)
   const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 1 }), [look.keyed]);
   const still = <FittyRigStill tier={tier} testId={`${testId}-still`} />;
   return (
     <div className="pointer-events-none absolute inset-0" data-testid={testId} data-art={art.mode} data-tier={tier}>
-      {art.mode === 'fallback' ? still : (
-        <>
-          {look.keyed && <FittyLensFilter tier={tier} />}
-          <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
-            onPlaying={() => {
-              art.props.onPlaying?.();
-              if (reaction) rig.current?.fire(`react-${reaction}${Math.random() < 0.5 ? '2' : ''}`);
-              else if (celebrate) rig.current?.fire('celebrate');
-            }}
-            className="pointer-events-none absolute left-1/2"
-            style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
-        </>
-      )}
+      {/* the sparkle aura around him (owner-approved 2026-12-17), bursting as his celebration fires */}
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+        {art.mode === 'fallback' ? still : (
+          <>
+            {look.keyed && <FittyLensFilter tier={tier} />}
+            <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
+              onPlaying={() => {
+                art.props.onPlaying?.();
+                if (reaction) rig.current?.fire(`react-${reaction}${Math.random() < 0.5 ? '2' : ''}`);
+                else if (celebrate) rig.current?.fire('celebrate');
+                if (reaction || celebrate) burstId.current = window.setTimeout(() => aura.current?.burst(), AURA_BURST_MS);
+              }}
+              className="pointer-events-none absolute left-1/2"
+              style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+          </>
+        )}
+      </FittyAura>
     </div>
   );
 };

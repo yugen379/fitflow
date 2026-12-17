@@ -7,7 +7,8 @@ import { cue, type SampleName } from './winSfx';
 import { sayMoment, warmVoice, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
 import { isVictoryOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
-import type { FittyTier } from './fittyTier';
+import { TIER_VISUALS, type FittyTier } from './fittyTier';
+import { FittyAura, type AuraHandle } from './FittyAura';
 
 /**
  * Live Fitty on Home (owner-approved demo D, 2026-12-16: "put it in the app"). The rig (fitty_live.riv) plays his acting:
@@ -16,8 +17,9 @@ import type { FittyTier } from './fittyTier';
  *  - a 0.9 s happy wiggle (react-poke) when tapped or on a small log (CLAUDE.md s5: small logs get a micro-reaction)
  *  - he watches the finger while it moves near him, then looks home again
  *  - Low Flow (charge low or exhausted) and a long time alone make him sleepy: half lids, head down; a tap wakes him
- *  - an aura of a few slow motes in his tier colour behind him (owner: "particles around him, don't overdo it")
- * Reduced motion, or a rig that cannot load, shows the still (FittyRigStill). Sound follows the app's one sound switch.
+ *  - the sparkle aura (FittyAura, owner-approved 2026-12-17) around him in his tier colour, with a burst on each reaction
+ * Reduced motion shows the still (FittyRigStill); a rig that cannot load calls onFail (Home then shows the Fitty video).
+ * Sound follows the app's one sound switch.
  */
 export type FittyLiveReaction = 'workout' | 'streak' | 'badge' | 'chest' | 'rank' | 'poke';
 
@@ -36,42 +38,14 @@ const VOICE: Record<Exclude<FittyLiveReaction, 'poke'>, [VoiceMoment, VoiceFallb
   workout: ['workout', 'goodjob'], streak: ['streak', 'goodjob'], badge: ['levelup', 'goodjob'], chest: ['chest', 'champ'], rank: ['levelup', 'champ'],
 };
 const REACT_MS = 5300, POKE_MS = 950, SLEEP_AFTER_MS = 45000, MOOD_SLEEPY = 7, MOOD_WIDE = 3;
-
-// The aura: a few motes, fixed so every render is the same (no Math.random in render). left/bottom in % of the box,
-// x/y drift in px, d duration s, w delay s, s size px, o peak opacity. Kept to the sides and behind him.
-const MOTES = [
-  { l: 22, b: 18, x: -6, y: -70, d: 6.5, w: 0, s: 3, o: 0.7 },
-  { l: 76, b: 26, x: 8, y: -64, d: 7.2, w: 1.4, s: 2.5, o: 0.6 },
-  { l: 30, b: 46, x: -10, y: -52, d: 5.8, w: 2.6, s: 2, o: 0.55 },
-  { l: 68, b: 52, x: 6, y: -58, d: 6.8, w: 3.5, s: 3, o: 0.65 },
-  { l: 16, b: 60, x: -4, y: -44, d: 7.6, w: 4.4, s: 2, o: 0.5 },
-  { l: 82, b: 10, x: 4, y: -76, d: 6.1, w: 5.2, s: 2.5, o: 0.6 },
-  { l: 40, b: 8, x: -8, y: -80, d: 7.9, w: 0.8, s: 2, o: 0.45 },
-  { l: 60, b: 12, x: 9, y: -72, d: 6.9, w: 3.0, s: 2, o: 0.5 },
-];
-const AURA: Record<FittyTier, [string, string]> = {
-  spark: ['#9DFF00', '#9DFF00'],
-  blaze: ['#C4122F', '#8F001A'],
-  frost: ['#0FA3A8', '#2ED4C7'],
-  legend: ['#FFD700', '#A855F7'],
-};
-
-const FittyAura: React.FC<{ tier: FittyTier; dim: number }> = ({ tier, dim }) => {
-  const [a, b] = AURA[tier];
-  return (
-    <div aria-hidden="true" data-testid="fitty-aura" className="pointer-events-none absolute inset-0" style={{ opacity: dim }}>
-      {/* a soft floor glow under him, so he stands in his own light */}
-      <div className="absolute left-1/2" style={{ bottom: '3%', width: '62%', height: '14%', transform: 'translateX(-50%)', borderRadius: '50%', background: `radial-gradient(closest-side, ${a}33, transparent)` }} />
-      {MOTES.map((m, i) => (
-        <span key={i} className="ff-mote" style={{
-          left: `${m.l}%`, bottom: `${m.b}%`, width: m.s, height: m.s,
-          background: i % 2 ? b : a, boxShadow: `0 0 ${m.s * 3}px ${i % 2 ? b : a}`,
-          ['--x' as string]: `${m.x}px`, ['--y' as string]: `${m.y}px`, ['--d' as string]: `${m.d}s`, ['--w' as string]: `${m.w}s`, ['--o' as string]: m.o,
-        } as React.CSSProperties} />
-      ))}
-    </div>
-  );
-};
+/** The poke's hit: frame 12 of its 54 at 60 fps (rive/fitty_rig/acting/poke.src: the eyes flare at f10, the hop peaks f12-17). */
+export const POKE_HIT_MS = 200;
+/** A reaction's first beat, the star (hero_sparkle, 0.45 s): the aura's burst goes with it. */
+const BURST_AT_MS = 450;
+/** Home waits this long for the rig before the card falls back to the Fitty video (a cold start loads the runtime and wasm). */
+const HOME_RIG_WAIT_MS = 6000;
+// The sparkle aura is FittyAura (owner-approved 2026-12-17). The old CSS motes and floor glow that sat here are gone:
+// s5 forbids a floor glow under Fitty, and two mote layers would double up.
 
 export interface FittyLiveProps {
   tier: FittyTier;
@@ -82,14 +56,27 @@ export interface FittyLiveProps {
   reactKey?: number;
   /** Tapped (the card answers with a line and a haptic). */
   onTap?: () => void;
+  /** A move asked for: `hitMs` is when its hit lands from now (the card times its voice lines on it), or null when
+   *  the move did not start (he was mid-move), so the card drops the line it had armed. Called in the same click. */
+  onMove?: (what: FittyLiveReaction, hitMs: number | null) => void;
+  /** The rig cannot load: the card shows its fallback (the Fitty video). Never called for reduced motion. */
+  onFail?: () => void;
+  /** Stop the aura (a full-screen win covers Home). */
+  paused?: boolean;
   className?: string;
 }
 
-export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, className = '' }) => {
+export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, className = '' }) => {
   const reduced = !!useReducedMotion();
   const art = useRiveArt(false, false);
   const look = rigLook(tier);
   const rig = useRef<RiveAssetHandle | null>(null);
+  const aura = useRef<AuraHandle | null>(null);
+  const moved = useRef(onMove);
+  moved.current = onMove;
+  const failed = useRef(onFail);
+  failed.current = onFail;
+  useEffect(() => { if (art.mode === 'fallback' && !reduced) failed.current?.(); }, [art.mode, reduced]);
   const box = useRef<HTMLButtonElement | null>(null);
   const busyUntil = useRef(0);
   const sleepy = useRef(false);
@@ -116,29 +103,40 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     return true;
   };
 
-  const play = useCallback((what: FittyLiveReaction) => {
-    if (reduced || !rig.current) return;
+  // `tapped`: a poke from a finger (the card shows its own tap ripple, no sparks); a poke from a log gets a small burst
+  const play = useCallback((what: FittyLiveReaction, tapped = false) => {
+    if (reduced || !rig.current) { moved.current?.(what, null); return; }
     lastTouch.current = Date.now();
     const woke = wake();
     if (what === 'poke') {
-      if (Date.now() < busyUntil.current) return;
-      later(woke ? 450 : 0, () => { rig.current?.fire('react-poke'); cue('card_pop', 0.6); });
-      busyUntil.current = Date.now() + POKE_MS + (woke ? 450 : 0);
+      if (Date.now() < busyUntil.current) { moved.current?.(what, null); return; }
+      const lead = woke ? 450 : 0;
+      later(lead, () => { rig.current?.fire('react-poke'); cue('card_pop', 0.6); if (!tapped) aura.current?.burst({ small: true }); });
+      busyUntil.current = Date.now() + POKE_MS + lead;
+      moved.current?.(what, lead + POKE_HIT_MS);
       return;
     }
     clear(); setLook(0, 0); setMood(0);
     rig.current.fire(`react-${what}${Math.random() < 0.5 ? '2' : ''}`);
     busyUntil.current = Date.now() + REACT_MS;
+    later(BURST_AT_MS, () => aura.current?.burst());
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
-      for (const [at, name] of CUES[what]) later(at * 1000, () => cue(name));
+      for (const [at, name] of CUES[what]) later(at * 1000, () => { if (!isVictoryOpen()) cue(name); });
       const [moment, fallback] = VOICE[what];
       stopVoice.current = sayMoment(moment, { delayMs: VOICE_AT * 1000, fallback });
     }
+    moved.current?.(what, BURST_AT_MS);
     later(REACT_MS, rest);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced, rest]);
 
-  useEffect(() => { if (react) play(react); }, [react, reactKey, play]);
+  // each reactKey plays once: `play` changes when his charge does, and must not replay the last reaction then
+  const playedKey = useRef(0);
+  useEffect(() => {
+    if (!react || reactKey === playedKey.current) return;
+    playedKey.current = reactKey;
+    play(react);
+  }, [react, reactKey, play]);
   useEffect(() => () => clear(), []);
   // Probe and preload his lines once Home has settled, so a reaction's line starts on its frame.
   useEffect(() => {
@@ -187,25 +185,28 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
-  const tap = () => { onTap?.(); play('poke'); };
+  const tap = () => { onTap?.(); play('poke', true); };
   const dim = charge === 'exhausted' ? 0.7 : charge === 'low' ? 0.85 : 1;
   const still = <FittyRigStill tier={tier} testId="fitty-live-still" />;
   return (
     <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge}
       className={`relative block overflow-hidden rounded-[10px] p-0 border-0 ${className}`}
       style={{ background: theme === 'dark' ? 'transparent' : '#000000', cursor: 'pointer' }}>
-      {!reduced && <FittyAura tier={tier} dim={dim} />}
-      <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 400ms ease-out' }}>
-        {reduced || art.mode === 'fallback' ? still : (
-          <>
-            {look.keyed && <FittyLensFilter tier={tier} />}
-            <RiveAsset ref={rig} name="fitty_live" fallback={still} placeholder={null} {...art.props} alignBottom numbers={numbers}
-              onPlaying={() => { art.props.onPlaying?.(); rest(); }}
-              className="pointer-events-none absolute left-1/2"
-              style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
-          </>
-        )}
-      </div>
+      {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired */}
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+        <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 400ms ease-out' }}>
+          {reduced || art.mode === 'fallback' ? still : (
+            <>
+              {look.keyed && <FittyLensFilter tier={tier} />}
+              {/* while the rig loads, his still stands where he will (never an empty box: CLAUDE.md s5) */}
+              <RiveAsset ref={rig} name="fitty_live" fallback={still} placeholder={still} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
+                onPlaying={() => { art.props.onPlaying?.(); rest(); }}
+                className="pointer-events-none absolute left-1/2"
+                style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />
+            </>
+          )}
+        </div>
+      </FittyAura>
     </button>
   );
 };
