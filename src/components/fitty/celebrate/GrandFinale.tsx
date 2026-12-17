@@ -320,13 +320,18 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   useEffect(() => { warmConfetti(); warmSfx(); warmRive({ gpu: false }); return holdRiveWarm(); }, []);
   // Fitty's finale line, just after the crown's burst (the lockup's success hit). Said once, here: a skip remounts
   // the lockup, not the finale. A moment with no recording yet stays silent.
+  const stopFinaleLine = useRef<() => void>(() => {});
   useEffect(() => {
     void warmVoice(['finale', 'chest'], false);
-    return sayMoment('finale', { delayMs: FINALE_VOICE_MS, fallback: false });
+    const stop = sayMoment('finale', { delayMs: FINALE_VOICE_MS, fallback: false });
+    stopFinaleLine.current = stop;
+    return stop;
   }, []);
   // The Grand Chest's line, as its rewards rise out of the open chest (GrandChest's onOpened).
   const stopChestLine = useRef<() => void>(() => {});
   useEffect(() => () => stopChestLine.current(), []);
+  // Sound turned off mid-line: his line stops at once.
+  useEffect(() => { if (!sound) { stopFinaleLine.current(); stopChestLine.current(); } }, [sound]);
   const onChestOpened = useCallback(() => {
     setOpened(true);
     stopChestLine.current();

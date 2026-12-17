@@ -18,7 +18,8 @@ export const isFittyTaskKind = (v: unknown): v is FittyTaskKind => typeof v === 
 export const FITTY_VICTORY_EVENT = 'fitty:victory';
 /** A small log (water) that has no win screen: the Home Fitty still reacts. */
 export const FITTY_REACT_EVENT = 'fitty:react';
-export const fittyReact = (): void => { window.dispatchEvent(new Event(FITTY_REACT_EVENT)); };
+/** `what` says which log it answers: only a meal's nod may carry his meal line (voice/voiceCues). */
+export const fittyReact = (what?: 'meal'): void => { window.dispatchEvent(new CustomEvent(FITTY_REACT_EVENT, { detail: what ?? null })); };
 
 // The watcher is lazy-loaded: a win that arrives before it is kept for it.
 let watching = false;

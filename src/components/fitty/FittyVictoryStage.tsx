@@ -598,9 +598,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // The streak beats (the activity's streak, or the master streak): his line lands just after today's stamp.
   // Said here, keyed on the step: a tap-to-skip remounts these screens, and the line must not start over.
   const streakUp = (step === 'catStreak' && !!catData) || (step === 'streak' && !!data);
+  const stopStreakLine = useRef<() => void>(() => {});
   useEffect(() => {
     if (!streakUp) return undefined;
-    return sayMoment('streak', { delayMs: step === 'catStreak' ? CAT_STREAK_VOICE_MS : STREAK_VOICE_MS, fallback: false });
+    const stop = sayMoment('streak', { delayMs: step === 'catStreak' ? CAT_STREAK_VOICE_MS : STREAK_VOICE_MS, fallback: false });
+    stopStreakLine.current = stop;
+    return stop;
   }, [streakUp, step]);
   // The chest's line, just after its lid (the tapped chest in press, the quest chest in openNow); silenced if the flow closes.
   const stopChestLine = useRef<() => void>(() => {});
@@ -618,6 +621,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return !on;
     });
   };
+  // Sound turned off mid-line: his streak or chest line stops at once (the summary's goes with its cheer prop).
+  useEffect(() => { if (!sound) { stopStreakLine.current(); stopChestLine.current(); } }, [sound]);
   // With no footage to follow, one buzz says the same thing: on the burst's first frame (a quick win), at once when still.
   useEffect(() => { if (still && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
   const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);

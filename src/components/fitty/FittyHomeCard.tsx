@@ -113,6 +113,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const card = useRef<HTMLElement | null>(null);
   type Clip = 'punch' | 'point' | 'rest' | 'power';
   const pending = useRef<Clip | null>(null);
+  const pendingMeal = useRef(false);
   const [react, setReact] = useState<{ clip: Clip; key: number } | null>(null);
   useEffect(() => {
     const play = () => {
@@ -120,17 +121,23 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
       const clip = pending.current;
       pending.current = null;
-      // the move this reaction starts may carry a meal line (onMove)
-      reactArmed.current = true;
+      // only a meal's nod may carry a meal line (onMove): never a water, wellness or win reaction
+      reactArmed.current = pendingMeal.current;
+      pendingMeal.current = false;
       setReact((r) => ({ clip, key: (r?.key ?? 0) + 1 }));
     };
     const onWin = (e: Event) => {
       const kind = (e as CustomEvent<FittyTaskKind>).detail;
       // a new tier powers him up; other big wins land a punch
       pending.current = kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point';
+      pendingMeal.current = false;
       play();
     };
-    const onLog = () => { pending.current ??= 'point'; play(); };
+    const onLog = (e: Event) => {
+      if ((e as CustomEvent<'meal' | null>).detail === 'meal') pendingMeal.current = true;
+      pending.current ??= 'point';
+      play();
+    };
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     window.addEventListener(FITTY_REACT_EVENT, onLog);
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(() => play()) : null;

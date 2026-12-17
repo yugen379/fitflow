@@ -56,7 +56,7 @@ import { GrandFinaleHost } from '/src/components/fitty/celebrate/GrandFinaleHost
 import { FittyHomeCard } from '/src/components/fitty/FittyHomeCard.tsx';
 import { LevelUpWatcher, LEVELUP_VOICE_MS } from '/src/components/LevelUpWatcher.tsx';
 import { ReentryScreen, COMEBACK_VOICE_MS } from '/src/components/fitty/ReentryScreen.tsx';
-import { celebrateTask, FITTY_VICTORY_EVENT, isVictoryOpen } from '/src/components/fitty/fittyVictory.ts';
+import { celebrateTask, fittyReact, FITTY_VICTORY_EVENT, isVictoryOpen } from '/src/components/fitty/fittyVictory.ts';
 window.__vo = isVictoryOpen;
 import { XP_AWARDED_EVENT } from '/src/services/xpService.ts';
 import { buildMission } from '/src/services/missionUtils.ts';
@@ -91,6 +91,8 @@ window.__do = {
   workout: () => { S.workouts = 1; celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) }); },
   steps: () => { S.steps = 8000; celebrateTask('steps', { steps: 8000, km: 6.1, kcal: 320, xp: Promise.resolve({ awarded: 40 }) }); },
   streak: () => window.dispatchEvent(new CustomEvent(FITTY_VICTORY_EVENT, { detail: 'streak' })),
+  // Home's water log (Home.tsx): his nod with no meal in it
+  water: () => fittyReact(),
   reentry: () => window.dispatchEvent(new Event('rw:reentry')),
   level: () => { S.points += 5000; window.dispatchEvent(new Event('rw:auth')); },
 };
@@ -155,6 +157,7 @@ const STUB_OF = [
 // ── source transforms: the sayMoment log (always), and the controls ──
 const PLAYER = /fitty[\\/]voice[\\/]voicePlayer\.ts$/;
 const HOME = /fitty[\\/]FittyHomeCard\.tsx$/;
+const STAGE = /fitty[\\/]FittyVictoryStage\.tsx$/;
 const SAY_LOG = {
   file: PLAYER,
   from: 'export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (() => void) => {',
@@ -163,6 +166,10 @@ const SAY_LOG = {
 const CONTROLS = {
   // the meal wiring on Home taken out: the arm is still taken, no line is asked for
   meal: [{ file: HOME, from: "if (takeMealVoice()) moment = 'meal';", to: 'takeMealVoice();' }],
+  // every Home reaction may carry the meal line again (before the fix): a water nod then says it
+  stale: [{ file: HOME, from: 'reactArmed.current = pendingMeal.current;', to: 'reactArmed.current = true;' }],
+  // the stage no longer stops his line when its sound button turns the sound off
+  muteMid: [{ file: STAGE, from: 'useEffect(() => { if (!sound) { stopStreakLine.current(); stopChestLine.current(); } }, [sound]);', to: '' }],
   // the player's three mute guards taken out: the call, the timer, and the warm-up (without it no line is ever known)
   mute: [
     { file: PLAYER, from: 'if (!soundWanted()) return noop;', to: '' },
@@ -251,6 +258,8 @@ const INSTRUMENTS = () => {
       G: g ? g.getAttribute('data-step') : '-',
       C: c ? c.getAttribute('data-clip') : '-',
       R: document.querySelector('[data-testid="streak-reentry"]') ? '1' : '-',
+      // the master streak screen itself (it mounts once the week has loaded, after its step shows)
+      S: document.querySelector('[data-testid="win-streak"]') ? '1' : '-',
       L: document.querySelector('div[role="dialog"][aria-label*="Level"]') ? '1' : '-',
     };
     const t = performance.now();
@@ -391,6 +400,43 @@ const playDay = async (page, parts) => {
     T.streakOk = await playThrough(page);
     await sleep(800);
   }
+  if (parts.has('muteMid')) {
+    // the workout's activity streak: once his line is playing, the stage's sound button is tapped
+    T.muteMid = await now(page);
+    await page.evaluate(() => window.__do.workout());
+    // press on (as playThrough) until his streak line is playing
+    const t0 = Date.now();
+    let readySince = 0;
+    while (Date.now() - t0 < 45000) {
+      const s = await page.evaluate(() => {
+        if (window.__plays.some((p) => p.src.includes('/sounds/voice/streak/'))) return { done: true };
+        const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+        if (!b || b.getAttribute('data-cta') !== 'ready' || b.disabled) return { done: false };
+        const r = b.getBoundingClientRect();
+        return { done: false, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      if (s.done) { T.muteLine = true; break; }
+      if (s.x) { if (!readySince) readySince = Date.now(); if (Date.now() - readySince > 2500) { await page.mouse.click(s.x, s.y); readySince = 0; await sleep(600); } } else readySince = 0;
+      await sleep(100);
+    }
+    await sleep(250);
+    const box = await page.locator('[data-testid="fitty-victory"] button[aria-pressed]').first().boundingBox();
+    T.muteClick = await now(page);
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await sleep(1500);
+    T.muteMidEnd = await now(page);
+  }
+  if (parts.has('stale')) {
+    // the 4th meal (Meals 3/3 done today: no nod, by design), then a water log on Home a few seconds later
+    await clipIdle(page);
+    T.stale = await now(page);
+    await page.evaluate(() => window.__do.mealLog(4));
+    await sleep(1500);
+    await page.evaluate(() => window.__do.water());
+    await sleep(2500);
+    await clipIdle(page);
+    T.staleEnd = await now(page);
+  }
   if (parts.has('reentry')) {
     T.reentry = await now(page);
     await page.evaluate(() => window.__do.reentry());
@@ -478,7 +524,11 @@ const report = (d, errors) => {
   silentCheck(d, 'chest: the Grand Chest asks for a line as its rewards rise; nothing plays', 'chest', gCall ? { k: 'grand chest opened', t: gCall.t } : gChest, K.VOICE_AFTER_HIT_MS);
 
   section('Master streak screen');
-  lineCheck(d, 'streak: a streak line just after today\'s stamp (master streak)', 'streak', markAfter(d, 'V=streak:streak', T.streak), K.STREAK_VOICE_MS);
+  lineCheck(d, 'streak: a streak line just after today\'s stamp (master streak)', 'streak', markAfter(d, 'S=1', T.streak), K.STREAK_VOICE_MS);
+
+  section('A later log that is not a meal');
+  check('meal: the 4th meal (no nod) then a water log: the water nod says no meal line', staleOk(d),
+    `water nod ${markAfter(d, 'C=point', T.stale, T.staleEnd) ? 'played' : 'missing'}; meal calls ${d.says.filter((s) => s.moment === 'meal' && s.t >= T.stale && s.t <= T.staleEnd).length}`);
 
   section('Re-entry and level-up');
   const re = markAfter(d, 'R=1', T.reentry);
@@ -502,8 +552,20 @@ const report = (d, errors) => {
   return lines.length;
 };
 
-const ALL = new Set(['meal', 'tap', 'workout', 'mealFlow', 'steps', 'streak', 'reentry', 'level']);
+const ALL = new Set(['meal', 'tap', 'workout', 'mealFlow', 'steps', 'streak', 'stale', 'reentry', 'level']);
+// the water nod played, and no meal line was asked for in that window
+const staleOk = (d) => !!markAfter(d, 'C=point', d.T.stale, d.T.staleEnd)
+  && !d.says.some((s) => s.moment === 'meal' && s.t >= d.T.stale && s.t <= d.T.staleEnd);
 const mutedVoices = (d) => d.plays.filter(isVoice);
+// the streak line that was playing pauses (not ends) within 300 ms of the sound button
+const muteMidRead = (d) => {
+  const line = d.plays.find((p) => p.t >= d.T.muteMid && isLine(p, 'streak'));
+  const stopped = line && d.T.muteClick && d.pauses.find((p) => p.src === line.src && p.t >= d.T.muteClick && p.t <= d.T.muteClick + 300);
+  return {
+    ok: !!line && !!stopped && !stopped.ended,
+    detail: line ? `${line.src.split('/sounds/voice/')[1]} started, sound tapped +${r0(d.T.muteClick - line.t)} ms in, ${stopped ? `paused +${r0(stopped.t - d.T.muteClick)} ms after the tap${stopped.ended ? ' (it had ended)' : ''}` : 'not paused within 300 ms'}` : 'no streak line played',
+  };
+};
 const mealOk = (d) => {
   const nod = markAfter(d, 'C=point', d.T.meal1, d.T.meal2);
   const p = nod && d.plays.find((x) => x.t >= nod.t && x.t <= d.T.meal2 && isLine(x, 'meal'));
@@ -515,7 +577,7 @@ try {
   {
     const { ctx, page, errors } = await openPage();
     const d = await playDay(page, ALL);
-    try { mkdirSync('tmp', { recursive: true }); writeFileSync('tmp/voicewire-day.json', JSON.stringify(d, null, 1)); } catch { /* the dump is a help, not a check */ }
+    if (process.env.VW_DEBUG) { try { mkdirSync('tmp', { recursive: true }); writeFileSync('tmp/voicewire-day.json', JSON.stringify(d, null, 1)); } catch { /* a help, not a check */ } }
     const n = report(d, errors);
     console.log(`  ${C.d}recorded lines played this day: ${n}${C.x}`);
     await ctx.close();
@@ -525,7 +587,7 @@ try {
   {
     const { ctx, page, errors } = await openPage({ mute: true });
     const d = await playDay(page, ALL);
-    try { writeFileSync('tmp/voicewire-muted.json', JSON.stringify(d, null, 1)); } catch { /* a help, not a check */ }
+    if (process.env.VW_DEBUG) { try { mkdirSync('tmp', { recursive: true }); writeFileSync('tmp/voicewire-muted.json', JSON.stringify(d, null, 1)); } catch { /* a help, not a check */ } }
     const v = mutedVoices(d);
     check('muted: not one voice plays (lines, old clips, re-entry sounds, voiced video)', v.length === 0, `${v.length} voice plays${v.length ? `: ${v.slice(0, 3).map((p) => p.src.split('/').pop()).join(', ')}` : ''}`);
     check('muted: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
@@ -548,6 +610,16 @@ try {
     await ctx.close();
   }
 
+  section('Sound turned off while he speaks');
+  {
+    const { ctx, page, errors } = await openPage();
+    const d = await playDay(page, new Set(['muteMid']));
+    const r = muteMidRead(d);
+    check('mute: the stage\'s sound button stops his streak line at once', r.ok, r.detail);
+    check('mute: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    await ctx.close();
+  }
+
   section('Controls (each must FAIL)');
   {
     control = 'meal';
@@ -555,6 +627,24 @@ try {
     const d = await playDay(page, new Set(['meal']));
     check('control meal (the meal wiring taken out of FittyHomeCard) is caught by the meal check', !mealOk(d),
       `meal check would say ${mealOk(d) ? 'PASS' : 'FAIL'}; meal lines ${d.plays.filter((p) => isLine(p, 'meal')).length}`);
+    await ctx.close();
+  }
+  {
+    control = 'stale';
+    const { ctx, page } = await openPage();
+    // Meals 3/3 already done today, as after the meal flow: the 4th meal gets no nod
+    await page.evaluate(() => { const d = new Date(); localStorage.setItem('ff_meal_mission_proof', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); });
+    const d = await playDay(page, new Set(['stale']));
+    check('control stale (every Home reaction may carry the meal line) is caught by the water-log check', !staleOk(d),
+      `check would say ${staleOk(d) ? 'PASS' : 'FAIL'}; meal calls ${d.says.filter((s) => s.moment === 'meal').length}`);
+    await ctx.close();
+  }
+  {
+    control = 'muteMid';
+    const { ctx, page } = await openPage();
+    const d = await playDay(page, new Set(['muteMid']));
+    const r = muteMidRead(d);
+    check('control muteMid (the stage no longer stops his line on its sound button) is caught by the mid-line mute check', !r.ok, `check would say ${r.ok ? 'PASS' : 'FAIL'}: ${r.detail}`);
     await ctx.close();
   }
   {
