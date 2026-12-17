@@ -37,7 +37,7 @@ const POSES = {
   // job 3 (judge G r1: "jump arms asymmetric", "arms should swing back in the crouch, trail, then drop on landing"): the hero
   // leap, both arms the same: swung straight back and close in the dip, flung up on take-off, fists at the apex, still up
   // (trailing) as he falls, dropped out to the sides as the knees absorb
-  streak: { fb: [2.85, 0.1], ft: [0.6, -0.1], ap: [0.6, -0.95], fl: [0.55, -0.3], lb: [1.75, 0.25] },
+  streak: { fb: [2.85, 0.1], ft: [0.6, -0.1], ap: [0.6, -0.95], fl: [0.55, -0.3], lb: [2.3, 0.55] },   // job 5 (judge G r3: landings snapped to a T): the landing arms come down, elbows bent
   // the catch: arms swing back, reach up open-handed, take the star at the top, bring it down to the sides
   chest:  { fb: [2.85, 0.1], ft: [0.7, -0.2], ap: [0.75, -0.55], fl: [0.9, -0.5], lb: [1.6, 0.1] },
   // a proud hop with both arms up (no more hands-on-hips for the whole clip)

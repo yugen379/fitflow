@@ -26,9 +26,13 @@ if (air > 0) {
   const big = Y[ap] < -40, s = big ? 1 : 0.6;                                   // a hop (rank) gets less
   const k = (f, v) => sq.push([Math.round(f), 1 + (v - 1) * s]);
   const pre = Math.max(18, fb - 10);
-  k(pre, 1); k(fb, 0.96); k(to + Math.max(3, Math.round((ap - to) * 0.3)), r === 'streak' ? 1.08 : 1.05); k(ap, 1); k(land - Math.max(2, Math.round((land - ap) * 0.25)), 1.04);   // job 3: the streak leap's take-off stretch 1.05 -> 1.08 (judge: 5-10%); in rank's short hop 1.08 snaps the head back (smooth.cjs POP)
-  k(lb, 0.93); k(lb + 10, 1.015); k(lb + 20, 1);
+  // job 5 (lead: "squash/stretch ~12% on take-off and landing"): the streak leap (the one jump left) 0.88 / 1.12, the rest as before
+  const BIG = r.replace(/2$/, '') === 'streak', Q = BIG ? { fb: 0.88, to: 1.12, fall: 1.06, lb: 0.88, ov: 1.03 } : { fb: 0.96, to: 1.05, fall: 1.04, lb: 0.93, ov: 1.015 };
+  k(pre, 1); k(fb, Q.fb); k(to + Math.max(3, Math.round((ap - to) * 0.3)), Q.to); k(ap, 1); k(land - Math.max(2, Math.round((land - ap) * 0.25)), Q.fall);   // job 3: the streak leap's take-off stretch 1.05 -> 1.08 (judge: 5-10%); in rank's short hop 1.08 snaps the head back (smooth.cjs POP)
+  k(lb, Q.lb); k(lb + 10, Q.ov); k(lb + 20, 1);
 }
+// job 5 (lead: "a body compress for anticipation (not only the arm dip)"): '#sq f:v ...' notes (act3.cjs) add whole-body squash keys
+for (const l of L.filter(l => l.startsWith('#sq '))) for (const t of l.split(' ').slice(1)) { const [f, v] = t.split(':').map(Number); sq.push([f, v]); }
 sq.push([dur, 1]);
 const keys = sq.sort((a, b) => a[0] - b[0]).filter((p, i, a) => i === 0 || p[0] - a[i - 1][0] >= 5 || p[0] === dur);
 if (keys.length > 2) { L.push('1:3 scaleY ' + keys.map(([f, v]) => `${f}:${fx(v)}`).join(' ')); L.push('1:3 scaleX ' + keys.map(([f, v]) => `${f}:${fx(1 / v)}`).join(' ')); }

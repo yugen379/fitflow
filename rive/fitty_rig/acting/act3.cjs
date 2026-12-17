@@ -17,17 +17,18 @@
 // pivot at the hips) and a hip shift (1:2 x), so weight moves through the hips instead of the ankles.
 const fs = require('fs');
 const BASE = ['streak', 'chest', 'rank', 'badge', 'workout'];
-const JUMPS = ['streak', 'chest', 'rank'];   // body.cjs rewrites their arm lines from '#arm' copies
+const JUMPS = ['streak'];   // job 5: the one jump left; body.cjs rewrites their arm lines from '#arm' copies
 const fx = v => (+v).toFixed(4).replace(/\.?0+$/, '').replace(/^-0$/, '0') || '0';
 // arm poses, right-arm values [shoulder 8:10, elbow 8:11]; the left arm mirrors (2pi - a, -b) unless keyed on its own
 const P = {
-  rest: [2.6516, -0.0205], perk: [2.4, 0.35], low: [2.75, 0.3], startle: [2.25, 0.3], wide: [1.9, 0.2], open: [1.95, -0.35],
+  rest: [2.6516, -0.0205], perk: [2.55, 0.45], low: [2.75, 0.3], startle: [2.2, -1.0], wide: [1.9, 0.2], cheer: [2.15, -1.3], cheerO: [2.05, -1.45], pointV: [1.9, -0.9], pointVO: [1.82, -1.0],   // job 5 (judge G r3: no T/A-pose resets): perk keeps the arms in, startle = hands up, cheer = fists up by the chest open: [1.95, -0.35],
   vup: [0.55, -0.25], fistup: [0.8, -1.1], fistup2: [0.75, -0.85], // job 4: thumbs-up raised beside the face (2-bone solve from the shoulder at the chest's hold): elbow out to the side at
   // shoulder height, forearm upright; the hand bone turns ~90 deg (handR in the spec) so the thumb picture stands upright
   thumb: [2.003, -2.134], thumbO: [2.06, -2.22], point: [1.45, 0.1],
-  pointO: [1.35, 0.2], pointup: [0.25, -0.05], guard: [1.15, -1.45], guard2: [1.1, -1.3], jab: [1.55, -0.05], jabO: [1.45, 0],
+  pointO: [1.35, 0.2], pointup: [0.25, -0.05], guard: [1.15, -1.45], guard2: [1.1, -1.3], jab: [1.45, -0.6], jabO: [1.4, -0.55],   // job 5 (TPOSE): punches land with a bent elbow, not a straight arm out
+ 
   hips: [2.4, 0.95], hipsO: [2.34, 1.05], wave: [1.35, -1.0], waveO: [1.4, -0.7], relax: [2.3, -0.35], relaxO: [2.2, -0.45],   // job 4 pride: knuckles on the hip bones, elbows out (hands stay off the torso)
-  openO: [1.82, -0.48], back: [2.85, 0.1], catch: [0.75, -0.55], scoop: [2.0, 0.3], scoop2: [2.15, 0.5], toss: [0.4, -0.1],
+  openO: [1.82, -0.48], back: [2.85, 0.1], catch: [0.75, -0.55], scoop: [2.1, 0.55], scoop2: [2.2, 0.7], toss: [0.4, -0.1],
   bowhang: [2.8, 0.15], thanks: [2.0, -0.5], thanksO: [1.88, -0.62], ready: [1.9, 0.1], pump: [1.6, -1.9], pumpO: [1.7, -2.05],
   bump: [1.5, -0.2], bumpO: [1.38, -0.1], hipL: [2.45, 1.3], flex: [1.55, -1.55], flexO: [1.45, -1.75],
 };
@@ -56,7 +57,8 @@ const hands = (side, sched) => {
 };
 // eyes: lids and pupils. lidt rest -25 (open), lidb rest 46; happy = lidb 17; wide = lidt -27 lidb 48 + pupils 0.6;
 // blink = lidt 14 + lidb 16 (the lids meet): 5 frames down, held 2, 5 up (0.2 s; smooth.cjs wants >= 5 frames a move)
-const EYE = { open: [-25, 46], wide: [-27, 48], happy: [-25, 17], squeeze: [-12, 17], blink: [14, 16], focus: [-8, 40] };
+const EYE = { open: [-25, 46], wide: [-27, 48], happy: [-25, 9],   // job 5 (Claude judge r3: happy must read as a SHAPE at 180 px): the bottom lid rises higher, an upper crescent (was 17; 2 dimmed the beat below the eyelight gate)
+  squeeze: [-12, 17], blink: [14, 16], focus: [-8, 40] };
 const eyes = beats => {   // beats: [frame, lid state, pupil scale, top-lid tilt]
   const t = [], b = [], p = [], r = [];
   for (const [f, st, pu = 0, tilt = 0] of beats) { t.push([f, EYE[st][0]]); b.push([f, EYE[st][1]]); p.push([f, pu]); r.push([f, tilt]); }
@@ -76,67 +78,83 @@ const A = {
   // leap), lands, raises the roof (fists well clear of the helmet), then one big 'yes!' fist pump to you, a nod, and settles
   streak: {
     flash: [[76, 90, 'wide'], [94, 126, 'happy'], [174, 236, 'happy'], [266, 288, 'happy']],
-    R: [[0, 'rest'], [12, 'perk'], [26, 'low'], [60, 'low'], [84, 'wide', '!'], [96, 'wide'], [172, 'open'], [184, 'openO'], [196, 'open'],
-      [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'relax', '!'], [266, 'relaxO'], [276, 'relax'], [290, 'rest', '!'], [300, 'rest']],
-    L: [[0, 'rest'], [12, 'perk'], [26, 'perk'], [44, [0.45, -0.1], '!'], [66, [0.45, -0.1]], [84, 'wide', '!'], [96, 'wide'],
-      [172, 'open'], [184, 'openO'], [196, 'open'], [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'relax', '!'], [266, 'relaxO'], [276, 'relax'], [290, 'rest', '!'], [300, 'rest']],
+    R: [[0, 'rest'], [12, 'perk'], [26, 'low'], [60, 'low'], [84, 'catch', '!'], [96, 'catch'], [172, 'fistup'], [184, 'vup'], [196, 'fistup'],
+      [208, 'vup'], [226, 'fistup'], [240, 'cheer'], [252, 'vup', '!'], [266, [0.62, -0.45]], [278, 'vup'], [300, 'vup']],   // job 5: ends on a held victory V (close-up: no blank stare)
+    L: [[0, 'rest'], [12, 'perk'], [26, 'perk'], [44, [0.45, -0.1], '!'], [66, [0.45, -0.1]], [84, 'catch', '!'], [96, 'catch'],
+      [172, 'vup'], [184, 'fistup'], [196, 'vup'], [208, 'fistup'], [226, 'vup'], [240, 'cheer'], [252, 'vup', '!'], [266, [0.62, -0.45]], [278, 'vup'], [300, 'vup']],
     jumpArms: true,
     sway: { x: [[0, 0], [26, 0], [48, -24], [66, -24], [88, 0], [172, 0], [186, 16], [200, -16], [214, 16], [228, 0], [300, 0]],
       rot: [[0, 0], [26, 0], [46, -0.04], [66, -0.04], [86, 0], [172, 0], [186, 0.05], [200, -0.05], [214, 0.05], [228, 0], [300, 0]],
       spine: [[0, 0], [10, -0.03], [24, 0.09], [44, -0.24], [66, -0.24], [86, 0.05], [172, 0], [186, 0.16], [200, -0.16], [214, 0.16], [228, 0],
         [240, -0.06], [256, 0.03], [270, 0], [282, 0.012], [292, -0.01], [300, 0]] },
     head: [[0, 1.5708], [22, 1.6308], [42, 1.2958], [66, 1.2958], [84, 1.5958], [172, 1.5708], [180, 1.6608], [190, 1.5458], [200, 1.6608],
-      [210, 1.5458], [226, 1.5708], [244, 1.62], [262, 1.55], [280, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [12, 15], [30, 12], ...nod([256]), [290, 12.6], [300, 12]],
+      [210, 1.5458], [226, 1.5708], [244, 1.64], [262, 1.6], [280, 1.63], [300, 1.62]],   // job 5: a held head tilt to you
+    nodx: [[0, 12], [12, 15], [30, 12], [96, 12], [104, 18], [130, 18], [142, 12], ...nod([256]), [290, 12.6], [300, 12]],   // job 5: chin up through the leap
     eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [56, 'wide', 0.6], [66, 'open'], [78, 'wide', 0.7], [92, 'happy'], [124, 'happy'],
       [130, 'open'], [168, 'open'], [174, 'happy'], [236, 'happy'], ...blinkAt(255), [266, 'happy'], [286, 'happy'], [298, 'open']],
-    dart: [[0, 0], [20, 0], [24, -5, -3], [60, -5, -3], [70, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [94, 'fist'], [166, 'open']], L: [[0, 'open'], [30, 'palm'], [72, 'open'], [94, 'fist'], [166, 'open']] },
+    dart: [[0, 0], [20, 0], [24, -5, -3], [60, -5, -3], [70, -3, -4], [96, -2, -5], [100, 0, -4], [132, 0, -4], [142, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [94, 'fist']], L: [[0, 'open'], [30, 'palm'], [72, 'open'], [94, 'fist']] },
+    hero: { R: [[240, 1], [254, 1.2], [300, 1.2]], L: [[240, 1], [254, 1.2], [300, 1.2]] },
+    // job 5 (judge G r3: "the jump fires after the star is gone"): the star hovers top-left until the leap and is caught at the apex
+    starK: ['1:900 opacity 0:0 18:0 26:1 118:1 130:0 240:0', '1:900 x 0:-150 60:-150 80:-130 100:-90 118:0 240:0', '1:900 y 0:-540 60:-540 80:-560 100:-575 118:-600 130:-640 240:-640',
+      '1:900 scaleX 0:0 18:0.4 26:1.2 34:1 118:1 130:2 240:2', '1:900 scaleY 0:0 18:0.4 26:1.2 34:1 118:1 130:2 240:2'],
   },
   // a_02: the star lands low on his right; he startles back, looks and leans down at once, scoops it, tosses it high, watches,
   // leaps and catches it at the top (the star rides his hands, then bursts), then a thumbs-up to you with a double nod
+  // job 5 (lead: "chest: double-take, then a hop toward it, then the thumbs-up"): the star pops in low on his right; a 3/4 glance
+  // at it (heads.cjs), back to you as if nothing happened, then the double-take SNAP (9 frames: chin up, head tips, lids wide,
+  // recoil), a body compress, a small hop toward it (no jump: hips -14 px), scoops it (it bursts in his palm), the thumbs-up
   chest: {
-    flash: [[8, 20, 'wide'], [236, 268, 'happy']],   // the live eyes are hidden 24-194 (head turned up to the star)
-    R: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, 'scoop', '!'], [66, 'scoop2'], [74, 'scoop2'], [88, 'toss', '^'], [100, 'toss'],
-      [118, 'ready'], [214, 'ready'], [226, 'low'], [238, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [288, 'rest', '!'], [300, 'rest']],
-    L: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, [2.45, 0.2]], [74, [2.45, 0.2]], [88, 'toss', '^'], [100, 'toss'], [118, 'ready'],
-      [216, 'ready'], [234, 'hipL'], [270, 'hipL'], [290, 'rest', '!'], [300, 'rest']],
-    jumpArms: true,
-    sway: { x: [[0, 0], [10, -6], [26, 0], [50, 32], [74, 32], [96, 0], [132, 0], [300, 0]],
-      rot: [[0, 0], [10, -0.03], [26, 0], [48, 0.05], [74, 0.05], [96, 0], [300, 0]],
-      spine: [[0, 0], [10, -0.08], [24, -0.04], [46, 0.3], [74, 0.3], [90, -0.1], [104, 0], [186, 0], [198, 0.078], [210, -0.078], [222, 0.06],
-        [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
-    head: [[0, 1.5708], [10, 1.52], [24, 1.5208], [44, 1.8208], [74, 1.8208], [88, 1.45], [112, 1.45], [130, 1.5708], [190, 1.6708], [202, 1.4708],
+    flash: [[50, 66, 'wide'], [118, 140, 'happy'], [236, 268, 'happy']],   // the live eyes are hidden 10-44 and 76-118 (3/4 views)
+    R: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, [2.45, -1.45], '!'], [56, [2.45, -1.45]], [64, 'low'], [72, 'perk'], [84, 'scoop', '!'], [96, 'scoop2'],
+      [108, 'catch'], [120, 'hips', '!'], [150, 'hipsO'], [180, 'hips'], [214, 'hipsO'], [226, 'low'], [238, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [300, 'thumb']],
+    L: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, [2.45, -1.45], '!'], [56, [2.45, -1.45]], [64, 'low'], [72, 'perk'], [84, [2.45, 0.2]], [108, [2.3, 0.2]],
+      [120, 'hips', '!'], [150, 'hipsO'], [180, 'hips'], [216, 'hipsO'], [238, [2.36, 1.2]], [300, [2.36, 1.2]]],   // hand on hip, elbow a little wider (HANDS: off the torso)
+    sway: { x: [[0, 0], [40, 0], [48, -10], [58, -10], [76, 34], [100, 34], [124, 0], [300, 0]],
+      rot: [[0, 0], [40, 0], [48, -0.03], [58, -0.03], [76, 0.05], [100, 0.05], [124, 0], [300, 0]],
+      spine: [[0, 0], [10, -0.03], [30, 0], [46, -0.06], [58, -0.04], [64, 0.04], [76, 0.1], [100, 0.12], [114, -0.04], [126, 0], [186, 0], [198, 0.078],
+        [210, -0.078], [222, 0.06], [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
+    head: [[0, 1.5708], [10, 1.66], [24, 1.64], [40, 1.5708], [49, 1.66], [60, 1.65], [76, 1.63], [100, 1.64], [124, 1.5708], [190, 1.6708], [202, 1.4708],
       [214, 1.6508], [228, 1.5708], [250, 1.62], [270, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [10, 15], [26, 12], [88, 15], [112, 15], [130, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
-    eyes: [[0, 'open'], [8, 'wide', 0.5], [20, 'wide', 0.6], [44, 'wide', 0.6], [52, 'focus'], [80, 'focus'], [88, 'wide', 0.75], [130, 'wide', 0.75],
-      [148, 'happy'], [200, 'happy'], [210, 'open'], ...blinkAt(224), [232, 'happy'], [266, 'happy'], [280, 'open'], [300, 'open']],
-    dart: [[0, 0], [16, 0], [20, 5, 4], [70, 5, 4], [84, 1, -5], [130, 1, -5], [140, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [40, 'palm'], [116, 'open'], [228, 'thumb'], [284, 'open']], L: [[0, 'open'], [80, 'palm'], [116, 'open']] },
-    handR: [[0, 0.0923], [48, 0.2], [74, 0.2], [86, 0.4], [112, 0.4], [216, 0.0923], [236, 1.55], [266, 1.55], [288, 0.0923], [300, 0.0923]],
+    nodx: [[0, 12], [10, 14], [24, 10], [40, 12], [49, 15], [60, 14], [70, 12], [90, 8], [104, 8], [118, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
+    eyes: [[0, 'open'], [10, 'focus'], [24, 'focus'], [40, 'open'], [46, 'wide', 0.75], [64, 'wide', 0.75], [72, 'open'], [118, 'happy'], [140, 'happy'],
+      [150, 'open'], [210, 'open'], ...blinkAt(224), [232, 'happy'], [266, 'happy'], [280, 'open'], [300, 'open']],
+    dart: [[0, 0], [8, 0], [12, 4, 3], [24, 4, 3], [34, 0], [44, 0], [48, 5, 4], [70, 5, 4], [84, 3, 5], [118, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [46, 'palm'], [66, 'open'], [84, 'palm'], [114, 'fist'], [228, 'thumb']], L: [[0, 'open'], [46, 'palm'], [66, 'open'], [114, 'fist'], [226, 'open']] },
+    handR: [[0, 0.0923], [84, 0.2], [100, 0.2], [112, 0.0923], [216, 0.0923], [236, 1.55], [300, 1.55]],
+    hero: { R: [[226, 1], [240, 1.2], [300, 1.2]] },   // job 5: hero hand ~20% bigger on the thumbs-up
+    // job 6 (lead): arms in 2.0-3.75 s (hands on the hips, elbows bent); head roll <= ~5 deg (~12 deg with the spine): no broken-neck roll
+    // job 6 (eyelight MASK): the eyes' glance toward the low star (socket offset, old .k 3.2 / +2.8) is smaller, so the wide halo stays on the helmet
+    eyesX: [[0, 0], [26, 0], [40, 1.2], [74, 1.2], [86, -0.8], [112, -0.8], [128, 0], [300, 0]],
+    eyesY: [[0, -28.6], [26, -28.6], [40, -27.6], [74, -27.6], [86, -29.8], [112, -29.8], [128, -28.6], [300, -28.6]],
+    baseY: '0:0 63:0 70:-14 77:0 240:0',
+    sq: [[54, 1], [62, 0.92], [68, 1.08], [74, 1], [80, 0.94], [88, 1.02], [96, 1], [222, 1], [230, 0.95], [238, 1.03], [246, 1]],
     star: true,
   },
   // a_03: the star rises above his head: he looks UP at once (chin up, eyes up, pupils up) and points at it, throws both arms
   // up, hops with arms up, stands proud for a beat, scans, then points at you with a nod
+  // job 5 (lead: "rank: catch the star and hold it up proudly, then hands on hips"): chin snaps up to the star (notice), points,
+  // a body compress, the star drops into his raised right hand (he cushions it), he holds it up high with his left fist on his
+  // hip, weight on one hip, a 3/4 look up at it (heads.cjs), it bursts, then both hands on hips, chest out, nod
   rank: {
-    flash: [[8, 60, 'wide'], [70, 110, 'happy'], [242, 286, 'happy']],
-    R: [[0, 'rest'], [12, 'perk'], [34, 'pointup', '!'], [52, 'pointup'], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'],
-      [214, 'ready'], [226, 'low'], [240, 'hips', '!'], [254, 'hipsO'], [270, 'hips'], [290, 'rest', '!'], [300, 'rest']],
-    L: [[0, 'rest'], [12, 'perk'], [34, [2.4, 0.3]], [52, [2.4, 0.3]], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'], [214, 'ready'], [226, 'low'], [240, 'hips', '!'], [254, 'hipsO'], [270, 'hips'],
-      [290, 'rest', '!'], [300, 'rest']],
-    jumpArms: true,
-    sway: { x: [[0, 0], [140, 0], [158, 60], [236, 60], [256, 0], [300, 0]],
-      rot: [[0, 0], [140, 0], [156, 0.05], [236, 0.05], [256, 0], [300, 0]],
-      spine: [[0, 0], [10, 0.04], [24, 0.078], [50, 0], [140, 0], [152, 0.12], [172, -0.04], [188, 0.12], [204, -0.04], [220, 0.06], [236, 0.02],
-        [256, 0], [270, 0.02], [284, -0.012], [300, 0]] },
-    head: [[0, 1.5708], [30, 1.5708], [50, 1.5208], [100, 1.5208], [140, 1.5708], [156, 1.4108], [236, 1.4108], [254, 1.5708], [272, 1.54],
-      [300, 1.5708]],
-    nodx: [[0, 12], [10, 17], [60, 17], [100, 14], [116, 12], ...nod([236, 262]), [294, 12.4], [300, 12]],
-    eyesY: [[0, -28.6], [10, -35], [60, -35], [100, -32.6], [116, -28.6], [300, -28.6]],
-    eyes: [[0, 'open'], [8, 'wide', 0.6], [60, 'wide', 0.6], [70, 'happy'], [110, 'happy'], [120, 'focus', 0, 0.15], [146, 'focus', 0, 0.15],
+    flash: [[8, 60, 'wide'], [76, 112, 'happy'], [242, 286, 'happy']],
+    R: [[0, 'rest'], [12, 'perk'], [34, 'pointup', '!'], [54, 'pointup'], [62, [0.45, -0.4]], [72, 'pointup', '!'], [90, [0.32, -0.12]], [110, 'pointup'],
+      [200, 'pointup'], [222, [1.7, -1.4]], [240, 'pointV', '!'], [254, 'pointVO'], [270, 'pointV'], [300, 'pointV']],   // job 5: ends pointing at you (close-up: no hands-on-hips stare)
+    L: [[0, 'rest'], [12, 'perk'], [34, [2.4, 0.3]], [60, [2.4, 0.3]], [76, 'hips', '!'], [90, 'hipsO'], [102, 'hips'], [300, 'hips']],
+    sway: { x: [[0, 0], [50, 0], [62, -6], [78, 22], [200, 22], [214, 0], [226, 0], [242, -26], [262, -26], [276, 0], [300, 0]],
+      rot: [[0, 0], [50, 0], [62, 0], [78, 0.035], [200, 0.035], [214, 0], [226, 0], [242, -0.03], [262, -0.03], [276, 0], [300, 0]],
+      spine: [[0, 0], [10, 0.04], [24, 0.078], [50, 0], [60, -0.08], [78, 0.1], [96, 0.06], [200, 0.06], [214, 0], [226, -0.04], [242, -0.1],
+        [262, -0.08], [276, 0.02], [288, -0.012], [300, 0]] },
+    head: [[0, 1.5708], [30, 1.5708], [50, 1.5208], [78, 1.52], [200, 1.52], [214, 1.5708], [246, 1.64], [272, 1.6], [300, 1.63]],
+    nodx: [[0, 12], [10, 17], [60, 17], [66, 14], [76, 18], [110, 17], [200, 17], [214, 12], ...nod([236, 262]), [294, 12.4], [300, 12]],
+    eyesY: [[0, -28.6], [10, -35], [60, -35], [76, -34], [200, -34], [214, -28.6], [300, -28.6]],
+    eyes: [[0, 'open'], [8, 'wide', 0.6], [60, 'wide', 0.6], [76, 'happy'], [112, 'happy'], [120, 'open'], [210, 'open'],
       [214, 'open'], [218, 'open', 0.5], ...blinkAt(242).map(b => [b[0], b[1], b[1] === 'open' ? 0.5 : 0]), [252, 'happy'], [286, 'happy'], [298, 'open']],
-    dart: [[0, 0], [4, 0], [8, 0, -6], [60, 0, -6], [100, 0, 0], [208, 0], [214, 4, 2], [262, 4, 2], [272, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [24, 'point'], [60, 'open'], [232, 'fist'], [284, 'open']], L: [[0, 'open'], [232, 'fist'], [284, 'open']] },
+    dart: [[0, 0], [4, 0], [8, 0, -6], [60, 0, -6], [76, -2, -5], [200, -2, -5], [214, 4, 2], [262, 4, 2], [272, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [24, 'point'], [56, 'open'], [66, 'grip'], [204, 'open'], [232, 'point']], L: [[0, 'open'], [72, 'fist']] },
+    hero: { R: [[56, 1], [68, 1.2], [200, 1.2], [214, 1], [232, 1], [246, 1.2], [300, 1.2]] },   // job 5: the hand holding the star up ~20% bigger
+    baseY: '0:0 240:0',
+    sq: [[48, 1], [58, 0.94], [66, 1.05], [74, 1], [220, 1], [230, 0.95], [240, 1.03], [250, 1]],
     bow: [[0, 1], [226, 1], [242, 1.06], [272, 1.06], [290, 1], [300, 1]],   // pride: chest out (the torso stands taller)
   },
   // a_04: the star appears top-right; noticed at once, he reaches for it, it flies into him and he opens his arms to take it,
@@ -144,48 +162,52 @@ const A = {
   // you, and settles
   badge: {
     flash: [[92, 106, 'wide'], [112, 134, 'happy'], [176, 226, 'happy'], [252, 280, 'happy']],
-    R: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [0.45, -0.05], '!'], [92, [0.45, -0.05]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [186, 'wave', '!'], [200, 'waveO'], [214, 'wave'], [228, 'waveO'], [242, 'wave'], [266, 'wave'], [290, 'rest', '!'], [300, 'rest']],
-    L: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [2.3, 0.25]], [92, [2.3, 0.25]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [178, [2.2, 0.4]], [194, 'hips', '!'], [266, 'hips'], [290, 'rest', '!'], [300, 'rest']],
-    sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [92, 28], [122, 0], [170, 0], [190, 12], [250, 12], [270, 0], [300, 0]],
+    R: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [0.45, -0.05], '!'], [58, [0.62, -0.2]], [72, [0.4, 0.02]], [84, [0.55, -0.12]], [92, [0.45, -0.05]], [108, 'catch', '!'], [124, 'catch'], [140, 'bowhang'],
+      [164, 'bowhang'], [186, 'wave', '!'], [200, 'waveO'], [214, 'wave'], [228, 'waveO'], [242, 'wave'], [256, 'waveO'], [270, 'wave'], [300, 'wave']],
+    L: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [2.3, 0.25]], [64, [2.4, 0.1]], [80, [2.25, 0.35]], [92, [2.3, 0.25]], [108, 'catch', '!'], [124, 'catch'], [140, 'bowhang'],
+      [164, 'bowhang'], [178, [2.2, 0.4]], [194, 'hips', '!'], [300, 'hips']],
+    sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [66, 34], [80, 22], [92, 28], [122, 0], [170, 0], [190, 12], [214, -6], [238, 12], [262, 0], [300, 0]],   // job 5: a side-to-side beat under the wave (judge: dead time 2.5-4.75 s)
       rot: [[0, 0], [26, 0], [48, 0.04], [92, 0.04], [114, 0], [190, 0], [204, 0.025], [218, -0.025], [230, 0], [300, 0]],
       spine: [[0, 0], [10, -0.05], [22, -0.091], [46, 0.25], [92, 0.25], [114, -0.04], [140, 0], [190, 0], [204, 0.06], [218, -0.06], [232, 0],
         [250, 0.03], [266, 0], [282, 0.012], [292, -0.01], [300, 0]] },
-    head: [[0, 1.5708], [22, 1.5108], [42, 1.8458], [92, 1.8458], [114, 1.5008], [140, 1.5708], [170, 1.5708], [190, 1.60], [210, 1.54],
+    head: [[0, 1.5708], [22, 1.5108], [42, 1.8458], [60, 1.80], [76, 1.87], [92, 1.8458], [114, 1.5008], [140, 1.5708], [170, 1.5708], [190, 1.60], [210, 1.54],
       [236, 1.5708], [252, 1.62], [268, 1.5708], [300, 1.5708]],
     nodx: [[0, 12], [12, 15], [26, 12], [92, 12], [97, 18], [110, 13], [120, 12], [140, -7], [162, -7], [182, 13], [194, 12], ...nod([226, 252]), [284, 12], [292, 12.6], [300, 12]],
     eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [60, 'wide', 0.6], [72, 'open'], [100, 'wide', 0.7], [112, 'happy'], [132, 'happy'],
       [140, 'squeeze'], [166, 'squeeze'], [180, 'happy'], [226, 'happy'], ...blinkAt(244), [252, 'happy'], [280, 'happy'], [294, 'open']],
     dart: [[0, 0], [20, 0], [24, 5, -3], [66, 5, -3], [76, 0], [300, 0]],
-    bow: [[0, 1], [118, 1], [140, 0.7], [162, 0.7], [184, 1], [300, 1]],
-    hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']],
-      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'fist'], [282, 'open']] },
+    bow: [[0, 1], [118, 1], [136, 0.84], [154, 0.84], [174, 1], [300, 1]],   // job 5 (judge G r3: the deep bow read as a crouch): shallower
+    sq: [[82, 1], [92, 0.95], [102, 1.03], [112, 1], [166, 1], [176, 0.95], [186, 1.03], [198, 1], [206, 0.97], [214, 1.02], [222, 0.97], [230, 1.02], [238, 1]],   // job 5: compress into the surprise snap and the rise
+    hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm']],
+      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'fist']] },
+    hero: { R: [[176, 1], [192, 1.2], [300, 1.2]] },   // job 5: the waving hand ~20% bigger
   },
   // a_05: fists up in a guard well clear of the helmet, jabs straight out to each side (no arm across the chest), eyes on the
   // target, a two-beat dance step (hips sway, arms swap up/down), then a fist-bump to you, a nod, and settles
   workout: {
     flash: [[186, 236, 'happy'], [244, 262, 'wide'], [272, 286, 'happy']],
     R: [[0, 'rest'], [10, 'perk'], [34, 'guard', '!'], [46, 'guard2'], [58, 'guard'], [70, 'guard2'], [84, 'jab', '!'], [96, 'guard'], [106, 'jab', '!'],
-      [118, 'guard'], [132, 'guard2'], [176, 'guard'], [186, 'fistup'], [200, [2.3, 0.2]], [214, 'fistup'], [228, [2.3, 0.2]], [236, 'guard'],
-      [250, 'bump', '!'], [262, 'bumpO'], [270, 'bump'], [284, 'rest', '!'], [300, 'rest']],
+      [118, 'guard'], [132, 'guard2'], [176, 'guard'], [188, 'fistup', '!'], [200, 'flex', '!'], [210, 'flexO'], [222, 'flex'], [236, 'guard'],
+      [250, 'flex', '!'], [262, 'flexO'], [272, 'flex'], [284, 'flexO'], [300, 'flex']],   // job 5 (judge G r3: the fist-bump end read as a half-T): ends on a flex, held
     L: [[0, 'rest'], [10, 'perk'], [34, 'guard', '!'], [46, 'guard2'], [58, 'guard'], [70, 'guard2'], [84, 'guard'], [106, 'guard'], [118, 'guard2'],
-      [140, 'jab', '!'], [152, 'guard'], [162, 'jab', '!'], [176, 'guard'], [186, [2.3, 0.2]], [200, 'fistup'], [214, [2.3, 0.2]], [228, 'fistup'],
-      [240, 'ready'], [256, 'rest', '!'], [300, 'rest']],
-    sway: { x: [[0, 0], [74, 0], [92, 30], [128, 30], [146, -28], [176, -28], [186, 18], [200, -18], [214, 18], [228, -18], [240, 0], [300, 0]],
-      rot: [[0, 0], [74, 0], [90, 0.03], [128, 0.03], [146, -0.03], [176, -0.03], [186, 0.03], [200, -0.03], [214, 0.03], [228, -0.03], [240, 0], [300, 0]],
+      [140, 'jab', '!'], [152, 'guard'], [162, 'jab', '!'], [176, 'guard'], [188, [2.3, 0.2]], [200, [2.45, 0.5]], [226, [2.45, 0.5]],
+      [240, [2.45, 0.6]], [256, 'hips', '!'], [300, 'hips']],
+    sway: { x: [[0, 0], [74, 0], [92, 30], [128, 30], [146, -28], [176, -28], [184, -34], [196, 24], [228, 24], [242, 0], [300, 0]],   // job 5: the step in (weight onto one hip)
+      rot: [[0, 0], [74, 0], [90, 0.03], [128, 0.03], [146, -0.03], [176, -0.03], [184, -0.035], [196, 0.045], [228, 0.045], [242, 0], [300, 0]],
       spine: [[0, 0], [18, 0.065], [30, -0.052], [44, 0.078], [58, -0.052], [70, 0.039], [84, 0.182], [96, 0.026], [106, 0.182], [118, 0.026],
-        [140, -0.182], [152, -0.026], [162, -0.182], [174, -0.026], [186, 0.14], [200, -0.14], [214, 0.14], [228, -0.14], [240, 0], [252, -0.05],
+        [140, -0.182], [152, -0.026], [162, -0.182], [174, -0.026], [184, -0.09], [196, 0.2], [208, 0.14], [228, 0.14], [240, 0], [252, -0.05],
         [266, 0.02], [280, 0], [290, 0.012], [300, 0]] },
     head: [[0, 1.5708], [18, 1.6808], [28, 1.5108], [40, 1.6208], [70, 1.5708], [84, 1.4458], [96, 1.5458], [106, 1.4458], [118, 1.5458], [140, 1.6958],
-      [152, 1.5958], [162, 1.6958], [174, 1.5958], [186, 1.66], [200, 1.48], [214, 1.66], [228, 1.48], [240, 1.5708], [256, 1.61], [272, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [10, 14], [30, 12], [186, 12], [192, 9], [200, 12], [206, 9], [214, 12], [220, 9], [228, 12], ...nod([252]), [282, 12],
+      [152, 1.5958], [162, 1.6958], [174, 1.5958], [186, 1.62], [200, 1.50], [228, 1.52], [240, 1.5708], [256, 1.61], [272, 1.5708], [300, 1.5708]],
+    nodx: [[0, 12], [10, 14], [30, 12], [186, 12], [192, 15], [200, 6], [210, 10], [222, 7], [232, 12], ...nod([252]), [282, 12],
       [290, 12.6], [300, 12]],
     eyes: [[0, 'open'], [10, 'focus', 0, 0.35], [30, 'focus', 0, 0.35], [42, 'focus', 0, 0.26], [90, 'focus', 0, 0.26], ...blinkAt(100).map(b => [b[0], b[1] === 'open' ? 'focus' : 'blink', 0, b[1] === 'open' ? 0.26 : 0]),
       [130, 'focus', 0, 0.26], [176, 'focus', 0, 0.26], [186, 'happy'], [238, 'happy'], [244, 'wide', 0.6], [262, 'wide', 0.6], [272, 'happy'],
       [286, 'happy'], [298, 'open']],
     dart: [[0, 0], [118, 0], [122, 5, 0], [170, 5, 0], [180, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [8, 'fist'], [182, 'open'], [242, 'fist'], [282, 'open']], L: [[0, 'open'], [8, 'fist'], [182, 'open']] },
+    sq: [[174, 1], [184, 0.94], [194, 1.04], [206, 1], [246, 1], [254, 0.96], [262, 1.02], [270, 1]],   // job 5: wind-up compress, the fist pump
+    hands: { R: [[0, 'open'], [8, 'fist'], [182, 'open'], [186, 'fist']], L: [[0, 'open'], [8, 'fist'], [182, 'open'], [240, 'fist']] },
+    hero: { R: [[180, 1], [194, 1.2], [300, 1.2]] },   // job 5: the pumping fist ~20% bigger
   },
 };
 
@@ -206,8 +228,12 @@ for (const r of BASE) {
   let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
   if (L.includes('#act3')) { console.log(r, 'already re-acted (#act3): restore the .k first'); continue; }
   const drop = [/^(R|L) 8:(1[01]|2[01]) rotation /, /^#arm /, /^#ovl-(src|out) /, /^1:2 (x|rotation) /, /^8:[23] rotation /, /^#drag0 8:6 /,
-    /^E (lidt|lidb|pup|lidtr) /, /^#flash /, /^8:[234] scaleX /, /^7:[56]6 [xy] /, /^8:5 x /, /^16:([1-5]|1[0-5]|30) opacity /, /^1:4[45] opacity /, /^#amp /];
+    /^E (lidt|lidb|pup|lidtr) /, /^#flash /, /^8:[234] scaleX /, /^7:[56]6 [xy] /, /^8:5 x /, /^16:([1-5]|1[0-5]|30) opacity /, /^1:4[45] opacity /, /^#amp /, /^#sq /];
+  if (a.baseY) drop.push(/^#base 1:2 y /, /^1:2 y /);
+  if (a.starK) drop.push(/^1:900 /);
+  drop.push(/^8:(12|22) scale[XY] /);
   if (a.eyesY) drop.push(/^(1:910|7:71) y /);
+  if (a.eyesX) drop.push(/^(1:910|7:71) x /);
   L = L.filter(l => !drop.some(d => d.test(l)));
   const [r10, r11] = armR(a.R), [l20, l21] = armL(a.L), pre = a.jumpArms ? '#arm ' : '';
   L.push(`${pre}R 8:10 rotation ${r10}`, `${pre}R 8:11 rotation ${r11}`, `${pre}L 8:20 rotation ${l20}`, `${pre}L 8:21 rotation ${l21}`);
@@ -215,12 +241,19 @@ for (const r of BASE) {
     line('8:3', 'rotation', a.sway.spine.map(([f, v]) => [f, v * 0.8])), '#drag0 ' + line('8:6', 'rotation', a.head), line('8:5', 'x', a.nodx));
   L.push(...eyes(a.eyes), ...darts(a.dart), ...hands('R', a.hands.R), ...hands('L', a.hands.L));
   if (a.eyesY) L.push(line('1:910', 'y', a.eyesY), line('7:71', 'y', a.eyesY));
+  if (a.eyesX) L.push(line('1:910', 'x', a.eyesX), line('7:71', 'x', a.eyesX));
   // job 4: a bow from the front = the torso foreshortens (Spine/Chest bone length), on top of the head dip
   // the bone scale reaches everything under the Chest: the Neck (8:4) gives the head back most of it (helmet 0.9 tall at the bottom of
   // the bow: the head tips forward too), the hanging arms keep it (they hang toward the viewer, so they foreshorten with the torso)
   if (a.bow) { const s3 = v => 1 - (1 - v) * 0.75, hd = v => 1 - (1 - v) * 0.5;
     L.push(line('8:2', 'scaleX', a.bow), line('8:3', 'scaleX', a.bow.map(([f, v]) => [f, s3(v)])), line('8:4', 'scaleX', a.bow.map(([f, v]) => [f, fx(hd(v) / (v * s3(v)))]))); }
   for (const [f0, f1, kind] of a.flash || []) L.push(`#flash ${f0} ${f1} ${kind}`);
+  // job 5: one jump only (streak); the gags' own hip track (a hop of -14 px stays under the -15 px jump threshold) + body compress
+  if (a.baseY) L.push('#base 1:2 y ' + a.baseY);
+  if (a.starK) L.push(...a.starK);
+  for (const [sd, id] of [['R', '8:12'], ['L', '8:22']]) { const h = a.hero && a.hero[sd]; if (!h) continue; const k = [[0, 1], ...h]; if (k[k.length - 1][0] < 300) k.push([300, k[k.length - 1][1]]);
+    L.push(line(id, 'scaleX', k), line(id, 'scaleY', k)); }
+  if (a.sq) L.push('#sq ' + a.sq.map(([f, v]) => `f:v`.replace('f', f).replace('v', v)).join(' '));
   // job 4: the right hand's own wrist turn (the left hand keeps the mirrored old line, explicit L wins)
   if (a.handR) { const i = L.findIndex(l => l.startsWith('R 8:12 rotation ')); if (i < 0) throw new Error(r + ': no R 8:12 line');
     const old = L[i].split(' ').slice(3).map(t => t.split(':')); L.splice(i, 1, line('8:12', 'rotation', a.handR), 'L 8:22 rotation ' + old.map(([f, v]) => `${f}:${fx(-parseFloat(v))}${v.replace(/^[-\d.]+/, '')}`).join(' ')); }

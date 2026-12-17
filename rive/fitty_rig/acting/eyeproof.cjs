@@ -9,14 +9,14 @@
 //   A  left eye == right eye (lens x slot, scaleX and scaleY) and glow-ring slot == eye slot, at every frame
 //   B  left pupil == right pupil (7:56 vs 7:66) at every frame
 //   C  the eye fits the socket opening at every frame and every blink value: socketfit clearance >= 0
-//   D  ONE smooth swell: the eye scale rises once and falls once (no jitter), peak above rest
+//   D  NO eye-size swell (owner rule, lead 2026-12-17 job 5: "REMOVE the eyefix slot swell"): the eye scale never leaves rest
 //   E  rest restored: first and last frame at the rest scale 1.06; the socket group 1:910 at 1.1 and the visor clip 7:71
 //      never scaled (unkeyed or 1.1)
-//   F  brighter at the peak: socket glow 19:1 == 19:2 at every frame and above its rest while the eye is swollen
+//   F  the light acts instead: socket glow 19:1 == 19:2 at every frame and lifted >= 0.1 above its rest at some beat
 // Per Body state idle / celebrate / hype (lead 2026-12-17, the blink overshoot pushed the rest lens out of the socket):
 //   G  left == right at every frame, slots at rest, and C (every frame x every blink value)
 // Per mood (the Eyes layer, mood != 0) x react-*:
-//   H  the swell still shows on top of the mood (peak / mood >= 1.03) and C holds for mood x swell x every blink value
+//   H  no swell on top of the mood either (react / mood <= 1.0001) and C holds for mood x react x every blink value
 //      (mood-wink is reported, not gated: a one-eye mood, unused by the app; the owner rule says both eyes match)
 // Exit 1 on any failure.
 const path = require('path');
@@ -61,14 +61,14 @@ for (const a of reacts) {
   const gl = get('19:1', 'opacity'), gr = get('19:2', 'opacity');
   if (!e.lens.lx || !e.lens.rx) { ok(false, `${a}: lens scale not keyed on both eyes`); continue; }
   const sc = scan(a, e);
-  let maxPup = 0, peak = 0, peakF = 0, dirChanges = 0, lastDir = 0, glowDiff = 0;
+  let maxPup = 0, peak = 0, peakF = 0, dirChanges = 0, lastDir = 0, glowDiff = 0, glowMax = 0;
   for (let f = 0; f <= dur; f++) {
     if (plx && prx) maxPup = Math.max(maxPup, Math.abs(plx(f) - prx(f)), Math.abs(ply(f) - pry(f))); else if (plx || prx) maxPup = Infinity;
     const v = e.L(f)[0]; if (v > peak) { peak = v; peakF = f; }
     if (f > 0) { const d = v - e.L(f - 1)[0], dir = Math.abs(d) < EPS ? 0 : Math.sign(d); if (dir && dir !== lastDir) { if (lastDir) dirChanges++; lastDir = dir; } }
-    if (gl && gr) glowDiff = Math.max(glowDiff, Math.abs(gl(f) - gr(f)));
+    if (gl && gr) { glowDiff = Math.max(glowDiff, Math.abs(gl(f) - gr(f))); glowMax = Math.max(glowMax, gl(f)); }
   }
-  const glowAtPeak = gl ? gl(peakF) : null;
+  const glowAtPeak = gl ? glowMax : null;
   const s1910 = [get('1:910', 'scaleX'), get('1:910', 'scaleY')], s771 = [get('7:71', 'scaleX'), get('7:71', 'scaleY')];
   const const11 = t => !t || [...Array(dur + 1).keys()].every(f => Math.abs(t(f) - 1.1) < EPS);
   const s0 = e.L(0), s1 = e.L(dur);
@@ -77,7 +77,7 @@ for (const a of reacts) {
   ok(sc.maxDiff < EPS && sc.ring, `${a}: A eyes differ by ${sc.maxDiff} (rings follow ${sc.ring})`);
   ok(maxPup < EPS, `${a}: B pupils differ by ${maxPup}`);
   ok(sc.worst >= 0, `${a}: C eye leaves the socket by ${(-sc.worst).toFixed(3)} at frame ${sc.worstF} (blink ${sc.worstB})`);
-  ok(dirChanges === 1 && peak > REST + 0.01, `${a}: D not one swell (direction changes ${dirChanges}, peak ${peak})`);
+  ok(dirChanges === 0 && peak <= REST + 1e-4 && [e.slot.lx, e.slot.ly, e.slot.rx, e.slot.ry].every(t => !t || [...Array(dur + 1).keys()].every(f => Math.abs(Math.abs(t(f)) - SLOT) < EPS)), `${a}: D eye size swells (direction changes ${dirChanges}, peak ${peak})`);
   ok([s0, s1].every(v => Math.abs(v[0] - REST) < 1e-4 && Math.abs(v[1] - REST) < 1e-4), `${a}: E rest not restored (${s0}, ${s1})`);
   ok(s1910.every(const11) && s771.every(const11), `${a}: E socket group / visor clip scale moves`);
   ok(gl && gr && glowDiff < EPS && glowAtPeak > gl(0) + 0.1, `${a}: F glow not lifted symmetrically`);
@@ -104,9 +104,9 @@ for (const m of T.anims().filter(n => n.startsWith('mood-'))) {
       let pk = 0; for (let f = 0; f <= T.dur(a); f++) pk = Math.max(pk, e.L(f)[0] / lo.lx(f)); if (pk < minLift) { minLift = pk; liftAt = a; }
     }
   }
-  console.log(`${m}${wink ? ' (one-eye mood, reported only)' : ''}: swell on top of the mood x${minLift.toFixed(4)} (lowest: ${liftAt}), min socket clearance ${worst.toFixed(3)} (${where})`);
+  console.log(`${m}${wink ? ' (one-eye mood, reported only)' : ''}: react on top of the mood x${minLift.toFixed(4)} (lowest: ${liftAt}), min socket clearance ${worst.toFixed(3)} (${where})`);
   if (wink) continue;
-  ok(minLift >= 1.03, `${m}: H swell hidden under the mood (x${minLift.toFixed(4)} in ${liftAt})`);
+  ok(minLift <= 1.0001, `${m}: H eye swells on top of the mood (x${minLift.toFixed(4)} in ${liftAt})`);
   ok(worst >= 0, `${m}: H mood x swell leaves the socket by ${(-worst).toFixed(3)} (${where})`);
 }
 console.log(`eyeproof: ${checks - fails}/${checks} checks passed${fails ? ' -- FAIL' : ''}`);
