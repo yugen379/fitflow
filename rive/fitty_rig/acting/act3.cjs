@@ -33,7 +33,7 @@ const pose = p => (typeof p === 'string' ? P[p] : p);
 const arrive = keys => keys.map(([f, p, s = ''], i) => [f, p, s === '!' ? '' : (keys[i + 1] && keys[i + 1][2] === '!' ? '!' : s)]);
 const armR = keys0 => { const keys = arrive(keys0); return [0, 1].map(j => keys.map(([f, p, s = '']) => `${f}:${fx(pose(p)[j])}${s}`).join(' ')); };
 const armL = keys0 => { const keys = arrive(keys0); return [0, 1].map(j => keys.map(([f, p, s = '']) => { const v = pose(p)[j]; return `${f}:${fx(j ? -v : 6.2832 - v)}${s}`; }).join(' ')); };
-const line = (id, prop, keys) => `${id} ${prop} ` + keys.map(([f, v, s = '']) => `${f}:${fx(v)}${s}`).join(' ');
+const line = (id, prop, keys) => `${id} ${prop} ` + keys.filter((k, i) => !keys[i + 1] || keys[i + 1][0] !== k[0]).map(([f, v, s = '']) => `${f}:${fx(v)}${s}`).join(' ');
 // hand pictures: [frame, kind] -> opacity lines of the 6 pictures + the glow of that hand (glow only with the open hand)
 const HANDS = { R: { open: '16:30', fist: '16:1', point: '16:2', palm: '16:3', thumb: '16:4', grip: '16:5', glow: '1:44' },
                 L: { open: '16:10', fist: '16:11', point: '16:12', palm: '16:13', thumb: '16:14', grip: '16:15', glow: '1:45' } };
@@ -73,9 +73,9 @@ const A = {
   // leap), lands, raises the roof (fists well clear of the helmet), then one big 'yes!' fist pump to you, a nod, and settles
   streak: {
     R: [[0, 'rest'], [12, 'perk'], [26, 'low'], [60, 'low'], [84, 'wide', '!'], [96, 'wide'], [172, 'fistup'], [184, 'fistup2'], [196, 'fistup'],
-      [208, 'fistup2'], [222, 'fistup'], [240, 'pump', '!'], [258, 'pumpO'], [268, 'pump'], [282, 'rest', '!'], [300, 'rest']],
+      [208, 'fistup2'], [226, 'fistup'], [250, 'pump', '!'], [264, 'pumpO'], [274, 'pump'], [290, 'rest', '!'], [300, 'rest']],
     L: [[0, 'rest'], [12, 'perk'], [26, 'perk'], [44, [0.45, -0.1], '!'], [66, [0.45, -0.1]], [84, 'wide', '!'], [96, 'wide'],
-      [172, 'fistup'], [184, 'fistup2'], [196, 'fistup'], [208, 'fistup2'], [222, 'fistup'], [242, 'ready'], [256, 'rest', '!'], [300, 'rest']],
+      [172, 'fistup'], [184, 'fistup2'], [196, 'fistup'], [208, 'fistup2'], [226, 'fistup'], [246, 'ready'], [262, 'rest', '!'], [300, 'rest']],
     jumpArms: true,
     sway: { x: [[0, 0], [26, 0], [48, -24], [66, -24], [88, 0], [172, 0], [186, 16], [200, -16], [214, 16], [228, 0], [300, 0]],
       rot: [[0, 0], [26, 0], [46, -0.04], [66, -0.04], [86, 0], [172, 0], [186, 0.05], [200, -0.05], [214, 0.05], [228, 0], [300, 0]],
@@ -83,19 +83,19 @@ const A = {
         [240, -0.06], [256, 0.03], [270, 0], [282, 0.012], [292, -0.01], [300, 0]] },
     head: [[0, 1.5708], [22, 1.6308], [42, 1.2958], [66, 1.2958], [84, 1.5958], [172, 1.5708], [180, 1.6608], [190, 1.5458], [200, 1.6608],
       [210, 1.5458], [226, 1.5708], [244, 1.62], [262, 1.55], [280, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [12, 15], [30, 12], ...nod([246]), [280, 12], [290, 12.6], [300, 12]],
+    nodx: [[0, 12], [12, 15], [30, 12], ...nod([256]), [290, 12.6], [300, 12]],
     eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [56, 'wide', 0.6], [66, 'open'], [78, 'wide', 0.7], [92, 'happy'], [124, 'happy'],
       [130, 'open'], [168, 'open'], [174, 'happy'], [236, 'happy'], ...blinkAt(255), [266, 'happy'], [286, 'happy'], [298, 'open']],
     dart: [[0, 0], [20, 0], [24, -5, -3], [60, -5, -3], [70, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [94, 'fist'], [282, 'open']], L: [[0, 'open'], [30, 'palm'], [72, 'open'], [170, 'fist'], [256, 'open']] },
+    hands: { R: [[0, 'open'], [94, 'fist'], [290, 'open']], L: [[0, 'open'], [30, 'palm'], [72, 'open'], [170, 'fist'], [256, 'open']] },
   },
   // a_02: the star lands low on his right; he startles back, looks and leans down at once, scoops it, tosses it high, watches,
   // leaps and catches it at the top (the star rides his hands, then bursts), then a thumbs-up to you with a double nod
   chest: {
     R: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, 'scoop', '!'], [66, 'scoop2'], [74, 'scoop2'], [88, 'toss', '^'], [100, 'toss'],
-      [118, 'ready'], [200, 'ready'], [214, 'thumb', '!'], [232, 'thumbO'], [244, 'thumb'], [270, 'rest', '!'], [300, 'rest']],
+      [118, 'ready'], [216, 'ready'], [236, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [288, 'rest', '!'], [300, 'rest']],
     L: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, [2.45, 0.2]], [74, [2.45, 0.2]], [88, 'toss', '^'], [100, 'toss'], [118, 'ready'],
-      [200, 'ready'], [216, 'hipL'], [262, 'hipL'], [278, 'rest', '!'], [300, 'rest']],
+      [216, 'ready'], [234, 'hipL'], [270, 'hipL'], [290, 'rest', '!'], [300, 'rest']],
     jumpArms: true,
     sway: { x: [[0, 0], [10, -6], [26, 0], [50, 32], [74, 32], [96, 0], [132, 0], [300, 0]],
       rot: [[0, 0], [10, -0.03], [26, 0], [48, 0.05], [74, 0.05], [96, 0], [300, 0]],
@@ -103,20 +103,20 @@ const A = {
         [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
     head: [[0, 1.5708], [10, 1.52], [24, 1.5208], [44, 1.8208], [74, 1.8208], [88, 1.45], [112, 1.45], [130, 1.5708], [190, 1.6708], [202, 1.4708],
       [214, 1.6508], [228, 1.5708], [250, 1.62], [270, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [10, 15], [26, 12], [88, 15], [112, 15], [130, 12], ...nod([214, 242]), [270, 12], [288, 12.6], [300, 12]],
+    nodx: [[0, 12], [10, 15], [26, 12], [88, 15], [112, 15], [130, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
     eyes: [[0, 'open'], [8, 'wide', 0.5], [20, 'wide', 0.6], [44, 'wide', 0.6], [52, 'focus'], [80, 'focus'], [88, 'wide', 0.75], [130, 'wide', 0.75],
       [148, 'happy'], [200, 'happy'], [210, 'open'], ...blinkAt(224), [232, 'happy'], [266, 'happy'], [280, 'open'], [300, 'open']],
     dart: [[0, 0], [16, 0], [20, 5, 4], [70, 5, 4], [84, 1, -5], [130, 1, -5], [140, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [40, 'palm'], [116, 'open'], [206, 'thumb'], [264, 'open']], L: [[0, 'open'], [80, 'palm'], [116, 'open']] },
+    hands: { R: [[0, 'open'], [40, 'palm'], [116, 'open'], [228, 'thumb'], [284, 'open']], L: [[0, 'open'], [80, 'palm'], [116, 'open']] },
     star: true,
   },
   // a_03: the star rises above his head: he looks UP at once (chin up, eyes up, pupils up) and points at it, throws both arms
   // up, hops with arms up, stands proud for a beat, scans, then points at you with a nod
   rank: {
     R: [[0, 'rest'], [12, 'perk'], [34, 'pointup', '!'], [52, 'pointup'], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'],
-      [206, 'ready'], [222, 'point', '!'], [240, 'pointO'], [256, 'point'], [276, 'rest', '!'], [300, 'rest']],
-    L: [[0, 'rest'], [12, 'perk'], [34, [2.4, 0.3]], [52, [2.4, 0.3]], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'], [222, 'flex'], [262, 'flex'],
-      [280, 'rest', '!'], [300, 'rest']],
+      [214, 'ready'], [234, 'point', '!'], [252, 'pointO'], [266, 'point'], [288, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [12, 'perk'], [34, [2.4, 0.3]], [52, [2.4, 0.3]], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'], [222, 'flex'], [264, 'flex'],
+      [290, 'rest', '!'], [300, 'rest']],
     jumpArms: true,
     sway: { x: [[0, 0], [140, 0], [158, 60], [236, 60], [256, 0], [300, 0]],
       rot: [[0, 0], [140, 0], [156, 0.05], [236, 0.05], [256, 0], [300, 0]],
@@ -124,21 +124,21 @@ const A = {
         [256, 0], [270, 0.02], [284, -0.012], [300, 0]] },
     head: [[0, 1.5708], [30, 1.5708], [50, 1.5208], [100, 1.5208], [140, 1.5708], [156, 1.4108], [236, 1.4108], [254, 1.5708], [272, 1.54],
       [300, 1.5708]],
-    nodx: [[0, 12], [10, 17], [60, 17], [100, 14], [116, 12], ...nod([224, 252]), [282, 12], [292, 12.6], [300, 12]],
+    nodx: [[0, 12], [10, 17], [60, 17], [100, 14], [116, 12], ...nod([236, 262]), [294, 12.4], [300, 12]],
     eyesY: [[0, -28.6], [10, -35], [60, -35], [100, -32.6], [116, -28.6], [300, -28.6]],
     eyes: [[0, 'open'], [8, 'wide', 0.6], [60, 'wide', 0.6], [70, 'happy'], [110, 'happy'], [120, 'focus', 0, 0.15], [146, 'focus', 0, 0.15],
       [214, 'open'], [218, 'open', 0.5], ...blinkAt(242).map(b => [b[0], b[1], b[1] === 'open' ? 0.5 : 0]), [252, 'happy'], [286, 'happy'], [298, 'open']],
     dart: [[0, 0], [4, 0], [8, 0, -6], [60, 0, -6], [100, 0, 0], [208, 0], [214, 4, 2], [262, 4, 2], [272, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [24, 'point'], [60, 'open'], [212, 'point'], [270, 'open']], L: [[0, 'open']] },
+    hands: { R: [[0, 'open'], [24, 'point'], [60, 'open'], [226, 'point'], [284, 'open']], L: [[0, 'open']] },
   },
   // a_04: the star appears top-right; noticed at once, he reaches for it, it flies into him and he opens his arms to take it,
   // bows (head down, eyes squeezed happy), rises into an open-armed thank-you (palms out, well clear of his body), nods to
   // you, and settles
   badge: {
     R: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [0.45, -0.05], '!'], [92, [0.45, -0.05]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [250, 'thanks'], [274, 'rest', '!'], [300, 'rest']],
+      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
     L: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [2.3, 0.25]], [92, [2.3, 0.25]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [250, 'thanks'], [274, 'rest', '!'], [300, 'rest']],
+      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
     sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [92, 28], [122, 0], [300, 0]],
       rot: [[0, 0], [26, 0], [48, 0.04], [92, 0.04], [114, 0], [190, 0], [204, 0.025], [218, -0.025], [230, 0], [300, 0]],
       spine: [[0, 0], [10, -0.05], [22, -0.091], [46, 0.25], [92, 0.25], [114, -0.04], [140, 0], [190, 0], [204, 0.06], [218, -0.06], [232, 0],
@@ -149,8 +149,8 @@ const A = {
     eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [60, 'wide', 0.6], [72, 'open'], [100, 'wide', 0.7], [112, 'happy'], [132, 'happy'],
       [140, 'squeeze'], [166, 'squeeze'], [180, 'happy'], [226, 'happy'], ...blinkAt(244), [252, 'happy'], [280, 'happy'], [294, 'open']],
     dart: [[0, 0], [20, 0], [24, 5, -3], [66, 5, -3], [76, 0], [300, 0]],
-    hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [266, 'open']],
-      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [266, 'open']] },
+    hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']],
+      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']] },
   },
   // a_05: fists up in a guard well clear of the helmet, jabs straight out to each side (no arm across the chest), eyes on the
   // target, a two-beat dance step (hips sway, arms swap up/down), then a fist-bump to you, a nod, and settles
@@ -170,7 +170,7 @@ const A = {
       [152, 1.5958], [162, 1.6958], [174, 1.5958], [186, 1.66], [200, 1.48], [214, 1.66], [228, 1.48], [240, 1.5708], [256, 1.61], [272, 1.5708], [300, 1.5708]],
     nodx: [[0, 12], [10, 14], [30, 12], [186, 12], [192, 9], [200, 12], [206, 9], [214, 12], [220, 9], [228, 12], ...nod([252]), [282, 12],
       [290, 12.6], [300, 12]],
-    eyes: [[0, 'open'], [10, 'focus', 0, 0.35], [30, 'focus', 0, 0.35], [42, 'focus', 0, 0.26], [100, 'focus', 0, 0.26], ...blinkAt(100).map(b => [b[0], b[1] === 'open' ? 'focus' : 'blink', 0, b[1] === 'open' ? 0.26 : 0]),
+    eyes: [[0, 'open'], [10, 'focus', 0, 0.35], [30, 'focus', 0, 0.35], [42, 'focus', 0, 0.26], [90, 'focus', 0, 0.26], ...blinkAt(100).map(b => [b[0], b[1] === 'open' ? 'focus' : 'blink', 0, b[1] === 'open' ? 0.26 : 0]),
       [130, 'focus', 0, 0.26], [176, 'focus', 0, 0.26], [186, 'happy'], [238, 'happy'], [244, 'wide', 0.6], [262, 'wide', 0.6], [272, 'happy'],
       [286, 'happy'], [298, 'open']],
     dart: [[0, 0], [118, 0], [122, 5, 0], [170, 5, 0], [180, 0], [300, 0]],
