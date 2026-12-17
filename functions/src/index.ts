@@ -31,6 +31,7 @@ export { onPostLikeWritten, onPostCommentWritten, onPostCountersChanged } from "
 export { searchFoods } from "./foodSearch";
 export { createSquad, joinSquad, leaveSquad, manageSquad } from "./squads";
 export { inviteFriendStreak, respondFriendStreak, endFriendStreak } from "./friendStreaks";
+export { claimFriendQuest } from "./friendQuests";
 // Tested reminders: tap tracking, daily per-arm results, admin report.
 export { recordPushOpen, aggregateReminderExperiments, reminderExperimentsReport } from "./reminderExperiments";
 export { onXpAwardedLeague, rolloverLeagues } from "./leagues";

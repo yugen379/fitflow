@@ -23,6 +23,7 @@ import { INTERACTIVE } from "./capacity";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
+import { noteFriendWorkout } from "./friendWorkouts";
 import {
   FULL_DAY_MULT, calorieTargetFor, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
   type FullDayMissing,
@@ -344,6 +345,11 @@ export const awardXp = onCall(INTERACTIVE, async (request): Promise<XpResult> =>
   // function returns can be cut off.
   if (ACTED_REASONS.includes(reason as Reason)) {
     try { await markFriendStreaksActed(uid); } catch (e) { console.error("friend streak mark failed", uid, e); }
+  }
+  // Friend workouts: a checked, first-time workout award puts the workout's
+  // public face on the caller's friend pairs, where friends give kudos.
+  if (reason === "workout" && !result.duplicate) {
+    try { await noteFriendWorkout(uid, id); } catch (e) { console.error("friend workout note failed", uid, e); }
   }
   return result;
 });

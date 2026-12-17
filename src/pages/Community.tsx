@@ -19,6 +19,7 @@ import { useToast } from '../hooks/useToast';
 import { haptic } from '../lib/haptics';
 import { t } from '../i18n/i18n';
 import { FriendStreaksSection } from '../components/FriendStreaksSection';
+import { FriendSocialSection } from '../components/FriendSocialSection';
 import {
   FriendStreak, friendStreakErrorMessage, inviteFriendStreak, watchFriendStreaks,
 } from '../services/friendStreakService';
@@ -231,6 +232,7 @@ export const Community: React.FC = () => {
         </div>
       )}
       {uid && <FriendStreaksSection uid={uid} streaks={friendStreaks} />}
+      {uid && <FriendSocialSection uid={uid} />}
 
       <AnimatePresence mode="wait">
         {activeTab === 'Feed' ? (
