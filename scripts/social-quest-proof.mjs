@@ -29,6 +29,10 @@ const check = (n, c, d = '') => {
   else { fail++; console.log(`  ${C.r}FAIL${C.x} ${n}${d ? ` ${C.d}- ${d}${C.x}` : ''}`); }
 };
 const section = (t) => console.log(`\n${C.b}${t}${C.x}`);
+// emulators:exec does not always pass the script's stderr through: say why a run died on stdout.
+const died = (e) => { console.log(`  ${C.r}ABORT${C.x} ${e?.stack || e}`); process.exit(1); };
+process.on('unhandledRejection', died);
+process.on('uncaughtException', died);
 
 // ── 0. The client copy of the quest rules is the server's, byte for byte ─────
 section('Shared quest rules (client copy == server copy)');
@@ -216,9 +220,12 @@ const a0 = await pts(alice), b0 = await pts(bob);
 await db.doc(`friendQuests/${QID}`).update({ [`progress.${bob.uid}`]: 40 });
 const claimA = A.locator(`[data-testid="quest-claim-${bob.uid}"]:visible`);
 await claimA.waitFor({ timeout: 15000 }).catch(() => {});
-await claimA.click().catch(() => {});
-await A.waitForTimeout(4000);
-check('CONTROL: forged progress (Bob 40) shows Claim, but the server pays nothing', (await pts(alice)) === a0 && !(await ledger(alice)), `points ${a0} -> ${await pts(alice)}`);
+const tapErr = (what) => (e) => console.log(`    ${what}: ${String(e.message).split('\n').slice(0, 12).join(' | ')}`);
+await claimA.click({ timeout: 15000 }).catch(tapErr('forged claim tap'));
+// The server must have been ASKED and said no: its 'not there yet' answer is on screen.
+const refused = await A.getByText(/Not there yet: 2\/3 counted/).first().waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
+check('CONTROL: forged progress (Bob 40) shows Claim; the server recounts (2/3) and pays nothing', refused && (await pts(alice)) === a0 && !(await ledger(alice)), `server answer on screen ${refused}, points ${a0} -> ${await pts(alice)}`);
+await A.waitForTimeout(4500); // the toast leaves
 await db.doc(`friendQuests/${QID}`).update({ [`progress.${bob.uid}`]: 1 });
 
 // Bob really trains: a second workout this week. His app reports it when he comes back to it.
@@ -228,7 +235,7 @@ const at3 = await until(async () => ((await db.doc(`friendQuests/${QID}`).get())
 check('after his real workout Bob\'s progress is 2 (3/3 together)', !!at3);
 
 await claimA.waitFor({ timeout: 15000 }).catch(() => {});
-await claimA.click();
+await claimA.click({ timeout: 15000 }).catch(tapErr('claim tap'));
 const paidA = await until(async () => (await ledger(alice)) || null);
 check('Alice claims: paid once (+50, one ledger entry)', !!paidA && (await pts(alice)) === a0 + 50, `points ${a0} -> ${await pts(alice)}`);
 const claimedA = await until(async () => (await A.locator(`[data-testid="quest-claimed-${bob.uid}"]:visible`).count()) > 0 || null, 15000);
@@ -236,7 +243,7 @@ check('Alice\'s row now reads "+50 claimed" (no second Claim button)', !!claimed
 
 const claimB = B.locator(`[data-testid="quest-claim-${alice.uid}"]:visible`);
 await claimB.waitFor({ timeout: 15000 }).catch(() => {});
-await claimB.dblclick();
+await claimB.dblclick({ timeout: 15000 }).catch(tapErr('claim double tap'));
 await until(async () => (await ledger(bob)) || null);
 await B.waitForTimeout(3000);
 check('Bob double-taps Claim: paid exactly once (+50)', (await pts(bob)) === b0 + 50, `points ${b0} -> ${await pts(bob)}`);
