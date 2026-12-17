@@ -3,7 +3,7 @@
 //
 // Each take is cut from its onset to where it falls 50 dB under its peak (capped at the
 // kind's limit, with a 15 ms fade so the cut never clicks), mixed to mono 44.1 kHz, levelled
-// to one loudness (RMS -20 dBFS over the sound, peak kept at or under -3 dBFS) and saved as
+// to one loudness (RMS -25 dBFS over the kept sound; every peak stays at or under -3 dBFS) and saved as
 // 96 kbps mp3. uiSfx.ts sets the playback level per kind; proof:uisfx measures the result.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -44,12 +44,18 @@ const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
 
 for (const [kind, takes] of Object.entries(TAKES)) {
   takes.forEach(([src, maxMs], n) => {
-    const m = measure(decode(`${SRC}/${src}.ogg`));
+    const s = decode(`${SRC}/${src}.ogg`);
+    const m = measure(s);
     const start = m.first / 44100;
     const len = Math.min(m.ms, maxMs - 5) / 1000;
     const fade = Math.min(0.015, len * 0.3);
-    // level: RMS to -20 dBFS, but the peak never above -3 dBFS
-    const gainDb = Math.min(-20 - db(m.rms), -3 - db(m.peak));
+    // level: RMS of the kept part to -25 dBFS. Low enough that no take's peak passes -3 dBFS
+    // (the spikiest take, click_001, has a 21 dB crest), so every take really is matched.
+    let sq = 0; const end = Math.min(m.last, m.first + Math.round(len * 44100));
+    for (let i = m.first; i <= end; i++) sq += s[i] * s[i];
+    const rms = Math.sqrt(sq / Math.max(1, end - m.first + 1));
+    const gainDb = -25 - db(rms);
+    if (db(m.peak) + gainDb > -3) throw new Error(`${src}: its peak would pass -3 dBFS at RMS -25`);
     const out = `${OUT}${kind}_${n + 1}.mp3`;
     const r = spawnSync(FF, ['-v', 'error', '-y', '-i', `${SRC}/${src}.ogg`, '-af',
       `atrim=start=${start.toFixed(5)}:duration=${len.toFixed(5)},asetpts=PTS-STARTPTS,afade=t=out:st=${(len - fade).toFixed(5)}:d=${fade.toFixed(5)},volume=${gainDb.toFixed(2)}dB`,

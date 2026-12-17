@@ -21,8 +21,10 @@ The reward and Fitty sounds live in `src/components/fitty/winSfx.ts`. The 16 fil
 - cuts it from where the sound starts to where it falls 50 dB below its peak, capped at the sound's limit;
 - adds a 15 ms fade at the end;
 - converts it to mono 44.1 kHz;
-- levels it to RMS -20 dBFS, with the peak kept at or under -3 dBFS;
+- levels it to RMS -25 dBFS, which is low enough that no peak passes -3 dBFS, so every take is matched;
 - saves it as a 96 kbps mp3.
+
+`uiSfx.ts` plays every sound at the same gain (0.18), so the sounds stay matched to each other. The loudest take, tap_1, peaks at about 0.11. The quietest celebration cue peaks at about 0.3.
 
 `npm run proof:uisfx` measures what the app actually plays.
 

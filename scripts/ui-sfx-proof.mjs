@@ -340,14 +340,17 @@ const playMany = (kind, n) => page.evaluate(async ([kind, n]) => {
     nodes: window.__starts.slice(s0).filter((s) => s.ctx === h.ctx).map((s) => s.node),
   };
 }, [kind, n]);
-// the files load once the audio engine exists (after the first sound); wait until every take has
-const allLoaded = await page.waitForFunction(async (kinds) => {
+// the files load once the audio engine exists (after the first sound); try until every kind plays a take
+const loadedNow = () => page.evaluate(async (kinds) => {
   const m = await import('/src/lib/uiSfx.ts');
   const h = window.__uiSfx; const n = h.log.length;
   for (const k of kinds) { h.play(k, 'warm-up'); await new Promise((r) => setTimeout(r, 80)); }
-  return h.log.slice(n).every((e) => e.take !== 'synth') && kinds.every((k) => m.uiTakes(k).length >= 2);
-}, KINDS, { timeout: 20000, polling: 1500 }).then(() => true).catch(() => false);
-check('every sound\'s recorded takes load (2-3 per sound)', allLoaded);
+  const takes = h.log.slice(n).map((e) => e.take);
+  return { ok: takes.length === kinds.length && takes.every((t) => t !== 'synth') && kinds.every((k) => m.uiTakes(k).length >= 2), takes };
+}, KINDS);
+let loaded = { ok: false, takes: [] };
+for (let i = 0; i < 12 && !loaded.ok; i++) { loaded = await loadedNow(); if (!loaded.ok) await page.waitForTimeout(1500); }
+check('every sound\'s recorded takes load (2-3 per sound)', loaded.ok, `last warm-up takes [${loaded.takes.join(' ')}]`);
 const repeats = (t) => t.filter((x, i) => i > 0 && x === t[i - 1]).length;
 const fileOk = (r) => r.takes.length > 0 && r.takes.every((t) => t !== 'synth') && r.nodes.length === r.takes.length && r.nodes.every((n) => n === 'AudioBufferSourceNode');
 for (const kind of KINDS) {
@@ -364,8 +367,10 @@ const realTake = await page.evaluate(() => window.__uiSfx.log.at(-1)?.take);
 check('a real tap on a tab plays a recorded take', one(realTap, 'nav') && realTake !== 'synth', `${fmt(realTap)}; take ${realTake}`);
 await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForTimeout(2500);
 await page.keyboard.press('Shift');
-await page.waitForFunction(() => { const h = window.__uiSfx; const n = h.log.length; h.play('tap', 'warm-up'); return h.log.slice(n)[0]?.take !== 'synth'; }, null, { timeout: 20000, polling: 1500 }).catch(() => {});
-await page.waitForTimeout(100);
+// the controls need the takes loaded on this fresh page, or they would "fail" for the wrong reason
+let pre = { takes: [], nodes: [] };
+for (let i = 0; i < 12 && !fileOk(pre); i++) { if (i) await page.waitForTimeout(1500); pre = await playMany('tap', 4); }
+check('precondition for the controls: on the reloaded page the tap plays recorded takes', fileOk(pre), `takes [${pre.takes.join(' ')}]`);
 await setFlags(page, { synthOnly: true });
 const synthCtl = await playMany('tap', 6);
 await resetFlags(page);
@@ -373,6 +378,7 @@ control('a player that never uses the files (the synth only) plays no recorded t
 await setFlags(page, { noVariety: true });
 const sameCtl = await playMany('tap', 50);
 await resetFlags(page);
+check('the same-take control plays recorded takes (not the synth)', sameCtl.takes.length === 50 && !sameCtl.takes.includes('synth'), `${sameCtl.takes.length} plays`);
 control('a player that always picks the same take repeats it', [...new Set(sameCtl.takes)].length >= 2 && repeats(sameCtl.takes) === 0,
   `${[...new Set(sameCtl.takes)].join(', ')}; ${repeats(sameCtl.takes)} repeat(s)`);
 
@@ -389,7 +395,12 @@ const levels = await page.evaluate(async (KINDS) => {
     for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > peak) peak = a; if (a > 0.001) { if (first < 0) first = i; last = i; } }
     // attack: from the first sound to the first sample at half the peak
     let half = first; while (half >= 0 && half < data.length && Math.abs(data[half]) < peak / 2) half++;
-    return { peak, ms: first < 0 ? 0 : ((last - first) / rate) * 1000, onsetMs: first < 0 ? NaN : (first / rate - 0.01) * 1000, attackMs: first < 0 ? NaN : ((half - first) / rate) * 1000 };
+    // loudness: RMS from where it rises past -30 dB of its peak to where it falls under -50 dB (as the master script)
+    let a = 0; while (a < data.length && Math.abs(data[a]) < peak * 0.0316) a++;
+    let b = data.length - 1; while (b > a && Math.abs(data[b]) < peak * 0.00316) b--;
+    let sq = 0; for (let i = a; i <= b; i++) sq += data[i] * data[i];
+    const rmsDb = 20 * Math.log10(Math.sqrt(sq / Math.max(1, b - a + 1)) || 1e-9);
+    return { peak, rmsDb, ms: first < 0 ? 0 : ((last - first) / rate) * 1000, onsetMs: first < 0 ? NaN : (first / rate - 0.01) * 1000, attackMs: first < 0 ? NaN : ((half - first) / rate) * 1000 };
   };
   const file = async (oc, path) => oc.decodeAudioData(await (await fetch(`/sounds/${path}.mp3`)).arrayBuffer());
   const out = {};
@@ -418,9 +429,15 @@ const levels = await page.evaluate(async (KINDS) => {
   const loud = await measure(async (oc) => {
     const boost = oc.createGain(); boost.gain.value = 5; boost.connect(oc.destination);
     const proxy = { destination: boost, createGain: () => oc.createGain(), createOscillator: () => oc.createOscillator(), createBufferSource: () => oc.createBufferSource() };
-    m.scheduleUiSound(proxy, 'error', 0.01, await file(oc, 'ui/error_2'));
+    m.scheduleUiSound(proxy, 'tap', 0.01, await file(oc, 'ui/tap_1'));
   });
-  return { out, ref, capped, longCue, swell, loud };
+  // a take left 3 dB hotter than the others (an unmatched file)
+  const hot = await measure(async (oc) => {
+    const boost = oc.createGain(); boost.gain.value = 1.413; boost.connect(oc.destination);
+    const proxy = { destination: boost, createGain: () => oc.createGain(), createOscillator: () => oc.createOscillator(), createBufferSource: () => oc.createBufferSource() };
+    m.scheduleUiSound(proxy, 'tap', 0.01, await file(oc, 'ui/tap_2'));
+  });
+  return { out, ref, capped, longCue, swell, loud, hot };
 }, KINDS);
 const lenOk = (r, limit) => r.ms > 5 && r.ms <= limit;
 const attackOk = (r) => r.onsetMs <= 5 && r.attackMs <= 12;
@@ -432,7 +449,18 @@ for (const [k, r] of Object.entries(levels.out)) {
 check(`a long file played as a tap is cut to ${levels.capped.ms.toFixed(0)} ms (<= 80)`, lenOk(levels.capped, 80));
 control(`a celebration cue (card_pop) runs ${levels.longCue.ms.toFixed(0)} ms, past the 250 ms limit`, lenOk(levels.longCue, 250));
 control(`a take faded in over 80 ms reaches half level after ${levels.swell.attackMs.toFixed(1)} ms`, attackOk(levels.swell));
-control(`the loudest take (error_2) at 5x peaks ${levels.loud.peak.toFixed(3)}`, levels.loud.peak < levels.ref.peak);
+control(`the loudest take (tap_1) at 5x peaks ${levels.loud.peak.toFixed(3)}`, levels.loud.peak < levels.ref.peak);
+// loudness matched: the takes of one sound within 1.5 dB of each other, and all takes within 2 dB
+const takeRows = Object.entries(levels.out).filter(([k]) => !k.includes('synth'));
+const spread = (rows) => { const v = rows.map(([, r]) => r.rmsDb); return Math.max(...v) - Math.min(...v); };
+for (const kind of KINDS) {
+  const rows = takeRows.filter(([, r]) => r.kind === kind);
+  check(`${kind}: its takes are loudness-matched within ${spread(rows).toFixed(2)} dB (<= 1.5)`, spread(rows) <= 1.5,
+    rows.map(([k, r]) => `${k} ${r.rmsDb.toFixed(1)} dB`).join(', '));
+}
+check(`all ${takeRows.length} takes are loudness-matched within ${spread(takeRows).toFixed(2)} dB (<= 2)`, spread(takeRows) <= 2);
+const hotRows = [...takeRows.filter(([k]) => k === 'tap_1' || k === 'tap_3'), ['tap_2 +3 dB', levels.hot]];
+control(`a tap take left 3 dB hot spreads the tap takes ${spread(hotRows).toFixed(2)} dB`, spread(hotRows) <= 1.5);
 
 console.log(`\n${C.b}Confirmations and errors${C.x}`);
 await page.goto(BASE + '/settings', { waitUntil: 'load' }); await page.waitForTimeout(2500);

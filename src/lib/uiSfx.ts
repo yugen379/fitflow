@@ -51,9 +51,10 @@ const flags = (): Flags => hook()?.flags ?? {};
 
 // ── The sounds ───────────────────────────────────────────────────────────────
 // takes: real recordings in public/sounds/ui (Kenney "Interface Sounds", CC0; built by
-// scripts/ui-sfx-master.mjs: trimmed, levelled to one loudness, peak <= -3 dBFS), 2-3 per sound,
-// picked at random but never the same take twice in a row. gain: the playback level, so the
-// loudest take peaks at about 0.11 (the quietest celebration cue peaks at about 0.3).
+// scripts/ui-sfx-master.mjs: trimmed, every take levelled to RMS -25 dBFS), 2-3 per sound,
+// picked at random but never the same take twice in a row. gain: the playback level, the same
+// for every sound so they stay matched; the loudest take (tap_1) peaks at about 0.11 (the
+// quietest celebration cue peaks at about 0.3).
 // max: the longest a take may run. synth: one oscillator (its pitch path in Hz over `len` s),
 // played only until the takes have loaded or if they fail to.
 type Voice = {
@@ -61,13 +62,13 @@ type Voice = {
   len: number; level: number; type: OscillatorType; pitch: Array<[number, number]>;
 };
 const VOICES: Record<UiSound, Voice> = {
-  tap: { takes: 3, gain: 0.16, max: 0.08, len: 0.045, level: 0.05, type: 'sine', pitch: [[0, 1800], [0.035, 1200]] },
-  nav: { takes: 3, gain: 0.16, max: 0.08, len: 0.06, level: 0.05, type: 'triangle', pitch: [[0, 1100], [0.05, 900]] },
-  toggle: { takes: 2, gain: 0.2, max: 0.12, len: 0.07, level: 0.06, type: 'triangle', pitch: [[0, 880], [0.06, 1320]] },
+  tap: { takes: 3, gain: 0.18, max: 0.08, len: 0.045, level: 0.05, type: 'sine', pitch: [[0, 1800], [0.035, 1200]] },
+  nav: { takes: 3, gain: 0.18, max: 0.08, len: 0.06, level: 0.05, type: 'triangle', pitch: [[0, 1100], [0.05, 900]] },
+  toggle: { takes: 2, gain: 0.18, max: 0.12, len: 0.07, level: 0.06, type: 'triangle', pitch: [[0, 880], [0.06, 1320]] },
   success: { takes: 2, gain: 0.18, max: 0.25, len: 0.1, level: 0.07, type: 'sine', pitch: [[0, 1046.5], [0.045, 1568]] },
-  log: { takes: 2, gain: 0.16, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
-  water: { takes: 3, gain: 0.16, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
-  error: { takes: 2, gain: 0.16, max: 0.25, len: 0.11, level: 0.07, type: 'triangle', pitch: [[0, 329.6], [0.055, 246.9]] },
+  log: { takes: 2, gain: 0.18, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
+  water: { takes: 3, gain: 0.18, max: 0.25, len: 0.11, level: 0.08, type: 'sine', pitch: [[0, 784], [0.035, 988], [0.07, 1318.5]] },
+  error: { takes: 2, gain: 0.18, max: 0.25, len: 0.11, level: 0.07, type: 'triangle', pitch: [[0, 329.6], [0.055, 246.9]] },
 };
 /** The file names of a sound's takes (public/sounds/ui/<kind>_<n>.mp3). */
 export const uiTakes = (kind: UiSound): string[] => Array.from({ length: VOICES[kind].takes }, (_, i) => `${kind}_${i + 1}`);
