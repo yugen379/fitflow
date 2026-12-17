@@ -2502,5 +2502,8 @@
   "{n}/{goal} minutes together": "{n}/{goal} minutos juntos",
   "{n}/{goal} workouts together": "{n}/{goal} entrenos juntos",
   "Already collected today": "Ya recogido hoy",
-  "Steps still syncing": "Los pasos aún se están sincronizando"
+  "Steps still syncing": "Los pasos aún se están sincronizando",
+  "Fitty sound effects": "Efectos de sonido de Fitty",
+  "Off while Sounds is off": "Desactivado mientras Sonidos esté desactivado",
+  "His pops, moves and wake-up chirp": "Sus toques, movimientos y su pitido al despertar"
 }

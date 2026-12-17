@@ -5,9 +5,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ChevronLeft, Globe, Ruler, Languages, Bell, Shield, FileText, Download, Trash2,
   LogOut, ChevronRight, X, Loader2, Mail, Camera, Mic, Check, Sparkles, Crown,
-  KeyRound, MailWarning, Flame, Volume2, VolumeX,
+  KeyRound, MailWarning, Flame, Volume1, Volume2, VolumeX,
 } from 'lucide-react';
 import { SOUND_KEY, soundChanged, soundWanted } from '../components/fitty/winSfx';
+import { fittySfxWanted, setFittySfxWanted } from '../components/fitty/liveSfx';
 import { uiSound } from '../lib/uiSfx';
 import { useUnits } from '../hooks/useUnits';
 import { LANGUAGES, getLanguage, msg, setLanguage, t, tDyn, type Lang } from '../i18n/i18n';
@@ -432,6 +433,7 @@ export const Settings: React.FC = () => {
           <button onClick={setTzOffset} className="text-xs font-semibold text-accent">{t('Sync now')}</button>
         </Row>
         <SoundSwitch />
+        <FittySfxSwitch />
       </Section>
 
       {/* Everything from here down is below the first screen. It is built just
@@ -646,6 +648,9 @@ function Segmented<T extends string>({ options, value, onChange, ariaLabel }: {
   );
 }
 
+/** SoundSwitch tells the Fitty sound row below when it flips. */
+const SOUND_SWITCH_EVENT = 'ff-sound-switch';
+
 /** The one-tap sound switch (CLAUDE.md s5): button taps, logs and the reward screens share it
  *  (winSfx SOUND_KEY). Turning it on plays the toggle sound; turning it off is silent. */
 const SoundSwitch: React.FC = () => {
@@ -655,11 +660,42 @@ const SoundSwitch: React.FC = () => {
     try { localStorage.setItem(SOUND_KEY, next ? 'on' : 'off'); } catch { /* private mode */ }
     soundChanged();
     setOn(next);
+    window.dispatchEvent(new Event(SOUND_SWITCH_EVENT));
     if (next) uiSound('toggle', 'settings');
   };
   return (
     <button type="button" role="switch" aria-checked={on} data-sfx="none" data-testid="sound-switch" onClick={flip} className="w-full text-left">
       <Row icon={on ? Volume2 : VolumeX} label={t('Sounds')} sub={on ? t('Taps, logs and celebrations — tap to mute') : t('Disabled — tap to enable')}>
+        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
+          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
+        </div>
+      </Row>
+    </button>
+  );
+};
+
+/** Fitty's own sounds on Home (owner-approved demo, 2026-12-18 item 4: the pop when you poke him, his servo moves, the
+ *  doze and the wake chirp), one tap. It obeys the all-sound switch above: with Sounds off it shows off and stays silent. */
+const FittySfxSwitch: React.FC = () => {
+  const [mine, setMine] = useState(fittySfxWanted);
+  const [all, setAll] = useState(soundWanted);
+  // follows the all-sound switch above as it flips
+  React.useEffect(() => {
+    const on = () => setAll(soundWanted());
+    window.addEventListener(SOUND_SWITCH_EVENT, on);
+    return () => window.removeEventListener(SOUND_SWITCH_EVENT, on);
+  }, []);
+  const on = mine && all;
+  const flip = () => {
+    if (!all) return;
+    const next = !mine;
+    setFittySfxWanted(next);
+    setMine(next);
+    if (next) uiSound('toggle', 'settings');
+  };
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-disabled={!all} data-sfx="none" data-testid="fitty-sfx-switch" onClick={flip} className={cn('w-full text-left', !all && 'opacity-50')}>
+      <Row icon={on ? Volume1 : VolumeX} label={t('Fitty sound effects')} sub={!all ? t('Off while Sounds is off') : on ? t('His pops, moves and wake-up chirp') : t('Disabled — tap to enable')}>
         <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
           <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
         </div>

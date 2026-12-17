@@ -2502,5 +2502,8 @@
   "{n}/{goal} minutes together": "साथ में {n}/{goal} मिनट",
   "{n}/{goal} workouts together": "साथ में {n}/{goal} वर्कआउट",
   "Already collected today": "आज पहले ही ले लिया",
-  "Steps still syncing": "कदम अभी सिंक हो रहे हैं"
+  "Steps still syncing": "कदम अभी सिंक हो रहे हैं",
+  "Fitty sound effects": "Fitty के ध्वनि प्रभाव",
+  "Off while Sounds is off": "जब तक ध्वनि बंद है, यह बंद है",
+  "His pops, moves and wake-up chirp": "उसके पॉप, हरकतें और जागने की चहचहाहट"
 }

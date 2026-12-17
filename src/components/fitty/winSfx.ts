@@ -228,6 +228,15 @@ export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) 
 /** One of the sound files by name, at `level` (live Fitty's reaction cues). Muted: nothing. Not ready yet: silent (no synth). */
 export const cue = (name: SampleName, level = 1): void => { sample(name, 1, level); };
 
+/** The live Fitty's sound (liveSfx) uses this same engine and these same decoded files: one AudioContext in the app.
+ *  Builds and warms it (null while all sound is off, or with no audio on the device). */
+export const sfxEngine = (): AudioContext | null => { warmSfx(); return ctx; };
+/** A decoded file with its level, lead-in offset, cut length and hit (s into the file), or null before it has loaded. */
+export const sampleFor = (name: SampleName): { buf: AudioBuffer; gain: number; offset: number; max: number; hit: number } | null => {
+  const buf = buffers[name];
+  return buf ? { buf, ...SAMPLE[name], hit: hitAt[name] ?? SAMPLE[name].offset } : null;
+};
+
 const SCALE = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98];
 
 /** sfx.thump() (fitty_land at 0.7x) is heard about this long after it starts: a cue that must be heard on a frame starts it this much earlier.
