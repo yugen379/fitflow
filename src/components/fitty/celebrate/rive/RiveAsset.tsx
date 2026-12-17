@@ -209,7 +209,8 @@ const SCREEN_FILE: Record<keyof typeof RIVE_SCREENS, RiveAssetName> = {
 
 const urlOf = (name: RiveAssetName): string => `${import.meta.env.BASE_URL}animations/${name}.riv`;
 
-// The one-time GPU warm (RivePlayer.warmGpu): run at idle, never while a celebration is up.
+// The one-time GPU warm (RivePlayer.warmGpu): run at idle, never while a rig celebration is up.
+// One exception: if it has not run yet, it runs under the day's first full win VIDEO (warmRiveUnderVideo).
 let warmHolds = 0;
 let gpuWanted = false;
 let gpuDone = false;
@@ -224,12 +225,29 @@ const cancelIdle = (id: number): void => {
   if (w.cancelIdleCallback) w.cancelIdleCallback(id); else window.clearTimeout(id);
 };
 
+/**
+ * What the idle warm does now. 'stop': done, or a celebration holds it (its release schedules it
+ * again). 'retry': another full-screen moment (PushPrimer, re-entry, welcome) is open or the page is
+ * hidden; nothing releases those, so it tries again a second later instead of giving up.
+ */
+export const gpuWarmStep = (s: { done: boolean; holds: number; open: boolean; visible: boolean }): 'run' | 'retry' | 'stop' =>
+  s.done || s.holds > 0 ? 'stop' : s.open || !s.visible ? 'retry' : 'run';
+
 const scheduleGpuWarm = (): void => {
   if (gpuDone || gpuTask || warmHolds > 0 || !gpuWanted) return;
   gpuTask = idle(() => {
     gpuTask = 0;
-    // a celebration or another full-screen moment came up meanwhile: wait for the next quiet moment
-    if (gpuDone || warmHolds > 0 || isVictoryOpen() || document.visibilityState !== 'visible') return;
+    const next = gpuWarmStep({ done: gpuDone, holds: warmHolds, open: isVictoryOpen(), visible: document.visibilityState === 'visible' });
+    if (next === 'retry') { window.setTimeout(scheduleGpuWarm, 1000); return; }
+    if (next === 'stop') return;
+    runGpuWarm();
+  });
+};
+
+/** The warm itself: the summary rig's file, at the summary's own size, once per session. */
+const runGpuWarm = (): void => {
+  if (gpuDone) return;
+  {
     gpuDone = true;
     const name = SCREEN_FILE.summary;
     void Promise.all([loadRiv(urlOf(name)), loadPlayer()]).then(([buf, m]) => {
@@ -242,20 +260,44 @@ const scheduleGpuWarm = (): void => {
       const h = Math.min(window.innerHeight, window.innerWidth * 1.6) * ratio;
       return m.warmGpu(buf, RIVE_STATE_MACHINE[name], (h * 480) / 780, h);
     }).catch(() => {});
-  });
+  }
 };
 
 /**
  * While a celebration is mounted the one-time GPU warm never runs (it would stall a frame
  * of the celebration). Returns the release, for a useEffect cleanup.
+ * The one exception is warmRiveUnderVideo: the day's first win opens on the full win VIDEO,
+ * which plays on the compositor, so the warm runs there (first ~1.2 s, before its button) if
+ * it has not run yet. It never runs under a rig celebration.
  */
 export const holdRiveWarm = (): (() => void) => {
   warmHolds += 1;
   if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
   // a warm already playing (in the page, at 1% opacity) ends now: it never shares frames with a celebration
   playerMod?.stopGpuWarm();
-  return () => { warmHolds = Math.max(0, warmHolds - 1); scheduleGpuWarm(); };
+  return () => {
+    warmHolds = Math.max(0, warmHolds - 1);
+    // the celebration has gone: a later warm plays its whole move again
+    if (warmHolds === 0) playerMod?.resumeGpuWarm();
+    scheduleGpuWarm();
+  };
 };
+
+/**
+ * The exception above: the full win video is up and the warm has not run, so the summary would
+ * pay the renderer's cold shader compile on its first frame. Run it now, under the video.
+ * The caller stops it (stopRiveWarm) when the video's step ends.
+ */
+export const warmRiveUnderVideo = (): void => {
+  // as warmRive: only when the summary plays its rig (never under reduced motion)
+  if (gpuDone || !RIVE_SCREENS.summary || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  gpuWanted = true;
+  if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
+  playerMod?.resumeGpuWarm();
+  runGpuWarm();
+};
+/** Ends a warm playing under the video: it never shares frames with the rig. */
+export const stopRiveWarm = (): void => { playerMod?.stopGpuWarm(); };
 
 /**
  * Fetches the three .riv files, the player chunk and the Rive wasm before the first
