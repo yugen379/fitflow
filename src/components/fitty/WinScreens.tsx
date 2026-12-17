@@ -868,11 +868,15 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
     stats?.xp?.then((r) => {
       if (!live) return;
       if (!r) setXpNote(t('Energy syncs when you are online'));
+      // a quest chest (the steps win) pays once a day: 0 is "already collected", or the server not seeing the steps yet,
+      // never a daily cap
+      else if (kind === 'steps' && !r.awarded && r.duplicate) setXpNote(t('Already collected today'));
+      else if (kind === 'steps' && !r.awarded && r.notDone) setXpNote(t('Steps still syncing'));
       else if (r.capped && !r.awarded) setXpNote(t('Daily Energy limit reached'));
       setXp(r?.awarded ?? 0);
     }).catch(() => { if (live) setXp(0); });
     return () => { live = false; };
-  }, [stats]);
+  }, [stats, kind]);
   const completion = stats?.completion ?? (kind === 'workout' ? 100 : undefined);
   const title = kind === 'workout'
     ? (completion === 100 ? t('Perfect Workout!') : t('Workout Complete!'))

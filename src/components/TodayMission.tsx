@@ -8,6 +8,7 @@ import { useUnits } from '../hooks/useUnits';
 import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
 import { celebrateTask } from './fitty/fittyVictory';
+import { questClaim } from './fitty/winPrefetch';
 import { rememberSteps } from './fitty/winStats';
 import { checkAndUpdateStreak } from '../services/dataService';
 import { caloriesFor, distanceKmFor } from '../lib/stepFormulas';
@@ -165,7 +166,11 @@ export const TodayMission: React.FC<Props> = ({
       localStorage.setItem(key, '1');
       const count = stepCountRef.current;
       void checkAndUpdateStreak(uid).catch(() => {}); // the step goal keeps the streak
-      celebrateTask('steps', { steps: count, km: Math.round(distanceKmFor(count) * 10) / 10, kcal: Math.round(caloriesFor(count)) });
+      // The summary's Energy card (owner 2026-12-18, option A): the steps quest chest is this win's Energy. The claim is
+      // started here and shared (winPrefetch.questClaim), so the watcher's prefetch and the stage's chest reuse this one
+      // promise: one server call. 0 paid is "already collected" (duplicate) or "steps not on the server yet" (notDone).
+      const xp = questClaim(uid, 'steps').then((r) => (r ? { awarded: r.awarded, capped: r.awarded <= 0, duplicate: !!r.duplicate, notDone: !!r.notDone } : null));
+      celebrateTask('steps', { steps: count, km: Math.round(distanceKmFor(count) * 10) / 10, kcal: Math.round(caloriesFor(count)), xp });
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [stepsReached, loading, uid]);

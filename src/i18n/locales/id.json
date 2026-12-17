@@ -2500,5 +2500,7 @@
   "{n} kudos": "{n} kudos",
   "{n} min": "{n} mnt",
   "{n}/{goal} minutes together": "{n}/{goal} menit bersama",
-  "{n}/{goal} workouts together": "{n}/{goal} latihan bersama"
+  "{n}/{goal} workouts together": "{n}/{goal} latihan bersama",
+  "Already collected today": "Sudah diambil hari ini",
+  "Steps still syncing": "Langkah masih disinkronkan"
 }

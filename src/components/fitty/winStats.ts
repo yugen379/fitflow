@@ -12,7 +12,7 @@ export interface WinStats {
   /** A workout: share of the planned exercises that were logged, 0-100. */
   completion?: number;
   /** Server-awarded XP for this record; null when it could not be awarded now. */
-  xp?: Promise<{ awarded: number; capped?: boolean; duplicate?: boolean } | null>;
+  xp?: Promise<{ awarded: number; capped?: boolean; duplicate?: boolean; notDone?: boolean } | null>;
 }
 
 const latest: Partial<Record<string, WinStats>> = {};

@@ -154,13 +154,14 @@ const callable = async <I, O>(name: string, data: I): Promise<O> => {
  * A category's daily quest chest: workout 15, meal 20 (paid for the FIRST meal of
  * the day; later meals get none, owner 2026-12-13), steps 25 XP, once per
  * kind per day, only when the server sees that quest done today. awarded is 0
- * when already claimed today or not done yet; null when the call failed.
+ * when already claimed today (duplicate) or not done yet on the server (notDone);
+ * null when the call failed.
  */
-export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awarded: number; points: number } | null> => {
+export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awarded: number; points: number; duplicate?: boolean; notDone?: boolean } | null> => {
   if (!uid) return null;
   try {
     const r = await callable<{ kind: CatKind }, QuestChestServer>('claimQuestChest', { kind });
-    return { awarded: r.awarded, points: r.points };
+    return { awarded: r.awarded, points: r.points, ...(r.duplicate ? { duplicate: true } : {}), ...(r.notDone ? { notDone: true } : {}) };
   } catch (err) {
     reportSwallowed('xpService.claimQuestChest', err, { uid, kind });
     return null;

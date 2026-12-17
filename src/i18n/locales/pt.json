@@ -2500,5 +2500,7 @@
   "{n} kudos": "{n} kudos",
   "{n} min": "{n} min",
   "{n}/{goal} minutes together": "{n}/{goal} minutos juntos",
-  "{n}/{goal} workouts together": "{n}/{goal} treinos juntos"
+  "{n}/{goal} workouts together": "{n}/{goal} treinos juntos",
+  "Already collected today": "Já coletado hoje",
+  "Steps still syncing": "Os passos ainda estão sincronizando"
 }
