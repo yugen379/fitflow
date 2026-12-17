@@ -7,6 +7,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { useAuth } from '../../hooks/useAuth';
 import { prefetchWin, warmWins } from './winPrefetch';
 import { warmSfx } from './winSfx';
+import { warmVoice } from './voice/voicePlayer';
 import { warmConfetti } from './celebrate/confettiWorker';
 
 const loadStage = () => import('./FittyVictoryStage');
@@ -75,6 +76,10 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       warmConfetti();
       const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
       if (ric) ric(() => warmWins(profileRef.current), { timeout: 8000 }); else warmWins(profileRef.current);
+      // his lines for the wins (probed and buffered once a session), so the stage's own warm-up on mount finds
+      // them ready and no win's first footage or beat pays for them
+      const voice = () => { void warmVoice(['workout', 'meal', 'steps', 'streak', 'chest'], false); };
+      if (ric) ric(voice, { timeout: 8000 }); else voice();
     }, 3000);
     return () => {
       window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
