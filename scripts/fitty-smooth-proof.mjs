@@ -265,13 +265,13 @@ async function browserCheck() {
       await new Promise((res) => setTimeout(res, ms));
       stop = true;
       const secs = (performance.now() - t0) / 1000;
-      let distinct = 0, maxGap = 0, last = null, wraps = 0;
+      let distinct = 0, maxGap = 0, wrapGap = 0, last = null, wraps = 0;
       for (const [now, mt] of media) {
         if (last && mt === last[1]) continue;
-        if (last) { if (mt < last[1]) wraps++; maxGap = Math.max(maxGap, now - last[0]); }
+        if (last) { if (mt < last[1]) { wraps++; wrapGap = Math.max(wrapGap, now - last[0]); } else maxGap = Math.max(maxGap, now - last[0]); }
         distinct++; last = [now, mt];
       }
-      return { secs, distinct, perS: distinct / secs, rafPerS: raf / secs, maxGapMs: maxGap, wraps, ready: v.readyState, vw: v.videoWidth };
+      return { secs, distinct, perS: distinct / secs, rafPerS: raf / secs, maxGapMs: maxGap, wrapGapMs: wrapGap, wraps, ready: v.readyState, vw: v.videoWidth };
     }, [sel, ms]);
     const ready = await page.evaluate(() => new Promise((res) => {
       const v = document.querySelector('[data-testid="fitty-video"] video[loop]');
@@ -294,14 +294,16 @@ async function browserCheck() {
   try {
     const after = await measure({ idle: idleNew, point: pointNew });
     const before = await measure({ idle: originalOf(CLIPS[0]), point: originalOf(CLIPS[1]) });
-    const line = (n, s) => (s?.err ? `${n} ${s.err}` : `${n} ${f2(s.perS)} new media frames/s (${s.distinct} in ${f2(s.secs)} s, rAF ${f2(s.rafPerS)}/s, longest wait ${f2(s.maxGapMs)} ms, loop wraps ${s.wraps})`);
+    const line = (n, s) => (s?.err ? `${n} ${s.err}` : `${n} ${f2(s.perS)} new media frames/s (${s.distinct} in ${f2(s.secs)} s, rAF ${f2(s.rafPerS)}/s, longest wait ${f2(s.maxGapMs)} ms, at the loop point ${f2(s.wrapGapMs)} ms, loop wraps ${s.wraps})`);
     for (const [k, r] of [['after', after], ['before', before]]) {
       if (r.err) { console.log(`browser ${k}: ${r.err}`); continue; }
       console.log(`browser ${k}: ${line('idle', r.idle)} | ${line('point during cross-fade', r.point)} | ${line('idle under it', r.under)}`);
     }
     const ok = (s) => s && !s.err;
     check(ok(after.idle) && after.idle.perS >= 0.8 * Math.min(60, after.idle.rafPerS), `browser: Home Fitty idle presents ${f2(after.idle?.perS)} new media frames/s >= 80% of min(60, rAF ${f2(after.idle?.rafPerS)}/s)`);
-    check(ok(after.idle) && after.idle.wraps >= 2 && after.idle.maxGapMs <= 3.5 * (1000 / Math.min(60, after.idle.rafPerS)), `browser: across ${after.idle?.wraps} loop wraps the longest wait for a new frame is ${f2(after.idle?.maxGapMs)} ms (before ${f2(before.idle?.maxGapMs)} ms)`);
+    // inside the loop: no frame waits more than ~3 refreshes. At the loop point the browser seeks back to 0 itself
+    // (the same 50-67 ms for the 24 fps file): it may not be worse than the original's by more than one refresh.
+    check(ok(after.idle) && after.idle.wraps >= 2 && after.idle.maxGapMs <= 3.5 * (1000 / Math.min(60, after.idle.rafPerS)) && after.idle.wrapGapMs <= (before.idle?.wrapGapMs ?? 0) + 1000 / Math.min(60, after.idle.rafPerS) + 1, `browser: inside the idle loop the longest wait for a new frame is ${f2(after.idle?.maxGapMs)} ms (before ${f2(before.idle?.maxGapMs)} ms); at the loop point ${f2(after.idle?.wrapGapMs)} ms (before ${f2(before.idle?.wrapGapMs)} ms), over ${after.idle?.wraps} wraps`);
     check(ok(after.point) && after.point.perS >= 0.7 * Math.min(60, after.point.rafPerS), `browser: point move during its cross-fade presents ${f2(after.point?.perS)} new frames/s (before ${f2(before.point?.perS)}); idle under it ${f2(after.under?.perS)}/s`);
     check(ok(before.idle) && before.idle.perS <= 26, `CONTROL browser: the original 24 fps idle presents only ${f2(before.idle?.perS)} new media frames/s (<= 26)`);
   } finally {
