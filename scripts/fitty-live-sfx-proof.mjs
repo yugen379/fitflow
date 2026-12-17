@@ -23,6 +23,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
@@ -95,6 +96,26 @@ check('every sleep depth droops DOWN (lookY > 0) through his breath', droops.eve
 const sfx = (fitty, all) => { store.clear(); if (fitty) store.set(FITTY_SFX_KEY, fitty); if (all) store.set(SOUND_KEY, all); soundChanged(); return fittySfxOn(); };
 check('Fitty SFX switch: on by default; ff_fitty_sfx=off mutes; the all-sound switch off mutes', sfx(null, null) && !sfx('off', null) && !sfx(null, 'off') && sfx('on', 'on'));
 
+// 11 the third versions (react-<r>3 at the streak tier: lead 2026-12-18, owner "Yes, all of it")
+const B3 = await import('../src/components/fitty/liveBeats.ts');
+const x3ok = REACTIONS.every((r) => [0, 1, 2, 3].every((t) => {
+  const p = planBeats(B3.x3Key(r, t));
+  return p.length >= 3 && p.some((h) => h.kind === 'star') && p.every((h) => h.ms <= (VOICE_AT - 0.15) * 1000);
+}));
+check('every reaction has a third version with its own sound table at every tier (a star, >= 3 hits, none after the voice)', x3ok,
+  REACTIONS.map((r) => `${r}3 ${planBeats(B3.x3Key(r, 0)).length}/${planBeats(B3.x3Key(r, 3)).length} hits`).join(', '));
+const held = REACTIONS.filter((r) => B3.x3Beats(r, 3).some((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f) === B3.X3_HOLD[3]));
+check('a higher tier holds his hero beat longer: the hits after it land TIER.hold frames later (Day 30+: 18 frames)', held.length === REACTIONS.length, `held: ${held.join(', ')}`);
+const vs = [0.1, 0.5, 0.9].map(B3.pickVersion);
+const share = { '': 0, 2: 0, 3: 0 };
+for (let i = 0; i < 3000; i += 1) share[B3.pickVersion(i / 3000)] += 1;
+check('the picker plays version 1, 2 or 3, one in three each', vs.join('|') === '|2|3' && Object.values(share).every((n) => n === 1000), JSON.stringify(share));
+const pickRe = /setNumber\('tier', tierRef\.current\)[\s\S]{0,200}fire\(trigger\)/;
+const live = readFileSync('src/components/fitty/FittyLive.tsx', 'utf8');
+const prev = execFileSync('git', ['show', '747ed54:src/components/fitty/FittyLive.tsx'], { encoding: 'utf8' });
+check('FittyLive sets the rig number `tier` before it fires a third version, and has `tier` in its numbers', pickRe.test(live) && /mood: 0, lookX: 0, lookY: 0, tier: tierN/.test(live));
+control('tier set before a third version', !pickRe.test(prev), 'FittyLive at 747ed54 (two versions only)');
+
 // ?????? Part B ??????
 console.log(`\n${C.b}B the real FittyLive in Chrome${C.x}`);
 const { createServer: createViteServer } = await import('vite');
@@ -122,7 +143,7 @@ createRoot(document.getElementById('root')).render(h(App));
 `;
 const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><link rel="icon" href="data:," /></head>
 <body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:lsfx-harness"></script></body></html>`;
-let serveOld = false;
+let serveOld = false, noFallback = false;
 const plugin = {
   name: 'livesfx-proof', enforce: 'pre',
   resolveId(s) { return s === 'virtual:lsfx-harness' ? '\0lsfx' : null; },
@@ -130,6 +151,10 @@ const plugin = {
     if (id === '\0lsfx') return HARNESS;
     if (serveOld && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
       return OLD.replace('SLEEP_AFTER_MS = 45000', 'SLEEP_AFTER_MS = 1500').replace('}, 2000);\n    let hiddenAt', '}, 250);\n    let hiddenAt');
+    }
+    // the control: the third-version fallback taken out (a rig without react-<r>3 then plays nothing new)
+    if (noFallback && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
+      return readFileSync('src/components/fitty/FittyLive.tsx', 'utf8').replace('if (!rig.current.fire(trigger)) {', 'if (!rig.current.fire(trigger) && false) {');
     }
     return null;
   },
@@ -151,11 +176,12 @@ for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true, args } : { headless: true, args }); break; } catch { /* next */ }
 }
 if (!browser) throw new Error('no browser');
-const open = async ({ old = false, init = {} } = {}) => {
-  serveOld = old;
+const open = async ({ old = false, init = {}, rand = null, nofb = false } = {}) => {
+  serveOld = old; noFallback = nofb;
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark' });
   await ctx.addInitScript((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v === '@daysago' ? String(Date.now() - 2 * 86400000) : v); }, init);
+  if (rand != null) await ctx.addInitScript((r) => { Math.random = () => r; }, rand);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -209,6 +235,22 @@ const startsFor = async (init) => {
   const allOff = await startsFor({ ff_victory_sound: 'off' });
   check('a reaction schedules its hits on the audio clock (sound sources started)', on >= 4, `${on} sources`);
   check('none with the Fitty SFX switch off, none with all sound off', fittyOff === 0 && allOff === 0, `Fitty SFX off ${fittyOff}, all off ${allOff}`);
+}
+// 12 the third version on a rig that has none yet (the live riv, LIVE_RIG_BLOB): the pick falls back to version 1 or 2
+const pickRun = async (nofb) => {
+  const s = await open({ rand: 0.9, nofb }); // 0.9: the picker says '3'; the fallback's own coin says version 1
+  await s.page.waitForTimeout(800);
+  await s.page.evaluate(() => window.__react('badge'));
+  await s.page.waitForTimeout(400);
+  const r = await s.page.evaluate(() => { const el = document.querySelector('[data-testid="fitty-live"]'); return { v: el.dataset.version, clip: el.dataset.clip }; });
+  await s.close();
+  return r;
+};
+{
+  const ok = await pickRun(false);
+  check('a rig without react-badge3 (fire says no such trigger): he plays version 1 instead, with its own beats', ok.v === 'react-badge' && ok.clip === 'badge', JSON.stringify(ok));
+  const bad = await pickRun(true);
+  control('falls back to version 1 or 2', bad.v !== 'react-badge', JSON.stringify(bad));
 }
 // 9 scroll
 {

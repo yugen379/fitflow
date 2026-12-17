@@ -31,6 +31,53 @@ export const LIVE_BEATS: Record<string, Beat[]> = {
   'react-poke': [{ f: 0, s: 'pop', kind: 'ui' }, { f: 17, s: 'servo', lv: 0.6, kind: 'stop' }, { f: 31, s: 'thud', lv: 0.35, kind: 'land' }],
 };
 
+// ── The THIRD version of every reaction (react-<r>3, lead 2026-12-18 after the owner's "Yes, all of it"): its own story,
+// scaled by the streak tier the rig reads from its number `tier` (0 Day 1-6 ... 3 Day 30+). The frames come from the acting
+// table that builds those timelines (fitty-s7var rive/fitty_rig/acting/act7.cjs, A and TIER): the star, the catch, the jump
+// (crouch -> air -> land), the burst, and the arm accents ('!'). A higher tier holds the hero beat longer (TIER.hold frames):
+// act7's warp moves every key after the hero beat by the same rule, so the sounds follow it. NOT measured on a render yet:
+// the live rig (LIVE_RIG_BLOB) has no react-<r>3; when the merged rig lands, these beats are checked like versions 1 and 2.
+interface X3Story { hero: number; heroAt: number; nextAt: number; star: number; catch?: [number, LiveSound]; jump?: [number, number, number]; burst: number; accents: number[]; extra?: Beat[] }
+const X3: Record<string, X3Story> = {
+  streak: { hero: 4, heroAt: 182, nextAt: 226, star: 170, jump: [140, 150, 168], burst: 176, accents: [192, 230, 236], extra: [{ f: 176, s: 'flame', lv: 0.8, kind: 'stop' }] },
+  workout: { hero: 4, heroAt: 148, nextAt: 190, star: 128, jump: [104, 114, 132], burst: 0, accents: [26, 196, 236, 240], extra: [{ f: 116, s: 'stamp', kind: 'stop' }] },
+  badge: { hero: 4, heroAt: 158, nextAt: 198, star: 10, catch: [46, 'clang'], burst: 206, accents: [68, 80, 128, 178, 200, 226] },
+  chest: { hero: 4, heroAt: 130, nextAt: 172, star: 10, catch: [112, 'open'], jump: [176, 186, 202], burst: 178, accents: [] },
+  rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], jump: [100, 110, 128], burst: 170, accents: [50, 184, 216] },
+};
+/** act7 TIER.hold: the hero beat's extra frames per tier. */
+export const X3_HOLD = [0, 6, 12, 18];
+/** act7's warp: keys up to 20 frames past the hero beat stay; the rest of the hero hold stretches by D; later keys move D. */
+const warp = (s: X3Story, D: number) => {
+  const hs = s.heroAt + 20, he = s.nextAt - 1;
+  return (f: number): number => (!D || f <= hs ? f : he > hs && f < he ? Math.round(hs + ((f - hs) * (he - hs + D)) / (he - hs)) : f + D);
+};
+/** One third-version table at one tier (frames from the reaction's first frame, 60 fps). */
+export const x3Beats = (r: string, tier: number): Beat[] => {
+  const s = X3[r];
+  if (!s) return [];
+  const w = warp(s, X3_HOLD[Math.max(0, Math.min(3, tier))] ?? 0);
+  const out: Beat[] = [{ f: w(s.star), s: 'sparkle', kind: 'star' }];
+  if (s.catch) out.push({ f: w(s.catch[0]), s: s.catch[1], kind: 'stop' });
+  if (s.jump) out.push({ f: w(s.jump[0]), s: 'whoosh', kind: 'go' }, { f: w(s.jump[2]), s: 'land', kind: 'land' });
+  if (s.burst && s.burst !== s.star) out.push({ f: w(s.burst), s: 'surge', lv: 0.8, kind: 'stop' });
+  for (const e of s.extra ?? []) out.push({ ...e, f: w(e.f) });
+  // the arm accents: a light servo each, never on top of a bigger hit (10 frames apart)
+  for (const a of s.accents) {
+    const f = w(a);
+    if (out.every((b) => Math.abs(b.f - f) >= 10)) out.push({ f, s: 'servo', lv: 0.5, kind: 'stop' });
+  }
+  return out.sort((a, b) => a.f - b.f);
+};
+/** The beat-table key of a third version at a tier (react-<r>3 is one trigger; the rig picks the tier timeline itself). */
+export const x3Key = (r: string, tier: number): string => `react-${r}3@${tier}`;
+for (const r of Object.keys(X3)) for (let t = 0; t < 4; t++) LIVE_BEATS[x3Key(r, t)] = x3Beats(r, t);
+
+/** The rig's number `tier` for a streak tier (Day 1-6, 7-13, 14-29, 30+). */
+export const TIER_INDEX = { spark: 0, blaze: 1, frost: 2, legend: 3 } as const;
+/** Which version a reaction plays: '', '2' or '3', one in three each (`rand` in [0, 1)). */
+export const pickVersion = (rand: number): '' | '2' | '3' => (rand < 1 / 3 ? '' : rand < 2 / 3 ? '2' : '3');
+
 /** His voice line starts this long into a reaction (s): no sound hit is placed after VOICE_AT - 0.15 s. */
 export const VOICE_AT = 4.1;
 const FPS = 60;

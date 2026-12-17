@@ -12,7 +12,7 @@ import {
   HAPPY_MS, HOME_TAU_MS, IDLE_DOZE_MS, LOOK_CAP_X, LOOK_CAP_Y, SCROLL_HOME_TAU_MS, SCROLL_STOP_MS, TAP_HOLD_MS, TAP_TAU_MS,
   TIRED_LOOK_Y, WAKE_HOP_MS, WAKE_LOOK_Y, awayDepth, lookToward, pokeLeadMs, scrollGlance, sleepAura, sleepLookY, type AwayDepth,
 } from './fittyLook';
-import { VOICE_AT, planBeats, starMs } from './liveBeats';
+import { TIER_INDEX, VOICE_AT, pickVersion, planBeats, starMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -106,7 +106,11 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const tired = charge === 'low' || charge === 'exhausted';
   const tiredRef = useRef(tired);
   tiredRef.current = tired;
-  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 0, mood: 0, lookX: 0, lookY: 0 }), [look.keyed]);
+  // `tier`: the rig's third versions (react-<r>3) pick their streak-tier timeline by it (a rig without it ignores it)
+  const tierN = TIER_INDEX[tier] ?? 0;
+  const tierRef = useRef(tierN);
+  tierRef.current = tierN;
+  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 0, mood: 0, lookX: 0, lookY: 0, tier: tierN }), [look.keyed, tierN]);
 
   const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, ms)); };
   const clear = () => { timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
@@ -254,18 +258,27 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     setMood(0);
     const G = gaze.current;
     G.hold = 0; G.sx = 0; G.sy = 0; G.tau = HOME_TAU_MS;
-    const trigger = `react-${what}${Math.random() < 0.5 ? '2' : ''}`;
-    rig.current.fire(trigger);
+    // one of three versions at random; the third one plays at his streak tier (number `tier`, set before the trigger). A rig
+    // without the third versions (fire returns false: no such trigger) plays version 1 or 2 instead.
+    const v = pickVersion(Math.random());
+    let trigger = `react-${what}${v}`;
+    let beats = trigger;
+    if (v === '3') {
+      rig.current.setNumber('tier', tierRef.current);
+      beats = x3Key(what, tierRef.current);
+      if (!rig.current.fire(trigger)) { trigger = `react-${what}${Math.random() < 0.5 ? '2' : ''}`; beats = trigger; rig.current.fire(trigger); }
+    } else rig.current.fire(trigger);
+    if (box.current) box.current.dataset.version = beats;
     showMove(what, REACT_MS);
     busyUntil.current = Date.now() + REACT_MS;
     bigUntil.current = performance.now() + REACT_MS;
     kick();
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
-      scheduleBeats(trigger, true);
+      scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
       stopVoice.current = sayMoment(moment, { delayMs: VOICE_AT * 1000, fallback });
     } else {
-      const star = starMs(trigger);
+      const star = starMs(beats);
       if (star != null) later(star, () => aura.current?.burst());
     }
     moved.current?.(what, BURST_AT_MS);
