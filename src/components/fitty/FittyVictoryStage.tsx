@@ -16,7 +16,7 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { holdRiveWarm, warmRive } from './celebrate/rive/RiveAsset';
+import { holdRiveWarm, stopRiveWarm, warmRive, warmRiveUnderVideo } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
@@ -576,8 +576,17 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   }, [step]);
   useBackHandler(true, onClose);
   // the three Rive files and the runtime, while the jump plays (the idle warm-up may not have run yet)
-  // the files only: the one-time GPU warm never runs under a celebration (it would freeze a frame of it)
+  // the files only: the one-time GPU warm never runs under a rig celebration (it would freeze a frame of it)
   useEffect(() => holdRiveWarm(), []);
+  // ...except under the full win VIDEO (the day's first win): if the warm has not run yet, it runs
+  // here, in the video's first ~1.2 s before its button, so the summary's first frame never pays the
+  // renderer's cold shader compile (up to ~0.8 s of main thread, proof:reward 2026-12-17). It ends
+  // when the video's step does, so it never shares frames with the rig.
+  useEffect(() => {
+    if (step !== 'clip' || still || !cat) return;
+    const id = window.setTimeout(warmRiveUnderVideo, 100);
+    return () => { window.clearTimeout(id); stopRiveWarm(); };
+  }, [step, still, cat]);
   useEffect(() => { if (cat) warmRive({ gpu: false }); }, [cat]);
   // the share card's picture and fonts, fetched and decoded only (no drawing under the celebration)
   // eslint-disable-next-line react-hooks/exhaustive-deps
