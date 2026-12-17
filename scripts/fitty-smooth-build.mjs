@@ -6,9 +6,9 @@
 // RIFE (rife-ncnn-vulkan, model rife-v4.6) makes the in-betweens; it is a local binary, not a project
 // dependency. For each clip:
 //  - the owner-approved original is read back from git (BASE_COMMIT), so a rebuild never compounds;
-//  - every original frame is kept bit-for-bit as a 60 fps frame (time k/60 = original frame k*fps/60
-//    whenever that is a whole number), the frames between are RIFE in-betweens at the exact fraction,
-//    so every frame lands at the same time as before and the eye table in FittyVideo still fits;
+//  - an original frame is used as-is wherever a 60 fps tick lands on it (time k/60 = original frame k*fps/60
+//    a whole number: every 2nd frame of a 24 fps clip, every frame of a 30 fps one); the frames between are
+//    RIFE in-betweens, so the clip keeps its duration and timing and the eye table in FittyVideo still fits;
 //  - looping clips get in-betweens from their last frame back into their first (no seam);
 //  - the owner's own hard cuts are never morphed across (the nearer original frame is held instead);
 //  - background pixels that are black in both neighbours stay exactly black (RIFE leaves faint noise there);
