@@ -9,10 +9,10 @@
 const fs = require('fs');
 const F = 'F';   // the original front head + live eyes
 const PATH = {   // [frame, step|F]; screen-left = steps < 12, screen-right = steps > 12
-  streak:  [[40, F], [47, 4], [64, 4], [72, F]],                        // star top-left: look at it
-  badge:   [[42, F], [49, 20], [66, 20], [74, F]],                      // star top-right
+  streak:  [[28, F], [35, 4], [64, 4], [72, F]],                        // star top-left: look at it (job 3: turn starts 0.17 s after the star, was 0.37 s)
+  badge:   [[28, F], [35, 20], [66, 20], [74, F]],                      // star top-right (job 3: noticed at once)
   rank:    [[150, F], [158, 7], [172, 7], [184, 18], [198, 18], [208, F]],   // proud "everyone see this?" scan
-  chest:   [[150, F], [157, 18], [176, 18], [184, F]],                  // glance at the loot spilling out
+  chest:   [[26, F], [33, 17], [70, 17], [78, F], [150, F], [157, 18], [176, 18], [184, F]],   // job 3: looks at the star at once, then the loot glance
   workout: [[128, F], [135, 17], [168, 17], [176, F]],                  // eyes on the target between punches
   // variants (variants.cjs): a different look for the same moment
   streak2:  [[40, F], [45, 18], [52, 18], [60, 5], [74, 5], [82, F]],      // double take: wrong way first, then the star
@@ -45,37 +45,67 @@ const sweeps = P0 => {
   }
   return { P, S };
 };
+// VIEW TABLE (2026-12-17, lead: more head angles are coming, about one every 15 deg): the views are read from scene.rml, not
+// hard-coded: every Image named head_sNN (yaw (NN-12) x 3.75 deg, the 25-step set) or head_y<+-deg>_p<+-deg> (a new view,
+// acting/headviews.cjs adds them). Angles below are in STEP units (3.75 deg) so the PATH table and MAXSTEP keep their meaning.
+//  - neighbours 1 step apart or closer: one view per frame, the nearest (the 25-step set: exactly the old behaviour)
+//  - neighbours further apart (sparse art, e.g. 15 deg = 4 steps): the angle between them is a cross-fade of the TWO neighbours;
+//    the one drawn first (earlier in the scene) stays opaque and the one drawn later fades over it, so no frame is see-through
+// HEADS_ONLY=s00,s04,.. limits the table (tests: the 7 real 15-deg views); NOBLEND=1 snaps sparse views (a control).
+const SCENE = fs.readFileSync(process.env.HEADS_SCENE || `${__dirname}/../scene.rml`, 'utf8');
+const VIEWS = (() => {
+  const only = process.env.HEADS_ONLY ? new Set(process.env.HEADS_ONLY.split(',')) : null; const v = [];
+  for (const m of SCENE.matchAll(/<Image [^>]*name="head_(s(\d\d)|y([-+]\d+)_p([-+]\d+))" id="([^"]+)"/g)) {
+    const tag = m[1], yaw = m[2] !== undefined ? +m[2] - 12 : +m[3] / 3.75, pitch = m[2] !== undefined ? 0 : +m[4];
+    if (only && !only.has(tag)) continue; v.push({ tag, id: m[5], yaw, pitch, draw: m.index });
+  }
+  return v.filter(x => x.pitch === 0).sort((a, b) => a.yaw - b.yaw);   // pitch views: reserved for nods (not in the yaw sweep)
+})();
+const FRONT = VIEWS.find(v => v.yaw === 0); if (!FRONT) throw new Error('no front view (yaw 0)');
+// what shows at angle a (steps): [[view, opacity], ...]
+function show(a) {
+  let hi = VIEWS.findIndex(v => v.yaw >= a - 1e-9); if (hi < 0) return [[VIEWS[VIEWS.length - 1], 1]]; if (hi === 0) return [[VIEWS[0], 1]];
+  const lo = VIEWS[hi - 1], up = VIEWS[hi];
+  if (Math.abs(up.yaw - a) < 1e-9) return [[up, 1]];
+  if (up.yaw - lo.yaw <= 1 + 1e-9 || process.env.NOBLEND) return [[(a - lo.yaw) >= (up.yaw - a) ? up : lo, 1]];   // ties -> the higher (Math.round)
+  const t = (a - lo.yaw) / (up.yaw - lo.yaw), [under, over, w] = lo.draw < up.draw ? [lo, up, t] : [up, lo, 1 - t];
+  const q = Math.round(w * 50) / 50;   // opacity on a 0.02 grid
+  return q <= 0 ? [[under, 1]] : q >= 1 ? [[over, 1]] : [[under, 1], [over, q]];
+}
 for (const r of Object.keys(PATH)) {
   const file = `${__dirname}/${r}.k`;
   let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l && !/^(16:2[0-4]|18:\d+|1:11|1:910|7:71) opacity /.test(l));
-  const { S: SW } = sweeps(PATH[r]), step = new Array(END + 1).fill(null);   // null = original head
-  for (const { sa, sb, s0, s1, f0, f1 } of SW) {
-    for (let f = f0; f <= f1; f++) step[f] = f <= sa ? s0 : f >= sb ? s1 : Math.round(s0 + (s1 - s0) * ease((f - sa) / (sb - sa)));
+  const { S: SW } = sweeps(PATH[r]), step = new Array(END + 1).fill(null);   // null = original head; else the angle in steps
+  const sparse = VIEWS.some((v, i) => i && v.yaw - VIEWS[i - 1].yaw > 1 + 1e-9) && !process.env.NOBLEND;
+  for (const { sa, sb, s0, s1, f0, f1 } of SW) {   // dense table: whole steps (as before); sparse: the continuous angle
+    for (let f = f0; f <= f1; f++) { const a = f <= sa ? s0 - 12 : f >= sb ? s1 - 12 : (s0 - 12) + (s1 - s0) * ease((f - sa) / (sb - sa)); step[f] = sparse ? +a.toFixed(4) : Math.round(a + 12) - 12; }
   }
+  const vis = step.map(a => a === null ? null : show(a));
   const keys = {}; const add = (id, f, v) => ((keys[id] = keys[id] || []).push([f, v]));
   const runs = []; for (let f = 0; f <= END; f++) if (step[f] !== null && (f === 0 || step[f - 1] === null)) { let e = f; while (e + 1 <= END && step[e + 1] !== null) e++; runs.push([f, e]); }
-  add('16:20', 0, 1); add('1:910', 0, 1); add('18:22', 0, 0);
+  add('16:20', 0, 1); add('1:910', 0, 1); add(FRONT.id, 0, 0);
   for (const [a, b] of runs) {
     add('1:910', a, 1); add('1:910', a + X - 1, 0); add('1:910', b - X + 1, 0); add('1:910', b, 1);
     add('16:20', a + X, 1); add('16:20', a + X + 1, 0); add('16:20', b - X - 1, 0); add('16:20', b - X, 1);
-    add('18:22', a, 0); add('18:22', a + X, 1);   // s12 fades in over the opaque original
-    add('18:22', b - X, 1); add('18:22', b, 0);
+    add(FRONT.id, a, 0); add(FRONT.id, a + X, 1);   // s12 fades in over the opaque original
+    add(FRONT.id, b - X, 1); add(FRONT.id, b, 0);
   }
   add('16:20', END, 1); add('1:910', END, 1);
-  for (let s = 0; s <= 24; s++) {      // the sweep: one step visible per frame between the cross-fades
-    const id = `18:${10 + s}`; if (s !== 12) add(id, 0, 0);
+  for (const view of VIEWS) {      // the sweep between the cross-fades: the view(s) show() picks for each frame's angle
+    const id = view.id, front = view === FRONT; if (!front) add(id, 0, 0);
+    const op = f => { const e = vis[f] && vis[f].find(([v]) => v === view); return e ? e[1] : 0; };
     for (const [a, b] of runs) {
-      let prev = s === 12 ? 1 : 0;
+      let prev = front ? 1 : 0;
       for (let f = a + X + 1; f <= b - X - 1; f++) {
-        const v = step[f] === s ? 1 : 0;
+        const v = op(f);
         if (v !== prev) { add(id, f - 1, prev); add(id, f, v); prev = v; }
       }
-      if (s !== 12 && prev === 1) { add(id, b - X - 1, 1); add(id, b - X, 0); }
-      if (s === 12 && prev === 0) { add(id, b - X - 1, 0); add(id, b - X, 1); }
+      if (!front && prev !== 0) { add(id, b - X - 1, prev); add(id, b - X, 0); }
+      if (front && prev !== 1) { add(id, b - X - 1, prev); add(id, b - X, 1); }
     }
-    if (s !== 12) add(id, END, 0);
+    if (!front) add(id, END, 0);
   }
-  add('18:22', END, 0);
+  add(FRONT.id, END, 0);
   const lines = Object.entries(keys).map(([id, ks]) => {
     const m = new Map(); for (const [f, v] of ks) m.set(f, v);
     return `${id} opacity ` + [...m.entries()].sort((p, q) => p[0] - q[0]).map(([f, v]) => `${f}:${v}`).join(' ');
@@ -84,5 +114,5 @@ for (const r of Object.keys(PATH)) {
   for (const id of ['16:21', '16:22', '16:23', '16:24']) lines.push(`${id} opacity 0:0 ${END}:0`);
   const b = L.findIndex(l => l.startsWith('#')); L.splice(b < 0 ? L.length : b, 0, ...lines);
   fs.writeFileSync(file, L.join('\n') + '\n');
-  console.log(r, runs.map(([a, b]) => `${a}-${b}`).join(','), 'steps used', [...new Set(step.filter(s => s !== null))].sort((p, q) => p - q).join(' '));
+  console.log(r, runs.map(([a, b]) => `${a}-${b}`).join(','), sparse ? 'angles (deg) ' + Math.min(...step.filter(s => s !== null).map(s => s * 3.75)).toFixed(1) + '..' + Math.max(...step.filter(s => s !== null).map(s => s * 3.75)).toFixed(1) + ', views ' + [...new Set(vis.flat().filter(Boolean).flat().filter(x => x && x.tag).map(x => x.tag))].join(' ') : 'steps used', sparse ? '' : [...new Set(step.filter(s => s !== null).map(s => s + 12))].sort((p, q) => p - q).join(' '));
 }

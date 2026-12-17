@@ -13,7 +13,7 @@ sed -i 's/scaleY="0.461" originX="0.5" originY="0.07143" opacity="0" assetId="0:
 mkdir -p tmp/strip; rm -f tmp/strip/r-*.png
 { echo "advance 1s"; echo "data react-$r=true"; [ -n "$T0" ] && echo "advance ${T0}s"
   for i in $(seq -f %02g 0 $((${N:-20}-1))); do echo "screenshot tmp/strip/r-$i.png"; echo "advance ${DT:-0.25}s"; done; echo quit; } | rive . --commands 2>&1 | grep -i ' error ' | head -3
-$FF -y -loglevel error -framerate 15 -i tmp/strip/r-%02d.png -vf "scale=${W:-180}:-1,drawtext=text='%{pts\:hms}':x=4:y=4:fontsize=14:fontcolor=yellow:box=1:boxcolor=black,tile=${TILE:-10x2}" -frames:v 1 $S/${OUT:-rsheet_$r}.png && echo sheet ok
+$FF -y -loglevel error -framerate ${FR:-15} -i tmp/strip/r-%02d.png -vf "scale=${W:-180}:-1,drawtext=text='%{pts\:hms}':x=4:y=4:fontsize=14:fontcolor=yellow:box=1:boxcolor=black,tile=${TILE:-10x2}" -frames:v 1 $S/${OUT:-rsheet_$r}.png && echo sheet ok
 sed -i 's/ opacity="0" rotation="1.4382" name="ThighR"/ rotation="1.4382" name="ThighR"/; s/ opacity="0" rotation="1.7033" name="ThighL"/ rotation="1.7033" name="ThighL"/' scene.rml
 sed -i 's/y="405.2" opacity="0" name="FootTgt/y="405.2" name="FootTgt/' scene.rml
 sed -i 's/scaleY="0.4549" originX="0.5" originY="0.07143" opacity="1" assetId="0:300"/scaleY="0.461" originX="0.5" originY="0.07143" opacity="0" assetId="0:300"/' scene.rml

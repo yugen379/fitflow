@@ -26,7 +26,7 @@ if (air > 0) {
   const big = Y[ap] < -40, s = big ? 1 : 0.6;                                   // a hop (rank) gets less
   const k = (f, v) => sq.push([Math.round(f), 1 + (v - 1) * s]);
   const pre = Math.max(18, fb - 10);
-  k(pre, 1); k(fb, 0.96); k(to + Math.max(3, Math.round((ap - to) * 0.3)), 1.05); k(ap, 1); k(land - Math.max(2, Math.round((land - ap) * 0.25)), 1.04);
+  k(pre, 1); k(fb, 0.96); k(to + Math.max(3, Math.round((ap - to) * 0.3)), r === 'streak' ? 1.08 : 1.05); k(ap, 1); k(land - Math.max(2, Math.round((land - ap) * 0.25)), 1.04);   // job 3: the streak leap's take-off stretch 1.05 -> 1.08 (judge: 5-10%); in rank's short hop 1.08 snaps the head back (smooth.cjs POP)
   k(lb, 0.93); k(lb + 10, 1.015); k(lb + 20, 1);
 }
 sq.push([dur, 1]);

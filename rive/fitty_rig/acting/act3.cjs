@@ -1,0 +1,197 @@
+// act3.cjs (job 3, 2026-12-17): re-acts the five judged reactions from judge G's round-1 fix list
+// (judge_panel/round_1*/VERDICT_ACTING.md): Fitty 3 vs Duo 8. Run ONCE on the committed .k files, then the normal build chain
+// (buildver.sh D: feet -> body -> drag -> squash -> eyefix -> camera -> inbetween -> apply). It writes the SOURCE lines each pass
+// of that chain reads (#arm for the jumping reactions, the live arm lines otherwise, #drag0 for the helmet tilt), and drops the
+// derived notes (#ovl-*) so drag.cjs re-derives its overlap from the new keys. Refuses to run twice ('#act3' marker).
+//  1 EYES   per beat, on the lids and pupils (the lens size belongs to eyefix.cjs): a dart toward the star 6 frames before the
+//           head turns (pupils slide, both eyes the same way), wide on notice (pupils show, lids pulled open), a happy arc on
+//           every cheer (bottom lid up to half the lens), real blinks (both lids meet, 7 frames)
+//  2 ENDS   no frozen tail: every reaction ends on a gesture to the viewer (nod + thumbs-up / point / fist-bump / open palms),
+//           then an overshoot settle back to the rest pose by frame ~285, then breathing (spine + head drift) to 300
+//  3 HANDS  no hands over the torso or on the helmet: the badge chest clasp, the workout head clutch and the cross punch go
+//  4 JUMP   (body.cjs / feet.cjs / squash.cjs): symmetric arms, swing back in the crouch, fling, tuck, trail, drop
+//  5 NOTICE the star is noticed within 0.1-0.15 s (eyes + body by frame 24-27, head turn starts by ~28); rank looks UP
+//  6 GAGS   each reaction its own opening beat and its own gag (streak hero fist pump, chest scoop-toss-catch, rank point up then
+//           point at you, badge bow then open-arms thanks, workout two-step then a fist-bump to you)
+// Side tilts: the body lean (1:2 rotation, a pivot at the soles) is kept small; the tilt is carried by the spine (8:2/8:3, a
+// pivot at the hips) and a hip shift (1:2 x), so weight moves through the hips instead of the ankles.
+const fs = require('fs');
+const BASE = ['streak', 'chest', 'rank', 'badge', 'workout'];
+const JUMPS = ['streak', 'chest', 'rank'];   // body.cjs rewrites their arm lines from '#arm' copies
+const fx = v => (+v).toFixed(4).replace(/\.?0+$/, '').replace(/^-0$/, '0') || '0';
+// arm poses, right-arm values [shoulder 8:10, elbow 8:11]; the left arm mirrors (2pi - a, -b) unless keyed on its own
+const P = {
+  rest: [2.6516, -0.0205], perk: [2.4, 0.35], low: [2.75, 0.3], startle: [2.25, 0.3], wide: [1.9, 0.2], open: [1.95, -0.35],
+  vup: [0.55, -0.25], fistup: [0.8, -1.1], fistup2: [0.75, -0.85], thumb: [1.75, -1.75], thumbO: [1.62, -1.95], point: [1.45, 0.1],
+  pointO: [1.35, 0.2], pointup: [0.25, -0.05], guard: [1.15, -1.45], guard2: [1.1, -1.3], jab: [1.55, -0.05], jabO: [1.45, 0],
+  hips: [2.45, 1.3], back: [2.85, 0.1], catch: [0.75, -0.55], scoop: [2.0, 0.3], scoop2: [2.15, 0.5], toss: [0.4, -0.1],
+  bowhang: [2.8, 0.15], thanks: [2.0, -0.5], thanksO: [1.88, -0.62], ready: [1.9, 0.1], pump: [1.6, -1.9], pumpO: [1.7, -2.05],
+  bump: [1.5, -0.2], bumpO: [1.38, -0.1], hipL: [2.45, 1.3], flex: [1.55, -1.55], flexO: [1.45, -1.75],
+};
+const pose = p => (typeof p === 'string' ? P[p] : p);
+// '!' in a spec means 'arrive with an overshoot': the interpolator sits on the key the move starts from (keys2xml / Rive)
+const arrive = keys => keys.map(([f, p, s = ''], i) => [f, p, s === '!' ? '' : (keys[i + 1] && keys[i + 1][2] === '!' ? '!' : s)]);
+const armR = keys0 => { const keys = arrive(keys0); return [0, 1].map(j => keys.map(([f, p, s = '']) => `${f}:${fx(pose(p)[j])}${s}`).join(' ')); };
+const armL = keys0 => { const keys = arrive(keys0); return [0, 1].map(j => keys.map(([f, p, s = '']) => { const v = pose(p)[j]; return `${f}:${fx(j ? -v : 6.2832 - v)}${s}`; }).join(' ')); };
+const line = (id, prop, keys) => `${id} ${prop} ` + keys.filter((k, i) => !keys[i + 1] || keys[i + 1][0] !== k[0]).map(([f, v, s = '']) => `${f}:${fx(v)}${s}`).join(' ');
+// hand pictures: [frame, kind] -> opacity lines of the 6 pictures + the glow of that hand (glow only with the open hand)
+const HANDS = { R: { open: '16:30', fist: '16:1', point: '16:2', palm: '16:3', thumb: '16:4', grip: '16:5', glow: '1:44' },
+                L: { open: '16:10', fist: '16:11', point: '16:12', palm: '16:13', thumb: '16:14', grip: '16:15', glow: '1:45' } };
+const hands = (side, sched) => {
+  const H = HANDS[side], kinds = ['open', 'fist', 'point', 'palm', 'thumb', 'grip'], out = [];
+  for (const k of kinds) {
+    const keys = [[0, sched[0][1] === k ? 1 : 0]];
+    for (let i = 1; i < sched.length; i++) {
+      const [f, kind] = sched[i], was = sched[i - 1][1];
+      if (was === kind) continue;
+      if (k === was) keys.push([f, 1], [f + 2, 0]); else if (k === kind) keys.push([f, 0], [f + 2, 1]);
+    }
+    keys.push([300, keys[keys.length - 1][1]]); out.push(line(H[k], 'opacity', keys));
+    if (k === 'open') out.push(line(H.glow, 'opacity', keys.map(([f, v]) => [f, v * 0.55])));
+  }
+  return out;
+};
+// eyes: lids and pupils. lidt rest -25 (open), lidb rest 46; happy = lidb 17; wide = lidt -27 lidb 48 + pupils 0.6;
+// blink = lidt 14 + lidb 16 (the lids meet): 5 frames down, held 2, 5 up (0.2 s; smooth.cjs wants >= 5 frames a move)
+const EYE = { open: [-25, 46], wide: [-27, 48], happy: [-25, 17], squeeze: [-12, 17], blink: [14, 16], focus: [-8, 40] };
+const eyes = beats => {   // beats: [frame, lid state, pupil scale, top-lid tilt]
+  const t = [], b = [], p = [], r = [];
+  for (const [f, st, pu = 0, tilt = 0] of beats) { t.push([f, EYE[st][0]]); b.push([f, EYE[st][1]]); p.push([f, pu]); r.push([f, tilt]); }
+  return [line('E', 'lidt', t), line('E', 'lidb', b), line('E', 'pup', p), line('E', 'lidtr', r)];
+};
+const blinkAt = f => [[f - 5, 'open'], [f, 'blink'], [f + 2, 'blink'], [f + 7, 'open']];
+// pupil dart: dx/dy in lens units, both pupils the same way on screen (the right eye's slot is mirrored: x flips)
+const darts = keys => [line('7:56', 'x', keys.map(([f, dx]) => [f, 1 + dx])), line('7:66', 'x', keys.map(([f, dx]) => [f, 1 - dx])),
+  line('7:56', 'y', keys.map(([f, , dy = 0]) => [f, 1 + dy])), line('7:66', 'y', keys.map(([f, , dy = 0]) => [f, 1 + dy]))];
+// tail breathing: spine and head drift (small, slow), from 'from' to 300
+const breathe = (from, spine) => ({ spine: [[from + 10, spine * 0.4], [from + 25, -spine * 0.3], [300, 0]] });
+const nod = (fs0, base = 12) => fs0.flatMap(f => [[f, base], [f + 9, base - 6], [f + 18, base + 1], [f + 26, base]]);
+
+const A = {
+  // a_01: the star appears top-left; noticed at once (dart 22, wide 24, head turns 28), the left arm reaches for it, the star
+  // flies into him (arms flick wide), he crouches with arms swung back, leaps (symmetric fling, fists at the apex = the hero
+  // leap), lands, raises the roof (fists well clear of the helmet), then one big 'yes!' fist pump to you, a nod, and settles
+  streak: {
+    R: [[0, 'rest'], [12, 'perk'], [26, 'low'], [60, 'low'], [84, 'wide', '!'], [96, 'wide'], [172, 'fistup'], [184, 'fistup2'], [196, 'fistup'],
+      [208, 'fistup2'], [226, 'fistup'], [250, 'pump', '!'], [264, 'pumpO'], [274, 'pump'], [290, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [12, 'perk'], [26, 'perk'], [44, [0.45, -0.1], '!'], [66, [0.45, -0.1]], [84, 'wide', '!'], [96, 'wide'],
+      [172, 'fistup'], [184, 'fistup2'], [196, 'fistup'], [208, 'fistup2'], [226, 'fistup'], [246, 'ready'], [262, 'rest', '!'], [300, 'rest']],
+    jumpArms: true,
+    sway: { x: [[0, 0], [26, 0], [48, -24], [66, -24], [88, 0], [172, 0], [186, 16], [200, -16], [214, 16], [228, 0], [300, 0]],
+      rot: [[0, 0], [26, 0], [46, -0.04], [66, -0.04], [86, 0], [172, 0], [186, 0.05], [200, -0.05], [214, 0.05], [228, 0], [300, 0]],
+      spine: [[0, 0], [10, -0.03], [24, 0.09], [44, -0.24], [66, -0.24], [86, 0.05], [172, 0], [186, 0.16], [200, -0.16], [214, 0.16], [228, 0],
+        [240, -0.06], [256, 0.03], [270, 0], [282, 0.012], [292, -0.01], [300, 0]] },
+    head: [[0, 1.5708], [22, 1.6308], [42, 1.2958], [66, 1.2958], [84, 1.5958], [172, 1.5708], [180, 1.6608], [190, 1.5458], [200, 1.6608],
+      [210, 1.5458], [226, 1.5708], [244, 1.62], [262, 1.55], [280, 1.5708], [300, 1.5708]],
+    nodx: [[0, 12], [12, 15], [30, 12], ...nod([256]), [290, 12.6], [300, 12]],
+    eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [56, 'wide', 0.6], [66, 'open'], [78, 'wide', 0.7], [92, 'happy'], [124, 'happy'],
+      [130, 'open'], [168, 'open'], [174, 'happy'], [236, 'happy'], ...blinkAt(255), [266, 'happy'], [286, 'happy'], [298, 'open']],
+    dart: [[0, 0], [20, 0], [24, -5, -3], [60, -5, -3], [70, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [94, 'fist'], [290, 'open']], L: [[0, 'open'], [30, 'palm'], [72, 'open'], [170, 'fist'], [256, 'open']] },
+  },
+  // a_02: the star lands low on his right; he startles back, looks and leans down at once, scoops it, tosses it high, watches,
+  // leaps and catches it at the top (the star rides his hands, then bursts), then a thumbs-up to you with a double nod
+  chest: {
+    R: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, 'scoop', '!'], [66, 'scoop2'], [74, 'scoop2'], [88, 'toss', '^'], [100, 'toss'],
+      [118, 'ready'], [216, 'ready'], [236, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [288, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [10, 'startle'], [26, 'startle'], [48, [2.45, 0.2]], [74, [2.45, 0.2]], [88, 'toss', '^'], [100, 'toss'], [118, 'ready'],
+      [216, 'ready'], [234, 'hipL'], [270, 'hipL'], [290, 'rest', '!'], [300, 'rest']],
+    jumpArms: true,
+    sway: { x: [[0, 0], [10, -6], [26, 0], [50, 32], [74, 32], [96, 0], [132, 0], [300, 0]],
+      rot: [[0, 0], [10, -0.03], [26, 0], [48, 0.05], [74, 0.05], [96, 0], [300, 0]],
+      spine: [[0, 0], [10, -0.08], [24, -0.04], [46, 0.3], [74, 0.3], [90, -0.1], [104, 0], [186, 0], [198, 0.078], [210, -0.078], [222, 0.06],
+        [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
+    head: [[0, 1.5708], [10, 1.52], [24, 1.5208], [44, 1.8208], [74, 1.8208], [88, 1.45], [112, 1.45], [130, 1.5708], [190, 1.6708], [202, 1.4708],
+      [214, 1.6508], [228, 1.5708], [250, 1.62], [270, 1.5708], [300, 1.5708]],
+    nodx: [[0, 12], [10, 15], [26, 12], [88, 15], [112, 15], [130, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
+    eyes: [[0, 'open'], [8, 'wide', 0.5], [20, 'wide', 0.6], [44, 'wide', 0.6], [52, 'focus'], [80, 'focus'], [88, 'wide', 0.75], [130, 'wide', 0.75],
+      [148, 'happy'], [200, 'happy'], [210, 'open'], ...blinkAt(224), [232, 'happy'], [266, 'happy'], [280, 'open'], [300, 'open']],
+    dart: [[0, 0], [16, 0], [20, 5, 4], [70, 5, 4], [84, 1, -5], [130, 1, -5], [140, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [40, 'palm'], [116, 'open'], [228, 'thumb'], [284, 'open']], L: [[0, 'open'], [80, 'palm'], [116, 'open']] },
+    star: true,
+  },
+  // a_03: the star rises above his head: he looks UP at once (chin up, eyes up, pupils up) and points at it, throws both arms
+  // up, hops with arms up, stands proud for a beat, scans, then points at you with a nod
+  rank: {
+    R: [[0, 'rest'], [12, 'perk'], [34, 'pointup', '!'], [52, 'pointup'], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'],
+      [214, 'ready'], [234, 'point', '!'], [252, 'pointO'], [266, 'point'], [288, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [12, 'perk'], [34, [2.4, 0.3]], [52, [2.4, 0.3]], [64, 'vup'], [76, 'vup'], [120, 'flex', '!'], [140, 'flexO'], [156, 'flex'], [172, 'flexO'], [188, 'flex'], [222, 'flex'], [264, 'flex'],
+      [290, 'rest', '!'], [300, 'rest']],
+    jumpArms: true,
+    sway: { x: [[0, 0], [140, 0], [158, 60], [236, 60], [256, 0], [300, 0]],
+      rot: [[0, 0], [140, 0], [156, 0.05], [236, 0.05], [256, 0], [300, 0]],
+      spine: [[0, 0], [10, 0.04], [24, 0.078], [50, 0], [140, 0], [152, 0.12], [172, -0.04], [188, 0.12], [204, -0.04], [220, 0.06], [236, 0.02],
+        [256, 0], [270, 0.02], [284, -0.012], [300, 0]] },
+    head: [[0, 1.5708], [30, 1.5708], [50, 1.5208], [100, 1.5208], [140, 1.5708], [156, 1.4108], [236, 1.4108], [254, 1.5708], [272, 1.54],
+      [300, 1.5708]],
+    nodx: [[0, 12], [10, 17], [60, 17], [100, 14], [116, 12], ...nod([236, 262]), [294, 12.4], [300, 12]],
+    eyesY: [[0, -28.6], [10, -35], [60, -35], [100, -32.6], [116, -28.6], [300, -28.6]],
+    eyes: [[0, 'open'], [8, 'wide', 0.6], [60, 'wide', 0.6], [70, 'happy'], [110, 'happy'], [120, 'focus', 0, 0.15], [146, 'focus', 0, 0.15],
+      [214, 'open'], [218, 'open', 0.5], ...blinkAt(242).map(b => [b[0], b[1], b[1] === 'open' ? 0.5 : 0]), [252, 'happy'], [286, 'happy'], [298, 'open']],
+    dart: [[0, 0], [4, 0], [8, 0, -6], [60, 0, -6], [100, 0, 0], [208, 0], [214, 4, 2], [262, 4, 2], [272, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [24, 'point'], [60, 'open'], [226, 'point'], [284, 'open']], L: [[0, 'open']] },
+  },
+  // a_04: the star appears top-right; noticed at once, he reaches for it, it flies into him and he opens his arms to take it,
+  // bows (head down, eyes squeezed happy), rises into an open-armed thank-you (palms out, well clear of his body), nods to
+  // you, and settles
+  badge: {
+    R: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [0.45, -0.05], '!'], [92, [0.45, -0.05]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
+      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [2.3, 0.25]], [92, [2.3, 0.25]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
+      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
+    sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [92, 28], [122, 0], [300, 0]],
+      rot: [[0, 0], [26, 0], [48, 0.04], [92, 0.04], [114, 0], [190, 0], [204, 0.025], [218, -0.025], [230, 0], [300, 0]],
+      spine: [[0, 0], [10, -0.05], [22, -0.091], [46, 0.25], [92, 0.25], [114, -0.04], [140, 0], [190, 0], [204, 0.06], [218, -0.06], [232, 0],
+        [250, 0.03], [266, 0], [282, 0.012], [292, -0.01], [300, 0]] },
+    head: [[0, 1.5708], [22, 1.5108], [42, 1.8458], [92, 1.8458], [114, 1.5008], [140, 1.5708], [170, 1.5708], [190, 1.60], [210, 1.54],
+      [236, 1.5708], [252, 1.62], [268, 1.5708], [300, 1.5708]],
+    nodx: [[0, 12], [12, 15], [26, 12], [120, 12], [138, 3], [162, 3], [180, 13], [192, 12], ...nod([226, 252]), [284, 12], [292, 12.6], [300, 12]],
+    eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [60, 'wide', 0.6], [72, 'open'], [100, 'wide', 0.7], [112, 'happy'], [132, 'happy'],
+      [140, 'squeeze'], [166, 'squeeze'], [180, 'happy'], [226, 'happy'], ...blinkAt(244), [252, 'happy'], [280, 'happy'], [294, 'open']],
+    dart: [[0, 0], [20, 0], [24, 5, -3], [66, 5, -3], [76, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']],
+      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']] },
+  },
+  // a_05: fists up in a guard well clear of the helmet, jabs straight out to each side (no arm across the chest), eyes on the
+  // target, a two-beat dance step (hips sway, arms swap up/down), then a fist-bump to you, a nod, and settles
+  workout: {
+    R: [[0, 'rest'], [10, 'perk'], [34, 'guard', '!'], [46, 'guard2'], [58, 'guard'], [70, 'guard2'], [84, 'jab', '!'], [96, 'guard'], [106, 'jab', '!'],
+      [118, 'guard'], [132, 'guard2'], [176, 'guard'], [186, 'fistup'], [200, [2.3, 0.2]], [214, 'fistup'], [228, [2.3, 0.2]], [236, 'ready'],
+      [248, 'bump', '!'], [262, 'bumpO'], [270, 'bump'], [284, 'rest', '!'], [300, 'rest']],
+    L: [[0, 'rest'], [10, 'perk'], [34, 'guard', '!'], [46, 'guard2'], [58, 'guard'], [70, 'guard2'], [84, 'guard'], [106, 'guard'], [118, 'guard2'],
+      [140, 'jab', '!'], [152, 'guard'], [162, 'jab', '!'], [176, 'guard'], [186, [2.3, 0.2]], [200, 'fistup'], [214, [2.3, 0.2]], [228, 'fistup'],
+      [240, 'ready'], [256, 'rest', '!'], [300, 'rest']],
+    sway: { x: [[0, 0], [74, 0], [92, 30], [128, 30], [146, -28], [176, -28], [186, 18], [200, -18], [214, 18], [228, -18], [240, 0], [300, 0]],
+      rot: [[0, 0], [74, 0], [90, 0.03], [128, 0.03], [146, -0.03], [176, -0.03], [186, 0.03], [200, -0.03], [214, 0.03], [228, -0.03], [240, 0], [300, 0]],
+      spine: [[0, 0], [18, 0.065], [30, -0.052], [44, 0.078], [58, -0.052], [70, 0.039], [84, 0.182], [96, 0.026], [106, 0.182], [118, 0.026],
+        [140, -0.182], [152, -0.026], [162, -0.182], [174, -0.026], [186, 0.14], [200, -0.14], [214, 0.14], [228, -0.14], [240, 0], [252, -0.05],
+        [266, 0.02], [280, 0], [290, 0.012], [300, 0]] },
+    head: [[0, 1.5708], [18, 1.6808], [28, 1.5108], [40, 1.6208], [70, 1.5708], [84, 1.4458], [96, 1.5458], [106, 1.4458], [118, 1.5458], [140, 1.6958],
+      [152, 1.5958], [162, 1.6958], [174, 1.5958], [186, 1.66], [200, 1.48], [214, 1.66], [228, 1.48], [240, 1.5708], [256, 1.61], [272, 1.5708], [300, 1.5708]],
+    nodx: [[0, 12], [10, 14], [30, 12], [186, 12], [192, 9], [200, 12], [206, 9], [214, 12], [220, 9], [228, 12], ...nod([252]), [282, 12],
+      [290, 12.6], [300, 12]],
+    eyes: [[0, 'open'], [10, 'focus', 0, 0.35], [30, 'focus', 0, 0.35], [42, 'focus', 0, 0.26], [90, 'focus', 0, 0.26], ...blinkAt(100).map(b => [b[0], b[1] === 'open' ? 'focus' : 'blink', 0, b[1] === 'open' ? 0.26 : 0]),
+      [130, 'focus', 0, 0.26], [176, 'focus', 0, 0.26], [186, 'happy'], [238, 'happy'], [244, 'wide', 0.6], [262, 'wide', 0.6], [272, 'happy'],
+      [286, 'happy'], [298, 'open']],
+    dart: [[0, 0], [118, 0], [122, 5, 0], [170, 5, 0], [180, 0], [300, 0]],
+    hands: { R: [[0, 'open'], [8, 'fist'], [182, 'open'], [242, 'fist'], [282, 'open']], L: [[0, 'open'], [8, 'fist'], [182, 'open']] },
+  },
+};
+
+for (const r of BASE) {
+  const file = `${__dirname}/${r}.k`, a = A[r];
+  let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
+  if (L.includes('#act3')) { console.log(r, 'already re-acted (#act3): restore the .k first'); continue; }
+  const drop = [/^(R|L) 8:(1[01]|2[01]) rotation /, /^#arm /, /^#ovl-(src|out) /, /^1:2 (x|rotation) /, /^8:[23] rotation /, /^#drag0 8:6 /,
+    /^E (lidt|lidb|pup|lidtr) /, /^7:[56]6 [xy] /, /^8:5 x /, /^16:([1-5]|1[0-5]|30) opacity /, /^1:4[45] opacity /, /^#amp /];
+  if (a.eyesY) drop.push(/^(1:910|7:71) y /);
+  L = L.filter(l => !drop.some(d => d.test(l)));
+  const [r10, r11] = armR(a.R), [l20, l21] = armL(a.L), pre = a.jumpArms ? '#arm ' : '';
+  L.push(`${pre}R 8:10 rotation ${r10}`, `${pre}R 8:11 rotation ${r11}`, `${pre}L 8:20 rotation ${l20}`, `${pre}L 8:21 rotation ${l21}`);
+  L.push(line('1:2', 'x', a.sway.x), line('1:2', 'rotation', a.sway.rot), line('8:2', 'rotation', a.sway.spine),
+    line('8:3', 'rotation', a.sway.spine.map(([f, v]) => [f, v * 0.8])), '#drag0 ' + line('8:6', 'rotation', a.head), line('8:5', 'x', a.nodx));
+  L.push(...eyes(a.eyes), ...darts(a.dart), ...hands('R', a.hands.R), ...hands('L', a.hands.L));
+  if (a.eyesY) L.push(line('1:910', 'y', a.eyesY), line('7:71', 'y', a.eyesY));
+  L.push('#act3');
+  fs.writeFileSync(file, L.join('\n') + '\n'); console.log(r, 're-acted');
+}

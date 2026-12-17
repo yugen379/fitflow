@@ -34,13 +34,14 @@ const back = Math.min(236, lb + 26);
 // [shoulder, elbow]: 2.65 hanging, ~1.0 horizontal, 0.6 up; elbow < 0 lifts the forearm, > 0 folds it in
 const POSES = {
   default: { fb: [3.0, 0.45], ft: [0.95, 0.3], ap: [0.62, 0.15], fl: [1.0, 0.35], lb: [1.3, 0.55] },
-  // one fist punched to the sky, the other arm out for balance
-  streak: { R: { fb: [3.0, 0.5], ft: [0.9, -0.3], ap: [0.5, -0.15], fl: [0.7, -0.5], lb: [0.95, -1.1] },
-            L: { fb: [3.0, 0.5], ft: [1.5, 0.2], ap: [1.15, 0.35], fl: [1.2, 0.3], lb: [1.45, 0.5] } },
-  // touchdown: both forearms up
-  chest:  { fb: [2.95, 0.6], ft: [1.1, -0.5], ap: [0.75, -1.2], fl: [0.95, -0.9], lb: [1.2, -0.5] },
-  // a small proud hop: hands stay on the hips
-  rank:   { fb: [2.55, 1.2], ft: [2.45, 1.3], ap: [2.4, 1.35], fl: [2.45, 1.3], lb: [2.55, 1.2] },
+  // job 3 (judge G r1: "jump arms asymmetric", "arms should swing back in the crouch, trail, then drop on landing"): the hero
+  // leap, both arms the same: swung straight back and close in the dip, flung up on take-off, fists at the apex, still up
+  // (trailing) as he falls, dropped out to the sides as the knees absorb
+  streak: { fb: [2.85, 0.1], ft: [0.6, -0.1], ap: [0.6, -0.95], fl: [0.55, -0.3], lb: [1.75, 0.25] },
+  // the catch: arms swing back, reach up open-handed, take the star at the top, bring it down to the sides
+  chest:  { fb: [2.85, 0.1], ft: [0.7, -0.2], ap: [0.75, -0.55], fl: [0.9, -0.5], lb: [1.6, 0.1] },
+  // a proud hop with both arms up (no more hands-on-hips for the whole clip)
+  rank:   { fb: [2.8, 0.15], ft: [0.6, -0.2], ap: [0.5, -0.3], fl: [0.6, -0.25], lb: [1.5, 0.15] },
 };
 const PS = POSES[r.replace(/2$/, '')] || POSES.default;   // a variant (streak2 ...) jumps like its base
 const poseOf = side => PS[side] || PS.R || PS;

@@ -4,10 +4,12 @@
 //  - the visor clip 7:71 loses its scale keys (back to rest), keeps x/y so it still follows the eyes
 //  - no one-eye lines (the winks): both eyes always match; the E shorthand keys both lenses from ONE line
 // SWELL (owner, 2026-12-17: "eye lenses visibly bigger and brighter during reactions ... but it must fit in the eye socket"):
-//  - both lenses (7:50 / 7:60, through the one `E eye` line) rise from rest 1.06 to PEAK once, hold through the reaction's
-//    longest face-visible stretch, and come back to 1.06; same easing, same frames, same values for both eyes
+//  - both eyes rise from rest 1.06 to PEAK once, hold through the reaction's longest face-visible stretch, and come back to
+//    1.06; same easing, same frames, same values for both eyes. The lenses (7:50 / 7:60, one `E eye` line) stay at 1.06; the
+//    swell is the eye SLOTS' scale (19:4-19:7, see below), so it also shows while the app's mood keys the lenses
 //  - PEAK is not a guess: acting/socketfit.cjs measures the lens outline (Rim included) against the socket opening (VisorClip
-//    7:71) from scene.rml, and PEAK is the largest scale that keeps MARGIN units of clearance (rounded down)
+//    7:71) from scene.rml, and PEAK is the largest scale that keeps MARGIN units of clearance (rounded down) AND fits on top of
+//    every mood's eye shape at every blink value of the Ambient loop
 //  - brighter: the lens light thrown on the socket rim (GlowRing 19:1 / 19:2, screen blend) and on the face (FaceSpill 19:3)
 //    lifts with the same curve; the lens colours are the Lens layer's (lens 0/1 tier switch), so they are left alone
 //  - the window starts after frame 16 (the 250 ms idle->reaction blend) and avoids the head-turn spans where 1:910 fades out
@@ -17,10 +19,30 @@ const r = process.argv[2], file = `${__dirname}/${r}.k`;
 const dur = r === 'poke' ? 54 : 300;
 const REST = 1.06, MARGIN = 0.1, RISE = r === 'poke' ? 8 : 12, FALL = r === 'poke' ? 12 : 18;
 const GLOW = [0.4, 0.75], SPILL = [0.16, 0.3];   // rest -> peak opacity
-let PEAK = REST; while (Math.min(fit(PEAK + 0.001, 1, 'L').clearance, fit(PEAK + 0.001, 1, 'R').clearance) >= MARGIN) PEAK = +(PEAK + 0.001).toFixed(3);
+// PEAK must also fit (clearance >= 0) on top of every mood's eye shape (the app may pass mood != 0 during a reaction; mood-wink, a
+// one-eye mood the app never uses, is left out) and at every blink value the Ambient loop reaches (Eyes 1:11 scaleY)
+const T = require('./timeline.cjs')(`${__dirname}/../scene.rml`);
+const ab = T.track('ambient-blink-breath', '1:11', 'scaleY');
+const B = ab ? [...new Set([...Array(T.dur('ambient-blink-breath') + 1).keys()].map(f => +(Math.round(ab(f) / 0.005) * 0.005).toFixed(3)))] : [1];
+const SHAPES = [[REST, REST], ...T.anims().filter(n => n.startsWith('mood-') && n !== 'mood-wink').map(n => [T.track(n, '7:50', 'scaleX'), T.track(n, '7:50', 'scaleY')])
+  .filter(([x]) => x).flatMap(([x, y]) => [0, 5, 10, 15].map(f => [x(f), (y || x)(f)]))]
+  .filter((s, i, all) => all.findIndex(t => t[0].toFixed(4) === s[0].toFixed(4) && t[1].toFixed(4) === s[1].toFixed(4)) === i);
+const fits = p => Math.min(fit(p, 1, 'L').clearance, fit(p, 1, 'R').clearance) >= MARGIN &&
+  SHAPES.every(([x, y]) => B.every(b => ['L', 'R'].every(sd => fit(+(x * p / REST).toFixed(4), b, sd, +(y * p / REST).toFixed(4)).clearance >= 0)));
+// the answer depends only on the scene outside the react-* timelines (lens, sockets, moods, blink), the same for every reaction of
+// a build, so it is cached in tmp/ under a hash of that text (each fit costs ~20 ms)
+const sceneText = fs.readFileSync(`${__dirname}/../scene.rml`, 'utf8').replace(/<LinearAnimation [^>]*name="react-[\s\S]*?<\/LinearAnimation>/g, '');
+const key = require('crypto').createHash('md5').update(sceneText + MARGIN + REST + fs.readFileSync(__filename) + fs.readFileSync(`${__dirname}/socketfit.cjs`)).digest('hex'), cf = `${__dirname}/../tmp/eyefix-peak.json`;
+let PEAK = null; try { const c = JSON.parse(fs.readFileSync(cf, 'utf8')); if (c.key === key) PEAK = c.peak; } catch (e) { }
+if (PEAK === null) {
+  let lo = REST, hi = 1.2;   // 0.001 grid, binary search (fits is monotone in p over this range)
+  while (+(hi - lo).toFixed(3) > 0.001) { const m = +((lo + hi) / 2).toFixed(3); if (m === lo || m === hi) break; fits(m) ? lo = m : hi = m; }
+  PEAK = fits(hi) ? hi : lo;
+  fs.mkdirSync(`${__dirname}/../tmp`, { recursive: true }); fs.writeFileSync(cf, JSON.stringify({ key, peak: PEAK }));
+}
 if (process.env.PEAK) PEAK = +process.env.PEAK;   // controls only (proof): never set in a build
 let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
-L = L.filter(l => !/^(1:910 scale[XY]|7:71 scale[XY]|7:[56]\d scale[XY]|19:[123] opacity|E eye) /.test(l));
+L = L.filter(l => !/^(1:910 scale[XY]|7:71 scale[XY]|7:[56]\d scale[XY]|19:[123] opacity|19:[4-7] scale[XY]|E eye) /.test(l));
 // the face-visible stretches (1:910 opacity 1) inside [18, end of the acting]
 const op = L.find(l => l.startsWith('1:910 opacity '));
 const vis = f => { if (!op) return true; const k = op.split(' ').slice(2).map(t => t.split(':').map(Number)); let v = k[0][1];
@@ -30,7 +52,14 @@ let best = [lo, lo], s = null;
 for (let f = lo; f <= hi + 1; f++) { const ok = f <= hi && vis(f); if (ok && s === null) s = f; if (!ok && s !== null) { if (f - 1 - s > best[1] - best[0]) best = [s, f - 1]; s = null; } }
 const [a, b] = [best[0], best[1] - 2];
 const curve = (rest, peak) => `0:${rest} ${a}:${rest} ${a + RISE}:${peak} ${b - FALL}:${peak} ${b}:${rest} ${dur}:${rest}`;
-L.push(`E eye ${curve(REST, PEAK)}`);
+// the swell rides on the eye SLOTS (19:4 EyeLSlot, 19:5 EyeRSlot mirrored, 19:6/19:7 the glow-ring slots), a multiplier K on top of
+// the lens scale: the lens itself stays at REST here, so when the app passes a mood (the Eyes layer keys the lens) the swell still
+// shows, on top of the mood's eye shape (lead 2026-12-17). Same product as before with mood 0: REST * K = PEAK.
+const K = PEAK / REST, sv = v => +(0.45 * v).toFixed(4);
+L.push(`E eye 0:${REST} ${dur}:${REST}`);
+for (const [id, sgn] of [['19:4', 1], ['19:5', -1], ['19:6', 1], ['19:7', -1]]) {
+  L.push(`${id} scaleX ${curve(sgn * sv(1), sgn * sv(K))}`, `${id} scaleY ${curve(sv(1), sv(K))}`);
+}
 L.push(`19:1 opacity ${curve(...GLOW)}`, `19:2 opacity ${curve(...GLOW)}`, `19:3 opacity ${curve(...SPILL)}`);
 L.push(`1:910 scaleX 0:1.1 ${dur}:1.1`, `1:910 scaleY 0:1.1 ${dur}:1.1`);
 const body = L.filter(l => !l.startsWith('#')), notes = L.filter(l => l.startsWith('#'));

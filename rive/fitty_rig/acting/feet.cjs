@@ -22,7 +22,7 @@ const lines = all.filter(l => !DROP.test(l) && !l.startsWith('#base ') && !(proc
 // D (owner 2026-12-16): the bend must show BEFORE the jump, not in the air: deeper dip, legs nearly straight in the air
 const SEQ = (process.env.MODE || '') === 'seq';
 const CROUCH = SEQ ? 3.8 : 2.6;      // crouches go this much deeper than the hand-written keys
-const TUCK = SEQ ? { R: 0.12, L: 0.12 } : { R: 0.5, L: 0.5 };   // feet rise by this share of the jump height
+const TUCK = SEQ ? (r === 'streak' ? { R: 0.42, L: 0.42 } : { R: 0.12, L: 0.12 }) : { R: 0.5, L: 0.5 };   // job 3 (judge G r1): the streak leap tucks its knees at the apex   // feet rise by this share of the jump height
 let keys = base.split(' ').slice(3).map(t => { const [f, v] = t.split(':'); const s = /[!^v]$/.test(v) ? v.slice(-1) : ''; const y = parseFloat(v); return { f: +f, y: y > 0 ? y * CROUCH : y, s }; });
 // VERSION D jumps like a person (owner 2026-12-16: "like when they squat and jump"): no held squat before a
 // take-off. Each jump starts from standing, dips in DIP frames and springs straight up out of the bottom.
@@ -128,7 +128,7 @@ const TURN = (() => {
 if (MODE === 'turn') {
   const at = fn => { const k = []; for (let f = 0; f <= 240; f += 2) k.push(`${f}:${fx(fn(f), 4)}`); return k.join(' '); };
   out.push(`1:3 scaleX ${at(f => 1 - TURN.NARROW * TURN.t[f])}`);
-  out.push(`1:11 y ${at(f => -TURN.EYE * TURN.t[f])}`);
+  out.push(`1:11 y ${at(f => -9.5 - TURN.EYE * TURN.t[f])}`);   // -9.5: Eyes 1:11 rest y (its pivot sits on the lens line since 2026-12-17)
 }
 for (const side of ['R', 'L']) {
   const m = side === 'R' ? 1 : -1;
