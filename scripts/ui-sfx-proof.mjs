@@ -12,7 +12,10 @@
 //   a fast double tap                                -> one
 //   a touch scroll that starts on a button           -> none
 //   page load (code calling .click())                -> none
-//   every sound is under 120 ms and quieter than the quietest celebration cue
+//   once the files have loaded, every sound is a recorded take (a buffer, not the synth),
+//   and no take plays twice in a row (50 taps)
+//   every take and synth: taps/tabs <= 80 ms, switches <= 120 ms, confirmations <= 250 ms,
+//   a fast attack, and quieter than the quietest celebration cue
 //
 // Run: npm run proof:uisfx   (boots the emulators and the dev server itself)
 
@@ -100,7 +103,7 @@ const initScript = ({ flags, uid }) => {
   for (const N of [OscillatorNode, AudioBufferSourceNode]) {
     const oStart = N.prototype.start, oStop = N.prototype.stop;
     N.prototype.start = function start(when = 0, ...rest) {
-      this.__rec = { ctx: this.context, t: performance.now(), startWhen: when || this.context.currentTime, stopWhen: null };
+      this.__rec = { ctx: this.context, t: performance.now(), startWhen: when || this.context.currentTime, stopWhen: null, node: N.name };
       window.__starts.push(this.__rec);
       return oStart.call(this, when, ...rest);
     };
@@ -178,18 +181,18 @@ console.log(`\n${C.b}Buttons${C.x}`);
 const WATER_CARD = 'button:has-text("Tap to add")';
 const btn = await tap(page, WATER_CARD);
 check('tapping a primary button (the Hydration card) plays exactly one UI sound, a tap', one(btn, 'tap'), fmt(btn));
-check('it is a real Web Audio sound under 120 ms', btn.nodes === 1 && btn.maxSpan <= 0.12, `span ${(btn.maxSpan * 1000).toFixed(0)} ms`);
+check('it is a real Web Audio sound of at most 80 ms', btn.nodes === 1 && btn.maxSpan <= 0.08, `span ${(btn.maxSpan * 1000).toFixed(0)} ms`);
 
 // ── 3. Water log ─────────────────────────────────────────────────────────────
 const waterBefore = await db.collection('water_logs').where('userId', '==', UID).get().then((s) => s.size);
-const water = await tap(page, '[data-sfx="log"]', 1500);
+const water = await tap(page, '[data-sfx="water"]', 1500);
 const waterAfter = await db.collection('water_logs').where('userId', '==', UID).get().then((s) => s.size);
 check('the water preset really logged water', waterAfter === waterBefore + 1, `${waterBefore} -> ${waterAfter} logs`);
-check('logging water plays exactly one UI sound, the log sound', one(water, 'log'), fmt(water));
+check('logging water plays exactly one UI sound, the water drop', one(water, 'water'), fmt(water));
 await setFlags(page, { ignoreSfxAttr: true });
-const waterCtl = await tap(page, '[data-sfx="log"]', 1500);
+const waterCtl = await tap(page, '[data-sfx="water"]', 1500);
 await resetFlags(page);
-control('with the button\'s data-sfx ignored it plays a plain tap', one(waterCtl, 'log'), fmt(waterCtl));
+control('with the button\'s data-sfx ignored it plays a plain tap', one(waterCtl, 'water'), fmt(waterCtl));
 const cancel = await tap(page, 'button.btn-ghost:has-text("Cancel")');
 check('the sheet\'s Cancel (btn-ghost) plays exactly one tap', one(cancel, 'tap'), fmt(cancel));
 
@@ -205,10 +208,10 @@ control('with the listener off (before this change) a tab is silent', one(navOff
 await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForTimeout(2500);
 await setFlags(page, { off: true });
 const btnOff = await tap(page, WATER_CARD);
-const waterOff = await tap(page, '[data-sfx="log"]', 1500);
+const waterOff = await tap(page, '[data-sfx="water"]', 1500);
 await resetFlags(page);
 control('with the listener off the primary button is silent', one(btnOff, 'tap'), fmt(btnOff));
-control('with the listener off the water log is silent', one(waterOff, 'log'), fmt(waterOff));
+control('with the listener off the water log is silent', one(waterOff, 'water'), fmt(waterOff));
 await visible(page, 'button.btn-ghost:has-text("Cancel")').click().catch(() => {});
 
 // ── 5. Double tap ────────────────────────────────────────────────────────────
@@ -323,9 +326,59 @@ for (let i = 0; i < 14 && (await stepOf()) !== 'closed'; i++) {
   await page.waitForTimeout(700);
 }
 
-// ── 9. Length and loudness (rendered offline, so the numbers are the real waveforms) ──
+// ── 9. Recorded takes: the file plays once loaded, and never the same take twice in a row ──
+console.log(`\n${C.b}Recorded takes and variety${C.x}`);
+const KINDS = ['tap', 'nav', 'toggle', 'success', 'log', 'water', 'error'];
+const LIMIT_MS = { tap: 80, nav: 80, toggle: 120, success: 250, log: 250, water: 250, error: 250 };
+/** Plays `kind` n times through the app's own player, 80 ms apart (past the 60 ms gap): the takes and node types. */
+const playMany = (kind, n) => page.evaluate(async ([kind, n]) => {
+  const h = window.__uiSfx; const at = h.log.length; const s0 = window.__starts.length;
+  for (let i = 0; i < n; i++) { h.play(kind, 'proof'); await new Promise((r) => setTimeout(r, 80)); }
+  await new Promise((r) => setTimeout(r, 300));
+  return {
+    takes: h.log.slice(at).map((e) => e.take),
+    nodes: window.__starts.slice(s0).filter((s) => s.ctx === h.ctx).map((s) => s.node),
+  };
+}, [kind, n]);
+// the files load once the audio engine exists (after the first sound); wait until every take has
+const allLoaded = await page.waitForFunction(async (kinds) => {
+  const m = await import('/src/lib/uiSfx.ts');
+  const h = window.__uiSfx; const n = h.log.length;
+  for (const k of kinds) { h.play(k, 'warm-up'); await new Promise((r) => setTimeout(r, 80)); }
+  return h.log.slice(n).every((e) => e.take !== 'synth') && kinds.every((k) => m.uiTakes(k).length >= 2);
+}, KINDS, { timeout: 20000, polling: 1500 }).then(() => true).catch(() => false);
+check('every sound\'s recorded takes load (2-3 per sound)', allLoaded);
+const repeats = (t) => t.filter((x, i) => i > 0 && x === t[i - 1]).length;
+const fileOk = (r) => r.takes.length > 0 && r.takes.every((t) => t !== 'synth') && r.nodes.length === r.takes.length && r.nodes.every((n) => n === 'AudioBufferSourceNode');
+for (const kind of KINDS) {
+  const r = await playMany(kind, kind === 'tap' ? 50 : 12);
+  const used = [...new Set(r.takes)];
+  check(`${kind}: ${r.takes.length} plays are all recorded takes on a buffer source, never the synth`, fileOk(r),
+    `takes [${r.takes.slice(0, 12).join(' ')}${r.takes.length > 12 ? ' …' : ''}], nodes [${[...new Set(r.nodes)].join(', ')}]`);
+  check(`${kind}: ${used.length} takes used and never the same one twice in a row`, used.length >= 2 && repeats(r.takes) === 0,
+    `${used.join(', ')}; ${repeats(r.takes)} repeat(s)`);
+}
+// a real click after loading plays a take too
+const realTap = await tap(page, '#bottom-nav a[href="/track"]');
+const realTake = await page.evaluate(() => window.__uiSfx.log.at(-1)?.take);
+check('a real tap on a tab plays a recorded take', one(realTap, 'nav') && realTake !== 'synth', `${fmt(realTap)}; take ${realTake}`);
+await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForTimeout(2500);
+await page.keyboard.press('Shift');
+await page.waitForFunction(() => { const h = window.__uiSfx; const n = h.log.length; h.play('tap', 'warm-up'); return h.log.slice(n)[0]?.take !== 'synth'; }, null, { timeout: 20000, polling: 1500 }).catch(() => {});
+await page.waitForTimeout(100);
+await setFlags(page, { synthOnly: true });
+const synthCtl = await playMany('tap', 6);
+await resetFlags(page);
+control('a player that never uses the files (the synth only) plays no recorded take', fileOk(synthCtl), `takes [${synthCtl.takes.join(' ')}], nodes [${[...new Set(synthCtl.nodes)].join(', ')}]`);
+await setFlags(page, { noVariety: true });
+const sameCtl = await playMany('tap', 50);
+await resetFlags(page);
+control('a player that always picks the same take repeats it', [...new Set(sameCtl.takes)].length >= 2 && repeats(sameCtl.takes) === 0,
+  `${[...new Set(sameCtl.takes)].join(', ')}; ${repeats(sameCtl.takes)} repeat(s)`);
+
+// ── 10. Length and loudness (rendered offline, so the numbers are the real waveforms) ──
 console.log(`\n${C.b}Sound files and levels${C.x}`);
-const levels = await page.evaluate(async () => {
+const levels = await page.evaluate(async (KINDS) => {
   const m = await import('/src/lib/uiSfx.ts');
   const rate = 44100;
   const measure = async (draw) => {
@@ -334,38 +387,52 @@ const levels = await page.evaluate(async () => {
     const data = (await oc.startRendering()).getChannelData(0);
     let peak = 0, first = -1, last = -1;
     for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > peak) peak = a; if (a > 0.001) { if (first < 0) first = i; last = i; } }
-    return { peak, ms: first < 0 ? 0 : ((last - first) / rate) * 1000 };
+    // attack: from the first sound to the first sample at half the peak
+    let half = first; while (half >= 0 && half < data.length && Math.abs(data[half]) < peak / 2) half++;
+    return { peak, ms: first < 0 ? 0 : ((last - first) / rate) * 1000, onsetMs: first < 0 ? NaN : (first / rate - 0.01) * 1000, attackMs: first < 0 ? NaN : ((half - first) / rate) * 1000 };
   };
-  const file = async (oc, name) => oc.decodeAudioData(await (await fetch(`/sounds/${name}.mp3`)).arrayBuffer());
+  const file = async (oc, path) => oc.decodeAudioData(await (await fetch(`/sounds/${path}.mp3`)).arrayBuffer());
   const out = {};
-  for (const kind of ['tap', 'nav', 'toggle', 'success', 'log', 'error']) {
-    out[`${kind} (synth)`] = await measure((oc) => m.scheduleUiSound(oc, kind, 0.01));
-    if (kind === 'tap' || kind === 'nav') out[`${kind} (file)`] = await measure(async (oc) => m.scheduleUiSound(oc, kind, 0.01, await file(oc, 'odometer_tick')));
+  for (const kind of KINDS) {
+    out[`${kind} (synth)`] = { kind, ...(await measure((oc) => m.scheduleUiSound(oc, kind, 0.01))) };
+    for (const take of m.uiTakes(kind)) out[take] = { kind, ...(await measure(async (oc) => m.scheduleUiSound(oc, kind, 0.01, await file(oc, `ui/${take}`)))) };
   }
   // the quietest celebration cue: winSfx sfx.tick(), odometer_tick at gain 0.45
   const ref = await measure(async (oc) => {
     const s = oc.createBufferSource(); s.buffer = await file(oc, 'odometer_tick');
     const g = oc.createGain(); g.gain.value = 0.45; s.connect(g).connect(oc.destination); s.start(0.01); s.stop(0.08);
   });
-  // controls: a celebration cue (card_pop as winSfx plays it, up to 0.45 s), and the log sound 5x louder
+  // a long file through the UI player is cut to the sound's limit
+  const capped = await measure(async (oc) => m.scheduleUiSound(oc, 'tap', 0.01, await file(oc, 'card_pop')));
+  // controls: a celebration cue (card_pop as winSfx plays it, up to 0.45 s), a slow-attack file,
+  // and the loudest take 5x louder
   const longCue = await measure(async (oc) => {
     const s = oc.createBufferSource(); s.buffer = await file(oc, 'card_pop');
     const g = oc.createGain(); g.gain.value = 0.6; s.connect(g).connect(oc.destination); s.start(0.01, 0.015); s.stop(0.46);
   });
-  const loud = await measure((oc) => {
+  const swell = await measure(async (oc) => {
+    const s = oc.createBufferSource(); s.buffer = await file(oc, 'ui/success_1');
+    const g = oc.createGain(); g.gain.setValueAtTime(0.0001, 0.01); g.gain.linearRampToValueAtTime(0.18, 0.09);
+    s.connect(g).connect(oc.destination); s.start(0.01); s.stop(0.25);
+  });
+  const loud = await measure(async (oc) => {
     const boost = oc.createGain(); boost.gain.value = 5; boost.connect(oc.destination);
     const proxy = { destination: boost, createGain: () => oc.createGain(), createOscillator: () => oc.createOscillator(), createBufferSource: () => oc.createBufferSource() };
-    m.scheduleUiSound(proxy, 'log', 0.01);
+    m.scheduleUiSound(proxy, 'error', 0.01, await file(oc, 'ui/error_2'));
   });
-  return { out, ref, longCue, loud };
-});
-const shortOk = (r) => r.ms > 5 && r.ms <= 120;
+  return { out, ref, capped, longCue, swell, loud };
+}, KINDS);
+const lenOk = (r, limit) => r.ms > 5 && r.ms <= limit;
+const attackOk = (r) => r.onsetMs <= 5 && r.attackMs <= 12;
 for (const [k, r] of Object.entries(levels.out)) {
-  check(`${k}: audible, ${r.ms.toFixed(0)} ms (<= 120) and peak ${r.peak.toFixed(3)} under the quietest celebration cue ${levels.ref.peak.toFixed(3)}`,
-    shortOk(r) && r.peak < levels.ref.peak);
+  const lim = LIMIT_MS[r.kind];
+  check(`${k}: ${r.ms.toFixed(0)} ms (<= ${lim}), onset ${r.onsetMs.toFixed(1)} ms (<= 5), half level after ${r.attackMs.toFixed(1)} ms (<= 12), peak ${r.peak.toFixed(3)} under the quietest celebration cue ${levels.ref.peak.toFixed(3)}`,
+    lenOk(r, lim) && attackOk(r) && r.peak < levels.ref.peak);
 }
-control(`a celebration cue (card_pop) runs ${levels.longCue.ms.toFixed(0)} ms`, shortOk(levels.longCue));
-control(`the log sound at 5x peaks ${levels.loud.peak.toFixed(3)}`, levels.loud.peak < levels.ref.peak);
+check(`a long file played as a tap is cut to ${levels.capped.ms.toFixed(0)} ms (<= 80)`, lenOk(levels.capped, 80));
+control(`a celebration cue (card_pop) runs ${levels.longCue.ms.toFixed(0)} ms, past the 250 ms limit`, lenOk(levels.longCue, 250));
+control(`a take faded in over 80 ms reaches half level after ${levels.swell.attackMs.toFixed(1)} ms`, attackOk(levels.swell));
+control(`the loudest take (error_2) at 5x peaks ${levels.loud.peak.toFixed(3)}`, levels.loud.peak < levels.ref.peak);
 
 console.log(`\n${C.b}Confirmations and errors${C.x}`);
 await page.goto(BASE + '/settings', { waitUntil: 'load' }); await page.waitForTimeout(2500);
@@ -386,7 +453,7 @@ check('an error plays the error sound (two errors 0 ms apart: the second waits o
 const toastSrc = readFileSync(new URL('../src/hooks/useToast.tsx', import.meta.url), 'utf8');
 check('useToast plays it for every error toast', /variant === 'error'\) uiSound\('error'/.test(toastSrc));
 
-// ── 10. Scroll and page load controls (need the listener built differently) ──
+// ── 11. Scroll and page load controls (need the listener built differently) ──
 console.log(`\n${C.b}Scrolling${C.x}`);
 const touchScroll = async (p) => {
   await p.goto(BASE + '/', { waitUntil: 'load' }); await p.waitForTimeout(3000);
