@@ -1,0 +1,667 @@
+#!/usr/bin/env node
+// Voice wiring proof (owner /goal item 5, 2026-12-17: "Duo's reactions have voice and sound effects timed to
+// the motion. Fitty's are silent."). Fitty's recorded lines (src/components/fitty/voice) must play at the real
+// moments of the app, each just after the hit of the reaction it goes with.
+//
+// The real hosts run in headless Chrome through Vite with stand-in services (as proof:sfxsync): Home's video
+// Fitty (FittyHomeCard), the victory watcher and stage, the meal host (LogChestHost), the Grand Finale, the
+// level-up card and the re-entry screen. The recorded clips are the real files in public/sounds/voice
+// (streak, workout, meal today); the other moments have none yet. In the page every media play() and pause is
+// logged, every audible media element is sampled every 5 ms, every sayMoment call is logged (a log line the
+// proof injects into voicePlayer.ts; the player is otherwise the real one), and each reaction's own reference
+// frame is stamped when the DOM shows it (the victory / finale step, the Home clip, the re-entry and level cards).
+// The expected delays are the app's own constants, imported from the source.
+//
+// Checks, one day played with the sound on:
+//   - each moment with clips (meal on Home, workout, meal and steps summaries, both streak screens): a line of the
+//     RIGHT moment folder is played, at its constant +-150 ms after its reference frame;
+//   - each moment without clips (tap, steps, chest, finale, comeback, levelup): the call is made, at its constant,
+//     and nothing plays (no line, no old fallback clip), with no page error;
+//   - meal: once per log action and at most once per 20 s; tap: one line in three taps, at most one per 8 s;
+//   - never two voices audible at once, the whole day;
+//   - the same day muted: not one voice play.
+//   - a stand-in comeback clip: the line plays on its beat, pauses the re-entry hum, and the hum carries on after.
+// CONTROLS (each must FAIL): the meal wiring taken out of FittyHomeCard -> the meal check fails; the player's
+// three mute guards taken out -> the muted run plays (Home's meal line: the card leaves the mute to the player).
+//
+//   node scripts/voice-wire-proof.mjs     (npm run proof:voicewire)   VW_DEBUG=1 for the logs
+
+import { createServer as createViteServer } from 'vite';
+import { chromium } from 'playwright';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
+let pass = 0, fail = 0;
+const fails = [];
+const check = (name, cond, detail = '') => {
+  if (cond) pass += 1; else { fail += 1; fails.push(name); }
+  console.log(`  ${cond ? `${C.g}PASS${C.x}` : `${C.r}FAIL${C.x}`} ${name}${detail ? ` ${C.d}(${detail})${C.x}` : ''}`);
+};
+const section = (s) => console.log(`\n${C.b}${s}${C.x}`);
+const dbg = (...a) => { if (process.env.VW_DEBUG) console.log(C.d, ...a, C.x); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TOL_MS = 150;
+const CLIP = readFileSync('public/sounds/voice/meal/meal-quick-log.mp3');
+
+// ── the harness: the real hosts with stand-in services ──
+const HARNESS = `
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '/src/index.css';
+import { FittyVictoryWatcher } from '/src/components/fitty/FittyVictoryWatcher.tsx';
+import { LogChestHost } from '/src/components/fitty/LogChestHost.tsx';
+import { GrandFinaleHost } from '/src/components/fitty/celebrate/GrandFinaleHost.tsx';
+import { FittyHomeCard } from '/src/components/fitty/FittyHomeCard.tsx';
+import { LevelUpWatcher, LEVELUP_VOICE_MS } from '/src/components/LevelUpWatcher.tsx';
+import { ReentryScreen, COMEBACK_VOICE_MS } from '/src/components/fitty/ReentryScreen.tsx';
+import { celebrateTask, fittyReact, FITTY_VICTORY_EVENT, isVictoryOpen } from '/src/components/fitty/fittyVictory.ts';
+window.__vo = isVictoryOpen;
+import { XP_AWARDED_EVENT } from '/src/services/xpService.ts';
+import { buildMission } from '/src/services/missionUtils.ts';
+import { setWinStats } from '/src/components/fitty/winStats.ts';
+import { warmSfx } from '/src/components/fitty/winSfx.ts';
+import { SUMMARY_VOICE_MS, STREAK_VOICE_MS } from '/src/components/fitty/WinScreens.tsx';
+import { CAT_STREAK_VOICE_MS } from '/src/components/fitty/celebrate/CategoryStreakScreen.tsx';
+import { CHEST_VOICE_AFTER_LID_SFX_MS } from '/src/components/fitty/FittyVictoryStage.tsx';
+import { FINALE_VOICE_MS } from '/src/components/fitty/celebrate/GrandFinale.tsx';
+import { moveHitMs } from '/src/components/fitty/FittyVideo.tsx';
+import { VOICE_AFTER_HIT_MS, MEAL_GAP_MS, TAP_EVERY, TAP_GAP_MS } from '/src/components/fitty/voice/voiceCues.ts';
+const h = React.createElement;
+const S = window.__rw;
+window.__mission = () => buildMission({ hour: 18, goal: 'fat_loss', weightKg: 72, calorieTarget: 2000,
+  caloriesConsumed: S.meals * 650, mealsLogged: S.meals, workoutsToday: S.workouts, steps: S.steps, stepGoal: 8000, streak: 14 });
+window.__K = { SUMMARY_VOICE_MS, STREAK_VOICE_MS, CAT_STREAK_VOICE_MS, CHEST_VOICE_AFTER_LID_SFX_MS, FINALE_VOICE_MS, LEVELUP_VOICE_MS,
+  COMEBACK_VOICE_MS, VOICE_AFTER_HIT_MS, MEAL_GAP_MS, TAP_EVERY, TAP_GAP_MS, POINT_HIT: moveHitMs('point'), PUNCH_HIT: moveHitMs('punch') };
+const Reentry = () => {
+  const [on, setOn] = useState(false);
+  useEffect(() => { const o = () => setOn(true); window.addEventListener('rw:reentry', o); return () => window.removeEventListener('rw:reentry', o); }, []);
+  return on ? h(ReentryScreen, { streak: 14, daysLeft: 3, onWorkout: () => setOn(false), onMeal: () => setOn(false), onClose: () => setOn(false) }) : null;
+};
+window.__do = {
+  warm: () => warmSfx(),
+  mealLog: (n) => {
+    S.meals = n;
+    // the log screen's own call (once per action), then the server's award (LogChestHost: the nod, and on the 3rd the flow)
+    setWinStats('meal', { kcal: 520, protein: 38 });
+    celebrateTask('meal');
+    window.dispatchEvent(new CustomEvent(XP_AWARDED_EVENT, { detail: { reason: 'meal', awarded: 30, base: 30, multiplier: 1, points: S.points } }));
+  },
+  workout: () => { S.workouts = 1; celebrateTask('workout', { kcal: 310, completion: 100, minutes: 32, xp: Promise.resolve({ awarded: 60 }) }); },
+  steps: () => { S.steps = 8000; celebrateTask('steps', { steps: 8000, km: 6.1, kcal: 320, xp: Promise.resolve({ awarded: 40 }) }); },
+  streak: () => window.dispatchEvent(new CustomEvent(FITTY_VICTORY_EVENT, { detail: 'streak' })),
+  // Home's water log (Home.tsx): his nod with no meal in it
+  water: () => fittyReact(),
+  reentry: () => window.dispatchEvent(new Event('rw:reentry')),
+  level: () => { S.points += 5000; window.dispatchEvent(new Event('rw:auth')); },
+};
+createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+  h('div', { 'data-testid': 'rw-home', style: { padding: 16, background: '#000', minHeight: '100vh' } }, h(FittyHomeCard, { streak: 14 })),
+  h(FittyVictoryWatcher, { uid: 'proof', streak: 14, points: 485 }), h(LogChestHost), h(GrandFinaleHost), h(LevelUpWatcher), h(Reentry)));
+window.__ready = true;
+`;
+const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head>
+<body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:vw-harness"></script></body></html>`;
+const STUBS = {
+  auth: `import { useEffect, useState } from 'react';
+const base = { uid: 'proof', streak: 14, goal: 'fat_loss', weight: 72, displayName: 'Proof', stepGoal: 8000 };
+let cache = null;
+const profileNow = () => { const p = window.__rw ? window.__rw.points : 485; if (!cache || cache.points !== p) cache = { ...base, points: p }; return cache; };
+export const useAuth = () => {
+  const [, set] = useState(0);
+  useEffect(() => { const on = () => set((n) => n + 1); window.addEventListener('rw:auth', on); return () => window.removeEventListener('rw:auth', on); }, []);
+  return { profile: profileNow(), user: { uid: 'proof' }, loading: false };
+};
+export default useAuth;`,
+  xp: `export * from '/src/services/xpService.ts';
+const Q = { workout: 15, meal: 20, steps: 25 };
+export const comboToday = () => 1;
+export const claimFullDay = async () => null;
+export const claimQuestChest = async (_uid, kind) => { await new Promise((r) => setTimeout(r, 250)); return { awarded: Q[kind] || 0, points: window.__rw.points }; };
+export const claimTrifecta = async () => { await new Promise((r) => setTimeout(r, 500)); return { chest: 100, bonus: 100, points: window.__rw.points, boostUntil: Date.now() + 30 * 60000 }; };
+export const boostActiveUntil = () => 0;
+export const awardXp = async () => null;`,
+  league: `export * from '/src/services/leagueService.ts';
+import { leagueWeekKey } from '/src/lib/leagueUtils.ts';
+export const watchLeagueStatus = (_uid, onData) => { const id = setTimeout(() => onData({ division: 'silver', week: leagueWeekKey(Date.now()), groupId: 'g1', lastResult: null }), 50); return () => clearTimeout(id); };
+const names = ['Aisha', 'Ken', 'Mei', 'Raj', 'Lina', 'Omar', 'Sara', 'Tom', 'Zoe', 'Ali', 'Ben', 'Cara'];
+const rows = (me) => [...names.map((n, i) => ({ uid: 'u' + i, name: n, photoURL: '', points: 600 - i * 40, reachedAt: i })), { uid: 'proof', name: 'You', photoURL: '', points: me, reachedAt: 99 }];
+export const watchLeagueGroup = (_g, onData) => { const a = setTimeout(() => onData(rows(250)), 60); const b = setTimeout(() => onData(rows(475)), 1500); return () => { clearTimeout(a); clearTimeout(b); }; };`,
+  cat: `export * from '/src/components/fitty/celebrate/categoryStreaks.ts';
+const C = { workout: 2, meal: 7, steps: 14 };
+const week = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: 'done' }; });
+const one = (kind) => ({ kind, count: C[kind], prev: C[kind] - 1, week: week(), firstToday: true, everBadge: false });
+export const loadCatStreak = async (_p, kind) => one(kind);
+export const warmCatStreaks = () => {};
+export const loadAllCatStreaks = async () => ({ workout: one('workout'), meal: one('meal'), steps: one('steps') });`,
+  win: `export * from '/src/components/fitty/winData.ts';
+const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: i === 1 ? 'missed' : 'done' }; });
+export const loadWinData = async () => ({ week, meals: window.__rw.meals, mission: window.__mission() });`,
+  data: `export * from '/src/services/dataService.ts';
+export const checkAndUpdateStreak = async () => null;
+export const getDailySummary = async () => null;`,
+  review: 'export const maybeAskForReview = async () => {};',
+};
+const STUB_OF = [
+  [/(^|\/)useAuth(\.tsx?)?$/, 'auth'],
+  [/(^|\/)services\/xpService(\.ts)?$/, 'xp'],
+  [/(^|\/)services\/leagueService(\.ts)?$/, 'league'],
+  [/categoryStreaks(\.ts)?$/, 'cat'],
+  [/(^|\/)winData(\.ts)?$/, 'win'],
+  [/(^|\/)services\/dataService(\.ts)?$/, 'data'],
+  [/(^|\/)services\/reviewService(\.ts)?$/, 'review'],
+];
+
+// ── source transforms: the sayMoment log (always), and the controls ──
+const PLAYER = /fitty[\\/]voice[\\/]voicePlayer\.ts$/;
+const HOME = /fitty[\\/]FittyHomeCard\.tsx$/;
+const STAGE = /fitty[\\/]FittyVictoryStage\.tsx$/;
+const SAY_LOG = {
+  file: PLAYER,
+  from: 'export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (() => void) => {',
+  to: 'export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (() => void) => {\n  (window as unknown as { __sayLog?: unknown[] }).__sayLog?.push({ moment, delayMs: opts.delayMs ?? 0, fallback: opts.fallback, t: performance.now() });',
+};
+const CONTROLS = {
+  // the meal wiring on Home taken out: the arm is still taken, no line is asked for
+  meal: [{ file: HOME, from: "if (takeMealVoice()) moment = 'meal';", to: 'takeMealVoice();' }],
+  // every Home reaction may carry the meal line again (before the fix): a water nod then says it
+  stale: [{ file: HOME, from: 'reactArmed.current = pendingMeal.current;', to: 'reactArmed.current = true;' }],
+  // the stage no longer stops his line when its sound button turns the sound off
+  muteMid: [{ file: STAGE, from: 'useEffect(() => { if (!sound) { stopStreakLine.current(); stopChestLine.current(); } }, [sound]);', to: '' }],
+  // the player's three mute guards taken out: the call, the timer, and the warm-up (without it no line is ever known)
+  mute: [
+    { file: PLAYER, from: 'if (!soundWanted()) return noop;', to: '' },
+    { file: PLAYER, from: 'if (!soundWanted()) { end(); return; }', to: '' },
+    { file: PLAYER, from: "if (!soundWanted() || typeof window === 'undefined') return Promise.resolve();", to: "if (typeof window === 'undefined') return Promise.resolve();" },
+  ],
+};
+let control = null;
+const plugin = {
+  name: 'voice-wire-proof',
+  enforce: 'pre',
+  transform(code, id) {
+    const file = id.split('?')[0];
+    const edits = [SAY_LOG, ...(control ? CONTROLS[control] : [])].filter((e) => e.file.test(file));
+    if (!edits.length) return null;
+    let src = code.replace(/\r\n/g, '\n');
+    for (const e of edits) {
+      if (!src.includes(e.from)) throw new Error(`voice-wire-proof: "${e.from}" not found in ${file}`);
+      src = src.split(e.from).join(e.to);
+    }
+    return src;
+  },
+  resolveId(source, importer) {
+    if (source === 'virtual:vw-harness') return '\0vw-harness';
+    if (importer && importer.startsWith('\0vw-')) return null;
+    for (const [re, name] of STUB_OF) if (re.test(source)) return `\0vw-${name}`;
+    return null;
+  },
+  load(id) {
+    if (id === '\0vw-harness') return HARNESS;
+    if (id.startsWith('\0vw-')) return STUBS[id.slice(4)] ?? null;
+    return null;
+  },
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      if (!req.url?.startsWith('/vw-harness.html')) return next();
+      res.setHeader('Content-Type', 'text/html');
+      res.end(await server.transformIndexHtml(req.url, HTML));
+    });
+  },
+};
+
+// ── in-page instruments, installed before any app code ──
+const INSTRUMENTS = () => {
+  // init scripts also run in same-origin frames (about:blank): there they would wipe the page's storage
+  if (window.top !== window) return;
+  const W = window;
+  W.__rw = { workouts: 0, meals: 0, steps: 0, points: 485 };
+  W.__plays = []; W.__pauses = []; W.__sayLog = []; W.__marks = []; W.__maxAudible = 0; W.__overlaps = [];
+  try {
+    localStorage.clear();
+    localStorage.setItem('ff_stickers', 'off');
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    // every win today is the quick hit (no voiced video clip): the summary speaks
+    localStorage.setItem('ff_win_clip_proof', today);
+    if (new URLSearchParams(location.search).get('mute') === '1') localStorage.setItem('ff_victory_sound', 'off');
+  } catch { /* */ }
+  const els = new Set();
+  const audible = (e) => !e.paused && !e.ended && !e.muted && e.volume > 0;
+  const sample = () => {
+    const on = [...els].filter(audible);
+    if (on.length > W.__maxAudible) W.__maxAudible = on.length;
+    if (on.length > 1 && W.__overlaps.length < 20) W.__overlaps.push({ t: Math.round(performance.now()), srcs: on.map((e) => (e.currentSrc || e.src).split('/').pop()) });
+  };
+  setInterval(sample, 5);
+  const orig = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function play() {
+    els.add(this);
+    W.__plays.push({ src: decodeURIComponent(this.currentSrc || this.src || ''), t: performance.now(), muted: this.muted, video: this instanceof HTMLVideoElement, key: (() => { try { return localStorage.getItem('ff_victory_sound'); } catch { return '?'; } })() });
+    if (!this.__hooked) {
+      this.__hooked = true;
+      this.addEventListener('playing', sample);
+      this.addEventListener('pause', () => W.__pauses.push({ src: decodeURIComponent(this.currentSrc || this.src || ''), t: performance.now(), ended: this.ended }));
+    }
+    return orig.call(this);
+  };
+  // each reaction's reference frame, as the DOM shows it
+  const last = {};
+  const read = () => {
+    const v = document.querySelector('[data-testid="fitty-victory"]');
+    const g = document.querySelector('[data-testid="grand-finale"]');
+    const c = document.querySelector('[data-testid="fitty-video"]');
+    const parts = {
+      V: v ? `${v.getAttribute('data-kind')}:${v.getAttribute('data-step')}` : '-',
+      G: g ? g.getAttribute('data-step') : '-',
+      C: c ? c.getAttribute('data-clip') : '-',
+      R: document.querySelector('[data-testid="streak-reentry"]') ? '1' : '-',
+      // the master streak screen itself (it mounts once the week has loaded, after its step shows)
+      S: document.querySelector('[data-testid="win-streak"]') ? '1' : '-',
+      L: document.querySelector('div[role="dialog"][aria-label*="Level"]') ? '1' : '-',
+    };
+    const t = performance.now();
+    for (const [k, val] of Object.entries(parts)) if (last[k] !== val) { last[k] = val; W.__marks.push({ k: `${k}=${val}`, t }); }
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(read).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-step', 'data-clip', 'data-kind'] });
+    read();
+  });
+};
+
+const PORT = Number(process.env.PROOF_PORT) || 5347;
+const vite = await createViteServer({ cacheDir: join(tmpdir(), `ff-voicewire-vite-${PORT}`), server: { port: PORT, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+await vite.listen();
+const addr = vite.httpServer?.address();
+const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : PORT}`;
+const launch = async () => {
+  const args = ['--autoplay-policy=no-user-gesture-required'];
+  for (const channel of ['chrome', 'msedge', undefined]) {
+    try { return await chromium.launch(channel ? { channel, headless: !process.env.VW_HEADED, args } : { headless: !process.env.VW_HEADED, args }); } catch { /* next */ }
+  }
+  throw new Error('no browser');
+};
+const browser = await launch();
+
+const openPage = async ({ mute = false, comebackClip = false } = {}) => {
+  vite.moduleGraph.invalidateAll();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(INSTRUMENTS);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|404/.test(m.text())) errors.push(m.text()); });
+  // a stand-in comeback line (the owner records the real ones later): served only when asked
+  if (comebackClip) {
+    await page.route('**/sounds/voice/comeback/**', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' }, body: r.request().method() === 'HEAD' ? '' : CLIP }));
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await page.goto(`${base}/vw-harness.html${mute ? '?mute=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+      await page.waitForSelector('[data-testid="fitty-video"]', { timeout: 30000 });
+      break;
+    } catch (e) {
+      if (attempt === 1) throw new Error(`harness did not load: ${errors.join(' | ') || e.message}`);
+    }
+  }
+  return { ctx, page, errors };
+};
+
+const waitFor = (page, fn, timeout = 20000) => page.waitForFunction(fn, null, { timeout }).then(() => true, () => false);
+/** Plays whatever celebration is up to its end, pressing its button once it has been ready for 2.5 s (the line is out by then). */
+const playThrough = async (page, timeout = 90000) => {
+  const t0 = Date.now();
+  let seen = false; let readyKey = ''; let readySince = 0;
+  while (Date.now() - t0 < timeout) {
+    const s = await page.evaluate(() => {
+      const g = document.querySelector('[data-testid="grand-finale"]');
+      const b = g ? g.querySelector('[data-testid="grand-cta"]') : document.querySelector('[data-testid="fitty-victory-cta"]');
+      const up = !!(g || document.querySelector('[data-testid="fitty-victory"]'));
+      const step = g ? `G:${g.getAttribute('data-step')}` : document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-step') ?? '';
+      if (!b) return { up, step };
+      const r = b.getBoundingClientRect();
+      let op = 1;
+      for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+      const usable = !b.disabled && op > 0.9 && r.height > 30 && r.top >= 0 && r.bottom <= innerHeight + 2;
+      return { up, step, kind: b.getAttribute('data-cta'), usable, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (s.up) seen = true;
+    if (!s.up && seen) return true;
+    if (s.up && s.usable && s.kind === 'ready') {
+      const key = `${s.step}|${s.x}|${s.y}`;
+      if (key !== readyKey) { readyKey = key; readySince = Date.now(); }
+      if (Date.now() - readySince >= 2500) { dbg(`  press ${s.step}`); readyKey = ''; await page.mouse.click(s.x, s.y); await sleep(600); continue; }
+    } else readyKey = '';
+    await sleep(120);
+  }
+  return false;
+};
+const clipIdle = (page) => waitFor(page, () => document.querySelector('[data-testid="fitty-video"]')?.getAttribute('data-clip') === 'idle', 15000);
+const now = (page) => page.evaluate(() => performance.now());
+
+/** One day. `parts` picks the scenes (controls run only the ones they need). */
+const playDay = async (page, parts) => {
+  const T = {};
+  await page.evaluate(() => window.__do.warm());
+  await sleep(3500); // Home warms his lines 2.5 s in; the watcher warms the art 3 s in
+  if (parts.has('meal')) {
+    T.meal1 = await now(page);
+    await page.evaluate(() => window.__do.mealLog(1));
+    await sleep(3000);
+    await clipIdle(page);
+    // a second log 3 s later: inside MEAL_GAP_MS, so no second line
+    T.meal2 = await now(page);
+    await page.evaluate(() => window.__do.mealLog(2));
+    await sleep(3000);
+    await clipIdle(page);
+    T.mealEnd = await now(page);
+  }
+  if (parts.has('tap')) {
+    T.tap = await now(page);
+    for (let i = 0; i < 3; i += 1) {
+      await clipIdle(page);
+      await page.click('[data-testid="fitty-video"]');
+      await sleep(400);
+    }
+    await sleep(2000);
+    await clipIdle(page);
+    T.tapEnd = await now(page);
+  }
+  if (parts.has('workout')) {
+    T.workout = await now(page);
+    await page.evaluate(() => window.__do.workout());
+    await waitFor(page, () => !!document.querySelector('[data-testid="fitty-victory"]'));
+    T.workoutOk = await playThrough(page);
+    await sleep(800);
+  }
+  if (parts.has('mealFlow')) {
+    T.meal3 = await now(page);
+    await page.evaluate(() => window.__do.mealLog(3));
+    await waitFor(page, () => !!document.querySelector('[data-testid="fitty-victory"]'), 10000);
+    T.mealFlowOk = await playThrough(page);
+    await sleep(800);
+  }
+  if (parts.has('steps')) {
+    T.steps = await now(page);
+    await page.evaluate(() => window.__do.steps());
+    await waitFor(page, () => !!document.querySelector('[data-testid="fitty-victory"]'));
+    T.stepsOk = await playThrough(page);
+    // the last mission done: the Grand Finale follows the step flow
+    if (await waitFor(page, () => !!document.querySelector('[data-testid="grand-finale"]'), 6000)) T.finaleOk = await playThrough(page, 120000);
+    await sleep(800);
+  }
+  if (parts.has('streak')) {
+    T.streak = await now(page);
+    await page.evaluate(() => window.__do.streak());
+    await waitFor(page, () => !!document.querySelector('[data-testid="fitty-victory"]'));
+    T.streakOk = await playThrough(page);
+    await sleep(800);
+  }
+  if (parts.has('muteMid')) {
+    // the workout's activity streak: once his line is playing, the stage's sound button is tapped
+    T.muteMid = await now(page);
+    await page.evaluate(() => window.__do.workout());
+    // press on (as playThrough) until his streak line is playing
+    const t0 = Date.now();
+    let readySince = 0;
+    while (Date.now() - t0 < 45000) {
+      const s = await page.evaluate(() => {
+        if (window.__plays.some((p) => p.src.includes('/sounds/voice/streak/'))) return { done: true };
+        const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+        if (!b || b.getAttribute('data-cta') !== 'ready' || b.disabled) return { done: false };
+        const r = b.getBoundingClientRect();
+        return { done: false, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      if (s.done) { T.muteLine = true; break; }
+      if (s.x) { if (!readySince) readySince = Date.now(); if (Date.now() - readySince > 2500) { await page.mouse.click(s.x, s.y); readySince = 0; await sleep(600); } } else readySince = 0;
+      await sleep(100);
+    }
+    await sleep(250);
+    const box = await page.locator('[data-testid="fitty-victory"] button[aria-pressed]').first().boundingBox();
+    T.muteClick = await now(page);
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await sleep(1500);
+    T.muteMidEnd = await now(page);
+  }
+  if (parts.has('stale')) {
+    // the 4th meal (Meals 3/3 done today: no nod, by design), then a water log on Home a few seconds later
+    await clipIdle(page);
+    T.stale = await now(page);
+    await page.evaluate(() => window.__do.mealLog(4));
+    await sleep(1500);
+    await page.evaluate(() => window.__do.water());
+    await sleep(2500);
+    await clipIdle(page);
+    T.staleEnd = await now(page);
+  }
+  if (parts.has('reentry')) {
+    T.reentry = await now(page);
+    await page.evaluate(() => window.__do.reentry());
+    await waitFor(page, () => !!document.querySelector('[data-testid="streak-reentry"]'));
+    await sleep(5000);
+    await page.getByRole('button', { name: 'Later' }).click();
+    await sleep(500);
+  }
+  if (parts.has('level')) {
+    T.level = await now(page);
+    T.levelBefore = await page.evaluate(() => ({ open: window.__vo(), points: window.__rw.points, seen: localStorage.getItem('ff_level_seen_proof') }));
+    await page.evaluate(() => window.__do.level());
+    await waitFor(page, () => !!document.querySelector('div[role="dialog"][aria-label*="Level"]'), 10000);
+    T.levelAfter = await page.evaluate(() => ({ open: window.__vo(), points: window.__rw.points, seen: localStorage.getItem('ff_level_seen_proof') }));
+    await sleep(2500);
+  }
+  T.end = await now(page);
+  const raw = await page.evaluate(() => ({ plays: window.__plays, pauses: window.__pauses, says: window.__sayLog, marks: window.__marks, maxAudible: window.__maxAudible, overlaps: window.__overlaps, K: window.__K }));
+  return { T, ...raw };
+};
+
+// ── reading the day ──
+const isLine = (p, moment) => !p.video && p.src.includes(`/sounds/voice/${moment}/`);
+const isFallback = (p) => !p.video && /\/(goodjob|champ)[^/]*\.mp3/.test(p.src);
+const isVoice = (p) => (!p.video && (p.src.includes('/sounds/voice/') || isFallback(p) || /reentry-/.test(p.src))) || (p.video && !p.muted);
+const markAfter = (d, k, from = 0, to = Infinity) => d.marks.find((m) => m.k === k && m.t >= from && m.t <= to) ?? null;
+const r0 = (n) => (n == null ? '-' : Math.round(n));
+
+/** A moment with clips: its first line after `mark`, at `expect` ms +-TOL_MS. */
+const lineCheck = (d, name, moment, mark, expect, to = Infinity) => {
+  if (!mark) { check(name, false, 'its reference frame never showed'); return null; }
+  const p = d.plays.find((x) => x.t >= mark.t && x.t <= to && isLine(x, moment));
+  const wrong = d.plays.find((x) => x.t >= mark.t && x.t <= (p ? p.t : to) && !x.video && x.src.includes('/sounds/voice/') && !isLine(x, moment));
+  const dt = p ? p.t - mark.t : null;
+  check(name, !!p && !wrong && Math.abs(dt - expect) <= TOL_MS,
+    p ? `${p.src.split('/sounds/voice/')[1]} at +${r0(dt)} ms after ${mark.k}, expected +${expect} +-${TOL_MS}${wrong ? `; another moment played first: ${wrong.src}` : ''}` : `no /sounds/voice/${moment}/ line after ${mark.k}`);
+  return p;
+};
+/** A moment without clips yet: the call is made at its constant, and nothing plays for it. */
+const silentCheck = (d, name, moment, mark, expect, to = Infinity, viaDelay = true) => {
+  if (!mark) { check(name, false, 'its reference frame never showed'); return; }
+  // a mount effect runs in the commit, before the MutationObserver's microtask stamps the frame: look a little earlier
+  const call = d.says.find((s) => s.moment === moment && s.t >= mark.t - 300 && s.t <= to);
+  const due = call ? (viaDelay ? call.t - mark.t + call.delayMs : call.t - mark.t) : null;
+  const until = call ? call.t + call.delayMs + 1500 : to;
+  const played = d.plays.filter((x) => x.t >= mark.t && x.t <= until && (isLine(x, moment) || isFallback(x)));
+  check(name, !!call && played.length === 0 && Math.abs(due - expect) <= TOL_MS,
+    call ? `sayMoment('${moment}', delay ${call.delayMs}, fallback ${call.fallback}) due +${r0(due)} ms after ${mark.k}, expected +${expect}; plays: ${played.length}` : `no sayMoment('${moment}') after ${mark.k}`);
+};
+
+const report = (d, errors) => {
+  const K = d.K;
+  const T = d.T;
+  section('Meal on Home (the nod a log gets)');
+  const nod = markAfter(d, 'C=point', T.meal1, T.meal2);
+  lineCheck(d, 'meal: a meal line, just after the nod\'s point lands', 'meal', nod, K.POINT_HIT + K.VOICE_AFTER_HIT_MS, T.meal2);
+  const second = d.plays.filter((p) => p.t >= T.meal2 && p.t <= T.mealEnd && isLine(p, 'meal'));
+  const secondCalls = d.says.filter((s) => s.moment === 'meal' && s.t >= T.meal2 && s.t <= T.mealEnd);
+  check(`meal: a second log within ${K.MEAL_GAP_MS / 1000} s says nothing`, second.length === 0 && secondCalls.length === 0 && !!markAfter(d, 'C=point', T.meal2, T.mealEnd),
+    `nod ${markAfter(d, 'C=point', T.meal2, T.mealEnd) ? 'played' : 'missing'}; meal calls ${secondCalls.length}, meal lines ${second.length}`);
+
+  section('Tap on Home');
+  const tapMove = markAfter(d, 'C=point', T.tap, T.tapEnd);
+  silentCheck(d, 'tap: one line asked on the first tap, after his point lands; nothing plays (no clips yet)', 'tap', tapMove, K.POINT_HIT + K.VOICE_AFTER_HIT_MS, T.tapEnd, false);
+  const tapCalls = d.says.filter((s) => s.moment === 'tap' && s.t >= T.tap && s.t <= T.tapEnd);
+  check(`tap: three taps ask for one line (1 in ${K.TAP_EVERY}, ${K.TAP_GAP_MS / 1000} s apart)`, tapCalls.length === 1, `tap calls ${tapCalls.length}`);
+
+  section('Workout flow (quick win)');
+  lineCheck(d, 'workout: a workout line just after he lands on the summary', 'workout', markAfter(d, 'V=workout:summary', T.workout), K.SUMMARY_VOICE_MS);
+  lineCheck(d, 'streak: a streak line just after today\'s stamp (activity streak)', 'streak', markAfter(d, 'V=workout:catStreak', T.workout), K.CAT_STREAK_VOICE_MS);
+  const quest = markAfter(d, 'V=workout:quest', T.workout);
+  const chestCall = quest && d.says.find((s) => s.moment === 'chest' && s.t >= quest.t);
+  silentCheck(d, 'chest: the quest chest asks for a line just after its lid; nothing plays (no clips yet)', 'chest', chestCall ? { k: 'quest chest openNow', t: chestCall.t } : quest, 120 + K.CHEST_VOICE_AFTER_LID_SFX_MS, T.meal3);
+
+  section('Meal flow (the 3rd meal: Meals 3/3)');
+  lineCheck(d, 'meal: a meal line just after he lands on the meal summary', 'meal', markAfter(d, 'V=meal:summary', T.meal3), K.SUMMARY_VOICE_MS);
+  const homeMeal3 = d.plays.filter((p) => p.t >= T.meal3 && isLine(p, 'meal'));
+  check('meal: the Home nod under the meal flow stays quiet (one meal line for the 3rd meal)', homeMeal3.length === 1, `meal lines after the 3rd log: ${homeMeal3.length}`);
+
+  section('Steps flow and the Grand Finale');
+  silentCheck(d, 'steps: the step summary asks for a steps line on his landing; nothing plays (no clips yet)', 'steps', markAfter(d, 'V=steps:summary', T.steps), K.SUMMARY_VOICE_MS);
+  silentCheck(d, 'finale: the finale asks for a line just after the crown bursts; nothing plays', 'finale', markAfter(d, 'G=lockup', T.steps), K.FINALE_VOICE_MS);
+  const gChest = markAfter(d, 'G=chest', T.steps);
+  const gCall = gChest && d.says.find((s) => s.moment === 'chest' && s.t >= gChest.t);
+  silentCheck(d, 'chest: the Grand Chest asks for a line as its rewards rise; nothing plays', 'chest', gCall ? { k: 'grand chest opened', t: gCall.t } : gChest, K.VOICE_AFTER_HIT_MS);
+
+  section('Master streak screen');
+  lineCheck(d, 'streak: a streak line just after today\'s stamp (master streak)', 'streak', markAfter(d, 'S=1', T.streak), K.STREAK_VOICE_MS);
+
+  section('A later log that is not a meal');
+  check('meal: the 4th meal (no nod) then a water log: the water nod says no meal line', staleOk(d),
+    `water nod ${markAfter(d, 'C=point', T.stale, T.staleEnd) ? 'played' : 'missing'}; meal calls ${d.says.filter((s) => s.moment === 'meal' && s.t >= T.stale && s.t <= T.staleEnd).length}`);
+
+  section('Re-entry and level-up');
+  const re = markAfter(d, 'R=1', T.reentry);
+  silentCheck(d, 'comeback: the re-entry asks for a line just after its beat; nothing plays (no clips yet)', 'comeback', re, K.COMEBACK_VOICE_MS);
+  const humPaused = re && d.pauses.some((p) => p.t > re.t && p.t < re.t + 4500 && /reentry-before/.test(p.src));
+  check('comeback: with no line to say, the hum is never paused', !!re && !humPaused, humPaused ? 'hum paused' : 'hum ran on');
+  dbg(`level before ${JSON.stringify(T.levelBefore)} after ${JSON.stringify(T.levelAfter)}`);
+  silentCheck(d, 'levelup: the level card asks for a line just after it pops in; nothing plays', 'levelup', markAfter(d, 'L=1', T.level), K.LEVELUP_VOICE_MS);
+
+  section('Whole day');
+  check('never two voices audible at once', d.maxAudible <= 1, `max audible ${d.maxAudible}${d.overlaps.length ? `; ${JSON.stringify(d.overlaps.slice(0, 3))}` : ''}`);
+  // the finale takes over from the step flow; it is usually played through inside the step flow's own run
+  if (T.finaleOk === undefined) T.finaleOk = !!T.stepsOk && !!markAfter(d, 'G=lockup', T.steps) && !!markAfter(d, 'G=-', T.steps, T.streak);
+  check('every flow played through to its end', [T.workoutOk, T.mealFlowOk, T.stepsOk, T.finaleOk, T.streakOk].every(Boolean),
+    `workout ${T.workoutOk}, meal ${T.mealFlowOk}, steps ${T.stepsOk}, finale ${T.finaleOk}, streak ${T.streakOk}`);
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+  const lines = d.plays.filter((p) => !p.video && p.src.includes('/sounds/voice/'));
+  dbg(lines.map((p) => `${r0(p.t)} ${p.src.split('/sounds/voice/')[1]}`).join('\n'));
+  dbg(d.says.map((s) => `${r0(s.t)} say ${s.moment} +${s.delayMs}`).join('\n'));
+  dbg(d.marks.map((m) => `${r0(m.t)} ${m.k}`).join('\n'));
+  return lines.length;
+};
+
+const ALL = new Set(['meal', 'tap', 'workout', 'mealFlow', 'steps', 'streak', 'stale', 'reentry', 'level']);
+// the water nod played, and no meal line was asked for in that window
+const staleOk = (d) => !!markAfter(d, 'C=point', d.T.stale, d.T.staleEnd)
+  && !d.says.some((s) => s.moment === 'meal' && s.t >= d.T.stale && s.t <= d.T.staleEnd);
+const mutedVoices = (d) => d.plays.filter(isVoice);
+// the streak line that was playing pauses (not ends) within 300 ms of the sound button
+const muteMidRead = (d) => {
+  const line = d.plays.find((p) => p.t >= d.T.muteMid && isLine(p, 'streak'));
+  const stopped = line && d.T.muteClick && d.pauses.find((p) => p.src === line.src && p.t >= d.T.muteClick && p.t <= d.T.muteClick + 300);
+  return {
+    ok: !!line && !!stopped && !stopped.ended,
+    detail: line ? `${line.src.split('/sounds/voice/')[1]} started, sound tapped +${r0(d.T.muteClick - line.t)} ms in, ${stopped ? `paused +${r0(stopped.t - d.T.muteClick)} ms after the tap${stopped.ended ? ' (it had ended)' : ''}` : 'not paused within 300 ms'}` : 'no streak line played',
+  };
+};
+const mealOk = (d) => {
+  const nod = markAfter(d, 'C=point', d.T.meal1, d.T.meal2);
+  const p = nod && d.plays.find((x) => x.t >= nod.t && x.t <= d.T.meal2 && isLine(x, 'meal'));
+  return !!p && Math.abs(p.t - nod.t - (d.K.POINT_HIT + d.K.VOICE_AFTER_HIT_MS)) <= TOL_MS;
+};
+
+try {
+  section('Sound on: one day');
+  {
+    const { ctx, page, errors } = await openPage();
+    const d = await playDay(page, ALL);
+    if (process.env.VW_DEBUG) { try { mkdirSync('tmp', { recursive: true }); writeFileSync('tmp/voicewire-day.json', JSON.stringify(d, null, 1)); } catch { /* a help, not a check */ } }
+    const n = report(d, errors);
+    console.log(`  ${C.d}recorded lines played this day: ${n}${C.x}`);
+    await ctx.close();
+  }
+
+  section('Muted: the same day');
+  {
+    const { ctx, page, errors } = await openPage({ mute: true });
+    const d = await playDay(page, ALL);
+    if (process.env.VW_DEBUG) { try { mkdirSync('tmp', { recursive: true }); writeFileSync('tmp/voicewire-muted.json', JSON.stringify(d, null, 1)); } catch { /* a help, not a check */ } }
+    const v = mutedVoices(d);
+    check('muted: not one voice plays (lines, old clips, re-entry sounds, voiced video)', v.length === 0, `${v.length} voice plays${v.length ? `: ${v.slice(0, 3).map((p) => p.src.split('/').pop()).join(', ')}` : ''}`);
+    check('muted: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    await ctx.close();
+  }
+
+  section('A stand-in comeback clip (the owner records the real ones later)');
+  {
+    const { ctx, page, errors } = await openPage({ comebackClip: true });
+    const d = await playDay(page, new Set(['reentry']));
+    const re = markAfter(d, 'R=1', d.T.reentry);
+    lineCheck(d, 'comeback: the line plays just after the re-entry beat', 'comeback', re, d.K.COMEBACK_VOICE_MS);
+    const line = re && d.plays.find((p) => p.t >= re.t && isLine(p, 'comeback'));
+    const paused = line && d.pauses.find((p) => /reentry-before/.test(p.src) && Math.abs(p.t - line.t) < 100);
+    const resumed = line && d.plays.find((p) => /reentry-before/.test(p.src) && p.t > line.t + 200);
+    check('comeback: the line pauses the hum, and the hum carries on after it', !!paused && !!resumed,
+      `hum paused ${paused ? `at +${r0(paused.t - line.t)} ms` : 'no'}, resumed ${resumed ? `+${r0(resumed.t - line.t)} ms after the line` : 'no'}`);
+    check('comeback: never two voices audible at once', d.maxAudible <= 1, `max audible ${d.maxAudible}`);
+    check('comeback: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    await ctx.close();
+  }
+
+  section('Sound turned off while he speaks');
+  {
+    const { ctx, page, errors } = await openPage();
+    const d = await playDay(page, new Set(['muteMid']));
+    const r = muteMidRead(d);
+    check('mute: the stage\'s sound button stops his streak line at once', r.ok, r.detail);
+    check('mute: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    await ctx.close();
+  }
+
+  section('Controls (each must FAIL)');
+  {
+    control = 'meal';
+    const { ctx, page } = await openPage();
+    const d = await playDay(page, new Set(['meal']));
+    check('control meal (the meal wiring taken out of FittyHomeCard) is caught by the meal check', !mealOk(d),
+      `meal check would say ${mealOk(d) ? 'PASS' : 'FAIL'}; meal lines ${d.plays.filter((p) => isLine(p, 'meal')).length}`);
+    await ctx.close();
+  }
+  {
+    control = 'stale';
+    const { ctx, page } = await openPage();
+    // Meals 3/3 already done today, as after the meal flow: the 4th meal gets no nod
+    await page.evaluate(() => { const d = new Date(); localStorage.setItem('ff_meal_mission_proof', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); });
+    const d = await playDay(page, new Set(['stale']));
+    check('control stale (every Home reaction may carry the meal line) is caught by the water-log check', !staleOk(d),
+      `check would say ${staleOk(d) ? 'PASS' : 'FAIL'}; meal calls ${d.says.filter((s) => s.moment === 'meal').length}`);
+    await ctx.close();
+  }
+  {
+    control = 'muteMid';
+    const { ctx, page } = await openPage();
+    const d = await playDay(page, new Set(['muteMid']));
+    const r = muteMidRead(d);
+    check('control muteMid (the stage no longer stops his line on its sound button) is caught by the mid-line mute check', !r.ok, `check would say ${r.ok ? 'PASS' : 'FAIL'}: ${r.detail}`);
+    await ctx.close();
+  }
+  {
+    control = 'mute';
+    const { ctx, page } = await openPage({ mute: true });
+    const d = await playDay(page, new Set(['meal', 'workout']));
+    const v = mutedVoices(d);
+    check('control mute (the player\'s mute guards taken out) is caught by the muted check', v.length > 0, `${v.length} voice plays while muted: ${v.slice(0, 3).map((p) => p.src.split('/').pop()).join(', ')}`);
+    await ctx.close();
+  }
+  control = null;
+} catch (e) {
+  check('proof ran', false, String(e?.stack || e));
+} finally {
+  await browser.close();
+  await vite.close();
+}
+
+console.log(`\n${fail ? C.r : C.g}${pass}/${pass + fail} passed${C.x}${fails.length ? ` - failed: ${fails.join('; ')}` : ''}`);
+process.exit(fail ? 1 : 0);

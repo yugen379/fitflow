@@ -37,6 +37,8 @@ import { LeagueSurge, useLeagueBoard } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physIn, physOut, PRESS, revealBeats, sfxOr, SkipContext, SPRING, springAt, STAGGER } from './motionKit';
 import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './Odometer';
+import { sayMoment, warmVoice } from '../voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS } from '../voice/voiceCues';
 
 // avoid-ai-design-ignore: M1 M4 (fly-in, snap and fireworks are the owner's brief)
 
@@ -45,6 +47,8 @@ const WHITE = '#FFFFFF';
 type Step = 'lockup' | 'chest' | 'boost' | 'league';
 const SNAP_MS = 900;   // the three badges meet
 const CROWN_MS = 1150; // the crown appears in the flash
+/** Fitty's finale line: just after the crown's burst (CROWN_MS + 120, its success tap). */
+export const FINALE_VOICE_MS = CROWN_MS + 120 + VOICE_AFTER_HIT_MS;
 /** The flash ring out of the crown stops short of the Super Streak count above it: 2.9 x 80 px with its 6 px stroke keeps 24 px clear of the count (Codex r10 evidence; it went to 4.5 x and crossed it). */
 const RING_SCALE = 2.9;
 /** The ring round the crown above his head: as wide as the smaller crown needs, clear of the flame (proof:grandprize). */
@@ -317,6 +321,25 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const asked = useRef(false);
   // before the first firework (1.15 s in): the cannon and the audio engine, if idle did not
   useEffect(() => { warmConfetti(); warmSfx(); warmRive({ gpu: false }); return holdRiveWarm(); }, []);
+  // Fitty's finale line, just after the crown's burst (the lockup's success hit). Said once, here: a skip remounts
+  // the lockup, not the finale. A moment with no recording yet stays silent.
+  const stopFinaleLine = useRef<() => void>(() => {});
+  useEffect(() => {
+    void warmVoice(['finale', 'chest'], false);
+    const stop = sayMoment('finale', { delayMs: FINALE_VOICE_MS, fallback: false });
+    stopFinaleLine.current = stop;
+    return stop;
+  }, []);
+  // The Grand Chest's line, as its rewards rise out of the open chest (GrandChest's onOpened).
+  const stopChestLine = useRef<() => void>(() => {});
+  useEffect(() => () => stopChestLine.current(), []);
+  // Sound turned off mid-line: his line stops at once.
+  useEffect(() => { if (!sound) { stopFinaleLine.current(); stopChestLine.current(); } }, [sound]);
+  const onChestOpened = useCallback(() => {
+    setOpened(true);
+    stopChestLine.current();
+    stopChestLine.current = sayMoment('chest', { delayMs: VOICE_AFTER_HIT_MS, fallback: false });
+  }, []);
 
   // Ask the server for the Trifecta as the lockup plays, so the chest is ready.
   const ask = useCallback(() => {
@@ -489,7 +512,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
         {step === 'lockup' && <Lockup streaks={streaks} master={master} still={still} />}
         {step === 'chest' && (
           <>
-            <GrandChest reward={reward} still={still} claim={claim} onOpened={() => setOpened(true)} onClaimed={claimed} />
+            <GrandChest reward={reward} still={still} claim={claim} onOpened={onChestOpened} onClaimed={claimed} />
             {reward === null && (
               <p className="mb-2 max-w-xs text-sm text-center" style={{ color: WHITE }} data-testid="grand-offline">
                 {t("Couldn't reach the server. Your Grand Chest is saved for today: try again when you're online.")}

@@ -16,6 +16,7 @@ import { tierForStreak } from '../fittyTier';
 import { markCatSeen, type CatKind, type CatStreak } from './categoryStreaks';
 import { useAuth } from '../../../hooks/useAuth';
 import { physOut, popT, sfxOr, SPRING, STAGGER, useCalm } from './motionKit';
+import { VOICE_AFTER_HIT_MS } from '../voice/voiceCues';
 
 // avoid-ai-design-ignore: M1 M4 (spring pops and staggered entrances are the owner's brief)
 
@@ -31,6 +32,8 @@ const STAMP_MS = IGNITE_MS + FLAME_IGNITE_MS - 40;
 /** The stamp's scale [2.4, 0.82, 1.14, 1] over 360 ms bottoms out (it hits the page) 45% in, plus a frame:
  *  its sound and tap wait for that, not for the stamp's start (proof:sfxsync). */
 const STAMP_HIT_MS = 175;
+/** Fitty's streak line on this screen (said by the stage, which a skip does not remount): just after today's stamp hits. */
+export const CAT_STREAK_VOICE_MS = STAMP_MS + STAMP_HIT_MS + VOICE_AFTER_HIT_MS;
 /** The flame's stretch shows a frame or two after it is lit: its tap waits for it (proof:sfxsync). */
 const IGNITE_TAP_MS = 10;
 /** The flame has caught and rocked back to rest, today's circle has stamped: the beat has landed

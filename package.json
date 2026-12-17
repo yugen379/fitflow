@@ -85,6 +85,7 @@
     "proof:voice": "node scripts/voice-lines.mjs --check",
     "proof:voicelines": "tsx scripts/voice-lines-proof.mjs",
     "proof:voiceplayer": "node scripts/voice-player-proof.mjs",
+    "proof:voicewire": "node scripts/voice-wire-proof.mjs",
     "proof:voiceingest": "node scripts/voice-ingest-proof.mjs",
     "voice:ingest": "node scripts/voice-ingest.mjs",
     "proof:setlog": "tsx scripts/setlog-proof.mjs",

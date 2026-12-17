@@ -45,6 +45,8 @@ const BEATS: Record<Move, ReadonlyArray<readonly [number, 'light' | 'heavy']>> =
   rest: [],
   power: [[900, 'light'], [1600, 'heavy']],
 };
+/** A move's hit (ms into its clip): its last measured beat (point 500, punch 1270, power 1600; rest has none). */
+export const moveHitMs = (m: Move): number => { const b = BEATS[m]; return b.length ? b[b.length - 1][0] : 0; };
 const MAX_YAW = 9;      // degrees, toward the finger
 const MAX_PITCH = 5;
 const RELAX_MS = 1400;  // after the last touch he eases back to centre
@@ -78,11 +80,13 @@ export interface FittyVideoProps {
   reactKey?: number;
   interactive?: boolean;
   onTap?: () => void;
+  /** A move's clip has just started (its frame 0): the Home card times Fitty's line on it. */
+  onMove?: (m: Move) => void;
   className?: string;
 }
 
 export const FittyVideo: React.FC<FittyVideoProps> = ({
-  charge, tier, theme, react = null, reactKey = 0, interactive = true, onTap: onTapped, className = '',
+  charge, tier, theme, react = null, reactKey = 0, interactive = true, onTap: onTapped, onMove, className = '',
 }) => {
   const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const frame = useRef<HTMLButtonElement | null>(null);
@@ -112,6 +116,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
     void v.play().catch(() => { /* autoplay blocked: the idle stays */ });
     setShowing(m);
     if (interactive) stopBeats.current = buzz(BEATS[m]);
+    onMove?.(m);
   };
   const startRef = useRef(start);
   startRef.current = start;

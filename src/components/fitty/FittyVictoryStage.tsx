@@ -35,7 +35,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
 import { speakThrough } from './voiceChannel';
-import { warmVoice } from './voice/voicePlayer';
+import { sayMoment, warmVoice, type VoiceMoment } from './voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS } from './voice/voiceCues';
+import { STREAK_VOICE_MS } from './WinScreens';
+import { CAT_STREAK_VOICE_MS } from './celebrate/CategoryStreakScreen';
 
 export interface FittyVictoryStageProps {
   kind: FittyTaskKind;
@@ -110,6 +113,10 @@ const QUEST_KNOCK_MS = 140;
 const SHAKE_HIT_MS = 50;
 /** The lid snaps off ~170 ms after `open`; chest_open.mp3 hits 62 ms into its slice (proof:sfxsync). */
 const QUEST_LID_SFX_MS = 120;
+/** Fitty's chest line: just after the lid's hit (its heavy tap sits OPEN_TAP_MS into the lid's sound), counted from the lid's sound. */
+export const CHEST_VOICE_AFTER_LID_SFX_MS = OPEN_TAP_MS + VOICE_AFTER_HIT_MS;
+/** The tapped chest's lid sound starts this long after the last tap (press, below). */
+const CHEST_LID_SFX_MS = 150;
 /** The jump's still pose is a filtered full-screen picture: it only fades (no scale), and a little faster, while the rig starts. */
 const CLIP_OVERLAP_S = 0.22;
 const BEAT_LAYER = {
@@ -582,6 +589,25 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // the share card's picture and fonts, fetched and decoded only (no drawing under the celebration)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { warmWinCard(streak, kind); }, []);
+  // Fitty's lines on this flow's beats (voice/voicePlayer; the summary says its own, in WinScreens), probed and
+  // buffered now so each starts on its frame. A moment with no recording yet stays silent (no old clip instead).
+  useEffect(() => {
+    const moments: VoiceMoment[] = cat ? [cat, 'streak', 'chest'] : ['streak', 'chest'];
+    void warmVoice(moments, false);
+  }, [cat]);
+  // The streak beats (the activity's streak, or the master streak): his line lands just after today's stamp.
+  // Said here, keyed on the step: a tap-to-skip remounts these screens, and the line must not start over.
+  const streakUp = (step === 'catStreak' && !!catData) || (step === 'streak' && !!data);
+  const stopStreakLine = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!streakUp) return undefined;
+    const stop = sayMoment('streak', { delayMs: step === 'catStreak' ? CAT_STREAK_VOICE_MS : STREAK_VOICE_MS, fallback: false });
+    stopStreakLine.current = stop;
+    return stop;
+  }, [streakUp, step]);
+  // The chest's line, just after its lid (the tapped chest in press, the quest chest in openNow); silenced if the flow closes.
+  const stopChestLine = useRef<() => void>(() => {});
+  useEffect(() => () => stopChestLine.current(), []);
   const button = useRef<HTMLButtonElement | null>(null);
   const soundButton = useRef<HTMLButtonElement | null>(null);
   const shareButton = useRef<HTMLButtonElement | null>(null);
@@ -595,6 +621,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       return !on;
     });
   };
+  // Sound turned off mid-line: his streak or chest line stops at once (the summary's goes with its cheer prop).
+  useEffect(() => { if (!sound) { stopStreakLine.current(); stopChestLine.current(); } }, [sound]);
   // With no footage to follow, one buzz says the same thing: on the burst's first frame (a quick win), at once when still.
   useEffect(() => { if (still && step === 'clip') { void haptic('success'); if (quick) sfx.chime(); } }, [still, quick, step]);
   const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);
@@ -693,6 +721,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
       setQuestOpenAt(Date.now());
+      stopChestLine.current();
+      stopChestLine.current = sayMoment('chest', { delayMs: QUEST_LID_SFX_MS + CHEST_VOICE_AFTER_LID_SFX_MS, fallback: false });
       // the lid's sound on the lid's own beat, and its heavy tap on the hit inside that sound (the tap was on the chest's clock; proof:sfxsync)
       window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
@@ -803,6 +833,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     void haptic('heavy');
     // the lid goes 150ms in, after the shake: its sound and its heavy tap together
     window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, 150);
+    stopChestLine.current();
+    stopChestLine.current = sayMoment('chest', { delayMs: CHEST_LID_SFX_MS + CHEST_VOICE_AFTER_LID_SFX_MS, fallback: false });
   };
   const shareText = step === 'streak' ? `${t('{n} day streak!', { n: streak })} FitFlow` : `${title} FitFlow`;
   // The beats that used to hold a Share button now move on by themselves, so Share stays on
@@ -900,7 +932,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
         </>
       )}
-      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={kind === 'workout' && sound && !clipVoiced} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
+      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
       {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} onLanded={onStreakLanded} />}
       {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {step === 'quest' && cat && (

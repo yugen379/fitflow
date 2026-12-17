@@ -8,6 +8,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { setWinStats, type WinStats } from './winStats';
+import { armMealVoice } from './voice/voiceCues';
 
 export type FittyTaskKind = 'meal' | 'workout' | 'steps' | 'streak' | 'evolve';
 
@@ -17,7 +18,8 @@ export const isFittyTaskKind = (v: unknown): v is FittyTaskKind => typeof v === 
 export const FITTY_VICTORY_EVENT = 'fitty:victory';
 /** A small log (water) that has no win screen: the Home Fitty still reacts. */
 export const FITTY_REACT_EVENT = 'fitty:react';
-export const fittyReact = (): void => { window.dispatchEvent(new Event(FITTY_REACT_EVENT)); };
+/** `what` says which log it answers: only a meal's nod may carry his meal line (voice/voiceCues). */
+export const fittyReact = (what?: 'meal'): void => { window.dispatchEvent(new CustomEvent(FITTY_REACT_EVENT, { detail: what ?? null })); };
 
 // The watcher is lazy-loaded: a win that arrives before it is kept for it.
 let watching = false;
@@ -25,8 +27,9 @@ let early: FittyTaskKind[] = [];
 
 export const celebrateTask = (kind: FittyTaskKind, stats?: WinStats): void => {
   // A meal plays its flow once the server has paid it: LogChestHost sends it with
-  // its XP. The bare calls from the log screens (no stats) only mark the moment.
-  if (kind === 'meal' && !stats) return;
+  // its XP. The bare calls from the log screens (no stats) only mark the moment:
+  // one call per log action, so Home's Fitty says one meal line with his nod.
+  if (kind === 'meal' && !stats) { armMealVoice(); return; }
   if (stats) setWinStats(kind, stats);
   if (!watching) { early.push(kind); return; }
   window.dispatchEvent(new CustomEvent<FittyTaskKind>(FITTY_VICTORY_EVENT, { detail: kind }));

@@ -11,6 +11,7 @@ import { tierForStreak, tierRigFilterSteps } from './fittyTier';
 import { CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
 import { sfx } from './winSfx';
 import { sayMoment } from './voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS } from './voice/voiceCues';
 import { TIER_CHECK, TIER_INK, TIER_LABEL, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { IGNITE_AT, IgnitionEmblem } from './StreakFx';
@@ -161,6 +162,8 @@ const FILL_AT = 1350;
 const FILL_GAP = 60;
 const STAMP_AT = 1800;
 const STAMP_HIT_MS = 42;
+/** Fitty's streak line on this screen (said by the stage, which a skip does not remount): just after today's stamp. */
+export const STREAK_VOICE_MS = STAMP_AT + STAMP_HIT_MS + VOICE_AFTER_HIT_MS;
 const PERFECT_AT = 2200;
 // A perfect week: the discs merge (PERFECT_AT), the bar is whole (BAR_AT), its ticks
 // pop one by one, then the Perfect Week line lands (LINE_AT).
@@ -612,6 +615,8 @@ const MASCOT_JUMP_MS = 380;
 const LAUNCH_HIT_MS = 50;
 const LAND_HIT_MS = 15;
 const MASCOT_LAND_MS = 1015;
+/** The summary's line: just after his landing thud (his clock starts two frames after the screen, so ~150 ms after it). */
+export const SUMMARY_VOICE_MS = MASCOT_LAND_MS + VOICE_AFTER_HIT_MS;
 interface MascotBeats { hop: number; hero: number; hold: number }
 /** The rig: the hop leaves the floor at f73, the hero landing is f97, the hero pose is held to f145 and his wink (f145-158) plays out. */
 const RIG_BEATS: MascotBeats = { hop: 1215, hero: 1615, hold: 1040 };
@@ -817,6 +822,10 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
  */
 const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void; onCounted?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
+  // His line for this activity (workout, meal or steps), just after he lands from the jump. Said here, where a
+  // tap-to-skip does not remount (SummaryBody does: it used to cut the line and start another).
+  const { kind, cheer = false } = props;
+  useEffect(() => (cheer ? sayMoment(kind, { delayMs: SUMMARY_VOICE_MS, fallback: kind === 'workout' ? 'champ' : false }) : undefined), [cheer, kind]);
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
       <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} />
@@ -825,8 +834,7 @@ const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; strea
   );
 };
 
-const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onCounted?: () => void }> = ({ kind, stats, cheer = false, onCounted }) => {
-  useEffect(() => (cheer ? sayMoment('workout', { delayMs: 1050, fallback: 'champ' }) : undefined), [cheer]);
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onCounted?: () => void }> = ({ kind, stats, onCounted }) => {
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');

@@ -13,6 +13,7 @@ import { GrandFinale } from './GrandFinale';
 import { warmConfetti } from './confettiWorker';
 import { warmRive } from './rive/RiveAsset';
 import { warmSfx } from '../winSfx';
+import { warmVoice } from '../voice/voicePlayer';
 
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
 /** Sent when a claimed Grand Finale closes: the app lands on Home, where the Perfect Day state is (Grand Screen 5). */
@@ -33,7 +34,11 @@ export const GrandFinaleHost: React.FC = () => {
   // firework and chime do not pay for them mid-animation (perf, 2026-12-13).
   useEffect(() => {
     if (!uid) return;
-    const id = window.setTimeout(() => { warmConfetti(); warmSfx(); warmRive(); }, 6000);
+    const id = window.setTimeout(() => {
+      warmConfetti(); warmSfx(); warmRive();
+      // his finale and chest lines too: probed and buffered now, not in the lockup's first second
+      void warmVoice(['finale', 'chest'], false);
+    }, 6000);
     return () => window.clearTimeout(id);
   }, [uid]);
   useEffect(() => {

@@ -38,7 +38,7 @@ export const LogChestHost: React.FC = () => {
       if (!uid || !prof) return;
       const today = dayKey(new Date());
       if (readKey(mealMissionKey(uid)) === today) return; // the 4th meal and later: nothing
-      fittyReact(); // the inline nod for every meal; the full flow only on the 3rd
+      fittyReact('meal'); // the inline nod for every meal; the full flow only on the 3rd
       // the meal's numbers (dataService) join the XP the server just paid
       const stats = { ...(winStatsFor('meal') ?? {}), xp: Promise.resolve({ awarded: d.awarded, capped: d.awarded <= 0 }) };
       // Did this meal complete Meals 3/3? Read today once the meal has landed, once more

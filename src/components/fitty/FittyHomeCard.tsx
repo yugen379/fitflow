@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, type FittyTaskKind } from './fittyVictory';
+import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, isVictoryOpen, type FittyTaskKind } from './fittyVictory';
+import { sayMoment, warmVoice, type VoiceMoment } from './voice/voicePlayer';
+import { VOICE_AFTER_HIT_MS, takeMealVoice, tapMaySpeak, tapSpoke } from './voice/voiceCues';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
 import { Flame } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
-import { FittyVideo } from './FittyVideo';
+import { FittyVideo, moveHitMs, type FittyClip } from './FittyVideo';
 import { FittyHomeTouches } from './FittyHomeTouches';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
@@ -59,10 +61,44 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // Tapping Fitty answers with one short line for a few seconds.
   const [taps, setTaps] = useState(0);
   const [talking, setTalking] = useState(false);
+  // His spoken lines (voice/voiceCues), each timed after the hit of the move it goes with (onMove, below):
+  //  - a tap: about one in three, at most one line per 8 s, on the move that tap starts;
+  //  - a meal log: one line with the nod the log gets, once per log action, at most once per 20 s.
+  const tapArmed = useRef(false);
+  const reactArmed = useRef(false);
+  const lineTimer = useRef(0);
+  const stopLine = useRef<(() => void) | null>(null);
   const onTap = useCallback(() => {
     void haptic('light');
     setTaps((n) => n + 1);
     setTalking(true);
+    if (tapMaySpeak()) {
+      tapArmed.current = true;
+      // FittyVideo starts the tap's move in this same click; a tap mid-move starts none, and gets no line
+      queueMicrotask(() => { tapArmed.current = false; });
+    }
+  }, []);
+  const onMove = useCallback((m: Exclude<FittyClip, 'idle'>) => {
+    if (m === 'rest') return;
+    let moment: VoiceMoment | null = null;
+    if (tapArmed.current) { tapArmed.current = false; moment = 'tap'; tapSpoke(); } else if (reactArmed.current) {
+      reactArmed.current = false;
+      if (takeMealVoice()) moment = 'meal';
+    }
+    if (!moment) return;
+    const say = moment;
+    window.clearTimeout(lineTimer.current);
+    lineTimer.current = window.setTimeout(() => {
+      // a full-screen win (or the re-entry) is up and says its own line: the card stays quiet under it
+      if (isVictoryOpen()) return;
+      stopLine.current?.();
+      stopLine.current = sayMoment(say, { fallback: false });
+    }, moveHitMs(m) + VOICE_AFTER_HIT_MS);
+  }, []);
+  useEffect(() => {
+    // his lines are probed and buffered once Home has settled, so a line starts on its frame
+    const warm = window.setTimeout(() => { void warmVoice(['meal', 'tap'], false); }, 2500);
+    return () => { window.clearTimeout(warm); window.clearTimeout(lineTimer.current); stopLine.current?.(); };
   }, []);
   useEffect(() => {
     if (!talking) return;
@@ -77,6 +113,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   const card = useRef<HTMLElement | null>(null);
   type Clip = 'punch' | 'point' | 'rest' | 'power';
   const pending = useRef<Clip | null>(null);
+  const pendingMeal = useRef(false);
   const [react, setReact] = useState<{ clip: Clip; key: number } | null>(null);
   useEffect(() => {
     const play = () => {
@@ -84,15 +121,23 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       if (!pending.current || !el || el.getClientRects().length === 0 || document.visibilityState !== 'visible') return;
       const clip = pending.current;
       pending.current = null;
+      // only a meal's nod may carry a meal line (onMove): never a water, wellness or win reaction
+      reactArmed.current = pendingMeal.current;
+      pendingMeal.current = false;
       setReact((r) => ({ clip, key: (r?.key ?? 0) + 1 }));
     };
     const onWin = (e: Event) => {
       const kind = (e as CustomEvent<FittyTaskKind>).detail;
       // a new tier powers him up; other big wins land a punch
       pending.current = kind === 'evolve' ? 'power' : kind === 'workout' || kind === 'steps' ? 'punch' : 'point';
+      pendingMeal.current = false;
       play();
     };
-    const onLog = () => { pending.current ??= 'point'; play(); };
+    const onLog = (e: Event) => {
+      if ((e as CustomEvent<'meal' | null>).detail === 'meal') pendingMeal.current = true;
+      pending.current ??= 'point';
+      play();
+    };
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     window.addEventListener(FITTY_REACT_EVENT, onLog);
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(() => play()) : null;
@@ -138,7 +183,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
           back, sleepy when left alone, sparks on a log. His video is unchanged. */}
       <FittyHomeTouches tier={tier} lowFlow={lowFlow} burstKey={react && react.clip !== 'rest' ? react.key : 0} size={150}>
-        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
+        <FittyVideo charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onMove} react={react?.clip ?? null} reactKey={react?.key ?? 0} className="w-full h-full" />
       </FittyHomeTouches>
       <div className="min-w-0 flex-1">
         <p aria-live="polite" className="text-sm font-semibold text-white leading-snug">{line}</p>
