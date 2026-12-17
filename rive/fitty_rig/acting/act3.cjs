@@ -57,7 +57,7 @@ const hands = (side, sched) => {
 };
 // eyes: lids and pupils. lidt rest -25 (open), lidb rest 46; happy = lidb 17; wide = lidt -27 lidb 48 + pupils 0.6;
 // blink = lidt 14 + lidb 16 (the lids meet): 5 frames down, held 2, 5 up (0.2 s; smooth.cjs wants >= 5 frames a move)
-const EYE = { open: [-25, 46], wide: [-27, 48], happy: [-25, 2],   // job 5 (Claude judge r3: happy must read as a SHAPE at 180 px): the bottom lid rises to leave an upper crescent (was 17)
+const EYE = { open: [-25, 46], wide: [-27, 48], happy: [-25, 9],   // job 5 (Claude judge r3: happy must read as a SHAPE at 180 px): the bottom lid rises higher, an upper crescent (was 17; 2 dimmed the beat below the eyelight gate)
   squeeze: [-12, 17], blink: [14, 16], focus: [-8, 40] };
 const eyes = beats => {   // beats: [frame, lid state, pupil scale, top-lid tilt]
   const t = [], b = [], p = [], r = [];
@@ -105,7 +105,7 @@ const A = {
   // at it (heads.cjs), back to you as if nothing happened, then the double-take SNAP (9 frames: chin up, head tips, lids wide,
   // recoil), a body compress, a small hop toward it (no jump: hips -14 px), scoops it (it bursts in his palm), the thumbs-up
   chest: {
-    flash: [[48, 64, 'wide'], [118, 140, 'happy'], [236, 268, 'happy']],   // the live eyes are hidden 10-44 and 76-118 (3/4 views)
+    flash: [[50, 66, 'wide'], [118, 140, 'happy'], [236, 268, 'happy']],   // the live eyes are hidden 10-44 and 76-118 (3/4 views)
     R: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, 'startle', '!'], [56, 'startle'], [64, 'low'], [72, 'perk'], [84, 'scoop', '!'], [96, 'scoop2'],
       [108, 'catch'], [120, 'cheer', '!'], [150, 'cheerO'], [180, 'cheer'], [214, 'cheerO'], [226, 'low'], [238, 'thumb', '!'], [252, 'thumbO'], [266, 'thumb'], [300, 'thumb']],
     L: [[0, 'rest'], [8, [2.35, 0.4]], [30, 'perk'], [46, 'startle', '!'], [56, 'startle'], [64, 'low'], [72, 'perk'], [84, [2.45, 0.2]], [108, [2.3, 0.2]],
@@ -114,9 +114,9 @@ const A = {
       rot: [[0, 0], [40, 0], [48, -0.03], [58, -0.03], [76, 0.05], [100, 0.05], [124, 0], [300, 0]],
       spine: [[0, 0], [10, -0.03], [30, 0], [46, -0.1], [58, -0.06], [64, 0.06], [76, 0.2], [100, 0.25], [114, -0.06], [126, 0], [186, 0], [198, 0.078],
         [210, -0.078], [222, 0.06], [236, 0], [250, 0.03], [262, 0], [280, 0.012], [292, -0.01], [300, 0]] },
-    head: [[0, 1.5708], [10, 1.66], [24, 1.64], [40, 1.5708], [49, 1.80], [60, 1.76], [76, 1.70], [100, 1.78], [124, 1.5708], [190, 1.6708], [202, 1.4708],
+    head: [[0, 1.5708], [10, 1.66], [24, 1.64], [40, 1.5708], [49, 1.74], [60, 1.72], [76, 1.70], [100, 1.78], [124, 1.5708], [190, 1.6708], [202, 1.4708],
       [214, 1.6508], [228, 1.5708], [250, 1.62], [270, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [10, 14], [24, 10], [40, 12], [49, 17], [60, 16], [70, 12], [90, 8], [104, 8], [118, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
+    nodx: [[0, 12], [10, 14], [24, 10], [40, 12], [49, 15], [60, 14], [70, 12], [90, 8], [104, 8], [118, 12], ...nod([238, 264]), [296, 12.4], [300, 12]],
     eyes: [[0, 'open'], [10, 'focus'], [24, 'focus'], [40, 'open'], [46, 'wide', 0.75], [64, 'wide', 0.75], [72, 'open'], [118, 'happy'], [140, 'happy'],
       [150, 'open'], [210, 'open'], ...blinkAt(224), [232, 'happy'], [266, 'happy'], [280, 'open'], [300, 'open']],
     dart: [[0, 0], [8, 0], [12, 4, 3], [24, 4, 3], [34, 0], [44, 0], [48, 5, 4], [70, 5, 4], [84, 3, 5], [118, 0], [300, 0]],
