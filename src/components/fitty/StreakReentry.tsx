@@ -7,6 +7,7 @@ import { dayKey, type StreakState } from '../../services/retentionUtils';
 import { t } from '../../i18n/i18n';
 import { setVictoryOpen, useIntroOpen } from './fittyVictory';
 import { ReentryScreen } from './ReentryScreen';
+import { PUSH_COMEBACK_EVENT, PUSH_COMEBACK_FLAG } from '../../lib/pushRoute';
 
 const seenKey = (uid: string) => `ff_reentry_${uid}`;
 
@@ -23,14 +24,23 @@ export const StreakReentry: React.FC<{ uid?: string }> = ({ uid }) => {
     const seenToday = (today: string): boolean => {
       try { return localStorage.getItem(seenKey(uid)) === today; } catch { return true; }
     };
+    // A tapped comeback push asks to see the quest again, even if it was seen today.
+    const takePushAsk = (): boolean => {
+      try {
+        if (sessionStorage.getItem(PUSH_COMEBACK_FLAG) !== '1') return false;
+        sessionStorage.removeItem(PUSH_COMEBACK_FLAG);
+        return true;
+      } catch { return false; }
+    };
     const look = () => {
       const today = dayKey(new Date());
+      const fromPush = takePushAsk();
       // One question at a time, and never again once seen today (it used to reopen
       // when a second check landed after the user had closed it).
-      if (asking || seenToday(today)) return;
+      if (asking || (!fromPush && seenToday(today))) return;
       asking = true;
       getStreakState(uid).then((s) => {
-        if (!live || !s.paused || seenToday(today)) return;
+        if (!live || !s.paused || (!fromPush && seenToday(today))) return;
         try { localStorage.setItem(seenKey(uid), today); } catch { /* private mode */ }
         setState(s);
       }).catch(() => { /* offline: nothing to show */ }).finally(() => { asking = false; });
@@ -39,7 +49,12 @@ export const StreakReentry: React.FC<{ uid?: string }> = ({ uid }) => {
     // Coming back to an app left open counts as returning too.
     const onVisible = () => { if (document.visibilityState === 'visible') look(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { live = false; document.removeEventListener('visibilitychange', onVisible); };
+    window.addEventListener(PUSH_COMEBACK_EVENT, look);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(PUSH_COMEBACK_EVENT, look);
+    };
   }, [uid]);
 
   // The level-up card waits while this is up.
