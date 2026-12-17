@@ -55,7 +55,9 @@ const curve = (rest, peak) => `0:${rest} ${a}:${rest} ${a + RISE}:${peak} ${b - 
 // the swell rides on the eye SLOTS (19:4 EyeLSlot, 19:5 EyeRSlot mirrored, 19:6/19:7 the glow-ring slots), a multiplier K on top of
 // the lens scale: the lens itself stays at REST here, so when the app passes a mood (the Eyes layer keys the lens) the swell still
 // shows, on top of the mood's eye shape (lead 2026-12-17). Same product as before with mood 0: REST * K = PEAK.
-const K = PEAK / REST, sv = v => +(0.45 * v).toFixed(4);
+// job 5 (lead 2026-12-17: "REMOVE the eyefix slot swell ... The owner's rule 'no eye-size swells' wins"): K = 1, the slots stay at rest;
+// PEAK is still measured (socketfit) but only a control run (SWELL=1) applies it
+const K = process.env.SWELL ? PEAK / REST : 1, sv = v => +(0.45 * v).toFixed(4);
 L.push(`E eye 0:${REST} ${dur}:${REST}`);
 for (const [id, sgn] of [['19:4', 1], ['19:5', -1], ['19:6', 1], ['19:7', -1]]) {
   L.push(`${id} scaleX ${curve(sgn * sv(1), sgn * sv(K))}`, `${id} scaleY ${curve(sv(1), sv(K))}`);

@@ -17,7 +17,7 @@
 // Writes <shots dir>/boxes-<reaction>.png (the four 180 px cells, face crop x4, boxes drawn) to check what was measured.
 // Exit 1 on any FAIL.                                    node acting/eyelight.cjs <shots dir> [scene.rml]
 const path = require('path'), fs = require('fs'), { execFileSync } = require('child_process');
-const FRAMES = { streak: [4, 80, 110, 150], chest: [2, 14, 244, 213], rank: [2, 40, 90, 121], badge: [4, 98, 120, 156], workout: [4, 252, 200, 60] };   // N, W, H, B
+const FRAMES = { streak: [4, 80, 110, 150], chest: [2, 56, 244, 180], rank: [2, 40, 90, 228], badge: [4, 98, 120, 156], workout: [4, 252, 200, 60] };   // N, W, H, B
 const MIN = 10, SC = 180 / 480, W0 = 180, H0 = 270;
 module.exports = { FRAMES };
 if (require.main === module) {

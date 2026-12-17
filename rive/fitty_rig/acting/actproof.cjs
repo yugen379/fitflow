@@ -6,7 +6,7 @@
 //         BLINK  the lids meet (7:51 y >= 10 and 7:52 y <= 20) for >= 2 frames; the top lid is past half (y > 0) <= 20 frames
 //         DART   in a reaction with a head turn: the pupils move (>= 2 units, both eyes the same way on screen) >= 4 frames
 //                before the first head-view change
-//  END    (item 2) the last 1.5 s (frames 210-300): every 0.25 s window moves (head / wrists / chest path >= 2 px), there is a
+//  END    (item 2; job 5: the rest-settle rule became HOLD, see below) the last 1.5 s (frames 210-300): every 0.25 s window moves (head / wrists / chest path >= 2 px), there is a
 //         nod (Head 8:5 x dips >= 4 and comes back) and an arm gesture (a wrist travels >= 40 px out and back), and the arms
 //         are back at the rest pose (+-0.06 rad) by frame 300 after passing it (overshoot settle)
 //  HANDS  (item 3) every frame: neither hand (palm and tip) inside the torso (within 40 px of the pelvis-neck line, between
@@ -84,7 +84,12 @@ for (const r of R5) {
   ok(!still.length, `${r}: END frozen 0.25 s windows from frames ${still.join(',')}`);
   ok(nodOk, `${r}: END no nod to the viewer in the last 1.5 s`);
   ok(gest >= 40, `${r}: END no arm gesture in the last 1.5 s (wrist travel ${gest.toFixed(0)} px)`);
-  ok(atRest && passR, `${r}: END arms not settled to rest through an overshoot (rest at 300 ${atRest}, passes rest ${passR})`);
+  // job 5 (judge G round 3: "hold the finished end poses to the clip end with a breathing settle ... No arm drop"): replaces the
+  // job-3 rule (arms settle back to rest through an overshoot). HOLD = at frame N an arm is still in its gesture (>= 0.3 rad off
+  // rest) and neither arm drops toward rest by more than 0.25 rad after frame 270
+  const off = f => Math.max(Math.abs(r10(f) - 2.6516), Math.abs(l20(f) - 3.6315));
+  let drop = 0; for (let f = 270; f <= N; f++) drop = Math.max(drop, Math.abs(r10(270) - 2.6516) - Math.abs(r10(f) - 2.6516), Math.abs(l20(270) - 3.6315) - Math.abs(l20(f) - 3.6315));
+  ok(off(N) >= 0.3 && drop <= 0.25, `${r}: HOLD end pose dropped (off rest at ${N}: ${off(N).toFixed(2)} rad, drop after 270: ${drop.toFixed(2)} rad; rest at 300 ${atRest}, passes rest ${passR})`);
   line.push(`end still ${still.length} nod ${nodOk} gesture ${gest.toFixed(0)}px rest ${atRest}/${passR}`);
   // HANDS
   let worst = { torso: 99, head: 999 }, bad = [];
@@ -113,4 +118,25 @@ for (let i = 0; i < R5.length; i++) for (let j = i + 1; j < R5.length; j++) {
   const d = Math.max(...[0, 1, 2].map(k => dist(start[R5[i]][k], start[R5[j]][k])));
   ok(d >= 12, `START ${R5[i]} and ${R5[j]} hold the same pose at frame 30 (max point difference ${d.toFixed(1)} px)`);
 }
+// JOB 5 (lead 2026-12-17): ONEJUMP only streak leaves the ground (hips 1:2 y < -15 px); SQUASH the streak leap squashes and
+// stretches ~12% (Squash 1:3 scaleY <= 0.89 and >= 1.11); COMPRESS every reaction compresses its body before a beat (1:3 scaleY
+// <= 0.95 at some frame, not only an arm dip); LOOKUP the streak head looks up at the apex (chin 8:5 x >= 16)
+{ const sum = [];
+  for (const r of R5) { const a = 'react-' + r, N = T.dur(a), y = tk(a, '1:2', 'y', 0), s = tk(a, '1:3', 'scaleY', 1), ch = tk(a, '8:5', 'x', 12);
+    let ymin = 0, ap = 0, smin = 1, smax = 1; for (let f = 0; f <= N; f++) { if (y(f) < ymin) { ymin = y(f); ap = f; } smin = Math.min(smin, s(f)); smax = Math.max(smax, s(f)); }
+    const air = ymin < -15; sum.push(`${r} air ${air ? 'yes' : 'no'} (min y ${ymin.toFixed(0)}) squash ${smin.toFixed(3)}..${smax.toFixed(3)}${air ? ` chin@apex ${ch(ap).toFixed(1)}` : ''}`);
+    ok(air === (r === 'streak'), `ONEJUMP ${r}: ${air ? 'leaves the ground' : 'no jump'} (min hip y ${ymin.toFixed(1)})`);
+    ok(smin <= 0.95, `COMPRESS ${r}: no body compress (1:3 scaleY min ${smin.toFixed(3)})`);
+    if (r === 'streak') { ok(smin <= 0.89 && smax >= 1.11, `SQUASH streak: ${smin.toFixed(3)}..${smax.toFixed(3)} (needs <= 0.89 and >= 1.11)`);
+      ok(air && ch(ap) >= 16, `LOOKUP streak: chin ${ch(ap).toFixed(1)} at the apex ${ap} (needs >= 16)`); } }
+  console.log('job 5: ' + sum.join(' | '));
+  // TPOSE (judge G round 3: "delete every horizontal T-pose or A-pose reset"): an arm held straight out to the side (shoulder
+  // 1.2-2.25 rad, 2.65 hangs and ~1.0 is horizontal; elbow within 0.45 of straight) for more than 10 frames in a row
+  const tp = [];
+  for (const r of R5) { const a = 'react-' + r, N = T.dur(a), s1 = tk(a, '8:10', 'rotation', 2.6516), e1 = tk(a, '8:11', 'rotation', 0), s2 = tk(a, '8:20', 'rotation', 3.6315), e2 = tk(a, '8:21', 'rotation', 0);
+    const out = f => [[s1(f), e1(f)], [6.2832 - s2(f), -e2(f)]].some(([s, e]) => s >= 1.2 && s <= 2.25 && Math.abs(e) < 0.45);
+    const long = runs(N, out).filter(([x, y]) => y - x + 1 > 10);
+    tp.push(`${r} ${long.length ? long.map(([x, y]) => x + '-' + y).join(',') : 'none'}`);
+    ok(!long.length, `TPOSE ${r}: arms held straight out at frames ${long.map(([x, y]) => x + '-' + y).join(',')}`); }
+  console.log('straight-out arm holds > 10 frames: ' + tp.join(' | ')); }
 console.log(`actproof: ${checks - fails}/${checks} checks passed${fails ? ' -- FAIL' : ''}`); process.exit(fails ? 1 : 0);
