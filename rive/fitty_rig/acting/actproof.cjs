@@ -13,7 +13,8 @@
 //         them) or on the helmet (within 62 px of the face centre)
 //  NOTICE (item 5) the first body response visible at phone size (head view, head 8 px, a wrist 20 px) comes <= 9 frames (0.15 s) after the
 //         star starts to appear; rank looks UP (eyes and pupils move up) in that time
-//  START  (item 6) at frame 15 (the judge's second sample) no two reactions hold the same pose (head + wrists differ >= 12 px)
+//  START  (item 6) at frame 30 (the judge's third sample, 0.5 s; job 4 ORDER holds the body still until ~0.2 s, eyes and head first)
+//         no two reactions hold the same pose (head + wrists differ >= 12 px)
 // Points are in the body frame (no camera push-in), artboard px.            node acting/actproof.cjs [scene.rml]
 const path = require('path');
 const file = process.argv[2] || path.join(__dirname, '..', 'scene.rml');
@@ -33,6 +34,22 @@ const start = {};
   for (const id of ['19:11', '19:12', '19:13', '19:14']) { const k = keyers(id), other = k.filter(n => !n.startsWith('react-'));
     ok(R5.every(r => k.includes('react-' + r)) && !other.length, `LIDS ${id}: keyed by ${k.length ? k.join(',') : 'nothing'} (needs all 5 reactions, no mood)`); }
   console.log('lids: reactions key 19:11-19:14; moods key', ['7:51', '7:52'].map(id => keyers(id).filter(n => n.startsWith('mood-')).length).join('/'), 'mood animations on the old lids'); }
+// ORDER (job 4, judge O item 1: "the eyes move to the target first, then the head (~80-120 ms later), then the body"): per
+// reaction, the first frame each group leaves its frame-0 value: EYES (reaction lids 19:11/19:12 y > 0.5, pupils 7:56 scale /
+// x > 0.02 / 0.3), HEAD (8:6 rotation > 0.005, 8:5 x > 0.3), BODY (arms 8:10/8:20 rotation > 0.005, hips 1:2 x > 0.3, lean 1:2
+// rotation > 0.003, spine 8:2 rotation > 0.005). Needs head - eyes >= 5 frames and body - head >= 3 frames.
+// ENDS (job 4, lead: "each of the five judged reactions ends on its own pose facing the viewer"): at frame 262 the two wrists of
+// every pair of reactions differ by >= 30 px in sum (no two ends share a pose).
+{ const leave = (a, tr) => { let first = 999; for (const [id, p, eps] of tr) { const t = T.track(a, id, p); if (!t) continue; const v0 = t(0); for (let f = 1; f <= 120; f++) if (Math.abs(t(f) - v0) > eps) { first = Math.min(first, f); break; } } return first; };
+  const EYES = [['19:11', 'y', 0.5], ['19:12', 'y', 0.5], ['7:56', 'scaleX', 0.02], ['7:56', 'x', 0.3]], HEAD = [['8:6', 'rotation', 0.005], ['8:5', 'x', 0.3]],
+    BODY = [['8:10', 'rotation', 0.005], ['8:20', 'rotation', 0.005], ['1:2', 'x', 0.3], ['1:2', 'rotation', 0.003], ['8:2', 'rotation', 0.005]];
+  const o = R5.map(r => { const a = 'react-' + r, e = leave(a, EYES), h = leave(a, HEAD), b = leave(a, BODY);
+    ok(h - e >= 5 && b - h >= 3, `ORDER ${r}: eyes ${e}, head ${h}, body ${b} (needs head >= eyes + 5, body >= head + 3)`); return `${r} eyes ${e} head ${h} body ${b}`; });
+  console.log('order (first frame leaving rest): ' + o.join(' | '));
+  const W = R5.map(r => [K.point('react-' + r, 262, '8:12', 0), K.point('react-' + r, 262, '8:22', 0)]), pr = [];
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) { const d = dist(W[i][0], W[j][0]) + dist(W[i][1], W[j][1]); pr.push(`${R5[i]}/${R5[j]} ${d.toFixed(0)}`);
+    ok(d >= 30, `ENDS ${R5[i]} and ${R5[j]} end on the same pose (wrists differ ${d.toFixed(0)} px at frame 262)`); }
+  console.log('end poses (wrist distance at 262, px): ' + pr.join(', ')); }
 for (const r of R5) {
   const a = 'react-' + r, N = 300, line = [];
   const vis = tk(a, '1:910', 'opacity', 1), lt = tk(a, '19:11', 'y', -25), lb = tk(a, '19:12', 'y', 46), pu = tk(a, '7:56', 'scaleX', 0);
@@ -89,11 +106,11 @@ for (const r of R5) {
     if (s0 >= 0) ok(resp >= 0 && lag <= 9, `${r}: NOTICE lag ${lag} frames after the star (star ${s0})`);    if (s0 >= 0 && r === 'rank') { const ey = tk(a, '1:910', 'y', -28.6); ok(ey(s0 + 9) <= -32 && py(s0 + 9) <= -2, `rank: NOTICE does not look up (eyes y ${ey(s0 + 9).toFixed(1)}, pupil y ${py(s0 + 9).toFixed(1)})`); }
     if (s0 >= 0) line.push(`notice star ${s0} lag ${lag}f`);
   }
-  start[r] = [P[15].head, P[15].wR, P[15].wL];
+  start[r] = [P[30].head, P[30].wR, P[30].wL];
   console.log(`${r.padEnd(8)} ${line.join(' | ')}`);
 }
 for (let i = 0; i < R5.length; i++) for (let j = i + 1; j < R5.length; j++) {
   const d = Math.max(...[0, 1, 2].map(k => dist(start[R5[i]][k], start[R5[j]][k])));
-  ok(d >= 12, `START ${R5[i]} and ${R5[j]} hold the same pose at frame 15 (max point difference ${d.toFixed(1)} px)`);
+  ok(d >= 12, `START ${R5[i]} and ${R5[j]} hold the same pose at frame 30 (max point difference ${d.toFixed(1)} px)`);
 }
 console.log(`actproof: ${checks - fails}/${checks} checks passed${fails ? ' -- FAIL' : ''}`); process.exit(fails ? 1 : 0);

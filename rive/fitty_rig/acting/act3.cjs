@@ -26,7 +26,7 @@ const P = {
   // shoulder height, forearm upright; the hand bone turns ~90 deg (handR in the spec) so the thumb picture stands upright
   thumb: [2.003, -2.134], thumbO: [2.06, -2.22], point: [1.45, 0.1],
   pointO: [1.35, 0.2], pointup: [0.25, -0.05], guard: [1.15, -1.45], guard2: [1.1, -1.3], jab: [1.55, -0.05], jabO: [1.45, 0],
-  hips: [2.4, 0.95], hipsO: [2.34, 1.05],   // job 4 pride: knuckles on the hip bones, elbows out (hands stay off the torso)
+  hips: [2.4, 0.95], hipsO: [2.34, 1.05], wave: [1.35, -1.0], waveO: [1.4, -0.7], relax: [2.3, -0.35], relaxO: [2.2, -0.45],   // job 4 pride: knuckles on the hip bones, elbows out (hands stay off the torso)
   openO: [1.82, -0.48], back: [2.85, 0.1], catch: [0.75, -0.55], scoop: [2.0, 0.3], scoop2: [2.15, 0.5], toss: [0.4, -0.1],
   bowhang: [2.8, 0.15], thanks: [2.0, -0.5], thanksO: [1.88, -0.62], ready: [1.9, 0.1], pump: [1.6, -1.9], pumpO: [1.7, -2.05],
   bump: [1.5, -0.2], bumpO: [1.38, -0.1], hipL: [2.45, 1.3], flex: [1.55, -1.55], flexO: [1.45, -1.75],
@@ -77,9 +77,9 @@ const A = {
   streak: {
     flash: [[76, 90, 'wide'], [94, 126, 'happy'], [174, 236, 'happy'], [266, 288, 'happy']],
     R: [[0, 'rest'], [12, 'perk'], [26, 'low'], [60, 'low'], [84, 'wide', '!'], [96, 'wide'], [172, 'open'], [184, 'openO'], [196, 'open'],
-      [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'open', '!'], [266, 'openO'], [276, 'open'], [290, 'rest', '!'], [300, 'rest']],
+      [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'relax', '!'], [266, 'relaxO'], [276, 'relax'], [290, 'rest', '!'], [300, 'rest']],
     L: [[0, 'rest'], [12, 'perk'], [26, 'perk'], [44, [0.45, -0.1], '!'], [66, [0.45, -0.1]], [84, 'wide', '!'], [96, 'wide'],
-      [172, 'open'], [184, 'openO'], [196, 'open'], [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'open', '!'], [266, 'openO'], [276, 'open'], [290, 'rest', '!'], [300, 'rest']],
+      [172, 'open'], [184, 'openO'], [196, 'open'], [208, 'openO'], [226, 'open'], [240, 'low'], [252, 'relax', '!'], [266, 'relaxO'], [276, 'relax'], [290, 'rest', '!'], [300, 'rest']],
     jumpArms: true,
     sway: { x: [[0, 0], [26, 0], [48, -24], [66, -24], [88, 0], [172, 0], [186, 16], [200, -16], [214, 16], [228, 0], [300, 0]],
       rot: [[0, 0], [26, 0], [46, -0.04], [66, -0.04], [86, 0], [172, 0], [186, 0.05], [200, -0.05], [214, 0.05], [228, 0], [300, 0]],
@@ -145,22 +145,22 @@ const A = {
   badge: {
     flash: [[92, 106, 'wide'], [112, 134, 'happy'], [176, 226, 'happy'], [252, 280, 'happy']],
     R: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [0.45, -0.05], '!'], [92, [0.45, -0.05]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
+      [164, 'bowhang'], [186, 'wave', '!'], [200, 'waveO'], [214, 'wave'], [228, 'waveO'], [242, 'wave'], [266, 'wave'], [290, 'rest', '!'], [300, 'rest']],
     L: [[0, 'rest'], [12, 'perk'], [22, 'perk'], [44, [2.3, 0.25]], [92, [2.3, 0.25]], [108, 'wide', '!'], [124, 'wide'], [140, 'bowhang'],
-      [164, 'bowhang'], [186, 'thanks', '!'], [204, 'thanksO'], [220, 'thanks'], [266, 'thanks'], [290, 'rest', '!'], [300, 'rest']],
-    sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [92, 28], [122, 0], [300, 0]],
+      [164, 'bowhang'], [178, [2.2, 0.4]], [194, 'hips', '!'], [266, 'hips'], [290, 'rest', '!'], [300, 'rest']],
+    sway: { x: [[0, 0], [12, 8], [26, 8], [52, 28], [92, 28], [122, 0], [170, 0], [190, 12], [250, 12], [270, 0], [300, 0]],
       rot: [[0, 0], [26, 0], [48, 0.04], [92, 0.04], [114, 0], [190, 0], [204, 0.025], [218, -0.025], [230, 0], [300, 0]],
       spine: [[0, 0], [10, -0.05], [22, -0.091], [46, 0.25], [92, 0.25], [114, -0.04], [140, 0], [190, 0], [204, 0.06], [218, -0.06], [232, 0],
         [250, 0.03], [266, 0], [282, 0.012], [292, -0.01], [300, 0]] },
     head: [[0, 1.5708], [22, 1.5108], [42, 1.8458], [92, 1.8458], [114, 1.5008], [140, 1.5708], [170, 1.5708], [190, 1.60], [210, 1.54],
       [236, 1.5708], [252, 1.62], [268, 1.5708], [300, 1.5708]],
-    nodx: [[0, 12], [12, 15], [26, 12], [92, 12], [97, 18], [110, 13], [120, 12], [140, -2], [162, -2], [182, 13], [194, 12], ...nod([226, 252]), [284, 12], [292, 12.6], [300, 12]],
+    nodx: [[0, 12], [12, 15], [26, 12], [92, 12], [97, 18], [110, 13], [120, 12], [140, -7], [162, -7], [182, 13], [194, 12], ...nod([226, 252]), [284, 12], [292, 12.6], [300, 12]],
     eyes: [[0, 'open'], [20, 'open'], [24, 'wide', 0.6], [60, 'wide', 0.6], [72, 'open'], [100, 'wide', 0.7], [112, 'happy'], [132, 'happy'],
       [140, 'squeeze'], [166, 'squeeze'], [180, 'happy'], [226, 'happy'], ...blinkAt(244), [252, 'happy'], [280, 'happy'], [294, 'open']],
     dart: [[0, 0], [20, 0], [24, 5, -3], [66, 5, -3], [76, 0], [300, 0]],
-    bow: [[0, 1], [118, 1], [140, 0.8], [162, 0.8], [184, 1], [300, 1]],
+    bow: [[0, 1], [118, 1], [140, 0.7], [162, 0.7], [184, 1], [300, 1]],
     hands: { R: [[0, 'open'], [30, 'point'], [96, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']],
-      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'palm'], [282, 'open']] },
+      L: [[0, 'open'], [104, 'palm'], [134, 'open'], [180, 'fist'], [282, 'open']] },
   },
   // a_05: fists up in a guard well clear of the helmet, jabs straight out to each side (no arm across the chest), eyes on the
   // target, a two-beat dance step (hips sway, arms swap up/down), then a fist-bump to you, a nod, and settles
@@ -189,8 +189,20 @@ const A = {
   },
 };
 
+// ORDER (job 4, judge O item 1: "the eyes move to the target first, then the head (~80-120 ms later), then the body"): the eyes
+// leave rest by frame ~2 (a perk: lids open wider, pupils show), the head tracks hold to HEAD0, the body tracks (arms, hands,
+// hips, lean, spine, bow) to BODY0; their first 40 frames are squeezed into [t0, 40] so every later beat keeps its frame
+const HEAD0 = 7, BODY0 = 12;
+const remap = (keys, t0, T1 = 40) => { const out = [keys[0], [t0, keys[0][1]]];
+  for (const k of keys.slice(1)) { const f = k[0] < T1 ? Math.max(t0 + 1, Math.round(t0 + k[0] * (T1 - t0) / T1)) : k[0]; const n = [f, ...k.slice(1)];
+    if (out[out.length - 1][0] >= f) out[out.length - 1] = n; else out.push(n); } return out; };
 for (const r of BASE) {
   const file = `${__dirname}/${r}.k`, a = A[r];
+  if (a.eyes[1][0] > 6) a.eyes = [a.eyes[0], [5, 'wide', 0.35], ...a.eyes.slice(1).map((k, i) => i === 0 && k[1] === 'open' ? [k[0], 'wide', 0.35] : k)];
+  a.head = remap(a.head, HEAD0); a.nodx = remap(a.nodx, HEAD0); a.R = remap(a.R, BODY0); a.L = remap(a.L, BODY0);
+  a.sway = { x: remap(a.sway.x, BODY0), rot: remap(a.sway.rot, BODY0), spine: remap(a.sway.spine, BODY0) };
+  a.hands = { R: remap(a.hands.R, BODY0), L: remap(a.hands.L, BODY0) };
+  a.L = a.L.map(k => k[0] >= 40 && k[0] < 296 ? [k[0] + 2, ...k.slice(1)] : k);   // the left arm trails the right by 2 frames
   let L = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
   if (L.includes('#act3')) { console.log(r, 'already re-acted (#act3): restore the .k first'); continue; }
   const drop = [/^(R|L) 8:(1[01]|2[01]) rotation /, /^#arm /, /^#ovl-(src|out) /, /^1:2 (x|rotation) /, /^8:[23] rotation /, /^#drag0 8:6 /,
