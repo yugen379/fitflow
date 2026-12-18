@@ -382,13 +382,23 @@ export const buildBriefing = (ctxIn: CoachContext): CoachBriefing => {
 // anything structural. Only headline/subtitle and per-nudge title/message can be
 // overridden; ids, icons, actions, tone, priority and ordering stay fixed. Any
 // missing or non-string field falls back to the engine copy. Pure + safe.
+//
+// The numbers are the engine's, never the model's (CLAUDE.md s5: one source of
+// truth for the streak). A rewrite whose numbers differ from the engine copy it
+// replaces (a "6 days" where the engine said 5, a dropped or added figure) is
+// not used for that field: the engine copy shows, with the app's own numbers.
+const numbersIn = (s: string): string =>
+  (s.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.')).sort().join('|');
+export const sameNumbers = (polished: string, engine: string): boolean =>
+  numbersIn(polished) === numbersIn(engine);
+
 export const applyPolish = (
   base: CoachBriefing,
   polish: any,
 ): CoachBriefing => {
   if (!polish || typeof polish !== 'object') return base;
   const str = (v: unknown, fb: string) =>
-    typeof v === 'string' && v.trim().length > 0 ? v.trim() : fb;
+    typeof v === 'string' && v.trim().length > 0 && sameNumbers(v.trim(), fb) ? v.trim() : fb;
 
   const byId: Record<string, any> =
     polish.nudges && typeof polish.nudges === 'object'

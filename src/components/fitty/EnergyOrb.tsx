@@ -367,12 +367,16 @@ const STILL_AT = 1.3;
  * paused while it is out of sight; one still frame for reduced motion. `filter`
  * recolours it for a tier.
  */
-export const EnergyOrb: React.FC<{ size: number; charge?: number; filter?: string; className?: string; style?: React.CSSProperties }> = ({ size, charge = 1, filter, className, style }) => {
+// `paused`: holds the last frame and stops the loop (a screen fading it out under a heavier animation).
+export const EnergyOrb: React.FC<{ size: number; charge?: number; filter?: string; className?: string; style?: React.CSSProperties; paused?: boolean }> = ({ size, charge = 1, filter, className, style, paused = false }) => {
   const [still] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const ref = useRef<HTMLCanvasElement | null>(null);
   const wanted = useRef(charge);
   wanted.current = charge;
   const redraw = useRef<() => void>(() => {});
+  const hold = useRef(paused);
+  hold.current = paused;
+  const resync = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = ref.current;
@@ -401,7 +405,7 @@ export const EnergyOrb: React.FC<{ size: number; charge?: number; filter?: strin
       raf = window.requestAnimationFrame(tick);
     };
     const sync = () => {
-      const run = seen && !document.hidden;
+      const run = seen && !document.hidden && !hold.current;
       if (run && !raf) {
         last = 0;
         raf = window.requestAnimationFrame(tick);
@@ -415,6 +419,7 @@ export const EnergyOrb: React.FC<{ size: number; charge?: number; filter?: strin
       : null;
     watcher?.observe(canvas);
     document.addEventListener('visibilitychange', sync);
+    resync.current = sync;
     sync();
     return () => {
       window.cancelAnimationFrame(raf);
@@ -423,6 +428,7 @@ export const EnergyOrb: React.FC<{ size: number; charge?: number; filter?: strin
     };
   }, [size, still]);
 
+  useEffect(() => { resync.current(); }, [paused]);
   // a running loop picks the new charge up by itself
   useEffect(() => { if (still) redraw.current(); }, [charge, still]);
 

@@ -38,14 +38,31 @@ interface Layout {
   type: number;
 }
 
-export const XpCharge: React.FC<{ gained: number; total: number; streak: number; onDone?: () => void }> = ({ gained, total, streak, onDone }) => {
-  // Fixed at mount: a profile refresh mid-animation must not restart or re-count.
-  const [{ gain, sum }] = useState(() => ({ gain: Math.max(0, Math.round(gained || 0)), sum: Math.max(0, Math.round(total || 0)) }));
-  const [still] = useState(() => gain === 0 || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+// `onLanded`: the orb has reached the counter and Fitty is leaving (a screen that closes after the charge starts its fade here,
+// so the empty black after the show is never on screen by itself).
+// `hold`: mounted and laid out but not started (a screen mounts it early, under its own reward, so the slow first
+// mount is paid while that reward plays); the numbers follow the props until it starts, then they are fixed.
+export const XpCharge: React.FC<{ gained: number; total: number; streak: number; onDone?: () => void; onLanded?: () => void; hold?: boolean }> = ({ gained, total, streak, onDone, onLanded, hold = false }) => {
+  // Fixed when it starts: a profile refresh mid-animation must not restart or re-count.
+  const fix = () => {
+    const g = Math.max(0, Math.round(gained || 0));
+    const s = Math.max(0, Math.round(total || 0));
+    return { gain: g, sum: s, still: g === 0 || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
+  };
+  const [{ gain, sum, still }, setFixed] = useState(fix);
   const [shown, setShown] = useState(() => (still ? sum : Math.max(0, sum - gain)));
+  useEffect(() => {
+    if (!hold) return;
+    const next = fix();
+    setFixed((f) => (f.gain === next.gain && f.sum === next.sum && f.still === next.still ? f : next));
+    setShown(next.still ? next.sum : Math.max(0, next.sum - next.gain));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold, gained, total]);
   const [boom, setBoom] = useState<{ x: number; y: number } | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
   const finished = useRef(false);
 
   const root = useRef<HTMLDivElement | null>(null);
@@ -228,6 +245,9 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
 
     measure();
 
+    // Held: laid out and posed before its first beat (nothing on screen yet), the clock not started.
+    if (hold) { frame(0); return undefined; }
+
     // Reduced motion, or nothing gained: the full orb, held, with no loop.
     if (still) {
       const pose = () => {
@@ -263,7 +283,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
         void haptic('light');
       }] as const),
       [BEAT.fly, aim],
-      [BEAT.flyEnd, () => { void haptic('medium'); }],
+      [BEAT.flyEnd, () => { void haptic('medium'); landed.current?.(); }],
     ];
     beats.sort((a, b) => a[0] - b[0]);
 
@@ -283,7 +303,7 @@ export const XpCharge: React.FC<{ gained: number; total: number; streak: number;
     raf = window.requestAnimationFrame(tick);
     window.addEventListener('resize', measure);
     return () => { window.cancelAnimationFrame(raf); window.removeEventListener('resize', measure); };
-  }, [gain, sum, still]);
+  }, [gain, sum, still, hold]);
 
   const look: React.CSSProperties = { width: '100%', height: '100%', display: 'block', filter: tierSuitFilter(tierForStreak(streak), 'full', 'dark') };
   const moving: React.CSSProperties = { position: 'absolute', transformOrigin: '0% 100%', willChange: 'transform' };

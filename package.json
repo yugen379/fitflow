@@ -97,6 +97,7 @@
     "proof:touch": "node scripts/touch-proof.mjs",
     "proof:character": "tsx scripts/character-proof.mjs",
     "proof:victory": "node scripts/victory-proof.mjs",
+    "proof:recharge": "node scripts/recharge-proof.mjs",
     "proof:eyes": "node scripts/fitty-eyes-proof.mjs",
     "proof:hometouch": "node scripts/home-touches-proof.mjs",
     "proof:look": "tsx scripts/fitty-look-proof.mjs",
