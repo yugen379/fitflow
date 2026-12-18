@@ -76,8 +76,12 @@ const plugin = {
     return null;
   },
   transform(code, id) {
-    if (mode !== 'tappable') return null;
     const p = norm(id);
+    // the light-theme stage as it was (its clip at his resting head: no room for a jump)
+    // a full-height stage (all of his box under the level bar): measures how high he really goes
+    if (mode === 'roomy') return p.endsWith('/components/fitty/FittyHomeCard.tsx') ? code.replace(/const JUMP_ROOM = [\d.]+;/, 'const JUMP_ROOM = HEAD;') : null;
+    if (mode === 'oldclip') return p.endsWith('/components/fitty/FittyHomeCard.tsx') ? code.replace('Math.round(JUMP_ROOM * boxH) : 0', '0 : 0').replace("theme === 'light' ? 8 : -feet + 8", '-feet + 8') : null;
+    if (mode !== 'tappable') return null;
     if (p.endsWith('/components/fitty/FittyHomeTouches.tsx')) return code.replace("pointerEvents: hitTop ? 'none' : undefined", "pointerEvents: 'auto'");
     if (p.endsWith('/components/fitty/FittyLive.tsx')) return code.replace("pointerEvents: hitTop != null ? 'none' : undefined", "pointerEvents: 'auto'");
     return null;
@@ -203,6 +207,92 @@ const overHeader = (l) => l.overlap && l.later && l.boxPos === 'relative' && (l.
   const hv = await hits(s.page);
   check('light theme: his headroom is cut (no black slab over the header) and the header keeps its taps', /inset/.test(l.clip || '') && hv.theme && hv.bell, `clip ${l.clip}`);
   await s.close();
+}
+// 8 his jumps, measured on the real rig: how high above his resting head they reach (dark), and in light theme the black
+//   stage he stands in starts above that, below the level bar, so no jump is cut at its top edge
+const geo = (page) => page.evaluate(() => {
+  const card = document.querySelector('[data-testid="fitty-home-card"]');
+  const box = card.firstElementChild.getBoundingClientRect();
+  const inset = /inset\(([\d.]+)px/.exec(getComputedStyle(card.firstElementChild).clipPath || '');
+  const xp = document.querySelector('#xp').getBoundingClientRect();
+  return { cx: box.left + box.width / 2, boxTop: box.top, stageTop: box.top + (inset ? Number(inset[1]) : 0), xpBottom: xp.bottom, h: box.height };
+});
+/** Topmost row (CSS px) holding his pixels in his body column, from just under the level bar down `depth` px; Infinity if none. */
+const topRow = async (page, g, depth) => {
+  // never above his stage's visible top (in light theme the page above it is light, not his)
+  const y0 = Math.ceil(Math.max(g.xpBottom, g.stageTop) + 2);
+  const { data, info } = await sharp(await page.screenshot({ clip: { x: g.cx - 80, y: y0, width: 160, height: depth } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const sc = info.height / depth;
+  for (let r = 0; r < info.height; r += 1) {
+    // his body: a solid run of bright pixels (>= 20 device px), not a spark or the soft aura
+    let run = 0, best = 0;
+    for (let c = 0; c < info.width; c += 1) { const i = (r * info.width + c) * 3; run = Math.max(data[i], data[i + 1], data[i + 2]) > 90 ? run + 1 : 0; if (run > best) best = run; }
+    if (best >= 20) return y0 + r / sc;
+  }
+  return Infinity;
+};
+const KINDS = ['workout', 'streak', 'evolve', 'badge'];
+/** Plays each reaction (Home's own win event) and returns his resting head top and his highest point (CSS px). */
+const jumpScan = async (page, g, depth, tag = '') => {
+  let rest = Infinity;
+  for (let i = 0; i < 4; i += 1) { rest = Math.min(rest, await topRow(page, g, depth)); await page.waitForTimeout(120); }
+  let peak = Infinity;
+  const per = {};
+  for (const kind of KINDS) {
+    await page.evaluate((k) => window.dispatchEvent(new CustomEvent('fitty:victory', { detail: k })), kind);
+    let p = Infinity, at = 0;
+    const t0 = Date.now();
+    let clip = '';
+    while (Date.now() - t0 < 5600) {
+      const y = await topRow(page, g, depth);
+      if (y < p) { p = y; at = Date.now() - t0; if (SHOTS) await page.screenshot({ path: join(SHOTS, `peak-${tag}-${kind}.png`) }); }
+      if (!clip || clip === 'idle') clip = await page.evaluate(() => document.querySelector('[data-testid="fitty-live"]')?.dataset.clip || '');
+    }
+    per[kind] = { p, clip, at }; peak = Math.min(peak, p);
+    await page.waitForTimeout(600);
+  }
+  return { rest, peak, per };
+};
+const r1 = (n) => Math.round(n * 10) / 10;
+const lightJumps = async (m) => {
+  const s = await open(m, 'theme=light');
+  const g = await geo(s.page);
+  // the streak row under him: its top under the stage's bottom, and its number not covered (elementFromPoint)
+  const row = await s.page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="fitty-live"]').getBoundingClientRect();
+    const flame = document.querySelector('[data-testid="fitty-flame"]');
+    const fr = flame.getBoundingClientRect();
+    const num = [...flame.querySelectorAll('*')].find((e) => /^\d+$/.test(e.textContent.trim()) && e.children.length === 0);
+    const nr = num.getBoundingClientRect();
+    const at = document.elementFromPoint(nr.left + nr.width / 2, nr.top + nr.height / 2);
+    return { stageBottom: stage.bottom, rowTop: fr.top, numFree: !!at && (at === num || num.contains(at) || at.contains(num)) };
+  });
+  const j = await jumpScan(s.page, g, 420, m);
+  if (SHOTS) await s.page.screenshot({ path: join(SHOTS, `hero-light-${m}.png`) });
+  await s.close();
+  return { g, j, row };
+};
+const roomy = await lightJumps('roomy');
+check('measured in a full-height stage (light, the whole box under the level bar): how high he goes per reaction', Number.isFinite(roomy.j.peak),
+  `rest head ${r1(roomy.j.rest)} px, peak ${r1(roomy.j.peak)} px, stage top ${r1(roomy.g.stageTop)}: rises ${r1(roomy.j.rest - roomy.j.peak)} px = ${r1(((roomy.j.rest - roomy.j.peak) / roomy.g.h) * 100)}% of the box; per reaction ${JSON.stringify(Object.fromEntries(Object.entries(roomy.j.per).map(([k, v]) => [k, `${v.clip} ${r1(roomy.j.rest - v.p)} px at ${v.at} ms`])))}`);
+const lightRun = await lightJumps('new');
+{
+  const { g, j } = lightRun;
+  // his highest point must sit inside the visible black stage, at least 4 px under its top edge (a cut jump touches it)
+  const played = KINDS.every((k) => j.per[k].clip && j.per[k].clip !== 'idle');
+  const ok = played && Number.isFinite(j.peak) && j.peak >= g.stageTop + 4 && g.stageTop >= g.xpBottom;
+  check('light theme: every reaction played and every jump stays inside his black stage (peak >= 4 px under its top edge), and the stage starts under the level bar', ok,
+    `stage top ${r1(g.stageTop)} px, level bar bottom ${r1(g.xpBottom)} px, rest head ${r1(j.rest)} px, peak ${r1(j.peak)} px: he rises ${r1(j.rest - j.peak)} px; per reaction ${JSON.stringify(Object.fromEntries(Object.entries(j.per).map(([k, v]) => [k, `${v.clip} ${r1(j.rest - v.p)}`])))}`);
+}
+const rowOk = (row) => row.rowTop >= row.stageBottom - 0.5 && row.numFree;
+{
+  const { row } = lightRun;
+  check('light theme: the streak row starts under his black stage and its number is not covered', rowOk(row), JSON.stringify(row));
+}
+{
+  const { g, j, row } = await lightJumps('oldclip');
+  control('streak row not under the stage', !rowOk(row), JSON.stringify(row));
+  control('light jumps not cut', !(Number.isFinite(j.peak) && j.peak >= g.stageTop + 4 && g.stageTop >= g.xpBottom), `old clip at his head: stage top ${r1(g.stageTop)} px, his peak ${r1(j.peak)} px`);
 }
 
 await browser.close();

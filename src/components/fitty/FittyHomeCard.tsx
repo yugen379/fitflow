@@ -24,6 +24,10 @@ const FIG = 0.575, HEAD = 0.385, FEET = 0.037;
 const HERO_SHARE = 0.45;
 /** The rig canvas's width over its height (480 x 780 artboard, bottom-aligned, as tall as the box). */
 const RIG_ASPECT = 480 / 780;
+/** Light theme only: room above his resting head for the highest thing a reaction draws, as a share of the box height.
+ *  Measured by proof:homehero on the live rig in a full-height stage (2026-12-18): workout 23 px, badge 31 px, streak
+ *  175 px (fist raised), rank 192 px (the star rising) on a 707 px box = 27.2%; 0.28 keeps every one inside his stage. */
+const JUMP_ROOM = 0.28;
 
 export interface FittyHomeCardProps {
   streak: number;
@@ -232,9 +236,11 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // sharp: RivePlayer draws at most 2x; on a 2.6x phone that canvas would be stretched. The rig is laid out k times bigger
   // and scaled back down, so its 2x backing store lands 1:1 on the screen's pixels.
   const k = Math.max(1, (window.devicePixelRatio || 1) / 2);
-  // light theme: the rig draws on its own black (CLAUDE.md s5), so his headroom is cut off there (no black slab over the
-  // header); in dark mode Home is pure black and he may jump over the rows above
-  const clip = theme === 'light' ? `inset(${tuck}px 0 0 0)` : undefined;
+  // light theme: the rig draws on its own black (CLAUDE.md s5), so the headroom over the rows above is cut off there (no
+  // black slab over the header), and his black stage starts JUMP_ROOM above his head, under the level bar, so his highest
+  // jump stays inside it (proof:homehero measures it on the rig). In dark mode Home is pure black and he jumps over the rows.
+  const room = theme === 'light' ? Math.round(JUMP_ROOM * boxH) : 0;
+  const clip = theme === 'light' ? `inset(${tuck - room}px 0 0 0)` : undefined;
   const videoSide = Math.min(fw, boxH - tuck);
 
   return (
@@ -248,7 +254,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     >
       {/* the box takes no taps itself (its headroom lies over the rows above); his hit area and the video take them. The section
           is a flow root, so this negative margin does not collapse through it (the section's own box would then cover the header) */}
-      <div style={{ position: 'relative', marginTop: -tuck, height: boxH, clipPath: clip, pointerEvents: 'none' }}>
+      <div style={{ position: 'relative', marginTop: room - tuck, height: boxH, clipPath: clip, pointerEvents: 'none' }}>
         <div style={{ width: fw, margin: '0 auto' }}>
           {/* Live touches around him, never on him (owner, 2026-12-17): a tap ripple, a brighten when you come
               back, sleepy when left alone, sparks on a log. The live Fitty draws the particles itself (FittyAura: the motes
@@ -270,7 +276,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
           </FittyHomeTouches>
         </div>
       </div>
-      <div className="px-4" style={{ marginTop: -feet + 8 }}>
+      {/* dark: the rows tuck up under his soles (black on black); light: they start under his black stage, never under it */}
+      <div className="px-4" style={{ marginTop: theme === 'light' ? 8 : -feet + 8 }}>
         <div className="mb-3 flex items-center gap-2" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
           {/* Lit when today has a finished mission; the colour is always the existing flame colour. */}
