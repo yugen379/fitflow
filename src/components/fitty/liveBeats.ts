@@ -18,7 +18,7 @@ export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
 // before it the soles rig 50cac58 471F29AA and B8 570be49; B14 e07a0b6 was measured too but held back: the runtime fails to
 // import two of its object types): the X3 go/land beats rendered again on it, every one within
 // one frame of the table (scripts/fitty-x3-beats-measure.mjs), so the tables stay; only the blob moves.
-export const LIVE_RIG_BLOB = '6bacd79c67d5e8b5eff7ec1f6c34f74e60f36840';
+export const LIVE_RIG_BLOB = 'a3f8f845a83fd172b0bca53f015b89f36480b23d';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -63,7 +63,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = '377E8C09B256394BC31572FB8B15C1897A059FDE29E3D6525A4B1FC3FD8AC6E2';
+export const X3_MEASURED_ON = 'A7AA1F9868393F23D81EC8271E5F6A5F1601D8A22F027A027A62640259142EBF';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
