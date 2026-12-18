@@ -1,7 +1,7 @@
 // "Easy re-entry": the streak is paused and the user is back. Fitty is powered
 // down; one workout, meal or mission charges him up again. Both states are real
 // footage on black, so nothing looks cut out and pasted on.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { haptic } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
@@ -53,6 +53,11 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
   const sounds = useRef<{ before: HTMLAudioElement; charge: HTMLAudioElement } | null>(null);
   const stopLine = useRef<() => void>(() => {});
   const wakingNow = useRef(false);
+  // when the screen was put on (in the commit, before any paint or effect): its beat and his line are timed from it, not
+  // from when an effect gets to run (on a busy phone a passive effect can run a few hundred ms after the screen is up)
+  const shownAt = useRef(0);
+  useLayoutEffect(() => { shownAt.current = performance.now(); }, []);
+  const leftOf = (ms: number) => Math.max(0, ms - (performance.now() - shownAt.current));
   useEffect(() => {
     if (!soundWanted()) return;
     const before = new Audio(beforeSound);
@@ -63,7 +68,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     // Fitty's comeback line, just after the screen's heavy beat. One voice at a time: the line pauses the hum,
     // and the hum carries on from where it was once the line is over (never once he is powering up).
     stopLine.current = sayMoment('comeback', {
-      delayMs: COMEBACK_VOICE_MS,
+      delayMs: leftOf(COMEBACK_VOICE_MS),
       fallback: false,
       onEnd: () => {
         const s = sounds.current;
@@ -78,7 +83,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
     first.current?.focus({ preventScroll: true });
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const beat = window.setTimeout(() => { void haptic('heavy'); }, REENTRY_BEAT_MS);
+    const beat = window.setTimeout(() => { void haptic('heavy'); }, leftOf(REENTRY_BEAT_MS));
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = overflow; window.clearTimeout(beat); window.removeEventListener('keydown', onKey); };

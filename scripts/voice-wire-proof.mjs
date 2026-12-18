@@ -164,7 +164,13 @@ const SAY_LOG = {
   from: 'export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (() => void) => {',
   to: 'export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (() => void) => {\n  (window as unknown as { __sayLog?: unknown[] }).__sayLog?.push({ moment, delayMs: opts.delayMs ?? 0, fallback: opts.fallback, t: performance.now() });',
 };
+const REENTRY = /fitty[\\/]ReentryScreen\.tsx$/;
+// a busy mount: the re-entry screen's sound effect runs 300 ms after the screen is up (a phone under load)
+const SLOW_MOUNT = { file: REENTRY, from: '  useEffect(() => {\n    if (!soundWanted()) return;', to: '  useEffect(() => {\n    { const t0 = performance.now(); while (performance.now() - t0 < 300) { /* busy */ } }\n    if (!soundWanted()) return;' };
 const CONTROLS = {
+  slowMount: [SLOW_MOUNT],
+  // ... with his line timed from that late effect again (before the fix), not from when the screen went up
+  slowMountOld: [SLOW_MOUNT, { file: REENTRY, from: 'delayMs: leftOf(COMEBACK_VOICE_MS),', to: 'delayMs: COMEBACK_VOICE_MS,' }],
   // the meal wiring on Home taken out: the arm is still taken, no line is asked for
   meal: [{ file: HOME, from: "if (takeMealVoice()) moment = 'meal';", to: 'takeMealVoice();' }],
   // every Home reaction may carry the meal line again (before the fix): a water nod then says it
@@ -220,6 +226,9 @@ const INSTRUMENTS = () => {
   const W = window;
   W.__rw = { workouts: 0, meals: 0, steps: 0, points: 485 };
   W.__plays = []; W.__pauses = []; W.__sayLog = []; W.__marks = []; W.__maxAudible = 0; W.__overlaps = [];
+  // main-thread stalls (a late line's cause), for the timing details
+  W.__long = [];
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) W.__long.push({ t: e.startTime, d: e.duration }); }).observe({ type: 'longtask', buffered: true }); } catch { /* no longtask API */ }
   try {
     localStorage.clear();
     localStorage.setItem('ff_stickers', 'off');
@@ -455,7 +464,7 @@ const playDay = async (page, parts) => {
     await sleep(2500);
   }
   T.end = await now(page);
-  const raw = await page.evaluate(() => ({ plays: window.__plays, pauses: window.__pauses, says: window.__sayLog, marks: window.__marks, maxAudible: window.__maxAudible, overlaps: window.__overlaps, K: window.__K }));
+  const raw = await page.evaluate(() => ({ plays: window.__plays, pauses: window.__pauses, says: window.__sayLog, marks: window.__marks, maxAudible: window.__maxAudible, overlaps: window.__overlaps, K: window.__K, long: window.__long }));
   return { T, ...raw };
 };
 
@@ -472,8 +481,12 @@ const lineCheck = (d, name, moment, mark, expect, to = Infinity) => {
   const p = d.plays.find((x) => x.t >= mark.t && x.t <= to && isLine(x, moment));
   const wrong = d.plays.find((x) => x.t >= mark.t && x.t <= (p ? p.t : to) && !x.video && x.src.includes('/sounds/voice/') && !isLine(x, moment));
   const dt = p ? p.t - mark.t : null;
+  // when its call was made, and the main-thread stalls between the frame and the line (a late timer's cause)
+  const call = d.says.find((s) => s.moment === moment && s.t >= mark.t - 300);
+  const stalls = p ? (d.long || []).filter((l) => l.t + l.d > mark.t && l.t < p.t) : [];
+  const why = p ? `; call at +${call ? r0(call.t - mark.t) : '-'} ms; stalls ${stalls.length ? `${r0(stalls.reduce((s, l) => s + l.d, 0))} ms (longest ${r0(Math.max(...stalls.map((l) => l.d)))} ms at +${r0(stalls.reduce((a, l) => (l.d > a.d ? l : a)).t - mark.t)})` : 'none'}` : '';
   check(name, !!p && !wrong && Math.abs(dt - expect) <= TOL_MS,
-    p ? `${p.src.split('/sounds/voice/')[1]} at +${r0(dt)} ms after ${mark.k}, expected +${expect} +-${TOL_MS}${wrong ? `; another moment played first: ${wrong.src}` : ''}` : `no /sounds/voice/${moment}/ line after ${mark.k}`);
+    p ? `${p.src.split('/sounds/voice/')[1]} at +${r0(dt)} ms after ${mark.k}, expected +${expect} +-${TOL_MS}${why}${wrong ? `; another moment played first: ${wrong.src}` : ''}` : `no /sounds/voice/${moment}/ line after ${mark.k}`);
   return p;
 };
 /** A moment without clips yet: the call is made at its constant, and nothing plays for it. */
@@ -610,6 +623,22 @@ try {
     check('comeback: no page errors', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
     await ctx.close();
   }
+
+  section('A busy mount (the re-entry screen\'s effects run 300 ms late)');
+  for (const c of ['slowMount', 'slowMountOld']) {
+    control = c;
+    const { ctx, page } = await openPage({ comebackClip: true });
+    const d = await playDay(page, new Set(['reentry']));
+    const re = markAfter(d, 'R=1', d.T.reentry);
+    if (c === 'slowMount') lineCheck(d, 'comeback: on a busy mount the line still plays on the beat (timed from the screen going up)', 'comeback', re, d.K.COMEBACK_VOICE_MS);
+    else {
+      const p = re && d.plays.find((x) => x.t >= re.t && isLine(x, 'comeback'));
+      const dt = p ? p.t - re.t : null;
+      check('control slowMountOld (his line timed from the late effect, as before) is caught by the busy-mount check', !(p && Math.abs(dt - d.K.COMEBACK_VOICE_MS) <= TOL_MS), `line at +${r0(dt)} ms, expected +${d.K.COMEBACK_VOICE_MS} +-${TOL_MS}`);
+    }
+    await ctx.close();
+  }
+  control = null;
 
   section('Sound turned off while he speaks');
   {
