@@ -690,6 +690,10 @@ const CAM_IN = { duration: 0.5, ease: [0.3, 0, 0.2, 1] as const };
 const CONFETTI_SIDES = [{ x: 0.2, angle: 112 }, { x: 0.8, angle: 68 }] as const;
 /** Confetti frames: 60 at 60 fps is 1 s from the jump (380 ms), so the last piece is gone before the hero landing (1615 ms). */
 const CONFETTI_TICKS = 60;
+/** ...and, on the wall clock, every piece is gone by this long after the clip starts however slowly the device draws
+ *  (lead, 2026-12-19: frame-counted pieces drifted to 1818 ms on a slow clock; the wink is at 2000 ms and must be clear
+ *  by 200 ms). At full speed the pieces die near 1380 ms, so this end is never seen there. */
+const CONFETTI_GONE_MS = 1750;
 /** The summary may move on this long after it started at the earliest: the hero pose is never cut short. */
 export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 
@@ -788,14 +792,17 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       frame = requestAnimationFrame(() => {
         fitty.current?.fire('celebrate');
         // the clock the proofs read his beats against (scripts/fitty-eyes-proof.mjs)
-        if (box.current) box.current.dataset.celebrateAt = String(performance.now());
+        const celebrateAt = performance.now();
+        if (box.current) box.current.dataset.celebrateAt = String(celebrateAt);
+        // the confetti's end, counted from the clip start (not from its own, possibly late, timer)
+        const confettiEnd = celebrateAt + CONFETTI_GONE_MS;
         ids = [
           window.setTimeout(() => aura.current?.burst(), AURA_BURST_MS),
           // The confetti goes up beside him, never across his face (Codex r10: the eye region stays clear of
           // particles): two cannons either side of his shoulders, each firing up and away from him, and
           // gone (CONFETTI_TICKS) before he lands in his hero pose.
           window.setTimeout(() => CONFETTI_SIDES.forEach(({ x, angle }) => fireConfetti({ particleCount: 18, angle, spread: 44, startVelocity: 30, gravity: 1.1, ticks: CONFETTI_TICKS, decay: 0.9,
-            colors: [LIME, GOLD, WHITE], origin: { x, y: 0.4 }, scalar: 0.8, disableForReducedMotion: true })), MASCOT_JUMP_MS),
+            colors: [LIME, GOLD, WHITE], origin: { x, y: 0.4 }, scalar: 0.8, disableForReducedMotion: true }, confettiEnd)), MASCOT_JUMP_MS),
           // the whoosh peaks ~50 ms into its file: it starts that much before the feet leave the floor (proof:sfxsync)
           window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS - LAUNCH_HIT_MS),
           window.setTimeout(() => { setJumped(true); setAirborne(true); }, MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),

@@ -852,6 +852,24 @@ const main = async () => {
   check('no confetti piece ever comes within 8 px of the eye region', conf.seen > 0 && conf.hits === 0, `${conf.hits} samples with a piece there; closest ${r0(conf.closest)} px`);
   const winkAt = a.longest('wink')?.from ?? null;
   check('the confetti is gone 200 ms or more before the wink (its frames follow the machine, so the time moves a little)', conf.seen > 0 && winkAt !== null && conf.lastSeen <= winkAt - 200, `last piece at ${r0(conf.lastSeen)} ms, wink from ${r0(winkAt)} ms`);
+  // the wall-clock end (lead, 2026-12-19): the pieces live a number of frames, so a slow device stretches them in ms;
+  // the shot is ended by 1750 ms whatever the frame rate. A slow phone, a 4x-throttled CPU here, must pass too, and the
+  // same shot without its end must fail there (or the check could not see the drift).
+  if (!REPLAY) {
+    const slow = await confettiRun(eyeBoxes, true, 3, null, { throttle: 4 });
+    const slowRaw = await confettiRun(eyeBoxes, true, 3, null, { throttle: 4, noCap: true });
+    const rawFull = await confettiRun(eyeBoxes, true, 3, null, { noCap: true });
+    console.log(`  ${C.d}without the end: last piece at ${r0(rawFull.lastSeen)} ms at full speed (${rawFull.samples} frames read), ${r0(slowRaw.lastSeen)} ms on the 4x clock (${slowRaw.samples}); with it: ${r0(conf.lastSeen)} ms (${conf.samples}) and ${r0(slow.lastSeen)} ms (${slow.samples})${C.x}`);
+    check('the 4x clock is really slower (fewer frames read than at full speed)', slowRaw.samples > 0 && slowRaw.samples < rawFull.samples * 0.7,
+      `${slowRaw.samples} frames on the 4x clock, ${rawFull.samples} at full speed`);
+    const gone = (r) => r.seen > 0 && winkAt !== null && r.lastSeen <= Math.min(winkAt - 200, 1750 + 50);
+    check('with its wall-clock end the confetti is gone by 1750 ms (one frame of slack) and 200 ms before the wink, at full speed and on a 4x-throttled CPU',
+      gone(conf) && gone(slow), `full speed ${r0(conf.lastSeen)} ms, 4x ${r0(slow.lastSeen)} ms, wink from ${r0(winkAt)} ms`);
+    check('the same pieces at full speed: as many shots seen with and without the end (the end only cuts the tail)', rawFull.seen > 0 && conf.seen > 0 && Math.abs(rawFull.seen - conf.seen) <= Math.max(3, rawFull.seen * 0.25),
+      `${conf.seen} frames with confetti with the end, ${rawFull.seen} without`);
+    check('CONTROL: without the end, the 4x-throttled CPU leaves confetti falling into the wink (FAILS the 200 ms check)', slowRaw.seen > 0 && winkAt !== null && slowRaw.lastSeen > winkAt - 200,
+      `last piece at ${r0(slowRaw.lastSeen)} ms, wink from ${r0(winkAt)} ms`);
+  }
 
   // ── CONTROL: the rig as it was ──
   let old = null;
@@ -966,14 +984,23 @@ const main = async () => {
  * The confetti on the real clock: its canvas is read back every animation frame while the clip plays.
  * `eyeBoxes` are the eye regions the stepped run measured, by time.
  */
-async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
+async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null, { throttle = 1, noCap = false } = {}) {
   if (REPLAY) return { samples: 0, seen: 0, hits: 0, lastSeen: -1, closest: 1e9, frames: 0, gapP95: null, gapMax: null, openGap: 0 };
   const ctx = await (await pacer()).newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
+  // the control: the summary's confetti without its wall-clock end (confettiWorker, dev only)
+  if (noCap) await page.addInitScript(() => { window.__confettiNoCap = true; });
+  // A throttled CPU does not slow a worker's frames (the shipping cannon draws in one, and its pieces lasted 1527 ms
+  // unthrottled vs 1641 ms at 4x, no stretch). The slow-clock runs therefore draw the same shot on the main thread
+  // (confettiWorker's dev probe cannon, the same canvas-confetti options on the same layer), which the throttle slows,
+  // as a slow phone slows both.
+  if (throttle > 1) await page.addInitScript(() => { window.__fxProbe = () => {}; });
   await page.goto(`${base}/fe-harness.html?streak=${streak}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
   if (css) await page.addStyleTag({ content: css });
   await sleep(4500);
+  // a slow device: the CPU throttled once the page is up, so the clip and its confetti run on the slow clock
+  if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.evaluate(({ boxes, probeOn }) => {
     window.__conf = { samples: 0, seen: 0, hits: 0, lastSeen: -1, closest: 1e9, gaps: [], openGap: 0 };
     let last = performance.now();
@@ -994,9 +1021,12 @@ async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
       try { g.drawImage(cv, 0, 0, 180, 395); } catch { return; }
       const d = g.getImageData(0, 0, 180, 395).data;
       const eye = boxes.reduce((best, b) => (Math.abs(b.t - t) < Math.abs(best.t - t) ? b : best), boxes[0]);
+      // a piece is seen through its layer's opacity (the confetti's wall-clock end fades the whole layer out)
+      const op = Number(getComputedStyle(cv).opacity);
+      const cut = 40 / Math.max(op, 1e-3);
       let any = false, hit = false;
       for (let y = 0; y < 395; y += 1) for (let x = 0; x < 180; x += 1) {
-        if (d[(y * 180 + x) * 4 + 3] < 40) continue;
+        if (d[(y * 180 + x) * 4 + 3] < cut) continue;
         any = true;
         const px = x * 2, py = y * 2;
         const dx = Math.max(eye.left - px, 0, px - eye.right), dy = Math.max(eye.top - py, 0, py - eye.bottom);

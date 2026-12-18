@@ -116,13 +116,51 @@ const make = (): Fire => {
   }
 };
 
-/** Fires confetti, off the main thread where the device allows it. */
-export const fireConfetti = (opts: confetti.Options): void => {
+// ── A hard end on the wall clock (lead, 2026-12-19) ─────────────────────
+// A piece lives `ticks` frames, so a slow device stretches it in ms (proof:eyes saw the summary's last piece drift from
+// 1609 to 1818 ms between runs, and a 4x-throttled clock stretches it far more): it could still be falling as Fitty winks.
+// A shot fired with `endAt` (a performance.now() time, set by the caller from its own clip start, so a late timer firing
+// the shot cannot push the end back) therefore ends by then whatever the frame rate: the whole layer fades out over the
+// last CAP_FADE_MS, then the cannon is cleared and the layer shown again. The fade is one Web Animation started with the
+// shot (the compositor runs it on time even when the main thread is busy; a timer started fade ran late on a 4x clock).
+// At full speed the pieces are gone before the fade starts, so the shot looks exactly as before.
+/** The fade before the hard end. */
+const CAP_FADE_MS = 250;
+let capAt = 0;
+let capTimer = 0;
+let capFade: Animation | null = null;
+const endShots = () => {
+  capTimer = 0;
+  (cannon as { reset?: () => void } | null)?.reset?.();
+  capFade?.cancel();
+  capFade = null;
+  capAt = 0;
+};
+const capShots = (endAt: number) => {
+  // dev only: the evidence harness's control runs the shot without its end
+  if (import.meta.env.DEV && (window as unknown as { __confettiNoCap?: boolean }).__confettiNoCap) return;
+  if (endAt <= capAt) return;
+  capAt = endAt;
+  const left = Math.max(1, endAt - performance.now());
+  window.clearTimeout(capTimer);
+  capFade?.cancel();
+  // full opacity until CAP_FADE_MS before the end, then an ease-out fade to 0 that holds until the cannon is cleared
+  const hold = Math.max(0, left - CAP_FADE_MS) / left;
+  capFade = layer?.animate?.([{ opacity: 1 }, { opacity: 1, offset: hold, easing: 'ease-out' }, { opacity: 0 }], { duration: left, fill: 'forwards' }) ?? null;
+  capTimer = window.setTimeout(endShots, left);
+};
+
+/** Fires confetti, off the main thread where the device allows it. With `endAt` (a performance.now() time), every piece
+ *  is gone by then on the wall clock, however slowly the device draws (the layer fades out over the last 250 ms); a shot
+ *  that would only start after its end is not fired. */
+export const fireConfetti = (opts: confetti.Options, endAt?: number): void => {
+  if (endAt != null && endAt - performance.now() <= 0) return;
   cannon ??= make();
   // as long as its pieces can live: ticks frames, counted at 8 fps (a busy phone draws them far slower than
   // 60 Hz, and they live longer), and a margin
-  keepClear((opts.ticks ?? 200) * 125 + 1000);
+  keepClear(endAt != null ? endAt - performance.now() + 200 : (opts.ticks ?? 200) * 125 + 1000);
   void cannon(opts);
+  if (endAt != null) capShots(endAt);
 };
 
 /** Sets the cannon up ahead of time, so the first shot is not paid mid-animation. */
