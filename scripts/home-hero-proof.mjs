@@ -15,6 +15,13 @@
 //     flame, and a tap on him still pokes (data-clip) and shows the reply line
 //   6 Home itself is pure black in dark mode (src/pages/Home.tsx root style), and its header glow ends above his head
 //   7 light theme: his headroom is cut (no black slab over the header)
+//   8 light theme (lead, 2026-12-18, after the phone showed a black box over 65% of the screen, ~480 device px of empty black
+//     over his head and the streak row under the nav): at rest his black stage is his idle figure + at most 40 px, it starts
+//     under the level bar, and the streak row ends above the nav (411 x 903 and the phone's own 360 x 734)
+//     CONTROL: the layout that shipped in vc47 (git 9c63c98, a fixed 0.28 room) must fail the rest-size and nav checks
+//   9 the camera pull-back: every move (all versions, the third at every tier, and the poke) keeps his highest point 12 px
+//     under the level bar (dark) and inside his black stage (light), sampled every frame, and the camera eases back
+//     CONTROL: no pull-back must fail
 //
 //   node scripts/home-hero-proof.mjs [--shots <dir>]
 
@@ -37,6 +44,7 @@ const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? pro
 const SHOTS = arg('--shots');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const OLD_CARD = execFileSync('git', ['show', '1f02408:src/components/fitty/FittyHomeCard.tsx'], { encoding: 'utf8' });
+const VC47_CARD = execFileSync('git', ['show', '9c63c98:src/components/fitty/FittyHomeCard.tsx'], { encoding: 'utf8' });
 
 const HARNESS = `
 import React from 'react';
@@ -59,7 +67,7 @@ createRoot(document.getElementById('root')).render(h(ThemeProvider, null,
     h('div', { className: 'relative space-y-6' },
       header,
       h('div', { id: 'xp' }, h(XPBar, { points: 18228 })),
-      h(FittyHomeCard, { streak: 5, input: { recoveryScore: 82, workoutsToday: 1, sleepHours: 8, steps: 9000, waterMl: 2000 }, activeToday: true }),
+      h(FittyHomeCard, { streak: Number(q.get('streak') || 5), input: { recoveryScore: 82, workoutsToday: 1, sleepHours: 8, steps: 9000, waterMl: 2000 }, activeToday: true }),
       h('section', { id: 'mission', style: { height: 600 } }, 'Today’s mission')))));
 window.__ready = true;
 `;
@@ -73,14 +81,13 @@ const plugin = {
   load(id) {
     if (id === '\0hero') return HARNESS;
     if (mode === 'oldcard' && norm(id).endsWith('/components/fitty/FittyHomeCard.tsx')) return OLD_CARD;
+    if (mode === 'vc47' && norm(id).endsWith('/components/fitty/FittyHomeCard.tsx')) return VC47_CARD;
     return null;
   },
   transform(code, id) {
     const p = norm(id);
-    // the light-theme stage as it was (its clip at his resting head: no room for a jump)
-    // a full-height stage (all of his box under the level bar): measures how high he really goes
-    if (mode === 'roomy') return p.endsWith('/components/fitty/FittyHomeCard.tsx') ? code.replace(/const JUMP_ROOM = [\d.]+;/, 'const JUMP_ROOM = HEAD;') : null;
-    if (mode === 'oldclip') return p.endsWith('/components/fitty/FittyHomeCard.tsx') ? code.replace('Math.round(JUMP_ROOM * boxH) : 0', '0 : 0').replace("theme === 'light' ? 8 : -feet + 8", '-feet + 8') : null;
+    // no camera pull-back: the moves play at full size
+    if (mode === 'nopull') return p.endsWith('/components/fitty/FittyLive.tsx') ? code.replace('    pullBack(beats, REACT_MS);', '').replace("    pullBack('react-poke', POKE_MS);", '') : null;
     if (mode !== 'tappable') return null;
     if (p.endsWith('/components/fitty/FittyHomeTouches.tsx')) return code.replace("pointerEvents: hitTop ? 'none' : undefined", "pointerEvents: 'auto'");
     if (p.endsWith('/components/fitty/FittyLive.tsx')) return code.replace("pointerEvents: hitTop != null ? 'none' : undefined", "pointerEvents: 'auto'");
@@ -104,10 +111,10 @@ for (const channel of ['chrome', 'msedge', undefined]) {
 }
 if (!browser) throw new Error('no browser');
 console.log(`${C.b}proof:homehero${C.x} ${C.d}(411 x 903 @2.625)${C.x}`);
-const open = async (m = 'new', query = '') => {
+const open = async (m = 'new', query = '', vp = { width: 411, height: 903, dpr: 2.625 }) => {
   mode = m;
   vite.moduleGraph.invalidateAll();
-  const ctx = await browser.newContext({ viewport: { width: 411, height: 903 }, deviceScaleFactor: 2.625, colorScheme: 'dark' });
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr, colorScheme: 'dark' });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -208,91 +215,140 @@ const overHeader = (l) => l.overlap && l.later && l.boxPos === 'relative' && (l.
   check('light theme: his headroom is cut (no black slab over the header) and the header keeps its taps', /inset/.test(l.clip || '') && hv.theme && hv.bell, `clip ${l.clip}`);
   await s.close();
 }
-// 8 his jumps, measured on the real rig: how high above his resting head they reach (dark), and in light theme the black
-//   stage he stands in starts above that, below the level bar, so no jump is cut at its top edge
-const geo = (page) => page.evaluate(() => {
+// 8 light theme: his black stage fitted to him at rest (his moves stay inside it through the camera pull-back, 9)
+const r1 = (n) => Math.round(n * 10) / 10;
+/** The visible stage (CSS px): his box with its clip applied (the clip's value now, mid-transition too). */
+const stageNow = (page) => page.evaluate(() => {
   const card = document.querySelector('[data-testid="fitty-home-card"]');
-  const box = card.firstElementChild.getBoundingClientRect();
-  const inset = /inset\(([\d.]+)px/.exec(getComputedStyle(card.firstElementChild).clipPath || '');
+  const el = card.firstElementChild;
+  const box = el.getBoundingClientRect();
+  const m = /inset\(([^)]*)\)/.exec(getComputedStyle(el).clipPath || '');
+  let t = 0, b = 0;
+  if (m) {
+    const v = m[1].split('round')[0].trim().split(/\s+/).map((s) => parseFloat(s) || 0);
+    t = v[0]; b = v.length >= 3 ? v[2] : v[0];
+  }
   const xp = document.querySelector('#xp').getBoundingClientRect();
-  return { cx: box.left + box.width / 2, boxTop: box.top, stageTop: box.top + (inset ? Number(inset[1]) : 0), xpBottom: xp.bottom, h: box.height };
+  return { cx: box.left + box.width / 2, boxTop: box.top, boxBottom: box.bottom, h: box.height, top: box.top + t, bottom: box.bottom - b,
+    xpBottom: xp.bottom, vh: window.innerHeight, state: el.dataset.stage || '', clip: getComputedStyle(el).clipPath };
 });
-/** Topmost row (CSS px) holding his pixels in his body column, from just under the level bar down `depth` px; Infinity if none. */
-const topRow = async (page, g, depth) => {
-  // never above his stage's visible top (in light theme the page above it is light, not his)
-  const y0 = Math.ceil(Math.max(g.xpBottom, g.stageTop) + 2);
-  const { data, info } = await sharp(await page.screenshot({ clip: { x: g.cx - 80, y: y0, width: 160, height: depth } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+/** Topmost row (CSS px) holding his body in his body column, from y0 down `depth` px; Infinity if none. */
+const topRow = async (page, cx, y0, depth) => {
+  const top = Math.max(0, Math.ceil(y0));
+  const { data, info } = await sharp(await page.screenshot({ clip: { x: cx - 80, y: top, width: 160, height: depth } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const sc = info.height / depth;
   for (let r = 0; r < info.height; r += 1) {
     // his body: a solid run of bright pixels (>= 20 device px), not a spark or the soft aura
     let run = 0, best = 0;
     for (let c = 0; c < info.width; c += 1) { const i = (r * info.width + c) * 3; run = Math.max(data[i], data[i + 1], data[i + 2]) > 90 ? run + 1 : 0; if (run > best) best = run; }
-    if (best >= 20) return y0 + r / sc;
+    if (best >= 20) return top + r / sc;
   }
   return Infinity;
 };
-const KINDS = ['workout', 'streak', 'evolve', 'badge'];
-/** Plays each reaction (Home's own win event) and returns his resting head top and his highest point (CSS px). */
-const jumpScan = async (page, g, depth, tag = '') => {
-  let rest = Infinity;
-  for (let i = 0; i < 4; i += 1) { rest = Math.min(rest, await topRow(page, g, depth)); await page.waitForTimeout(120); }
-  let peak = Infinity;
-  const per = {};
-  for (const kind of KINDS) {
-    await page.evaluate((k) => window.dispatchEvent(new CustomEvent('fitty:victory', { detail: k })), kind);
-    let p = Infinity, at = 0;
-    const t0 = Date.now();
-    let clip = '';
-    while (Date.now() - t0 < 5600) {
-      const y = await topRow(page, g, depth);
-      if (y < p) { p = y; at = Date.now() - t0; if (SHOTS) await page.screenshot({ path: join(SHOTS, `peak-${tag}-${kind}.png`) }); }
-      if (!clip || clip === 'idle') clip = await page.evaluate(() => document.querySelector('[data-testid="fitty-live"]')?.dataset.clip || '');
-    }
-    per[kind] = { p, clip, at }; peak = Math.min(peak, p);
-    await page.waitForTimeout(600);
-  }
-  return { rest, peak, per };
-};
-const r1 = (n) => Math.round(n * 10) / 10;
-const lightJumps = async (m) => {
-  const s = await open(m, 'theme=light');
-  const g = await geo(s.page);
-  // the streak row under him: its top under the stage's bottom, and its number not covered (elementFromPoint)
-  const row = await s.page.evaluate(() => {
-    const stage = document.querySelector('[data-testid="fitty-live"]').getBoundingClientRect();
-    const flame = document.querySelector('[data-testid="fitty-flame"]');
-    const fr = flame.getBoundingClientRect();
-    const num = [...flame.querySelectorAll('*')].find((e) => /^\d+$/.test(e.textContent.trim()) && e.children.length === 0);
-    const nr = num.getBoundingClientRect();
-    const at = document.elementFromPoint(nr.left + nr.width / 2, nr.top + nr.height / 2);
-    return { stageBottom: stage.bottom, rowTop: fr.top, numFree: !!at && (at === num || num.contains(at) || at.contains(num)) };
-  });
-  const j = await jumpScan(s.page, g, 420, m);
-  if (SHOTS) await s.page.screenshot({ path: join(SHOTS, `hero-light-${m}.png`) });
+const rowGeo = (page) => page.evaluate(() => {
+  const flame = document.querySelector('[data-testid="fitty-flame"]');
+  const fr = flame.getBoundingClientRect();
+  const num = [...flame.querySelectorAll('*')].find((e) => /^\d+$/.test(e.textContent.trim()) && e.children.length === 0);
+  const nr = num.getBoundingClientRect();
+  const at = document.elementFromPoint(nr.left + nr.width / 2, nr.top + nr.height / 2);
+  return { rowTop: fr.top, rowBottom: fr.bottom, numFree: !!at && (at === num || num.contains(at) || at.contains(num)) };
+});
+/** His soles sit FEET of the box up from its bottom (FittyHomeCard's measured FEET). */
+const FEET = 0.037;
+/** The phone's nav (FloatingDock): 68 px tall, 16 px over the screen's bottom edge, plus the OPPO's 27 px gesture inset. */
+const NAV_TOP = (vh) => vh - 16 - 68 - 27;
+/** At rest: the stage's black over his idle figure (head to soles), the streak row against the nav, the stage under the bar. */
+const restCheck = async (m, vp) => {
+  const s = await open(m, 'theme=light', vp);
+  await s.page.waitForTimeout(400);
+  const st = await stageNow(s.page);
+  let head = Infinity;
+  for (let i = 0; i < 4; i += 1) { head = Math.min(head, await topRow(s.page, st.cx, st.top + 2, 420)); await s.page.waitForTimeout(120); }
+  const soles = st.boxBottom - FEET * st.h;
+  const row = await rowGeo(s.page);
+  if (SHOTS) await s.page.screenshot({ path: join(SHOTS, `hero-light-rest-${m}-${vp.width}x${vp.height}.png`) });
   await s.close();
-  return { g, j, row };
+  const over = head - st.top, under = st.bottom - soles;
+  return { m, vp: `${vp.width}x${vp.height}@${vp.dpr}`, stageTop: r1(st.top), stageBottom: r1(st.bottom), stageH: r1(st.bottom - st.top), head: r1(head), soles: r1(soles), over: r1(over), under: r1(under),
+    slack: r1(over + under), xpBottom: r1(st.xpBottom), rowBottom: r1(row.rowBottom), rowTop: r1(row.rowTop), navTop: NAV_TOP(st.vh), numFree: row.numFree, state: st.state };
 };
-const roomy = await lightJumps('roomy');
-check('measured in a full-height stage (light, the whole box under the level bar): how high he goes per reaction', Number.isFinite(roomy.j.peak),
-  `rest head ${r1(roomy.j.rest)} px, peak ${r1(roomy.j.peak)} px, stage top ${r1(roomy.g.stageTop)}: rises ${r1(roomy.j.rest - roomy.j.peak)} px = ${r1(((roomy.j.rest - roomy.j.peak) / roomy.g.h) * 100)}% of the box; per reaction ${JSON.stringify(Object.fromEntries(Object.entries(roomy.j.per).map(([k, v]) => [k, `${v.clip} ${r1(roomy.j.rest - v.p)} px at ${v.at} ms`])))}`);
-const lightRun = await lightJumps('new');
-{
-  const { g, j } = lightRun;
-  // his highest point must sit inside the visible black stage, at least 4 px under its top edge (a cut jump touches it)
-  const played = KINDS.every((k) => j.per[k].clip && j.per[k].clip !== 'idle');
-  const ok = played && Number.isFinite(j.peak) && j.peak >= g.stageTop + 4 && g.stageTop >= g.xpBottom;
-  check('light theme: every reaction played and every jump stays inside his black stage (peak >= 4 px under its top edge), and the stage starts under the level bar', ok,
-    `stage top ${r1(g.stageTop)} px, level bar bottom ${r1(g.xpBottom)} px, rest head ${r1(j.rest)} px, peak ${r1(j.peak)} px: he rises ${r1(j.rest - j.peak)} px; per reaction ${JSON.stringify(Object.fromEntries(Object.entries(j.per).map(([k, v]) => [k, `${v.clip} ${r1(j.rest - v.p)}`])))}`);
+const restOk = (r) => Number.isFinite(r.head) && r.over >= 4 && r.slack <= 40 && r.stageTop >= r.xpBottom;
+const rowAboveNav = (r) => r.rowBottom <= r.navTop && r.rowTop >= r.stageBottom - 0.5 && r.numFree;
+// the 411 x 903 screen the lead named, and the test phone's own WebView (CDP on vc47, 2026-12-18: 360 x 734 at dpr 3)
+const VIEWPORTS = [{ width: 411, height: 903, dpr: 2.625 }, { width: 360, height: 734, dpr: 3 }];
+for (const vp of VIEWPORTS) {
+  const r = await restCheck('new', vp);
+  check(`light theme at rest (${vp.width} x ${vp.height}): his black stage is his idle figure + at most 40 px, he is not cut, and it starts under the level bar`, restOk(r), JSON.stringify(r));
+  check(`light theme at rest (${vp.width} x ${vp.height}): the streak row is under his stage, its number not covered, and it ends above the nav`, rowAboveNav(r), `row ${r.rowTop}-${r.rowBottom} px, nav top ${r.navTop} px, stage bottom ${r.stageBottom} px`);
 }
-const rowOk = (row) => row.rowTop >= row.stageBottom - 0.5 && row.numFree;
-{
-  const { row } = lightRun;
-  check('light theme: the streak row starts under his black stage and its number is not covered', rowOk(row), JSON.stringify(row));
+for (const vp of VIEWPORTS) {
+  const r = await restCheck('vc47', vp);
+  control(`stage fitted to him at rest (vc47 layout, ${vp.width} x ${vp.height})`, !restOk(r), JSON.stringify(r));
+  control(`streak row above the nav (vc47 layout, ${vp.width} x ${vp.height})`, !rowAboveNav(r), `row ${r.rowTop}-${r.rowBottom} px, nav top ${r.navTop} px`);
+}
+// 9 the camera pull-back (lead, 2026-12-18: he must stay fully visible): each move played the way Home plays it (its own win
+//   event, every version, and a tap's poke) while his topmost body row is read off the rig canvas every animation frame; it
+//   must stay CEILING_GAP (12) px under the level bar in dark mode and inside his black stage in light theme, at the phone's
+//   360 x 734 and at 411 x 903; the camera eases back to 1 after each move. CONTROL: no pull-back must fail.
+const KINDS = ['workout', 'streak', 'evolve', 'badge'];
+/** Version picks: pickVersion(r) gives '' under 1/3, '2' under 2/3, '3' above. */
+const PICKS = [0.1, 0.5, 0.9];
+/** One move: fired the way Home fires it, sampled every frame; returns his highest point against the limit (css px). */
+const playMove = (page, kind, pick) => page.evaluate(async ({ kind, pick }) => {
+  const el = [...document.querySelectorAll('[data-testid="fitty-live"]')].find((e) => e.getBoundingClientRect().width > 0);
+  const cv = el.querySelector('[data-rive-name="fitty_live"] canvas');
+  const W = 180, H = Math.round(W * cv.height / cv.width);
+  const g = document.createElement('canvas'); g.width = W; g.height = H; const x = g.getContext('2d', { willReadFrequently: true });
+  const topCss = () => { x.clearRect(0, 0, W, H); x.drawImage(cv, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; const r0 = cv.getBoundingClientRect();
+    for (let r = 0; r < H; r += 1) { let run = 0; for (let c = 0; c < W; c += 1) { const i = (r * W + c) * 4; run = d[i + 3] > 128 && Math.max(d[i], d[i + 1], d[i + 2]) > 90 ? run + 1 : 0; if (run >= 4) return r0.top + (r / H) * r0.height; } } return Infinity; };
+  const card = document.querySelector('[data-testid="fitty-home-card"]');
+  const stage = card.firstElementChild;
+  const m = /inset\(([\d.]+)px/.exec(getComputedStyle(stage).clipPath || '');
+  const stageTop = stage.getBoundingClientRect().top + (m ? Number(m[1]) : 0);
+  const xpBottom = document.querySelector('#xp').getBoundingClientRect().bottom;
+  const light = !!m;
+  const limit = light ? stageTop : xpBottom + 12;
+  let rest = Infinity; for (let i = 0; i < 4; i += 1) { rest = Math.min(rest, topCss()); await new Promise((r) => requestAnimationFrame(r)); }
+  if (kind === 'poke') {
+    const hit = el.querySelector('[data-hit="fitty"]').getBoundingClientRect();
+    document.elementFromPoint(hit.left + hit.width / 2, hit.top + hit.height / 2)?.click();
+  } else {
+    const orig = Math.random; Math.random = () => pick; window.setTimeout(() => { Math.random = orig; }, 400);
+    window.dispatchEvent(new CustomEvent('fitty:victory', { detail: kind }));
+  }
+  const len = kind === 'poke' ? 1200 : 5400;
+  let peak = Infinity, at = 0, camMin = 1; const t0 = performance.now();
+  await new Promise((done) => { const tick = (now) => { const y = topCss(); if (y < peak) { peak = y; at = now - t0; } camMin = Math.min(camMin, Number(el.dataset.camera || 1)); if (now - t0 < len) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
+  await new Promise((r) => setTimeout(r, 700));
+  return { version: kind === 'poke' ? 'poke' : el.dataset.version || '', light, rest: +rest.toFixed(1), peak: +peak.toFixed(1), at: Math.round(at), limit: +limit.toFixed(1), gap: +(peak - limit).toFixed(1), cam: +camMin.toFixed(3), camEnd: Number(el.dataset.camera || 1) };
+}, { kind, pick });
+const scanMoves = async (m, vp, theme, { streak = 5, kinds = KINDS, picks = PICKS, poke = true } = {}) => {
+  const s = await open(m, `theme=${theme}&streak=${streak}`, vp);
+  const per = {};
+  for (const kind of kinds) for (const pick of picks) { const v = await playMove(s.page, kind, pick); per[v.version || `${kind}?`] = v; }
+  if (poke) for (let i = 1; i <= 2; i += 1) per[`poke#${i}`] = await playMove(s.page, 'poke', 0);
+  if (SHOTS) await s.page.screenshot({ path: join(SHOTS, `moves-${m}-${theme}-${vp.width}x${vp.height}-s${streak}.png`) });
+  await s.close();
+  return per;
+};
+const fmt = (per) => JSON.stringify(Object.fromEntries(Object.entries(per).map(([k, v]) => [k, `gap ${v.gap} cam ${v.cam}${v.camEnd < 0.999 ? ' NOT-BACK' : ''}`])));
+const inside = (per) => Object.values(per).every((v) => Number.isFinite(v.peak) && v.gap >= 0);
+const back = (per) => Object.values(per).every((v) => v.camEnd >= 0.999);
+for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {
+  const per = await scanMoves('new', vp, theme);
+  const played = Object.entries(per).filter(([k]) => !k.startsWith('poke')).length === KINDS.length * PICKS.length;
+  check(`${theme} ${vp.width} x ${vp.height}: every move (4 reactions x 3 versions + 2 pokes) keeps his highest point ${theme === 'light' ? 'inside his black stage' : '12 px under the level bar'} (sampled every frame), and the camera eases back`, played && inside(per) && back(per), fmt(per));
 }
 {
-  const { g, j, row } = await lightJumps('oldclip');
-  control('streak row not under the stage', !rowOk(row), JSON.stringify(row));
-  control('light jumps not cut', !(Number.isFinite(j.peak) && j.peak >= g.stageTop + 4 && g.stageTop >= g.xpBottom), `old clip at his head: stage top ${r1(g.stageTop)} px, his peak ${r1(j.peak)} px`);
+  // the third versions at the other streak tiers (blaze 7, frost 14, legend 30), on the phone's screen
+  const vp = VIEWPORTS[1];
+  const all = {};
+  for (const streak of [7, 14, 30]) Object.assign(all, await scanMoves('new', vp, 'dark', { streak, picks: [0.9], poke: false }));
+  check(`dark ${vp.width} x ${vp.height}: the third versions at tiers 1-3 keep him 12 px under the level bar too`, Object.keys(all).length === 12 && inside(all) && back(all), fmt(all));
+}
+{
+  const per = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: ['streak', 'evolve'], picks: [0.1], poke: false });
+  control('every move stays inside his stage (no pull-back)', !inside(per), fmt(per));
 }
 
 await browser.close();

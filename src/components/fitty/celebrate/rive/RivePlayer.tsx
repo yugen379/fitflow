@@ -187,7 +187,7 @@ const RivePlayerImpl = (
     if (!rive || !canvas || (window.devicePixelRatio || 1) <= ratio) return;
     const cap = () => {
       const want = Math.round(canvas.clientWidth * ratio);
-      if (want > 0 && Math.abs(canvas.width - want) > 1) rive.resizeDrawingSurfaceToCanvas(ratio);
+      if (want > 0 && Math.abs(canvas.width - want) > 1) { rive.resizeDrawingSurfaceToCanvas(ratio); applyZoom.current(); }
     };
     cap();
     const ro = new ResizeObserver(cap);
@@ -197,6 +197,24 @@ const RivePlayerImpl = (
   }, [rive, canvas, ratio]);
 
   useEffect(() => { riveRef.current = rive; }, [rive]);
+
+  // The camera pull-back (handle.zoom): the artboard laid out in smaller bounds of the same drawing surface.
+  const zoomRef = useRef({ scale: 1, anchor: 1 });
+  const applyZoom = useRef<() => void>(() => {});
+  applyZoom.current = () => {
+    const base = alignBottom ? LAYOUT_BOTTOM : LAYOUT;
+    if (!rive || !canvas || !canvas.width || !canvas.height) return;
+    const { scale, anchor } = zoomRef.current;
+    if (scale >= 0.999) {
+      // bounds left at 0: the runtime sizes them to the canvas again
+      if (rive.layout.maxX !== canvas.width || rive.layout.minX !== 0 || rive.layout.maxY !== canvas.height) rive.layout = base;
+      return;
+    }
+    const W = canvas.width, H = canvas.height;
+    const maxY = anchor * H + (1 - anchor) * H * scale;
+    const minX = (W * (1 - scale)) / 2;
+    rive.layout = base.copyWith({ minX, maxX: W - minX, minY: maxY - H * scale, maxY });
+  };
 
   // Once loaded: grab the auto-bound view model instance and report ready (the canvas shows now).
   useEffect(() => {
@@ -305,6 +323,10 @@ const RivePlayerImpl = (
       hold() {
         // never under the splash: it would stay on screen
         if (playing.current) riveRef.current?.pause();
+      },
+      zoom(scale, anchor) {
+        zoomRef.current = { scale, anchor };
+        applyZoom.current();
       },
       setBool(path, value) {
         const vm = vmRef.current;

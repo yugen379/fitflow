@@ -12,7 +12,7 @@ import {
   HAPPY_MS, HOME_TAU_MS, IDLE_DOZE_MS, LOOK_CAP_X, LOOK_CAP_Y, SCROLL_HOME_TAU_MS, SCROLL_STOP_MS, TAP_HOLD_MS, TAP_TAU_MS,
   TIRED_LOOK_Y, WAKE_HOP_MS, WAKE_LOOK_Y, awayDepth, lookToward, pokeLeadMs, scrollGlance, sleepAura, sleepLookY, type AwayDepth,
 } from './fittyLook';
-import { TIER_INDEX, VOICE_AT, pickVersion, planBeats, starMs, x3Key } from './liveBeats';
+import { LIVE_PEAKS, TIER_INDEX, VOICE_AT, pickVersion, planBeats, starMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -46,6 +46,11 @@ const REACT_MS = 5300, POKE_MS = 950, MOOD_HAPPY = 2, MOOD_SLEEPY = 7, MOOD_WIDE
 export const POKE_HIT_MS = 200;
 /** A reaction's first beat, the star: the card's voice timing (onMove) keeps this; the aura bursts on each version's own star. */
 const BURST_AT_MS = 450;
+/** The camera pull-back: his soles' height in his box (FittyHomeCard FEET), the point the zoom keeps in place; the ease out
+ *  and back (CLAUDE.md s3: 200-300 ms ease-out); and px of room kept under the ceiling for the per-frame sampling. */
+// CAMERA_SPARE: two measurements of the same move differ by up to 0.007 of the box (about 5 px on a 707 px box), and 4 px
+// let workout3 overshoot light theme's stage by 0.1 px at 411 x 903 (proof:homehero), so 8.
+const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 250, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8;
 /** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
@@ -76,12 +81,22 @@ export interface FittyLiveProps {
   /** Only the box below its top `hitTop` px takes taps (Home's hero: that headroom lies over the header and the level
    *  bar, which keep their taps). Unset: the whole box. */
   hitTop?: number;
+  /** The camera pull-back (Home): px from the top of his box that no move may reach above (under the level bar). Read as
+   *  each move starts; null or unset: no pull-back. */
+  ceiling?: () => number | null;
   className?: string;
 }
 
 type Depth = 'awake' | AwayDepth;
 
-export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, hitTop, className = '' }) => {
+/** Home's hero, measured on the OPPO (gfxinfo, 2026-12-18, rig at 2x): every composited layer over the animating rig costs
+ *  frame time by its area, and a rounded overflow clip over the stacked canvases costs about 9 points of janky frames
+ *  (21.8% rounded vs 12.7% square). So his box clips square (dark: black on black, the corner is invisible; light: the
+ *  stage's own clip-path rounds it) and the aura canvases cover only his lower half (from AURA_TOP of the box, where his
+ *  motes, orbit ring and bursts live): 8.3% janky. */
+const AURA_TOP = 0.5;
+
+export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, hitTop, ceiling, className = '' }) => {
   const reduced = !!useReducedMotion();
   const art = useRiveArt(false, false);
   const look = rigLook(tier);
@@ -91,6 +106,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   moved.current = onMove;
   const failed = useRef(onFail);
   failed.current = onFail;
+  const ceilingRef = useRef(ceiling);
+  ceilingRef.current = ceiling;
   useEffect(() => { if (art.mode === 'fallback' && !reduced) failed.current?.(); }, [art.mode, reduced]);
   const intro = useIntroOpen();
   const introRef = useRef(intro);
@@ -180,6 +197,42 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   };
   useEffect(() => () => window.clearTimeout(moveEnd.current), []);
 
+  // ── the camera pull-back (lead, 2026-12-18: he must stay fully on screen): a move whose measured peak (LIVE_PEAKS) would
+  // reach above the ceiling zooms the rig and the aura out about his soles, so that peak lands CAMERA_SPARE px under it;
+  // eased out over CAMERA_IN_MS, held for the move, eased back over CAMERA_OUT_MS. The rig's layout bounds change, never the
+  // canvas's size or a CSS transform (a scaled composited canvas cost Home ~40 points of janky frames on the OPPO). ──
+  const cam = useRef(1);
+  const camRaf = useRef(0);
+  const camBack = useRef(0);
+  const camera = (to: number, ms: number) => {
+    cancelAnimationFrame(camRaf.current);
+    const from = cam.current, t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms);
+      const s = from + (to - from) * (1 - (1 - p) ** 3);
+      cam.current = s;
+      rig.current?.zoom?.(s, CAMERA_ANCHOR);
+      aura.current?.zoom(s, CAMERA_ANCHOR);
+      if (box.current) box.current.dataset.camera = s.toFixed(3);
+      camRaf.current = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    camRaf.current = requestAnimationFrame(step);
+  };
+  const pullBack = (key: string, ms: number) => {
+    const el = box.current;
+    const c = ceilingRef.current?.();
+    const peak = LIVE_PEAKS[key];
+    if (!el || c == null || peak == null) return;
+    const H = el.getBoundingClientRect().height;
+    const sole = CAMERA_ANCHOR * H;
+    const s = Math.min(1, (sole - c - CAMERA_SPARE) / (sole - peak * H));
+    window.clearTimeout(camBack.current);
+    if (s >= 0.999 && cam.current >= 0.999) return;
+    camera(Math.max(0.4, Math.min(1, s)), CAMERA_IN_MS);
+    camBack.current = window.setTimeout(() => camera(1, CAMERA_OUT_MS), ms);
+  };
+  useEffect(() => () => { cancelAnimationFrame(camRaf.current); window.clearTimeout(camBack.current); }, []);
+
   /** The sound beats of `trigger`, on the audio clock, from the frame the rig takes it on (the next animation frame). */
   const scheduleBeats = (trigger: string, withStar: boolean) => {
     requestAnimationFrame((anchor) => {
@@ -196,6 +249,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const poke = (tapped: boolean, wide = false): boolean => {
     if (!rig.current || Date.now() < busyUntil.current) return false;
     rig.current.fire('react-poke');
+    pullBack('react-poke', POKE_MS);
     showMove('poke', POKE_MS);
     busyUntil.current = Date.now() + POKE_MS;
     playHitAt('pop', null); // the touch's own sound: instant feedback, on the touch
@@ -269,6 +323,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       if (!rig.current.fire(trigger)) { trigger = `react-${what}${Math.random() < 0.5 ? '2' : ''}`; beats = trigger; rig.current.fire(trigger); }
     } else rig.current.fire(trigger);
     if (box.current) box.current.dataset.version = beats;
+    pullBack(beats, REACT_MS);
     showMove(what, REACT_MS);
     busyUntil.current = Date.now() + REACT_MS;
     bigUntil.current = performance.now() + REACT_MS;
@@ -393,12 +448,12 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const still = <FittyRigStill tier={tier} testId="fitty-live-still" />;
   return (
     <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge} data-clip="idle" data-depth="awake"
-      className={`relative block overflow-hidden rounded-[10px] p-0 border-0 ${className}`}
+      className={`relative block overflow-hidden p-0 border-0 ${className}`}
       style={{ background: theme === 'dark' ? 'transparent' : '#000000', cursor: 'pointer', pointerEvents: hitTop != null ? 'none' : undefined }}>
       {/* his hit area when the top of the box is headroom over other rows (a click on it is the button's click) */}
       {hitTop != null && <span aria-hidden="true" data-hit="fitty" style={{ position: 'absolute', left: 0, right: 0, top: hitTop, bottom: 0, pointerEvents: 'auto' }} />}
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired or asleep */}
-      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
         <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out' }}>
           {reduced || art.mode === 'fallback' ? still : (
             <>

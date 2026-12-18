@@ -24,10 +24,16 @@ const FIG = 0.575, HEAD = 0.385, FEET = 0.037;
 const HERO_SHARE = 0.45;
 /** The rig canvas's width over its height (480 x 780 artboard, bottom-aligned, as tall as the box). */
 const RIG_ASPECT = 480 / 780;
-/** Light theme only: room above his resting head for the highest thing a reaction draws, as a share of the box height.
- *  Measured by proof:homehero on the live rig in a full-height stage (2026-12-18): workout 23 px, badge 31 px, streak
- *  175 px (fist raised), rank 192 px (the star rising) on a 707 px box = 27.2%; 0.28 keeps every one inside his stage. */
-const JUMP_ROOM = 0.28;
+/** Light theme: his black stage is fitted to him (lead, 2026-12-18: the 198 px of room above his head was a black slab over
+ *  65% of the screen and pushed the streak row under the nav): REST_ROOM above his resting head (his idle bob, his look up and
+ *  his poke hop, 5-8 px), SOLE_ROOM under his soles. Shares of the box height. His bigger moves stay inside it because
+ *  FittyLive's camera pulls back for them (the ceiling below). */
+const REST_ROOM = 0.03, SOLE_ROOM = 0.012;
+/** The camera pull-back's ceiling: no move reaches higher than CEILING_GAP px under the level bar (lead, 2026-12-18: he must
+ *  stay fully visible; dark mode measured his streak fist 45 px above the top of the phone's screen). */
+const CEILING_GAP = 12;
+/** The pixel ratio Home's rig draws at, at most (see k below). */
+const HOME_RIG_DPR = 2;
 
 export interface FittyHomeCardProps {
   streak: number;
@@ -111,6 +117,18 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   }, []);
   const onMove = useCallback((m: Exclude<FittyClip, 'idle'>) => { if (m !== 'rest') speakAfter(moveHitMs(m)); }, [speakAfter]);
   const onLiveMove = useCallback((_: FittyLiveReaction, hitMs: number | null) => speakAfter(hitMs), [speakAfter]);
+  // the camera pull-back's ceiling, px from the top of his box, read as each move starts: CEILING_GAP under the row above
+  // (the level bar); in light theme never above his black stage's top either (geom is this render's layout, set below)
+  const geom = useRef({ light: false, stageTop: 0 });
+  const ceiling = useCallback((): number | null => {
+    const sec = card.current;
+    const box = sec?.firstElementChild;
+    if (!sec || !box) return null;
+    const top = box.getBoundingClientRect().top;
+    const bar = sec.previousElementSibling?.getBoundingClientRect();
+    const c = (bar ? bar.bottom : top) + CEILING_GAP - top;
+    return geom.current.light ? Math.max(c, geom.current.stageTop) : c;
+  }, []);
   useEffect(() => {
     // his lines are probed and buffered once Home has settled, so a line starts on its frame
     const warm = window.setTimeout(() => { void warmVoice(['meal', 'tap'], false); }, 2500);
@@ -233,14 +251,19 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // on a wide screen (tablet, landscape) his box keeps about his own proportions, centred (a phone is narrower: full width)
   const fw = Math.max(1, Math.min(w, Math.round(boxH * 0.8)));
   const bodyW = boxH * RIG_ASPECT * 0.42;
-  // sharp: RivePlayer draws at most 2x; on a 2.6x phone that canvas would be stretched. The rig is laid out k times bigger
-  // and scaled back down, so its 2x backing store lands 1:1 on the screen's pixels.
-  const k = Math.max(1, (window.devicePixelRatio || 1) / 2);
-  // light theme: the rig draws on its own black (CLAUDE.md s5), so the headroom over the rows above is cut off there (no
-  // black slab over the header), and his black stage starts JUMP_ROOM above his head, under the level bar, so his highest
-  // jump stays inside it (proof:homehero measures it on the rig). In dark mode Home is pure black and he jumps over the rows.
-  const room = theme === 'light' ? Math.round(JUMP_ROOM * boxH) : 0;
-  const clip = theme === 'light' ? `inset(${tuck - room}px 0 0 0)` : undefined;
+  // RivePlayer draws at most 2x. Laying the rig out k times bigger and scaling it back down lands its backing store at
+  // min(dpr, HOME_RIG_DPR) on the screen. At the full 2.6x (vc47) the hero-size rig and both aura canvases cost Home its
+  // frame rate on the OPPO (gfxinfo: 82% janky frames, p50 61 ms), so it is capped at HOME_RIG_DPR (k = 1 there).
+  const k = Math.max(1, Math.min(window.devicePixelRatio || 1, HOME_RIG_DPR) / 2);
+  // light theme: the rig draws on its own black (CLAUDE.md s5), so his headroom is cut off there: the black stage is fitted
+  // to him (REST_ROOM over his head, SOLE_ROOM under his soles), and his bigger moves stay inside it through the camera
+  // pull-back (ceiling). In dark mode Home is pure black and he moves over the rows above, unclipped, under the same ceiling.
+  const light = theme === 'light';
+  const restRoom = Math.round(REST_ROOM * boxH);
+  const room = light ? restRoom : 0;
+  const soleCut = light ? Math.max(0, feet - Math.round(SOLE_ROOM * boxH)) : 0;
+  const clip = light ? `inset(${tuck - room}px 0 ${soleCut}px 0 round 10px)` : undefined;
+  geom.current = { light, stageTop: tuck - room };
   const videoSide = Math.min(fw, boxH - tuck);
 
   return (
@@ -270,14 +293,14 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
               : (
                 <div data-sharp={k.toFixed(3)} style={{ position: 'absolute', left: 0, top: 0, width: fw * k, height: boxH * k, transform: k === 1 ? undefined : `scale(${1 / k})`, transformOrigin: '0 0' }}>
                   <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onLiveMove} onFail={onRigFail} paused={victoryOpen}
-                    react={react?.live ?? null} reactKey={react?.key ?? 0} hitTop={tuck * k} className="w-full h-full" />
+                    react={react?.live ?? null} reactKey={react?.key ?? 0} hitTop={tuck * k} ceiling={ceiling} className="w-full h-full" />
                 </div>
               )}
           </FittyHomeTouches>
         </div>
       </div>
       {/* dark: the rows tuck up under his soles (black on black); light: they start under his black stage, never under it */}
-      <div className="px-4" style={{ marginTop: theme === 'light' ? 8 : -feet + 8 }}>
+      <div className="px-4" style={{ marginTop: light ? -soleCut + 8 : -feet + 8 }}>
         <div className="mb-3 flex items-center gap-2" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
           {/* Lit when today has a finished mission; the colour is always the existing flame colour. */}

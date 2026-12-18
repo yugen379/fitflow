@@ -18,7 +18,12 @@ import React, { useEffect, useImperativeHandle, useRef } from 'react';
  * Cost: one pre-rendered glow sprite, drawImage only, DPR capped at 2, stops when the tab is hidden, the box is off screen
  * or has no size (Home stays mounted under the dock), or `paused`; prefers-reduced-motion draws one still frame.
  */
-export type AuraHandle = { burst: (opts?: { small?: boolean }) => void };
+export type AuraHandle = {
+  burst: (opts?: { small?: boolean }) => void;
+  /** The camera pull-back (Home): everything drawn scale times its size about the box's centre line at nchor of its
+   *  height (his soles), so the aura stays around him while the rig zooms out by the same amount. 1: normal. */
+  zoom: (scale: number, anchor: number) => void;
+};
 
 type Mote = { side: number; off: number; y: number; vy: number; sway: number; phase: number; size: number; life: number; max: number };
 type Orb = { a: number; speed: number; r: number; h: number; size: number };
@@ -42,6 +47,8 @@ const DIP_TO_MS = 3000;
  *  and never straight down across his legs (motion-watch 2026-12-17: 60-120 degrees started on his legs). */
 const BURST_ANGLES = [-35, -22, -10, 2, 14, 26, 38, 50, 130, 142, 154, 166, 178, 190, 202, 215];
 const LIME = '#9DFF00';
+/** Where a fresh mote (the first ones, at mount) may start, as a share of the box height. */
+const FRESH_TOP = 0.35;
 const WHITE_CORE = true;
 
 const hexToRgb = (hex: string) => {
@@ -77,13 +84,17 @@ export interface FittyAuraProps {
   /** false: no sparkles at all (canvases hidden). Turn the aura off with this, never by unwrapping: changing the element
    *  tree around the rig remounts RiveAsset, which reloads it and shows a blank gap (motion-watch, 2026-12-17). */
   on?: boolean;
+  /** The canvases start this far down the box (a share of its height; default 0, the whole box). Home's hero: 0.5, his
+   *  lower half, where the motes, the orbit ring and the bursts live: every composited layer over the animating rig costs the
+   *  OPPO WebView frame time by its area (gfxinfo 2026-12-18). The drawing keeps the box's own coordinates. */
+  top?: number;
   className?: string;
   style?: React.CSSProperties;
   children: React.ReactNode;
 }
 
 function FittyAuraImpl(
-  { color, dim = false, strength = 1, paused = false, on = true, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
+  { color, dim = false, strength = 1, paused = false, on = true, top: topShare = 0, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
 ) {
   const root = useRef<HTMLDivElement | null>(null);
   const back = useRef<HTMLCanvasElement | null>(null);
@@ -91,9 +102,10 @@ function FittyAuraImpl(
   const sparks = useRef<Spark[]>([]);
   const size = useRef({ w: 0, h: 0 });
   const lastBurst = useRef(-1e9);
-  const live = useRef({ dim, strength, paused: paused || !on });
-  live.current = { dim, strength, paused: paused || !on };
+  const live = useRef({ dim, strength, paused: paused || !on, top: topShare });
+  live.current = { dim, strength, paused: paused || !on, top: topShare };
   const kick = useRef<() => void>(() => {});
+  const cam = useRef({ scale: 1, anchor: 1 });
 
   useImperativeHandle(ref, () => ({
     burst: (opts) => {
@@ -111,6 +123,7 @@ function FittyAuraImpl(
       }
       kick.current();
     },
+    zoom: (scale, anchor) => { cam.current = { scale, anchor }; kick.current(); },
   }), []);
 
   useEffect(() => {
@@ -122,11 +135,14 @@ function FittyAuraImpl(
     const blend: GlobalCompositeOperation = lime ? 'lighter' : 'source-over';
     const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const top = Math.max(0, Math.min(0.9, live.current.top));
+    // a mote never starts above the canvases (with top 0: the approved FRESH_TOP)
+    const freshTop = Math.max(FRESH_TOP, top + 0.05);
 
     // positions are kept as shares of the box, so a box that had no size at mount (Home under the dock) is fine later
     const newMote = (fresh: boolean): Mote => {
       const max = 4200 + Math.random() * 3800;
-      return { side: Math.random() < 0.5 ? -1 : 1, off: Math.random(), y: fresh ? 0.35 + Math.random() * 0.6 : 0.88 + Math.random() * 0.08,
+      return { side: Math.random() < 0.5 ? -1 : 1, off: Math.random(), y: fresh ? freshTop + Math.random() * (0.95 - freshTop) : 0.88 + Math.random() * 0.08,
         vy: -(0.012 + Math.random() * 0.02) / 1000 * 16, sway: 3 + Math.random() * 7, phase: Math.random() * 6.28,
         size: 1.5 + Math.random() * 2.3, life: fresh ? Math.random() * max : 0, max };
     };
@@ -145,8 +161,12 @@ function FittyAuraImpl(
     let onScreen = true;
     const draw = (now: number, dt: number) => {
       const { w, h } = size.current;
-      bg.clearRect(0, 0, w, h); fg.clearRect(0, 0, w, h);
+      bg.setTransform(1, 0, 0, 1, 0, 0); fg.setTransform(1, 0, 0, 1, 0, 0);
+      bg.clearRect(0, 0, bc.width, bc.height); fg.clearRect(0, 0, fc.width, fc.height);
       if (!w || !h) return;
+      // box coordinates (the canvases start top * h down the box), pulled back about his soles by the camera's scale
+      const { scale: s, anchor: ay } = cam.current;
+      for (const g of [bg, fg]) g.setTransform(dpr * s, 0, 0, dpr * s, dpr * (1 - s) * (w / 2), dpr * ((1 - s) * ay * h - top * h));
       bg.globalCompositeOperation = fg.globalCompositeOperation = blend;
       const t = now - t0;
       const since = now - lastBurst.current;
@@ -216,8 +236,9 @@ function FittyAuraImpl(
       // a CSS transform (the summary's camera) scales the canvas with the box: size it by the layout size
       const w = box.clientWidth || r.width, h = box.clientHeight || r.height;
       size.current = { w, h };
-      for (const c of [bc, fc]) { c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr)); }
-      bg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (const c of [bc, fc]) { c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * (1 - top) * dpr)); }
+      // box coordinates: the canvases' first row is the box's row top * h
+      bg.setTransform(dpr, 0, 0, dpr, 0, -top * h * dpr); fg.setTransform(dpr, 0, 0, dpr, 0, -top * h * dpr);
       if (reduced) still(); else start();
     };
     resize();
@@ -231,12 +252,12 @@ function FittyAuraImpl(
     const vis = () => (document.hidden ? stop() : start());
     document.addEventListener('visibilitychange', vis);
     return () => { stop(); ro?.disconnect(); io?.disconnect(); document.removeEventListener('visibilitychange', vis); kick.current = () => {}; };
-  }, [color]);
+  }, [color, topShare]);
 
   // paused toggled: resume the loop
   useEffect(() => { if (!paused && on) kick.current(); }, [paused, on]);
 
-  const layer: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', display: on ? 'block' : 'none' };
+  const layer: React.CSSProperties = { position: 'absolute', left: 0, right: 0, bottom: 0, top: `${topShare * 100}%`, width: '100%', height: `${(1 - topShare) * 100}%`, pointerEvents: 'none', display: on ? 'block' : 'none' };
   return (
     <div ref={root} data-testid="fitty-aura" data-dim={dim ? '1' : '0'} className={className} style={{ position: 'relative', ...style }}>
       <canvas ref={back} style={layer} aria-hidden="true" data-aura="back" />

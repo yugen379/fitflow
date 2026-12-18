@@ -88,6 +88,12 @@ export interface RiveAssetHandle {
    * something else needs the frame budget. Ignored until the artwork is on screen.
    */
   hold(): void;
+  /**
+   * Draws the artboard `scale` times its size inside the same canvas (a camera pull-back), keeping the point `anchor` of
+   * the way down the artboard (Home: his soles) where it stands; 1 is the normal layout. Layout bounds only: the canvas
+   * keeps its size and gets no CSS transform. Optional (the drawn art has no camera).
+   */
+  zoom?(scale: number, anchor: number): void;
 }
 
 export interface RiveAssetProps {
