@@ -163,8 +163,10 @@ const frameOf = (page) => page.evaluate(() => {
   const r = tr.height > tr.width * 1.05 && v ? v.getBoundingClientRect() : tr;
   return { x: r.left, y: r.top, w: r.width, h: r.height, tall: r !== tr };
 });
-/** The tap near his lower-left edge: the old square's corner, or on the tall box a point beside his body as far into the soft edge (on him, a tap swaps his clip and his own pixels change). */
-const edgeTap = (f) => (f.tall ? { x: f.x + f.w * 0.08, y: f.y + f.h * 0.55 } : { x: f.x + 24, y: f.y + f.h - 30 });
+/** The tap in a corner of his frame, where his video is masked to nothing (a tap swaps his clip, so only the touches may
+ *  show there) and the touches still show: the old square's lower-left corner; on the tall hero box the video square's
+ *  UPPER-left corner, since its lower corners are also the tall box's, where the touch layer's own soft edge hides them. */
+const edgeTap = (f) => (f.tall ? { x: f.x + 24, y: f.y + 30 } : { x: f.x + 24, y: f.y + f.h - 30 });
 /** Raw RGB pixels of a page region (CSS px). */
 const grab = async (page, clip) => {
   const png = await page.screenshot({ clip });
@@ -235,6 +237,21 @@ const rippleRun = async (edits, label) => {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `ripple-${label}.png`), clip: { x: bx.x - 24, y: bx.y - 24, width: bx.w + 48, height: bx.h + 48 } });
   await page.waitForTimeout(800);
   const after = await grab(page, clip);
+  if (process.env.HT_DEBUG) {
+    // which layer still holds tier colour at 940 ms: grab again with each one hidden
+    const probe = async (css) => { const h = await page.addStyleTag({ content: css }); await page.waitForTimeout(60); const g = await grab(page, clip); await h.evaluate((n) => n.remove()); return newLime(before, g); };
+    const info = await page.evaluate((c) => {
+      const out = [];
+      for (const el of document.querySelectorAll('[data-testid="fitty-touches"] *')) {
+        const r = el.getBoundingClientRect(); if (!r.width || r.right < c.x || r.left > c.x + c.width || r.bottom < c.y || r.top > c.y + c.height) continue;
+        const cs = getComputedStyle(el); const an = el.getAnimations().map((a) => `${a.animationName || a.constructor.name}:${a.playState}`).join(',');
+        if (Number(cs.opacity) > 0.01 && (an || el.tagName === 'SPAN' || el.tagName === 'CANVAS' || el.tagName === 'VIDEO')) out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)}[${el.getAttribute('data-touch') || el.getAttribute('data-touch-layer') || ''}] op ${cs.opacity} ${an}`);
+      }
+      return out;
+    }, clip);
+    console.log('HT_DEBUG', label, JSON.stringify({ limeAfter: newLime(before, after), backHidden: await probe('[data-touch-layer="back"]{visibility:hidden!important}'), fittyHidden: await probe('[data-touch-layer="fitty"]{visibility:hidden!important}'), videoHidden: await probe('[data-testid="fitty-video"] video{visibility:hidden!important}'), els: info }, null, 1));
+    if (SHOTS) { await page.screenshot({ path: join(SHOTS, `ripple-${label}-940.png`), clip }); }
+  }
   const left = await page.evaluate(() => [...document.querySelectorAll('[data-touch="ring"],[data-touch="dot"]')].map((el) => Number(getComputedStyle(el).opacity)).reduce((m, o) => Math.max(m, o), 0));
   await s.close();
   const dist = ringAt ? Math.hypot(ringAt.x - tap.x, ringAt.y - tap.y) : Infinity;
