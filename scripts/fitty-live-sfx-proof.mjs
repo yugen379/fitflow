@@ -181,13 +181,16 @@ for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true, args } : { headless: true, args }); break; } catch { /* next */ }
 }
 if (!browser) throw new Error('no browser');
-const open = async ({ old = false, init = {}, rand = null, nofb = false } = {}) => {
+// the rig before the third versions (fitty_live.riv at b4b5093a, two versions only), for the fallback check: the live riv has react-<r>3 since 2026-12-18
+const NO_X3_RIG = execFileSync('git', ['cat-file', 'blob', 'b4b5093a0d02d2b9c92b75e862623c5db8191e89'], { maxBuffer: 1 << 26 });
+const open = async ({ old = false, init = {}, rand = null, nofb = false, noX3 = false } = {}) => {
   serveOld = old; noFallback = nofb;
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark' });
   await ctx.addInitScript((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v === '@daysago' ? String(Date.now() - 2 * 86400000) : v); }, init);
   if (rand != null) await ctx.addInitScript((r) => { Math.random = () => r; }, rand);
   const page = await ctx.newPage();
+  if (noX3) await page.route('**/animations/fitty_live.riv', (r) => r.fulfill({ status: 200, contentType: 'application/octet-stream', body: NO_X3_RIG }));
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${PORT}/lsfx.html`, { waitUntil: 'load' });
@@ -241,9 +244,10 @@ const startsFor = async (init) => {
   check('a reaction schedules its hits on the audio clock (sound sources started)', on >= 4, `${on} sources`);
   check('none with the Fitty SFX switch off, none with all sound off', fittyOff === 0 && allOff === 0, `Fitty SFX off ${fittyOff}, all off ${allOff}`);
 }
-// 12 the third version on a rig that has none yet (the live riv, LIVE_RIG_BLOB): the pick falls back to version 1 or 2
-const pickRun = async (nofb) => {
-  const s = await open({ rand: 0.9, nofb }); // 0.9: the picker says '3'; the fallback's own coin says version 1
+// 12 the third version on a rig that has none (the rig before them, b4b5093a): the pick falls back to version 1 or 2;
+// on the live riv (LIVE_RIG_BLOB, with react-<r>3) the same pick plays the third version
+const pickRun = async (nofb, noX3 = true) => {
+  const s = await open({ rand: 0.9, nofb, noX3 }); // 0.9: the picker says '3'; the fallback's own coin says version 1
   await s.page.waitForTimeout(800);
   await s.page.evaluate(() => window.__react('badge'));
   await s.page.waitForTimeout(400);
@@ -256,6 +260,8 @@ const pickRun = async (nofb) => {
   check('a rig without react-badge3 (fire says no such trigger): he plays version 1 instead, with its own beats', ok.v === 'react-badge' && ok.clip === 'badge', JSON.stringify(ok));
   const bad = await pickRun(true);
   control('falls back to version 1 or 2', bad.v !== 'react-badge', JSON.stringify(bad));
+  const live = await pickRun(false, false);
+  check('on the live rig (it has react-badge3) the same pick plays the third version', String(live.v).startsWith('react-badge3@') && live.clip === 'badge', JSON.stringify(live));
 }
 // 9 scroll
 {

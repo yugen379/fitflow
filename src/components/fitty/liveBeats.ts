@@ -8,9 +8,13 @@
 // the file's blob changes. Pure (no imports but types), so the proof can import it.
 import type { LiveSound } from './liveSfx';
 
+// 2026-12-18 (lead: the merged rig b33c0e6 as fitty_live.riv, SHA256 544AAE5F...1AAA40F): versions 1 and 2 measured again on a render
+// of it (scripts/fitty-x3-beats-measure.mjs --v12): every jump beat on the same frame as on b4b5093a (0 / -1 / +1 / -2), so the
+// tables stay. Their star and hit frames were judged by eye on b4b5093a; the render's light / hit detectors fail their own
+// control (12 of 38), so those frames are carried over, not re-measured.
 /** The rig these beats were measured on. */
 export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
-export const LIVE_RIG_BLOB = 'b4b5093a0d02d2b9c92b75e862623c5db8191e89';
+export const LIVE_RIG_BLOB = '455ff80a598b55b1daf30d91f1dcf8e5c4418698';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -36,8 +40,8 @@ export const LIVE_BEATS: Record<string, Beat[]> = {
 // table that builds those timelines (fitty-s7var rive/fitty_rig/acting/act7.cjs, A and TIER): the star, the catch, the jump
 // (crouch -> air -> land), the burst, and the arm accents ('!'). A higher tier holds the hero beat longer (TIER.hold frames):
 // act7's warp moves every key after the hero beat by the same rule, so the sounds follow it.
-// MEASURED on a render (lead 2026-12-18, scripts/fitty-x3-beats-measure.mjs, merged rig 8c75659, demo fitty_rig_D.riv SHA256
-// C6A071F1...4A7C98, every reaction at every tier): `lift` is the jump as the render shows it, lift-off (the whoosh) and
+// MEASURED on a render (lead 2026-12-18, scripts/fitty-x3-beats-measure.mjs, merged rig 8c75659 SHA256 C6A071F1...4A7C98, then
+// again on b33c0e6 = fitty_live.riv SHA256 544AAE5F...1AAA40F with the same result to 1 frame; every reaction at every tier): `lift` is the jump as the render shows it, lift-off (the whoosh) and
 // touchdown (the land), and `held` says whether the render really holds the hero longer at a higher tier. The feet detector
 // that gives `lift` passed its control (versions 1 and 2 on the rig they were measured on: 8 of 8 jump beats within 2 frames);
 // the act7 jump was 6-8 frames early for the whoosh (it is the crouch, not the lift-off) and 2-4 early for the land.
@@ -55,7 +59,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = 'C6A071F13C21FFE23D33956E3E175CFBFF81BBBA046D96E262FA36EC7C4A7C98';
+export const X3_MEASURED_ON = '544AAE5FE7AA0641B710EB98D3DEDA792C4CEBEE59C769AE97A47C95F1AAA40F';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */

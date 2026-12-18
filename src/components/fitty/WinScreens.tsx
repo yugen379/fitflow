@@ -670,6 +670,7 @@ const MASCOT_FLOOR = 40 / 780;
  * old rig's 473, i.e. 6.2-6.7 px on a 500 px canvas, which left 20-25 px to the title (512) through his hero hold (the rule is 24).
  * The canvas is lifted by the difference, so his soles stand on MASCOT_FLOOR again: 2026-12-18, standing 474, hero hold 479-484,
  * hero landing 490 (it was 498). Measured on fitty_live.riv: a new celebration rig needs this measured again (proof:eyes).
+ * Measured again on the merged rig b33c0e6 (fitty_live.riv SHA256 544AAE5F...1AAA40F, 2026-12-18): the same standing floor (477), so the same values.
  */
 const MASCOT_SOLE = 30 / 780;
 /**
