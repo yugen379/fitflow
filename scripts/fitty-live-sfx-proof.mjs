@@ -104,8 +104,13 @@ const x3ok = REACTIONS.every((r) => [0, 1, 2, 3].every((t) => {
 }));
 check('every reaction has a third version with its own sound table at every tier (a star, >= 3 hits, none after the voice)', x3ok,
   REACTIONS.map((r) => `${r}3 ${planBeats(B3.x3Key(r, 0)).length}/${planBeats(B3.x3Key(r, 3)).length} hits`).join(', '));
-const held = REACTIONS.filter((r) => B3.x3Beats(r, 3).some((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f) === B3.X3_HOLD[3]));
-check('a higher tier holds his hero beat longer: the hits after it land TIER.hold frames later (Day 30+: 18 frames)', held.length === REACTIONS.length, `held: ${held.join(', ')}`);
+// which reactions hold: measured on a render of the merged rig (liveBeats X3 `held`: badge and rank hold; chest, streak and workout move on the same
+// frames at every tier, only bigger), so a held reaction's hits after the hero move TIER.hold frames and a not-held one's do not move at all
+const shifts = (r) => B3.x3Beats(r, 3).map((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f));
+const held = REACTIONS.filter((r) => shifts(r).some((d) => d === B3.X3_HOLD[3]));
+const still = REACTIONS.filter((r) => shifts(r).every((d) => d === 0));
+check('a higher tier holds his hero beat longer where the render does (Day 30+: 18 frames later), and nowhere else',
+  REACTIONS.every((r) => (B3.x3Held(r) ? held.includes(r) : still.includes(r))) && REACTIONS.some((r) => B3.x3Held(r)), `held: ${held.join(', ')}; same frames: ${still.join(', ')}`);
 const vs = [0.1, 0.5, 0.9].map(B3.pickVersion);
 const share = { '': 0, 2: 0, 3: 0 };
 for (let i = 0; i < 3000; i += 1) share[B3.pickVersion(i / 3000)] += 1;

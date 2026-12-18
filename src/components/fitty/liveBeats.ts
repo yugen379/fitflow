@@ -35,16 +35,29 @@ export const LIVE_BEATS: Record<string, Beat[]> = {
 // scaled by the streak tier the rig reads from its number `tier` (0 Day 1-6 ... 3 Day 30+). The frames come from the acting
 // table that builds those timelines (fitty-s7var rive/fitty_rig/acting/act7.cjs, A and TIER): the star, the catch, the jump
 // (crouch -> air -> land), the burst, and the arm accents ('!'). A higher tier holds the hero beat longer (TIER.hold frames):
-// act7's warp moves every key after the hero beat by the same rule, so the sounds follow it. NOT measured on a render yet:
-// the live rig (LIVE_RIG_BLOB) has no react-<r>3; when the merged rig lands, these beats are checked like versions 1 and 2.
-interface X3Story { hero: number; heroAt: number; nextAt: number; star: number; catch?: [number, LiveSound]; jump?: [number, number, number]; burst: number; accents: number[]; extra?: Beat[] }
+// act7's warp moves every key after the hero beat by the same rule, so the sounds follow it.
+// MEASURED on a render (lead 2026-12-18, scripts/fitty-x3-beats-measure.mjs, merged rig 8c75659, demo fitty_rig_D.riv SHA256
+// C6A071F1...4A7C98, every reaction at every tier): `lift` is the jump as the render shows it, lift-off (the whoosh) and
+// touchdown (the land), and `held` says whether the render really holds the hero longer at a higher tier. The feet detector
+// that gives `lift` passed its control (versions 1 and 2 on the rig they were measured on: 8 of 8 jump beats within 2 frames);
+// the act7 jump was 6-8 frames early for the whoosh (it is the crouch, not the lift-off) and 2-4 early for the land.
+// `held`: the render's motion after the hero lines up with tier 0 shifted by 17-18 frames at tier 3 for badge and rank (act7's
+// hold), by 0-2 for chest and streak and 4-8 for workout (their tier timelines move on the same frames, only bigger: rig source t3
+// timelines shift by 18, the render does not, reported to the rig agent). The star, catch, burst and accents stay
+// act7's key frames (moved by the measured hold): the render's light and hit detectors did NOT pass their control (12 of 38
+// eye-judged version 1/2 beats within 3 frames), so they are not used to move a sound.
+interface X3Story { hero: number; heroAt: number; nextAt: number; star: number; catch?: [number, LiveSound]; lift?: [number, number]; held: boolean; burst: number; accents: number[]; extra?: Beat[] }
 const X3: Record<string, X3Story> = {
-  streak: { hero: 4, heroAt: 182, nextAt: 226, star: 170, jump: [140, 150, 168], burst: 176, accents: [192, 230, 236], extra: [{ f: 176, s: 'flame', lv: 0.8, kind: 'stop' }] },
-  workout: { hero: 4, heroAt: 148, nextAt: 190, star: 128, jump: [104, 114, 132], burst: 0, accents: [26, 196, 236, 240], extra: [{ f: 116, s: 'stamp', kind: 'stop' }] },
-  badge: { hero: 4, heroAt: 158, nextAt: 198, star: 10, catch: [46, 'clang'], burst: 206, accents: [68, 80, 128, 178, 200, 226] },
-  chest: { hero: 4, heroAt: 130, nextAt: 172, star: 10, catch: [112, 'open'], jump: [176, 186, 202], burst: 178, accents: [] },
-  rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], jump: [100, 110, 128], burst: 170, accents: [50, 184, 216] },
+  streak: { hero: 4, heroAt: 182, nextAt: 226, star: 170, lift: [146, 172], held: false, burst: 176, accents: [192, 230, 236], extra: [{ f: 176, s: 'flame', lv: 0.8, kind: 'stop' }] },
+  workout: { hero: 4, heroAt: 148, nextAt: 190, star: 128, lift: [111, 135], held: false, burst: 0, accents: [26, 196, 236, 240], extra: [{ f: 116, s: 'stamp', kind: 'stop' }] },
+  badge: { hero: 4, heroAt: 158, nextAt: 198, star: 10, catch: [46, 'clang'], held: true, burst: 206, accents: [68, 80, 128, 178, 200, 226] },
+  chest: { hero: 4, heroAt: 130, nextAt: 172, star: 10, catch: [112, 'open'], lift: [183, 204], held: false, burst: 178, accents: [] },
+  rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
+/** The rig file the X3 table was measured on (its SHA256). */
+export const X3_MEASURED_ON = 'C6A071F13C21FFE23D33956E3E175CFBFF81BBBA046D96E262FA36EC7C4A7C98';
+/** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
+export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
 export const X3_HOLD = [0, 6, 12, 18];
 /** act7's warp: keys up to 20 frames past the hero beat stay; the rest of the hero hold stretches by D; later keys move D. */
@@ -56,10 +69,10 @@ const warp = (s: X3Story, D: number) => {
 export const x3Beats = (r: string, tier: number): Beat[] => {
   const s = X3[r];
   if (!s) return [];
-  const w = warp(s, X3_HOLD[Math.max(0, Math.min(3, tier))] ?? 0);
+  const w = warp(s, s.held ? X3_HOLD[Math.max(0, Math.min(3, tier))] ?? 0 : 0);
   const out: Beat[] = [{ f: w(s.star), s: 'sparkle', kind: 'star' }];
   if (s.catch) out.push({ f: w(s.catch[0]), s: s.catch[1], kind: 'stop' });
-  if (s.jump) out.push({ f: w(s.jump[0]), s: 'whoosh', kind: 'go' }, { f: w(s.jump[2]), s: 'land', kind: 'land' });
+  if (s.lift) out.push({ f: w(s.lift[0]), s: 'whoosh', kind: 'go' }, { f: w(s.lift[1]), s: 'land', kind: 'land' });
   if (s.burst && s.burst !== s.star) out.push({ f: w(s.burst), s: 'surge', lv: 0.8, kind: 'stop' });
   for (const e of s.extra ?? []) out.push({ ...e, f: w(e.f) });
   // the arm accents: a light servo each, never on top of a bigger hit (10 frames apart)
