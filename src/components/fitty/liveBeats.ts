@@ -14,7 +14,11 @@ import type { LiveSound } from './liveSfx';
 // control (12 of 38), so those frames are carried over, not re-measured.
 /** The rig these beats were measured on. */
 export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
-export const LIVE_RIG_BLOB = '455ff80a598b55b1daf30d91f1dcf8e5c4418698';
+// 2026-12-19 01:38 (lead: rig 8f029c1, SHA256 377E8C09...FD8AC6E2: determined held f18-36, landing squash capped at 0.90;
+// before it the soles rig 50cac58 471F29AA and B8 570be49; B14 e07a0b6 was measured too but held back: the runtime fails to
+// import two of its object types): the X3 go/land beats rendered again on it, every one within
+// one frame of the table (scripts/fitty-x3-beats-measure.mjs), so the tables stay; only the blob moves.
+export const LIVE_RIG_BLOB = '6bacd79c67d5e8b5eff7ec1f6c34f74e60f36840';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -59,7 +63,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = '544AAE5FE7AA0641B710EB98D3DEDA792C4CEBEE59C769AE97A47C95F1AAA40F';
+export const X3_MEASURED_ON = '377E8C09B256394BC31572FB8B15C1897A059FDE29E3D6525A4B1FC3FD8AC6E2';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
@@ -114,4 +118,19 @@ export const planBeats = (trigger: string): PlannedHit[] =>
 export const starMs = (trigger: string): number | null => {
   const star = (LIVE_BEATS[trigger] ?? []).find((b) => b.kind === 'star');
   return star ? (star.f / FPS) * 1000 : null;
+};
+
+/** The camera pull-back (FittyLive): the highest row his body reaches in each move, as a share of his box's height from its
+ *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB by
+ *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back; the higher reach of two runs, on B8 98611a8b and the
+ *  soles rig b247586a, whose reactions are the same). A move missing here never pulls back. */
+export const LIVE_PEAKS: Record<string, number> = {
+  'react-workout': 0.3686, 'react-workout2': 0.3447, 'react-workout3@0': 0.3481, 'react-workout3@1': 0.3208,
+  'react-workout3@2': 0.3003, 'react-workout3@3': 0.2696, 'react-streak': 0.0887, 'react-streak2': 0.1536,
+  'react-streak3@0': 0.3174, 'react-streak3@1': 0.2901, 'react-streak3@2': 0.2594, 'react-streak3@3': 0.2253,
+  'react-rank': 0.1195, 'react-rank2': 0.1195, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195,
+  'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195, 'react-badge': 0.1809, 'react-badge2': 0.1809,
+  'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
+  'react-chest': 0.3345, 'react-chest2': 0.2014, 'react-chest3@0': 0.3174, 'react-chest3@1': 0.2662,
+  'react-chest3@2': 0.2491, 'react-chest3@3': 0.2253, 'react-poke': 0.3788,
 };
