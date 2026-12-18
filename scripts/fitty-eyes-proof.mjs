@@ -24,7 +24,10 @@
 //   - a frame's mood: classified from the two lenses' lit height, area and outline
 //
 // CONTROL: the same run with the rig as it was before this change (git show 92b6bf5:public/
-// animations/fitty_rig.riv). The eye-height, mood and wink checks must go red on it.
+// animations/fitty_rig.riv), served in place of the summary's own file (CELEBRATION_RIG). The mood and wink checks must go red on it.
+//
+// 2026-12-18 (the summary plays fitty_live.riv and the A3 face since 2026-12-15/16): the swap reaches the summary again; moods are
+// matched to the rig's own forced poses (D0); a wide eye's split lens is one lens; the hero hold's floor is his settled stance.
 //
 //   node scripts/fitty-eyes-proof.mjs [--frames <dir>] [--riv <file>] [--no-control] [--json <file>] [--vw 412 --vh 915]
 
@@ -48,6 +51,7 @@ const FRAMES_DIR = arg('--frames');
 const RIV_FILE = arg('--riv');
 const JSON_OUT = arg('--json');
 const NO_CONTROL = process.argv.includes('--no-control');
+const REPLAY = arg('--replay');
 const STREAK = Number(arg('--streak') ?? 3);
 
 const VW = Number(arg('--vw') ?? 360), VH = Number(arg('--vh') ?? 790), DPR = 3;
@@ -94,9 +98,11 @@ export const awardXp = async () => null;`,
   cat: `export * from '/src/components/fitty/celebrate/categoryStreaks.ts';
 const week = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: 'done' }; });
 const one = (kind) => ({ kind, count: 3, prev: 2, week: week(), firstToday: true, everBadge: true });
-export const loadCatStreak = async (_p, kind) => one(kind);
+// the calibration (window.__feHoldCat) keeps the streak screen's data pending, so the summary stays up after its clip
+const hold = () => new Promise(() => {});
+export const loadCatStreak = async (_p, kind) => (window.__feHoldCat ? hold() : one(kind));
 export const warmCatStreaks = () => {};
-export const loadAllCatStreaks = async () => ({ workout: one('workout'), meal: one('meal'), steps: one('steps') });`,
+export const loadAllCatStreaks = async () => (window.__feHoldCat ? hold() : { workout: one('workout'), meal: one('meal'), steps: one('steps') });`,
   win: `export * from '/src/components/fitty/winData.ts';
 const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { key: d.toISOString().slice(0, 10), date: d, state: i === 1 ? 'missed' : 'done' }; });
 export const loadWinData = async () => ({ week, meals: 0, mission: null });`,
@@ -115,6 +121,13 @@ const STUB_OF = [
 ];
 /** Which rig file the server hands out: null = the one on disk. */
 let rivBytes = RIV_FILE ? readFileSync(resolve(RIV_FILE)) : null;
+// The file the summary plays: read from the app (CELEBRATION_RIG), never assumed. Since 6c41d34 (owner 2026-12-16: "Only use
+// the new one in the celebration") it is fitty_live.riv; this proof used to swap fitty_rig.riv, which the summary no longer
+// loads, so every control below that serves another rig (G, H, I's filtered version) measured the shipped rig twice.
+const SUMMARY_RIG = /CELEBRATION_RIG = '(\w+)'/.exec(readFileSync(resolve('src/components/fitty/FittyRigLook.tsx'), 'utf8'))?.[1];
+if (!SUMMARY_RIG) throw new Error('CELEBRATION_RIG not found in src/components/fitty/FittyRigLook.tsx');
+/** Every rig file the page fetched (the check that the swap reaches the summary). */
+const rivServed = [];
 const plugin = {
   name: 'fitty-eyes-proof',
   enforce: 'pre',
@@ -129,9 +142,21 @@ const plugin = {
     if (id.startsWith('\0fe-')) return STUBS[id.slice(4)] ?? null;
     return null;
   },
+  // The calibration's lever (section D0): the summary Fitty's `mood` number can be forced from the page (event fe:mood, or
+  // window.__feMood before the app starts). Without either, the summary passes its own mood exactly as it ships.
+  transform(code, id) {
+    if (!id.split('?')[0].endsWith('/src/components/fitty/WinScreens.tsx')) return null;
+    const from = 'const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0, ribbon: 0, fx: 1 }), [mood, keyed]);';
+    if (!code.includes(from)) throw new Error('fitty-eyes-proof: the summary\'s rigNumbers line moved; update the forced-mood hook');
+    return code.replace(from, `const [feMood, setFeMood] = useState(typeof window.__feMood === 'number' ? window.__feMood : null);
+  useEffect(() => { const f = (e) => setFeMood(e.detail); window.addEventListener('fe:mood', f); return () => window.removeEventListener('fe:mood', f); }, []);
+  const rigNumbers = useMemo(() => ({ mood: feMood ?? mood, lens: keyed ? 1 : 0, ribbon: 0, fx: 1 }), [mood, keyed, feMood]);`);
+  },
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
-      if (rivBytes && req.url?.split('?')[0].endsWith('/animations/fitty_rig.riv')) {
+      const path = req.url?.split('?')[0] ?? '';
+      if (/\/animations\/[\w-]+\.riv$/.test(path)) rivServed.push({ path, swapped: !!rivBytes && path.endsWith(`/animations/${SUMMARY_RIG}.riv`) });
+      if (rivBytes && path.endsWith(`/animations/${SUMMARY_RIG}.riv`)) {
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('Cache-Control', 'no-store');
         return res.end(rivBytes);
@@ -143,10 +168,10 @@ const plugin = {
   },
 };
 
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = REPLAY ? null : await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
   // its own dependency cache: another proof (or worktree) rebuilding the shared one mid-run answers 504
   cacheDir: join(tmpdir(), `fitflow-fitty-eyes-vite-${PORT}`) });
-await vite.listen();
+await vite?.listen();
 const base = `http://127.0.0.1:${PORT}`;
 const launch = async (extra = []) => {
   const args = ['--autoplay-policy=no-user-gesture-required', ...extra];
@@ -162,7 +187,7 @@ const launch = async (extra = []) => {
 // pixel drawn, still 2; the aura hidden but its frame loop running, 5; and the aura hidden with one more screenshot per step,
 // 2 on one run and 5 on the next). In software every run reads the same frames, aura or not.
 // The real-clock runs (confetti, frame rate) keep the default browser: they measure the app's speed as it ships.
-const browser = await launch(['--disable-accelerated-2d-canvas']);
+const browser = REPLAY ? null : await launch(['--disable-accelerated-2d-canvas']);
 let paceBrowser = null;
 const pacer = async () => { paceBrowser ??= await launch(); return paceBrowser; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -189,9 +214,17 @@ const decode = async (png) => {
  * One capture of the summary beat.
  * @returns frames [{ t, png }] every 50 ms from just before `celebrate` until the summary leaves, and the page's geometry.
  */
-const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onFrame = null, shrink = null, css = null }) => {
+const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onFrame = null, shrink = null, css = null, initMood = null, plan = null }) => {
+  // --replay <dir>: the frames a --frames run saved (analysis work without a browser)
+  if (REPLAY) {
+    const st = join(REPLAY, `${label}_states.json`);
+    const saved = JSON.parse(readFileSync(st, 'utf8'));
+    return { label, errors: saved.errors ?? [], frames: saved.frames.map((f) => ({ ...f, png: readFileSync(join(REPLAY, f.file)) })) };
+  }
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
+  if (initMood !== null) await ctx.addInitScript((m) => { window.__feMood = m; }, initMood);
+  if (plan) await ctx.addInitScript(() => { window.__feHoldCat = true; });
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
@@ -243,6 +276,13 @@ const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onF
   const frames = [];
   // wait for the fire (two animation frames after the art is on screen)
   for (let i = 0; i < 400; i += 1) { const s = await state(); if (Number.isFinite(s.at)) break; await tick(4); await sleep(5); }
+  if (plan) {
+    // a scripted run (the calibration): `plan` moves the clock itself and takes the screenshots it wants
+    const shoot = async (extra = {}) => { const s = await state(); if (s.step !== 'summary') throw new Error(`${label}: the summary left (step ${s.step})`); frames.push({ t: s.now - s.at, png: await page.screenshot({ type: 'png' }), s, ...extra }); };
+    await plan({ page, tick, shoot, state });
+    await ctx.close();
+    return { label, frames, errors };
+  }
   for (;;) {
     const s = await state();
     if (!Number.isFinite(s.at)) throw new Error(`${label}: the rig never fired celebrate (no data-celebrate-at)`);
@@ -305,21 +345,38 @@ const limeEyes = (img, headTop, cx) => {
 const EYE_MIN_AREA = 7;
 /** A lens: a blob of core light at least this big, in CSS px squared, on a dark ground. */
 const LENS_MIN_AREA = 40;
+/** The A3 lens-shape test's area floor (CSS px squared at z = 1): the happy arch's lit crescent is about 43 (17 x 6.4 px at 0.39 fill,
+ *  1500 ms, 2026-12-18), under LENS_MIN_AREA once the camera zooms out; a crystal shard or a stray glint is a few px. */
+const LENS_SHAPE_AREA = 18;
 
 /**
  * The two eyes in a frame, from its pixels: blobs of lens-core light that sit on a dark ground
  * (the visor), side by side. Returns { L, R, region } in CSS px (L is the viewer's left), each
  * eye with its box, lit area and outline; an eye that is not there (shut) is null.
  */
-const findEyes = (img, s) => {
+const findEyes = (img, s, z = 1, prev = null) => {
   const P = DPR;
   const top = 10 * P, bottom = Math.floor((s.title ? s.title.top - 4 : VH * 0.66) * P);
-  const all = blobs(img, 0, top, img.w, bottom, isCore).filter((b) => b.n / (P * P) >= EYE_MIN_AREA);
+  // An A3 wide eye's pupil is a dark bar right across the lens, so its light comes as two halves (2026-12-18, 150 ms: 8.7 x 7.3 and
+  // 6.3 x 4.7 px side by side, 2 px apart; 4 px in the take at 200-300 ms): blobs level with each other and up to 5 CSS px apart
+  // (x the zoom) are one lens. The two eyes are 9 px or more apart.
+  const raw = blobs(img, 0, top, img.w, bottom, isCore);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < raw.length && !merged; i += 1) for (let j = i + 1; j < raw.length && !merged; j += 1) {
+      const p = raw[i], q = raw[j];
+      const gapX = Math.max(p.x0, q.x0) - Math.min(p.x1, q.x1), overlapY = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+      if (gapX > 5 * z * P || overlapY < Math.min(p.y1 - p.y0, q.y1 - q.y0) * 0.5) continue;
+      raw[i] = { x0: Math.min(p.x0, q.x0), y0: Math.min(p.y0, q.y0), x1: Math.max(p.x1, q.x1), y1: Math.max(p.y1, q.y1), n: p.n + q.n, px: p.px.concat(q.px) };
+      raw.splice(j, 1); merged = true;
+    }
+  }
+  const all = raw.filter((b) => b.n / (P * P) >= EYE_MIN_AREA * z * z);
   const px = (x, y) => { const i = (y * img.w + x) * 4; return [img.d[i], img.d[i + 1], img.d[i + 2]]; };
   // the ground: the ring 3-5 CSS px outside the blob's box must be dark, mostly (the visor plate, the black screen)
   const ground = (b) => {
     let dark = 0, n = 0, sum = 0;
-    const m0 = 3 * P, m1 = 5 * P;
+    const m0 = Math.max(1, Math.round(3 * z * P)), m1 = Math.max(2, Math.round(5 * z * P));
     for (let y = b.y0 - m1; y < b.y1 + m1; y += 2) for (let x = b.x0 - m1; x < b.x1 + m1; x += 2) {
       if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
       if (x >= b.x0 - m0 && x < b.x1 + m0 && y >= b.y0 - m0 && y < b.y1 + m0) continue;
@@ -327,15 +384,42 @@ const findEyes = (img, s) => {
     }
     return { dark: n ? dark / n : 0, lum: n ? sum / n : 0 };
   };
-  const cand = all.map((b) => ({ ...b, g: ground(b), cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, area: b.n / (P * P) }))
+  const cand = all.map((b) => ({ ...b, g: ground(b), cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, area: b.n / (P * P), bw: (b.x1 - b.x0) / P, bh: (b.y1 - b.y0) / P }))
     // the sound button's icon and the beat ticks are not him
     .filter((b) => !(b.cx / P > VW - 60 && b.cy / P < 60));
-  const lenses = cand.filter((b) => b.area >= LENS_MIN_AREA && b.g.dark >= 0.3).sort((a, b) => b.area - a.area);
-  if (!lenses.length) return { L: null, R: null, region: null, lenses: 0 };
-  const a = lenses[0];
-  // its partner: level with it, one lens-width away, the biggest such blob (a shut eye is a thin arch)
-  const mate = cand.filter((b) => b !== a && Math.abs(b.cy - a.cy) <= 16 * P && Math.abs(b.cx - a.cx) >= 8 * P && Math.abs(b.cx - a.cx) <= 30 * P && (b.area >= LENS_MIN_AREA || b.g.dark >= 0.3))
-    .sort((x, y) => y.area - x.area)[0] ?? null;
+  // A3 lenses (2026-12-15, owner-approved): leaf-shaped, 17-18 x 6-7 CSS px at rest on the summary (z = 1), 27 px apart centre to
+  // centre, level. Lens light of another shape is not an eye: the chest reactor (one blob, 40+ px wide; it was read as a wink at
+  // 100-300 ms, 2026-12-18), the crystal shards (taller than wide; read as a wink at 1200 ms) and the raised fist's lights.
+  // Sizes follow the camera (z: his canvas's height against its height at rest), which zooms out to 0.74 for the jump.
+  // (the ground test is looser than the visor plate's 0.3: the A3 sockets sit in the lit silver helmet, 0.15-0.3 dark around them)
+  const lensLike = (b) => b.area >= LENS_SHAPE_AREA * z * z && b.bw >= 8 * z && b.bw <= 26 * z && b.bw >= b.bh * 1.3 && b.g.dark >= 0.1;
+  const lensOk = cand.filter(lensLike);
+  if (globalThis.__feDebug) console.log(`    [t ${globalThis.__feDebug}] z ${z.toFixed(2)} prev ${prev ? 'yes' : 'no'}: ${cand.filter((b) => b.area >= 8).map((b) => `(${(b.cx / P).toFixed(0)},${(b.cy / P).toFixed(0)} ${b.bw.toFixed(1)}x${b.bh.toFixed(1)} a${b.area.toFixed(0)} dark${b.g.dark.toFixed(2)}${lensLike(b) ? ' LENS' : ''})`).join(' ')}`);
+  // the pair: two lens-shaped blobs level with each other, an eye's spacing apart, of about one width
+  let best = null;
+  for (const a of lensOk) for (const b of lensOk) {
+    if (a === b || a.cx >= b.cx) continue;
+    const dx = (b.cx - a.cx) / P, dy = Math.abs(b.cy - a.cy) / P;
+    if (dy > 5 * z || dx < 18 * z || dx > 36 * z || Math.max(a.bw, b.bw) > 1.8 * Math.min(a.bw, b.bw)) continue;
+    if (!best || a.area + b.area > best.n) best = { a, b, n: a.area + b.area };
+  }
+  let a = null, mate = null;
+  if (best) { a = best.a; mate = best.b; } else if (prev) {
+    // one lens (a wink, or a lens behind a lid): only where an eye was in the frames just before (none: no eyes in this frame)
+    // (he moves his head into the wink: 18 px in 100 ms at 2000-2050 ms, so "near" is 24 px; an open lens is twice as wide as high or more: 18.3 x 7.7 in the forced wink, its head tilted)
+    const near = (b, e) => e && Math.hypot(b.cx / P - (e.left + e.right) / 2, b.cy / P - (e.top + e.bottom) / 2) <= 24 * z;
+    a = lensOk.filter((b) => (near(b, prev.L) || near(b, prev.R)) && b.bw >= 12 * z && b.bw >= b.bh * 2).sort((x, y) => y.area - x.area)[0] ?? null;
+    if (a) {
+      const side = near(a, prev.L) && !(near(a, prev.R) && Math.abs(a.cx / P - (prev.R.left + prev.R.right) / 2) < Math.abs(a.cx / P - (prev.L.left + prev.L.right) / 2)) ? 'L' : 'R';
+      // the shut lens beside it: a thin arch of lens light, level with it (or nothing)
+      const other = side === 'L' ? prev.R : prev.L;
+      mate = cand.filter((b) => b !== a && near(b, other) && Math.abs(b.cy - a.cy) / P <= 6 * z).sort((x, y) => y.area - x.area)[0] ?? null;
+      if (!mate) { const L = side === 'L' ? a : null, R = side === 'R' ? a : null; a = L ?? R; return finish(L, R); }
+    }
+  }
+  if (!a) return { L: null, R: null, region: null, lenses: 0 };
+  return finish(...(a.cx < mate.cx ? [a, mate] : [mate, a]));
+  function finish(l, r) {
   const emissive = (x, y) => { if (x < 0 || y < 0 || x >= img.w || y >= img.h) return false; const [r, g, bl] = px(x, y); return isEmissive(r, g, bl); };
   // the lens with its lit rim: the core's box, grown while the next row or column still has rim light (3 CSS px at most)
   const withRim = (b) => {
@@ -359,6 +443,8 @@ const findEyes = (img, s) => {
     // the outline, column by column
     const colTop = new Int32Array(w).fill(1e9), colBot = new Int32Array(w).fill(-1);
     for (let i = 0; i < b.px.length; i += 2) { const x = b.px[i] - b.x0, y = b.px[i + 1]; if (y < colTop[x]) colTop[x] = y; if (y > colBot[x]) colBot[x] = y; }
+    // a column with no lens light (a wide eye's pupil bar) takes its outline from the nearest lit column
+    for (let x = 0; x < w; x += 1) if (colBot[x] < 0) { for (let d = 1; d < w; d += 1) { const c = [x - d, x + d].find((k) => k >= 0 && k < w && colBot[k] >= 0); if (c !== undefined) { colTop[x] = colTop[c]; colBot[x] = colBot[c]; break; } } }
     const at = (arr, f) => { const c = Math.min(w - 1, Math.max(0, Math.round(f * (w - 1)))); return arr[c]; };
     return {
       left: lit.x0 / P, top: lit.y0 / P, right: lit.x1 / P, bottom: lit.y1 / P, w: (lit.x1 - lit.x0) / P, h: (lit.y1 - lit.y0) / P, coreH: h / P, area: b.area, fill: b.n / (w * h),
@@ -370,7 +456,6 @@ const findEyes = (img, s) => {
       ground: b.g.lum,
     };
   };
-  const [l, r] = !mate ? (a.cx < img.w / 2 ? [a, null] : [null, a]) : a.cx < mate.cx ? [a, mate] : [mate, a];
   const L = shape(l), R = shape(r);
   const both = [L, R].filter(Boolean);
   const region = { left: Math.min(...both.map((e) => e.left)), top: Math.min(...both.map((e) => e.top)), right: Math.max(...both.map((e) => e.right)), bottom: Math.max(...both.map((e) => e.bottom)) };
@@ -386,8 +471,9 @@ const findEyes = (img, s) => {
   const groundLum = dark.length ? dark[Math.floor(dark.length * 0.5)] : 0;
   const groundP90 = dark.length ? dark[Math.floor(dark.length * 0.9)] : 0;
   const coreLum = coreN ? coreSum / coreN : 0;
-  return { L, R, region: { ...region, w: region.right - region.left, h: region.bottom - region.top }, lenses: lenses.length,
+  return { L, R, region: { ...region, w: region.right - region.left, h: region.bottom - region.top }, lenses: lensOk.length,
     groundLum, groundP90, contrast: (coreLum + 0.05) / (groundLum + 0.05), contrastP90: (coreLum + 0.05) / (groundP90 + 0.05) };
+  }
 };
 
 // ── run ──
@@ -420,15 +506,24 @@ const patchContrast = async (png, ref) => {
 
 const dump = async (dir, run) => {
   mkdirSync(dir, { recursive: true });
-  for (const f of run.frames) writeFileSync(join(dir, `${run.label}_${String(Math.round(f.t)).padStart(5, '0')}.png`), f.png);
+  const saved = [];
+  for (const [i, f] of run.frames.entries()) {
+    const file = `${run.label}_${String(Math.round(f.t)).padStart(5, '0')}${f.forced !== undefined ? `_m${f.forced}_${i}` : ''}.png`;
+    writeFileSync(join(dir, file), f.png);
+    const { png, ...rest } = f;
+    saved.push({ ...rest, file });
+  }
+  writeFileSync(join(dir, `${run.label}_states.json`), JSON.stringify({ errors: run.errors, frames: saved }));
 };
 
 
 /** What one frame shows of him, from its pixels. */
-const measure = async (f) => {
+const measure = async (f, z = 1, prev = null) => {
   const img = await decode(f.png);
   const P = DPR;
-  const eyes = findEyes(img, f.s);
+  globalThis.__feDebug = process.env.FE_DEBUG?.split(',').includes(String(Math.round(f.t))) ? Math.round(f.t) : null;
+  const eyes = findEyes(img, f.s, z, prev);
+  globalThis.__feDebug = null;
   const cx = eyes.region ? (eyes.region.left + eyes.region.right) / 2 : VW / 2;
   const floorMax = Math.floor(((f.s.title ? f.s.title.top : VH * 0.66) - 2) * P);
   const litAt = (x, y) => { const i = (y * img.w + x) * 4; return lum(img.d[i], img.d[i + 1], img.d[i + 2]) >= 45; };
@@ -486,8 +581,42 @@ const REST_REF = 24.7;
 /** The lit-height floor (owner decision 2026-12-15, the approved A3 face): video-size eyes set in the head art's own sockets, so the
  *  floor is the A3 rest height (7.3 px at 360 x 790) minus 1 px. It was 24 px for the old visor-plate eyes. CONTROL: a 3 px eye fails it. */
 const EYE_H_MIN = 6;
-/** k: his size against that one (rest lens height / REST_REF), so a bigger Fitty reads the same moods. Lengths are divided by k. */
-const moodOf = (eyes, k = 1) => {
+/**
+ * The A3 face's moods, read against the rig's OWN poses (2026-12-18). The rules below were set on the visor-plate lenses of
+ * 2026-12-14; the A3 leaf eyes (owner-approved 2026-12-15) draw the same moods with other shapes: the happy arch is a dark lower lid
+ * across the lens's middle (the old rules took it for a wide eye's pupil), and the wink's shut lens keeps a lit edge. So each frame is
+ * now matched to the nearest of the rig's own forced poses (view model `mood` 1-11, the calibration in section D0, taken on the
+ * shipped summary at rest), by the two lenses' shapes: height, width, fill, pupil, the top edge's slope toward the nose, the bottom
+ * edge's arch, lengths divided by the camera's zoom. The clip's own poses are bolder than the forced ones (its happy arch is 2.5-3 px against
+ * the forced 1.2, 2026-12-18), so a frame takes the NEAREST pose; a pose has to hold 4 samples in a row to count, which a frame
+ * caught mid-change does not. CONTROL (D0): with the mood forced to normal through the clip, the mood checks fail.
+ */
+const MOOD_NAMES = { 1: 'normal', 2: 'happy', 3: 'wide', 4: 'shut', 5: 'wink', 6: 'determined', 7: 'half', 8: 'proud', 9: 'sad', 10: 'look-left', 11: 'look-right' };
+const featOf = (eyes, z = 1) => {
+  const one = (e, sign) => (e ? [e.h / z, e.w / z, e.fill, e.pupil, (sign * e.topSlope) / z, e.arch / z] : [0, 0, 0, 0, 0, 0]);
+  return [...one(eyes.L, 1), ...one(eyes.R, -1)];
+};
+/** templates: [{ name, vec }] (one per calibration sample). Returns the mood and the two distances. */
+/** The two-lens poses celebrate plays (its eye beats), the only ones a clip frame is matched to. */
+const CLIP_POSES = ['normal', 'wide', 'determined', 'happy', 'proud'];
+const classify = (eyes, z, templates) => {
+  // no lens lit: shut (the blink); one lens open and the other gone or a thin arch: the wink
+  if (!eyes.L && !eyes.R) return { mood: 'shut', d1: null, d2: null };
+  if (!eyes.L || !eyes.R) return { mood: 'wink', d1: null, d2: null };
+  // (the shut lens can keep a glint: 4 x 4.7 px beside the open 18 x 5.7 at 2000-2200 ms)
+  if (Math.min(eyes.L.w, eyes.R.w) <= 0.4 * Math.max(eyes.L.w, eyes.R.w)) return { mood: 'wink', d1: null, d2: null };
+  if (!templates?.length) return { mood: 'between', d1: null, d2: null };
+  const v = featOf(eyes, z);
+  const dims = v.length;
+  const sd = Array.from({ length: dims }, (_, i) => { const xs = templates.map((t) => t.vec[i]); const m = xs.reduce((a, x) => a + x, 0) / xs.length; return Math.max(i % 6 < 2 || i % 6 >= 4 ? 0.5 : 0.05, Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length)); });
+  const byName = {};
+  for (const t of templates) { const d = Math.sqrt(t.vec.reduce((a, x, i) => a + ((x - v[i]) / sd[i]) ** 2, 0)); if (!(t.name in byName) || d < byName[t.name]) byName[t.name] = d; }
+  const [[n1, d1], [, d2] = [null, Infinity]] = Object.entries(byName).sort((a, b) => a[1] - b[1]);
+  return { mood: n1, d1, d2, nearest: n1 };
+};
+/** The rules of 2026-12-14 (visor-plate lenses), kept for the record: no longer used. */
+// eslint-disable-next-line no-unused-vars
+const moodOfVisor = (eyes, k = 1) => {
   const sc = (e) => e && { ...e, h: e.h / k, topSlope: e.topSlope / k, arch: e.arch / k };
   const L = sc(eyes.L), R = sc(eyes.R);
   const open = (e) => !!e && e.h >= 20;
@@ -518,30 +647,54 @@ const r0 = (n) => (n === null || n === undefined || Number.isNaN(n) ? 'none' : M
 const r1 = (n) => (n === null || n === undefined || Number.isNaN(n) ? 'none' : (Math.round(n * 10) / 10).toFixed(1));
 
 /** Everything the checks need from one run. */
-const analyse = async (run) => {
+/** The camera's zoom in a frame: his canvas's on-screen height against its height in the run's first frame (the camera at rest). */
+const zoomOf = (f, f0) => { const h = (x) => (x?.s.canvas ? x.s.canvas.bottom - x.s.canvas.top : null); const a = h(f), b = h(f0); return a && b ? a / b : 1; };
+/**
+ * How far his soles may be ABOVE the floor and still be on it in the hero hold, CSS px (as before: 4). Below it is on the floor too: the
+ * rig the summary plays squashes into its hero landing and its boots dip 13 px under the stance for a frame (1700 ms, 2026-12-18), where
+ * the old test (4 px either way) broke the hold in two. The hop it follows clears the floor by 30 px (447 at 1550 ms against 477).
+ */
+const FLOOR_TOL = 4;
+const analyse = async (run, templates = null) => {
   const ms = [];
-  for (const f of run.frames) ms.push(await measure(f));
-  // his scale, from the first frame where he stands at rest with both lenses open: frame 0, unless an idle blink
+  let prev = null, prevAt = -1e9;
+  for (const f of run.frames) {
+    const z = zoomOf(f, run.frames[0]);
+    const m = await measure(f, z, f.t - prevAt <= 3 * STEP_MS ? prev : null);
+    m.z = z;
+    if (m.eyes.L || m.eyes.R) { prev = { L: m.eyes.L ?? prev?.L ?? null, R: m.eyes.R ?? prev?.R ?? null }; prevAt = f.t; }
+    ms.push(m);
+  }
+  // his rest size: the first frame where he stands at rest with both lenses open: frame 0, unless an idle blink
   // happened to fall on the fire (then the next open-eyed frame in the first 300 ms, before the hop changes his eyes)
   const restAt = ms.find((m) => m.t <= 300 && m.eyes.L && m.eyes.R) ?? ms[0];
-  const r0 = restAt?.eyes;
-  const k = r0?.L && r0?.R && r0.region.h >= 4 ? r0.region.h / REST_REF : 1;
-  for (const m of ms) m.mood = moodOf(m.eyes, k);
+  for (const m of ms) { const c = classify(m.eyes, m.z, templates); m.mood = c.mood; m.moodD = c; }
   const gaps = ms.slice(1).map((m, i) => m.t - ms[i].t);
   // he stands, arms down: just after the start, and after the clip
   const standing = ms.filter((m) => m.body !== null && ((m.t >= 50 && m.t <= 150) || m.t >= 2550));
   const bodyPct = standing.map((m) => (m.body / VH) * 100);
-  // the floor: where his soles are while he stands (frame 0 is left out: the screen before is still fading under him)
-  const floor = Math.max(...ms.filter((m) => m.t >= 50 && m.t <= 200 && m.soles !== null).map((m) => m.soles));
-  // the hero hold: back on the floor with his arm up, after the hop. Arm up = 60 or more (the arm alone reads 87-203 in the hold,
-  // and 25 or less hanging down; the old 100 counted the wrist ribbons, which are gone since 2026-12-14)
-  const hero = runsOf(ms.filter((m) => m.t >= 1300), (m) => (m.soles !== null && Math.abs(m.soles - floor) <= 4 && m.armUp >= 60 ? 'hold' : 'no')).filter((r) => r.v === 'hold').sort((a, b) => b.n - a.n)[0] ?? null;
+  // The floor: where his soles are while he stands after the clip (2550 ms on), the median. It was the lowest sole of 50-200 ms; the
+  // rig the summary plays (fitty_live.riv) crouches into its take there, its soles 15-25 px under its stance (2026-12-18: 498 at
+  // 200 ms against 482-491 standing), which put the floor under every frame of the hold.
+  const settled = ms.filter((m) => m.t >= 2550 && m.soles !== null).map((m) => m.soles).sort((x, y) => x - y);
+  const floor = settled.length ? settled[Math.floor(settled.length / 2)] : Math.max(...ms.filter((m) => m.t >= 50 && m.t <= 200 && m.soles !== null).map((m) => m.soles));
+  // The hero hold: back on the floor with his arm up, after the hop (from its apex: the highest soles after 1300 ms). Arm up = 60 or
+  // more (the arm alone reads 87-203 in the hold, and 25 or less hanging down; the old 100 counted the wrist ribbons, gone since 2026-12-14)
+  const late = ms.filter((m) => m.t >= 1300 && m.soles !== null);
+  const apex = late.length ? late.reduce((a, m) => (m.soles < a.soles ? m : a)).t : 1300;
+  const onFloor = (m) => m.soles !== null && m.soles >= floor - FLOOR_TOL;
+  const hero = runsOf(ms.filter((m) => m.t >= apex), (m) => (onFloor(m) && m.armUp >= 60 ? 'hold' : 'no')).filter((r) => r.v === 'hold').sort((a, b) => b.n - a.n)[0] ?? null;
   const moods = runsOf(ms, (m) => m.mood);
   const longest = (v, from = -1e9, to = 1e9) => moods.filter((r) => r.v === v && r.to >= from && r.from <= to).sort((a, b) => b.n - a.n)[0] ?? null;
   const withEyes = ms.filter((m) => m.eyes.region);
   // open-eyed frames: the held normal and wide poses. The first and last sample of a run of 3 or more are the change into
   // and out of it (the last wide frame before the impact is already the blink closing), so they are left out.
-  const openFrames = moods.filter((r) => r.v === 'normal' || r.v === 'wide').flatMap((r) => ms.filter((m) => m.mood === r.v && (r.n >= 3 ? m.t > r.from && m.t < r.to : m.t >= r.from && m.t <= r.to)));
+  // A sample 100 ms or less before or after a blink is its lids moving, not a held pose (2026-12-18: the fall's wide lens is
+  // 7.0-7.3 px, then 5.0 at 1050 ms, then shut at 1150 for the impact blink; the old finder lost the eyes in the jump, so it never
+  // met that frame).
+  const shutAt = ms.filter((m) => m.mood === 'shut').map((m) => m.t);
+  const nearBlink = (m) => shutAt.some((t) => Math.abs(t - m.t) <= 2 * STEP_MS);
+  const openFrames = moods.filter((r) => r.v === 'normal' || r.v === 'wide').flatMap((r) => ms.filter((m) => m.mood === r.v && !nearBlink(m) && (r.n >= 3 ? m.t > r.from && m.t < r.to : m.t >= r.from && m.t <= r.to)));
   const lit = (v) => { const fs = ms.filter((m) => m.mood === v && m.eyes.region); return fs.length ? fs.reduce((a, m) => a + m.eyes.region.h, 0) / fs.length : null; };
   const inHold = hero ? ms.filter((m) => m.t >= hero.from && m.t <= hero.to) : [];
   const canvasBottom = Math.max(...ms.map((m) => m.s.canvas?.bottom ?? 0));
@@ -584,9 +737,31 @@ const main = async () => {
   console.log(`\n${C.b}Fitty's eyes on the summary beat${C.x}  ${C.d}${VW} x ${VH} CSS px, device pixel ratio ${DPR}, one screenshot every ${STEP_MS} ms${C.x}\n`);
   const run = await capture({ label: RIV_FILE ? 'custom' : 'new' });
   if (FRAMES_DIR) await dump(FRAMES_DIR, run);
-  const a = await analyse(run);
+  // D0's calibration: the same summary, the streak screen's data held back so it stays up after the clip; once he stands at rest,
+  // each of the rig's mood poses is forced in turn (view model `mood`), held 350 ms (its 80 ms blend and the wide pose's 250 ms
+  // pupil pop are over by then), and shot twice, 50 ms apart.
+  const calRun = await capture({ label: 'cal', plan: async ({ page, tick, shoot }) => {
+    for (let i = 0; i < 90; i += 1) await tick(STEP_MS); // 4.5 s: the clip, the hero hold and the app's own proud look are over
+    for (const m of Object.keys(MOOD_NAMES).map(Number)) {
+      await page.evaluate((v) => window.dispatchEvent(new CustomEvent('fe:mood', { detail: v })), m);
+      for (let i = 0; i < 7; i += 1) await tick(STEP_MS);
+      await shoot({ forced: m }); await tick(STEP_MS); await shoot({ forced: m });
+    }
+  } });
+  if (FRAMES_DIR) await dump(FRAMES_DIR, calRun);
+  const calMs = [];
+  let calPrev = null;
+  for (const f of calRun.frames) {
+    const z = zoomOf(f, calRun.frames[0]);
+    const m = await measure(f, z, calPrev);
+    if (m.eyes.L && m.eyes.R) calPrev = { L: m.eyes.L, R: m.eyes.R };
+    calMs.push({ f, m, z, vec: featOf(m.eyes, z), name: MOOD_NAMES[f.forced] });
+  }
+  // the clip is read against the poses celebrate plays (two-lens poses; shut and wink are told by the number of lenses)
+  const templates = calMs.filter((c) => CLIP_POSES.includes(c.name)).map((c) => ({ name: c.name, vec: c.vec }));
+  const a = await analyse(run, templates);
   console.log(`${C.c}A. The capture${C.x}`);
-  check('the bendable rig played (fitty_rig.riv, not the drawn stand-in)', a.kind === 'rive', String(a.kind));
+  check(`the bendable rig played (${SUMMARY_RIG}.riv, not the drawn stand-in)`, a.kind === 'rive', String(a.kind));
   check(`a screenshot every ${STEP_MS} ms, from the frame celebrate fires until the summary leaves`, a.ms.length >= 50 && Math.max(...a.gaps) <= STEP_MS + 0.5 && Math.min(...a.gaps) >= STEP_MS - 0.5 && a.ms[0].t <= 5,
     `${a.ms.length} frames, ${r0(a.ms[0].t)}-${r0(a.ms[a.ms.length - 1].t)} ms, gaps ${r1(Math.min(...a.gaps))}-${r1(Math.max(...a.gaps))} ms`);
   check('zero page errors', a.errors.length === 0, a.errors.slice(0, 2).join(' | '));
@@ -608,6 +783,18 @@ const main = async () => {
   check('the lenses read against a dark ground in every frame: contrast 7:1 or more (clear of bloom)', a.contrastMin !== null && a.contrastMin >= 7,
     `lowest ${r1(a.contrastMin)}:1; brightest ground ${a.groundMax === null ? 'none' : (a.groundMax * 100).toFixed(1)}% luminance`);
 
+  console.log(`\n${C.c}D0. The rig's own mood poses (forced, at rest on the summary): what the clip is read against${C.x}`);
+  for (const c of calMs) console.log(`  ${C.d}${c.name} (mood ${c.f.forced}): ${c.m.eyes.L ? `L ${r1(c.m.eyes.L.w)}x${r1(c.m.eyes.L.h)} fill ${c.m.eyes.L.fill.toFixed(2)} pupil ${c.m.eyes.L.pupil.toFixed(2)} slope ${r1(c.m.eyes.L.topSlope)} arch ${r1(c.m.eyes.L.arch)}` : 'L none'}; ${c.m.eyes.R ? `R ${r1(c.m.eyes.R.w)}x${r1(c.m.eyes.R.h)} fill ${c.m.eyes.R.fill.toFixed(2)} pupil ${c.m.eyes.R.pupil.toFixed(2)} slope ${r1(c.m.eyes.R.topSlope)} arch ${r1(c.m.eyes.R.arch)}` : 'R none'}${C.x}`);
+  {
+    // each forced pose, read against all the OTHER samples (its twin 50 ms later included), comes out as itself
+    // (the clip's poses only: half, sad and the glances are printed above, celebrate never plays them)
+    const mine = calMs.filter((c) => CLIP_POSES.includes(c.name) || c.name === 'shut' || c.name === 'wink');
+    const self = mine.map((c) => ({ c, got: classify(c.m.eyes, c.z, templates.filter((t) => t.vec !== c.vec)) }));
+    const wrong = self.filter((x) => x.got.mood !== x.c.name);
+    check(`the calibration: all ${calMs.length} forced pose samples (${Object.keys(MOOD_NAMES).length} moods x 2) were shot, and each of the ${mine.length} of the clip's poses reads as itself against the others`,
+      calMs.length === Object.keys(MOOD_NAMES).length * 2 && wrong.length === 0, wrong.length ? wrong.map((x) => `${x.c.name} read ${x.got.mood}${x.got.d1 !== null ? ` (${x.got.nearest} ${x.got.d1.toFixed(2)} / ${x.got.d2.toFixed(2)})` : ''}`).join(', ') : `${mine.length} of ${mine.length}`);
+  }
+
   console.log(`\n${C.c}D. The moods${C.x}`);
   for (const v of MOODS) {
     const r = a.longest(v);
@@ -615,6 +802,17 @@ const main = async () => {
   }
   const order = a.moods.filter((r) => r.v !== 'between' && r.n >= 2).map((r) => r.v).filter((v, i, l) => v !== l[i - 1]).join(' > ');
   check('the sequence: wide, determined, happy, wide, shut (impact), happy, wink, proud', /wide > determined > happy > wide > shut > happy > wink > proud/.test(order), order);
+  if (!NO_CONTROL && !RIV_FILE) {
+    // CONTROL for the pose-matched reading: the same clip with his eyes held on the rest pose (mood 1) throughout
+    const flatRun = await capture({ label: 'flat', initMood: 1 });
+    if (FRAMES_DIR) await dump(FRAMES_DIR, flatRun);
+    const flat = await analyse(flatRun, templates);
+    const flatRead = MOODS.filter((v) => { const r = flat.longest(v); return !!r && r.n >= MIN_SAMPLES; });
+    const flatOrder = flat.moods.filter((r) => r.v !== 'between' && r.n >= 2).map((r) => r.v).filter((v, i, l) => v !== l[i - 1]).join(' > ');
+    console.log(`  ${C.d}eyes held on the rest pose: ${flat.moods.filter((r) => r.v !== 'between').map((r) => `${r.v} ${r0(r.from)}-${r0(r.to)}`).join(', ')}${C.x}`);
+    check('CONTROL: his eyes held on the rest pose through the clip FAIL the mood checks (fewer than 5 moods read for 150 ms)', flatRead.length < MOODS.length, `read: ${flatRead.join(', ') || 'none'}`);
+    check('CONTROL: and FAIL the sequence', !/wide > determined > happy > wide > shut > happy > wink > proud/.test(flatOrder), flatOrder || 'none');
+  }
 
   console.log(`\n${C.c}E. The hero hold and the wink${C.x}`);
   const hold = a.hero ? a.hero.to - a.hero.from : 0;
@@ -622,10 +820,20 @@ const main = async () => {
   const wink = a.hero ? a.longest('wink', a.hero.from, a.hero.to) : null;
   check('the wink plays inside that hold, start to finish', !!wink && !!a.hero && wink.from >= a.hero.from + 50 && wink.to <= a.hero.to - 50 && wink.n >= MIN_SAMPLES,
     wink ? `wink ${r0(wink.from)}-${r0(wink.to)} ms, hold ${r0(a.hero.from)}-${r0(a.hero.to)} ms` : 'no wink in the hold');
+  if (!NO_CONTROL && !RIV_FILE) {
+    // CONTROL for the hold's floor (the settled stance, FLOOR_TOL): the same clip with him lifted 40 px off his floor from 2000 ms on,
+    // in the middle of the hold. A hero pose cut short that way must FAIL the 700-900 ms check.
+    let lifted = false;
+    const cutRun = await capture({ label: 'cut', onFrame: async (f, page) => { if (!lifted && f.t >= 2000) { lifted = true; await page.addStyleTag({ content: '[data-testid="win-summary-camera"] { translate: 0 -40px; }' }); } } });
+    if (FRAMES_DIR) await dump(FRAMES_DIR, cutRun);
+    const cut = await analyse(cutRun, templates);
+    const cutHold = cut.hero ? cut.hero.to - cut.hero.from : 0;
+    check('CONTROL: lifted off his floor from 2000 ms (the hold cut short), the hero pose FAILS the 700-900 ms check', !(cut.hero && cutHold >= 700 && cutHold <= 900), cut.hero ? `${r0(cut.hero.from)}-${r0(cut.hero.to)} ms = ${r0(cutHold)} ms` : 'not found');
+  }
   {
     // CONTROL for the head-based arm line (used only on frames where no eye is found): on the frames WITH eyes it must call the arm
     // up or down exactly as the eye-based line does (on the floor, where the hold is read: in the air the eye blob can be a stray), and it must read the arm down once he drops it (2550 ms on)
-    const both = a.ms.filter((m) => m.t >= 1300 && m.eyed && m.armHead !== null && m.soles !== null && Math.abs(m.soles - a.floor) <= 4);
+    const both = a.ms.filter((m) => m.t >= 1300 && m.eyed && m.armHead !== null && m.soles !== null && m.soles >= a.floor - FLOOR_TOL);
     const disagree = both.filter((m) => (m.armUp >= 60) !== (m.armHead >= 60));
     const late = a.ms.filter((m) => m.t >= 2550 && m.armHead !== null);
     const lateUp = late.filter((m) => m.armHead >= 60);
@@ -650,35 +858,46 @@ const main = async () => {
   if (!NO_CONTROL && !RIV_FILE) {
     console.log(`\n${C.c}G. CONTROL: the same run with the rig before this change (${OLD_COMMIT}: the small eye images)${C.x}`);
     rivBytes = execFileSync('git', ['show', `${OLD_COMMIT}:public/animations/fitty_rig.riv`], { maxBuffer: 64 * 1024 * 1024 });
+    const servedFrom = rivServed.length;
     const oldRun = await capture({ label: 'old' });
+    const servedOld = rivServed.slice(servedFrom);
+    check(`CONTROL: the old rig really reached the summary (the page fetched ${SUMMARY_RIG}.riv and got the swapped bytes)`, servedOld.some((x) => x.swapped),
+      servedOld.map((x) => `${x.path}${x.swapped ? ' (swapped)' : ''}`).join(', ') || 'no rig fetched');
     const oldPace = await confettiRun(eyeBoxes, false);
     console.log(`  ${C.d}old rig, frames on the real clock: ${oldPace.frames}, gap p95 ${r1(oldPace.gapP95)} ms, longest ${r1(oldPace.gapMax)} ms; longest before celebrate ${r1(oldPace.openGap)} ms${C.x}`);
     rivBytes = null;
     if (FRAMES_DIR) await dump(FRAMES_DIR, oldRun);
-    old = await analyse(oldRun);
+    old = await analyse(oldRun, templates);
     report(old);
     check('CONTROL: the old rig played', old.kind === 'rive' && old.ms.length >= 50, `${old.ms.length} frames`);
     const oldLime = old.ms.filter((m) => m.t >= 50 && m.t <= 150 && m.lime).map((m) => m.lime.h);
     console.log(`  ${C.d}old rig: body ${r1(Math.min(...old.bodyPct))}-${r1(Math.max(...old.bodyPct))}% of the viewport; its eyes are not lens light, so by a looser test (any emissive light in the lower head) they are ${oldLime.length ? r1(Math.max(...oldLime)) : 'not found'} CSS px high at rest${C.x}`);
     old.limeRest = oldLime.length ? Math.max(...oldLime) : null;
     check('CONTROL: by that looser test the old eyes are found, and are under 24 px', old.limeRest !== null && old.limeRest < 24, `${r1(old.limeRest)} px`);
-    check(`CONTROL: the old eyes FAIL the ${EYE_H_MIN} px check`, !(old.rest !== null && old.rest >= EYE_H_MIN), `at rest ${r1(old.rest)} px`);
-    check('CONTROL: the old eyes FAIL the hero-hold eye region check', !(old.holdMax !== null && old.holdMax >= EYE_H_MIN), `tallest in the hold ${r1(old.holdMax)} px`);
+    // (not asserted since the A3 floor of 2026-12-15: at 6 px the old visor eyes, 15.7 px by the loose test above, are over it as well;
+    // the control that guards the 6 px floor is G2, the new rig drawn at 40%)
+    console.log(`  ${C.d}old eyes by the lens test: ${r1(old.rest)} px at rest, ${r1(old.holdMax)} px tallest in the hold (printed, not asserted)${C.x}`);
     const oldMoods = MOODS.filter((v) => { const r = old.longest(v); return !!r && r.n >= MIN_SAMPLES; });
     check('CONTROL: the old eyes FAIL the mood checks (fewer than 5 moods read)', oldMoods.length < MOODS.length, `read: ${oldMoods.join(', ') || 'none'}`);
     const oldWink = old.hero ? old.longest('wink', old.hero.from, old.hero.to) : null;
     check('CONTROL: the old wink FAILS the in-hold check', !(oldWink && old.hero && oldWink.from >= old.hero.from + 50 && oldWink.to <= old.hero.to - 50 && oldWink.n >= MIN_SAMPLES), oldWink ? `wink ${r0(oldWink.from)}-${r0(oldWink.to)}` : 'no wink read in the hold');
     console.log(`\n${C.c}G2. CONTROL: the NEW rig drawn at 40% (a 3 px eye: it must fail the ${EYE_H_MIN} px floor)${C.x}`);
-    const small = await analyse(await capture({ label: 'small', shrink: 0.4 }));
+    const smallRun = await capture({ label: 'small', shrink: 0.4 });
+    if (FRAMES_DIR) await dump(FRAMES_DIR, smallRun);
+    const small = await analyse(smallRun, templates);
     report(small);
     check('CONTROL: the shrunk eyes are about 3 px or not found at all', small.rest === null || small.rest <= 4, `at rest ${r1(small.rest)} px`);
     check(`CONTROL: the shrunk (3 px) eyes FAIL the ${EYE_H_MIN} px check`, !(small.rest !== null && small.rest >= EYE_H_MIN) && !(small.openMin !== null && small.openMin >= EYE_H_MIN), `at rest ${r1(small.rest)} px`);
     check('CONTROL: the shrunk body FAILS the 45-50% check', small.bodyPct.length > 0 && Math.max(...small.bodyPct) < 45, `${r1(Math.min(...small.bodyPct))}-${r1(Math.max(...small.bodyPct))}%`);
     // CONTROLS for the room checks: the same Fitty dropped 100 px, onto the title; and the cards pulled up under his eyes
-    const low = await analyse(await capture({ label: 'low', css: '[data-testid="win-summary-camera"] { translate: 0 100px; }' }));
+    const lowRun = await capture({ label: 'low', css: '[data-testid="win-summary-camera"] { translate: 0 100px; }' });
+    if (FRAMES_DIR) await dump(FRAMES_DIR, lowRun);
+    const low = await analyse(lowRun, templates);
     report(low);
     check('CONTROL: Fitty dropped onto the title FAILS the 24 px soles-to-title check', low.titleTop - low.solesMax < 24, `soles at ${r0(low.solesMax)}, title at ${r0(low.titleTop)}`);
-    const crowd = await analyse(await capture({ label: 'crowd', css: '[data-testid="win-summary-cards"] { translate: 0 -410px; }' }));
+    const crowdRun = await capture({ label: 'crowd', css: '[data-testid="win-summary-cards"] { translate: 0 -475px; }' });
+    if (FRAMES_DIR) await dump(FRAMES_DIR, crowdRun);
+    const crowd = await analyse(crowdRun, templates);
     check('CONTROL: the totals pulled up to his eyes are measured, and FAIL the eyes-to-totals check', crowd.eyeToTotals.length === 3 && crowd.eyeToTotals.some((d) => d !== null && d < 24), `totals ${crowd.eyeToTotals.map((d) => r0(d)).join(' / ')} px`);
     console.log(`\n${C.c}H. Bloom, against that rig${C.x}`);
     check('his haze (aura, core bloom, ribbon glow) is no brighter than before, over the clip', a.hazeMean <= old.hazeMean * 1.02, `now ${r0(a.hazeMean)}, before ${r0(old.hazeMean)} (${r0((a.hazeMean / old.hazeMean - 1) * 100)}%)`);
@@ -704,7 +923,7 @@ const main = async () => {
     for (const [tier, streak] of [['blaze', 7], ['frost', 14], ['legend', 30]]) {
       const tRun = await capture({ label: tier, streak });
       if (FRAMES_DIR) await dump(FRAMES_DIR, tRun);
-      const t = await analyse(tRun);
+      const t = await analyse(tRun, templates);
       report(t);
       const box = ref(t);
       const patch = box ? await patchContrast(at50(tRun).png, box) : null;
@@ -737,7 +956,7 @@ const main = async () => {
   }
   if (JSON_OUT) {
     const pack = (x) => x && ({ limeRest: x.limeRest ?? null, bodyPct: [Math.min(...x.bodyPct), Math.max(...x.bodyPct)], rest: x.rest, openMin: x.openMin, holdMax: x.holdMax, contrastMin: x.contrastMin, hero: x.hero, hazeMean: x.hazeMean, hazeHold: x.hazeHold,
-      moods: x.moods, lit: Object.fromEntries(['normal', ...MOODS].map((v) => [v, x.lit(v)])), frames: x.ms.map((m) => ({ t: m.t, mood: m.mood, region: m.eyes.region, L: m.eyes.L, R: m.eyes.R, body: m.body, soles: m.soles, armUp: m.armUp, haze: m.haze, contrast: m.eyes.contrast })) });
+      moods: x.moods, lit: Object.fromEntries(['normal', ...MOODS].map((v) => [v, x.lit(v)])), frames: x.ms.map((m) => ({ t: m.t, mood: m.mood, region: m.eyes.region, L: m.eyes.L, R: m.eyes.R, body: m.body, soles: m.soles, headTop: m.headTop, armUp: m.armUp, armHead: m.armHead, haze: m.haze, contrast: m.eyes.contrast, mood: m.mood, moodD: m.moodD, z: m.z, groundLum: m.eyes.groundLum, titleTop: m.s.title?.top ?? null, canvasBottom: m.s.canvas?.bottom ?? null, airborne: m.s.airborne, cam: m.s.cam })), floor: x.floor });
     writeFileSync(resolve(JSON_OUT), JSON.stringify({ now: pack(a), before: pack(old), confetti: conf, tiers }, null, 1));
   }
   console.log(`\n${failCount ? C.r : C.g}${C.b}${passCount}/${passCount + failCount} passed${C.x}`);
@@ -748,6 +967,7 @@ const main = async () => {
  * `eyeBoxes` are the eye regions the stepped run measured, by time.
  */
 async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
+  if (REPLAY) return { samples: 0, seen: 0, hits: 0, lastSeen: -1, closest: 1e9, frames: 0, gapP95: null, gapMax: null, openGap: 0 };
   const ctx = await (await pacer()).newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   await page.goto(`${base}/fe-harness.html?streak=${streak}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -798,5 +1018,5 @@ async function confettiRun(eyeBoxes, probeOn = true, streak = 3, css = null) {
   return { ...out, gaps: undefined, frames: g.length, gapP95: g.length ? g[Math.floor(g.length * 0.95)] : null, gapMax: g.length ? g[g.length - 1] : null };
 }
 
-try { await main(); } finally { await browser.close(); await paceBrowser?.close(); await vite.close(); }
+try { await main(); } finally { await browser?.close(); await paceBrowser?.close(); await vite?.close(); }
 process.exit(failCount ? 1 : 0);
