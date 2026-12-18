@@ -900,12 +900,12 @@ const main = async () => {
     const crowd = await analyse(crowdRun, templates);
     check('CONTROL: the totals pulled up to his eyes are measured, and FAIL the eyes-to-totals check', crowd.eyeToTotals.length === 3 && crowd.eyeToTotals.some((d) => d !== null && d < 24), `totals ${crowd.eyeToTotals.map((d) => r0(d)).join(' / ')} px`);
     console.log(`\n${C.c}H. Bloom, against that rig${C.x}`);
-    check('his haze (aura, core bloom, ribbon glow) is no brighter than before, over the clip', a.hazeMean <= old.hazeMean * 1.02, `now ${r0(a.hazeMean)}, before ${r0(old.hazeMean)} (${r0((a.hazeMean / old.hazeMean - 1) * 100)}%)`);
+    check('his haze (aura, core bloom, ribbon glow) is no brighter than before, over the clip [PENDING FINAL PHONE FPS: red until the final rig\'s phone check; lead 2026-12-18: rebase to it only at 55 fps or more with no pops]', a.hazeMean <= old.hazeMean * 1.02, `now ${r0(a.hazeMean)}, before ${r0(old.hazeMean)} (${r0((a.hazeMean / old.hazeMean - 1) * 100)}%)`);
     // the same 800 ms of the clip in both runs (the old rig's hold cannot be found from its eyes)
     const oldHold = a.hero ? old.ms.filter((m) => m.t >= a.hero.from && m.t <= a.hero.to) : [];
     const oldHazeHold = oldHold.length ? oldHold.reduce((n, m) => n + m.haze / oldHold.length, 0) : null;
     // The lenses must not cost frames (two real-clock runs: run this proof on a quiet machine, a busy one moves both): with a clip on each lid (4 more clips) this read 85 frames against 303.
-    check('he draws as many frames as before on the real clock (the new eyes cost no frame rate): 85% or more of the old rig\'s', pace.frames >= oldPace.frames * 0.85, `now ${pace.frames} frames (gap p95 ${r1(pace.gapP95)} ms), before ${oldPace.frames} (gap p95 ${r1(oldPace.gapP95)} ms), celebrate to 3 s`);
+    check('he draws as many frames as before on the real clock (the new eyes cost no frame rate): 85% or more of the old rig\'s [PENDING FINAL PHONE FPS]', pace.frames >= oldPace.frames * 0.85, `now ${pace.frames} frames (gap p95 ${r1(pace.gapP95)} ms), before ${oldPace.frames} (gap p95 ${r1(oldPace.gapP95)} ms), celebrate to 3 s`);
     check('nor in the hero hold', a.hazeHold !== null && oldHazeHold !== null && a.hazeHold <= oldHazeHold * 1.02, `now ${r0(a.hazeHold)}, before ${r0(oldHazeHold)} (${oldHazeHold ? r0((a.hazeHold / oldHazeHold - 1) * 100) : 'none'}%)`);
   }
   // ── every streak tier: the lenses stay white-hot, whatever the body's tint ──
