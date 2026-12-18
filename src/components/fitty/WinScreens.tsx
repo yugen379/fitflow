@@ -660,6 +660,19 @@ const MASCOT_LIFT = 30;
 /** His standing height as a share of his canvas's height (440 of the 780 units it shows). */
 const MASCOT_BODY = 440 / 780;
 /**
+ * The floor the layout is built on, in canvas units up from its bottom (780 a canvas): the rig's Root stands at y 680 of its 720
+ * artboard, 40 units up, and the old rig's soles stood on it. The camera pivots there and MASCOT_LIFT clears the title from there.
+ */
+const MASCOT_FLOOR = 40 / 780;
+/**
+ * Where the soles of the rig the summary plays (CELEBRATION_RIG, fitty_live.riv since the owner's 2026-12-16 switch) really are:
+ * its boots reach about 10 units under Root. proof:eyes, 360 x 790, same camera (1.348): standing soles at 482 CSS px against the
+ * old rig's 473, i.e. 6.2-6.7 px on a 500 px canvas, which left 20-25 px to the title (512) through his hero hold (the rule is 24).
+ * The canvas is lifted by the difference, so his soles stand on MASCOT_FLOOR again: 2026-12-18, standing 474, hero hold 479-484,
+ * hero landing 490 (it was 498). Measured on fitty_live.riv: a new celebration rig needs this measured again (proof:eyes).
+ */
+const MASCOT_SOLE = 30 / 780;
+/**
  * The rig's eye moods (view model number `mood`, rive/fitty_rig/scene.rml): 0 hands the eyes to the
  * rig's own timelines (the celebrate choreography, the idle blinks and glances).
  */
@@ -736,8 +749,8 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       if (!h) return;
       // his canvas, as the style below sizes it
       const canvas = Math.min(h * 1.03 - 12 - MASCOT_LIFT, window.innerWidth * 1.6);
-      // the camera pushes in about his soles (the floor is 40 of the 780 units up the canvas), so they stay put
-      setFeet(Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * (40 / 780)) / h));
+      // the camera pushes in about his soles (on MASCOT_FLOOR: the canvas is lifted so they stand there), so they stay put
+      setFeet(Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * MASCOT_FLOOR) / h));
       setCam(Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
     };
     fit();
@@ -826,7 +839,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
         {/* the sparkle aura around him (owner-approved 2026-12-17): its box is his canvas (same place and size as before),
             bursting as he jumps and dimmed to about 40% while he holds his hero pose */}
         <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} dim={heroHold} className="pointer-events-none absolute left-1/2"
-          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px)`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)' }}>
+          style={{ position: 'absolute', bottom: `calc(-3% + ${MASCOT_LIFT}px + min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw) * ${(MASCOT_FLOOR - MASCOT_SOLE).toFixed(5)})`, height: `min(calc(103% - ${12 + MASCOT_LIFT}px), 160vw)`, aspectRatio: '480 / 780', transform: 'translateX(-50%)' }}>
           <RiveAsset ref={fitty} name={RIVE_SCREENS.summary ? CELEBRATION_RIG : 'mascot_celebrate'} fallback={null} placeholder={SUMMARY_CHARGE} {...art.props}
             numbers={rigNumbers}
             className="pointer-events-none absolute inset-0" alignBottom
