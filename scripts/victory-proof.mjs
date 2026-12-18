@@ -257,8 +257,9 @@ const launch = async () => {
 const browser = await launch();
 
 const openHarness = async (mode = null) => {
-  stageMode = mode;
-  vite.moduleGraph.invalidateAll();
+  // re-transform only when the stage served changes (a full re-transform on every page made the later runs slow, and
+  // B4's 5 s wait for the quick hit then timed out under load)
+  if (mode !== stageMode) { stageMode = mode; vite.moduleGraph.invalidateAll(); }
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
