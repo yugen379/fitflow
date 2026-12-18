@@ -4,7 +4,7 @@
 // Owner, 2026-12-12: "when the workout finish, it says you speed up the video. I want it to
 // be the normal speed, and I don't want any echo."
 //
-// Part A (no browser): the clip on disk is the owner's original (same bytes as f39d72d),
+// Part A (no browser): the clip on disk is the owner's original at 60 fps (25a41db, as long as f39d72d's),
 //   10 s long with one audio track, the end still is its own, the haptic cues fit the clip,
 //   nothing in Fitty's code changes the playback rate, and every voice goes through the one
 //   shared voice channel.
@@ -37,6 +37,8 @@ const STILL = 'src/assets/fitty/video/fitty-victory-end.webp';
 /** git blob ids of the owner's own files, as committed untouched in f39d72d. */
 const OWNER_CLIP_BLOB = '06a7969f6ffd31ae5897b2d90c558b81f773cb07';
 const OWNER_STILL_BLOB = '4bc71f1f66a3f48be3d9a0a97dff612a14b2ea74';
+/** The 60 fps build of that same clip (25a41db, scripts/fitty-smooth-build.mjs from the f39d72d original). */
+const SMOOTH_CLIP_BLOB = '3d530de8a765a77ab100f1b4ee73b3227b6705f6';
 /** The sped-up re-encode (2a35d05) that the owner rejected: 1.25x, the stand-up at 3x. */
 const SPED_COMMIT = '2a35d05';
 const MIN_SECONDS = 9.5; // the original is 10.03 s; the sped-up one was 6.8 s
@@ -82,7 +84,14 @@ console.log(`\n${C.b}${C.c}Part A — the clip on disk and the code that plays i
 const clipBuf = readFileSync(CLIP);
 const stillBuf = readFileSync(STILL);
 const info = mp4Info(clipBuf);
-check('clip is the owner\'s original file, byte for byte (blob of f39d72d)', blobId(clipBuf) === OWNER_CLIP_BLOB, blobId(clipBuf).slice(0, 12));
+// Owner 2026-12-17 ("make his animation real smooth"): 25a41db rebuilt every clip at 60 fps from the originals in git
+// (RIFE in-betweens; the owner's frames kept, same duration, audio copied untouched). The clip must be THAT file, and it
+// must still be as long as the owner's original (f39d72d): never a re-timed or sped-up one.
+const origBuf = gitBlob('f39d72d', CLIP);
+const origInfo = mp4Info(origBuf);
+const smoothOk = (buf, i) => blobId(buf) === SMOOTH_CLIP_BLOB && !!i && Math.abs(i.seconds - origInfo.seconds) <= 0.05;
+check('clip is the owner\'s original made smooth at 60 fps (blob of 25a41db), as long as the original (f39d72d)', blobId(origBuf) === OWNER_CLIP_BLOB && smoothOk(clipBuf, info),
+  `${blobId(clipBuf).slice(0, 12)}; ${info?.seconds.toFixed(3)} s vs the original ${origInfo?.seconds.toFixed(3)} s`);
 check(`clip runs ${MIN_SECONDS}-10.5 s (normal speed), one picture and one sound track`, clipOk(info),
   info ? `${info.seconds.toFixed(3)} s, ${info.videoTracks} video, ${info.audioTracks} audio` : 'unreadable');
 check('end still is the one made for the original clip (blob of f39d72d)', blobId(stillBuf) === OWNER_STILL_BLOB, blobId(stillBuf).slice(0, 12));
@@ -90,7 +99,8 @@ check('end still is the one made for the original clip (blob of f39d72d)', blobI
 const spedBuf = gitBlob(SPED_COMMIT, CLIP);
 const spedInfo = mp4Info(spedBuf);
 check('CONTROL: the sped-up clip of 2a35d05 is rejected by the same length and file checks',
-  !clipOk(spedInfo) && blobId(spedBuf) !== OWNER_CLIP_BLOB, `${spedInfo?.seconds.toFixed(3)} s`);
+  !clipOk(spedInfo) && !smoothOk(spedBuf, spedInfo), `${spedInfo?.seconds.toFixed(3)} s`);
+check('CONTROL: any other file in the clip\'s place (the 24 fps original itself) is caught by the file check', !smoothOk(origBuf, origInfo));
 
 const stageSrc = readFileSync('src/components/fitty/FittyVictoryStage.tsx', 'utf8');
 const cueTimes = [...(stageSrc.match(/const CUES[\s\S]*?\];/)?.[0] ?? '').matchAll(/\[(\d+(?:\.\d+)?),\s*'/g)].map((m) => Number(m[1]));
@@ -154,9 +164,22 @@ const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta chars
 <meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
 <body style="background:#000"><div id="root"></div><script type="module" src="/@id/virtual:victory-harness"></script></body></html>`;
 
+// controls served in place of the real stage: the clip auto-leaving 3 s in (as before b10d307), the summary's line taken out
+let stageMode = null;
+const STAGE_EDITS = {
+  autoLeave: ['    if (!quick) return;\n    const wait = QUICK_MS;', '    const wait = quick ? QUICK_MS : 3000;'],
+  silent: ['cheer={!!cat && sound && !clipVoiced}', 'cheer={false}'],
+};
 const harnessPlugin = {
   name: 'victory-proof-harness',
   enforce: 'pre',
+  transform(code, id) {
+    if (!stageMode || !/components[\\/]fitty[\\/]FittyVictoryStage\.tsx$/.test(id.split('?')[0])) return null;
+    const [from, to] = STAGE_EDITS[stageMode];
+    const src = code.replace(/\r\n/g, '\n');
+    if (!src.includes(from)) throw new Error(`victory-proof: "${from}" not found in the stage`);
+    return src.split(from).join(to);
+  },
   // No sign-in in this harness: the win screens run with no profile, as before the profile loads.
   resolveId(source, importer) {
     if (source === 'virtual:victory-harness') return '\0victory-harness';
@@ -233,7 +256,9 @@ const launch = async () => {
 };
 const browser = await launch();
 
-const openHarness = async () => {
+const openHarness = async (mode = null) => {
+  stageMode = mode;
+  vite.moduleGraph.invalidateAll();
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -246,16 +271,39 @@ const openHarness = async () => {
 const media = (page) => page.evaluate(() => JSON.parse(JSON.stringify({ log: window.__media.log, plays: window.__media.plays })));
 const stepIs = (page, step, timeout) => page.waitForSelector(`[data-testid="fitty-victory"][data-step="${step}"]`, { timeout }).then(() => true, () => false);
 const heardCount = (m, n) => (m.log.heard[n] ?? []).length;
+/** The first win's clip: plays to its own end (>= 9.5 s), is still up 1.5 s after it with CONTINUE enabled, and CONTINUE
+ *  then opens the result screen. */
+const clipHold = async (page) => {
+  const t0 = Date.now();
+  const ended = await page.waitForFunction(() => { const v = document.querySelector('[data-testid="fitty-victory-video"]'); return !!v && v.ended; }, null, { timeout: 16000 }).then(() => true, () => false);
+  const endMs = Date.now() - t0;
+  await page.waitForTimeout(1500);
+  const after = await page.evaluate(() => {
+    const st = document.querySelector('[data-testid="fitty-victory"]');
+    const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+    return { step: st?.getAttribute('data-step') ?? 'gone', cta: !!b && !b.disabled };
+  });
+  let opened = false;
+  if (after.step === 'clip' && after.cta) { await page.click('[data-testid="fitty-victory-cta"]'); opened = await stepIs(page, 'summary', 4000); }
+  return {
+    ok: ended && endMs >= 9500 && after.step === 'clip' && after.cta && opened,
+    detail: `clip ${ended ? `ended at ${(endMs / 1000).toFixed(1)} s` : 'never ended'}; 1.5 s later: step ${after.step}, CONTINUE ${after.cta ? 'on' : 'off'}; after CONTINUE: ${opened ? 'result screen' : 'no result screen'}`,
+  };
+};
+/** His line on the result screen: a recorded workout line, or champ when none is recorded (voicePlayer's fallback). */
+const lineCount = (m) => Object.entries(m.plays).filter(([n]) => n === 'champ' || n.startsWith('workout-')).reduce((s, [, c]) => s + c, 0);
+const lineHeard = (m) => Object.keys(m.log.heard).filter((n) => n === 'champ' || n.startsWith('workout-')).reduce((s, n) => s + heardCount(m, n), 0);
+const lineNames = (m) => Object.keys(m.plays).filter((n) => n === 'champ' || n.startsWith('workout-')).join(', ') || 'none';
 
 try {
   // B1. The first workout win of the day, sound on, the win reported twice.
   {
     const { page, errors } = await openHarness();
     await page.evaluate(() => { window.__harness.watcher(); });
-    const t0 = Date.now();
     await page.evaluate(() => { window.__harness.win('workout'); window.__harness.win('workout'); });
-    const onStats = await stepIs(page, 'summary', 20000);
-    const clipMs = Date.now() - t0;
+    // Owner 2026-12-16 (b10d307): the full video waits on its last frame for CONTINUE, it never leaves by itself
+    const hold = await clipHold(page);
+    const onStats = hold.ok;
     await page.waitForTimeout(2500); // his shout would land 1.05 s in
     const m = await media(page);
     const seen = m.log.clipSeen;
@@ -265,10 +313,10 @@ try {
     check('B1 the clip plays at 1x the whole time (playbackRate and defaultPlaybackRate)', m.log.rates.length > 0 && m.log.rates.every((r) => r === 1),
       `rates seen: ${[...new Set(m.log.rates)].join(', ')}`);
     check(`B1 the clip the phone gets is the full-length one (>= ${MIN_SECONDS} s)`, dur >= MIN_SECONDS, `${dur.toFixed(3)} s`);
-    check('B1 the clip runs to its own end before the result screen (>= 9.5 s)', onStats && clipMs >= 9500, `${(clipMs / 1000).toFixed(1)} s`);
+    check('B1 the clip runs to its own end, then waits on it for CONTINUE (owner 2026-12-16), and CONTINUE opens the result screen', hold.ok, hold.detail);
     check('B1 his voice in the clip is heard (the watcher can hear sound at all)', heardCount(m, 'fitty-victory-v3') >= 1);
     check('B1 the clip\'s voice is heard from one element only (no double mount)', heardCount(m, 'fitty-victory-v3') === 1, `${heardCount(m, 'fitty-victory-v3')} element(s)`);
-    check('B1 no second voice after the clip: his shout is not played over a voiced clip', !m.plays.champ, `champ plays: ${m.plays.champ ?? 0}`);
+    check('B1 no second voice after the clip: no line of his (recorded or champ) is played over a voiced clip', lineCount(m) === 0, `lines played: ${lineNames(m)}`);
     check('B1 never two voices at the same moment', m.log.max === 1, `max at once ${m.log.max}${m.log.overlaps.length ? `: ${m.log.overlaps[0]}` : ''}`);
     check('B1 the win reported twice opens one win screen, never two', m.log.stages === 1, `${m.log.stages} at once`);
     await page.keyboard.press('Escape');
@@ -322,9 +370,29 @@ try {
     const m = await media(page);
     check('B4 a later win is the quick hit (no full clip)', quick && !m.plays['fitty-victory-v3'] && heardCount(m, 'fitty-victory-v3') === 0, `quick=${quick}`);
     check('B4 the burst is silent', heardCount(m, 'win-burst') === 0);
-    check('B4 his shout plays exactly once on the result screen', onStats && m.plays.champ === 1 && heardCount(m, 'champ') === 1, `champ plays: ${m.plays.champ ?? 0}`);
+    // since 7114b96 (2026-12-17) the result screen says one of the owner's recorded workout lines; champ is only the fallback
+    check('B4 his line plays exactly once on the result screen (a recorded workout line, champ only if none is recorded)', onStats && lineCount(m) === 1 && lineHeard(m) === 1, `played: ${lineNames(m)} (${lineCount(m)} play(s), heard ${lineHeard(m)})`);
     check('B4 never two voices at once', m.log.max <= 1, `max at once ${m.log.max}`);
     check('B4 zero page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // CONTROLS for B1 and B4: the same runs on a stage that is wrong, each must go red
+  {
+    const { page } = await openHarness('autoLeave');
+    await page.evaluate(() => { window.__harness.watcher(); window.__harness.win('workout'); });
+    const hold = await clipHold(page);
+    check('CONTROL: a clip that leaves by itself 3 s in (as before b10d307) is caught by the B1 hold check', !hold.ok, hold.detail);
+    await page.close();
+  }
+  {
+    const { page } = await openHarness('silent');
+    const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+    await page.evaluate((day) => { localStorage.setItem('ff_win_clip_', day); window.__harness.watcher(); window.__harness.win('workout'); }, today);
+    const onStats = await stepIs(page, 'summary', 6000);
+    await page.waitForTimeout(2500);
+    const m = await media(page);
+    check('CONTROL: a result screen with his line taken out (a silent celebration) is caught by the B4 line check', !(onStats && lineCount(m) === 1 && lineHeard(m) === 1), `played: ${lineNames(m)}`);
     await page.close();
   }
 
