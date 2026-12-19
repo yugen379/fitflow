@@ -14,11 +14,10 @@ import type { LiveSound } from './liveSfx';
 // control (12 of 38), so those frames are carried over, not re-measured.
 /** The rig these beats were measured on. */
 export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
-// 2026-12-19 01:38 (lead: rig 8f029c1, SHA256 377E8C09...FD8AC6E2: determined held f18-36, landing squash capped at 0.90;
-// before it the soles rig 50cac58 471F29AA and B8 570be49; B14 e07a0b6 was measured too but held back: the runtime fails to
-// import two of its object types): the X3 go/land beats rendered again on it, every one within
-// one frame of the table (scripts/fitty-x3-beats-measure.mjs), so the tables stay; only the blob moves.
-export const LIVE_RIG_BLOB = 'a3f8f845a83fd172b0bca53f015b89f36480b23d';
+// 2026-12-19 (rig B15 ff1c52e, SHA256 05890271...C7D1BA7: chin-up head_p+20, idle quadrature settle, proud option B, foryou v5):
+// contract OK (28 properties, 100 timelines, 0 page errors); X3 go/land beats measured within 0..1 frame (scripts/fitty-x3-beats-measure.mjs);
+// LIVE_PEAKS re-measured on this exact blob (scripts/fitty-peak-measure.mjs).
+export const LIVE_RIG_BLOB = 'b10ef4d0f741d8fb8ef575f8b7b463b2419c93cb';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -63,7 +62,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = 'A7AA1F9868393F23D81EC8271E5F6A5F1601D8A22F027A027A62640259142EBF';
+export const X3_MEASURED_ON = '058902711E8600D16B9C589ADEDDCFF7E8E219E71E7858652E7402351C7D1BA7';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
@@ -121,16 +120,15 @@ export const starMs = (trigger: string): number | null => {
 };
 
 /** The camera pull-back (FittyLive): the highest row his body reaches in each move, as a share of his box's height from its
- *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB by
- *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back; the higher reach of two runs, on B8 98611a8b and the
- *  soles rig b247586a, whose reactions are the same). A move missing here never pulls back. */
+ *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB (B15 ff1c52e) by
+ *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back). A move missing here never pulls back. */
 export const LIVE_PEAKS: Record<string, number> = {
-  'react-workout': 0.3686, 'react-workout2': 0.3447, 'react-workout3@0': 0.3481, 'react-workout3@1': 0.3208,
-  'react-workout3@2': 0.3003, 'react-workout3@3': 0.2696, 'react-streak': 0.0887, 'react-streak2': 0.1536,
-  'react-streak3@0': 0.3174, 'react-streak3@1': 0.2901, 'react-streak3@2': 0.2594, 'react-streak3@3': 0.2253,
+  'react-workout': 0.3686, 'react-workout2': 0.3481, 'react-workout3@0': 0.3447, 'react-workout3@1': 0.3242,
+  'react-workout3@2': 0.3038, 'react-workout3@3': 0.273, 'react-streak': 0.1092, 'react-streak2': 0.157,
+  'react-streak3@0': 0.3174, 'react-streak3@1': 0.2901, 'react-streak3@2': 0.2662, 'react-streak3@3': 0.2253,
   'react-rank': 0.1195, 'react-rank2': 0.1195, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195,
   'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195, 'react-badge': 0.1809, 'react-badge2': 0.1809,
   'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
-  'react-chest': 0.3345, 'react-chest2': 0.2014, 'react-chest3@0': 0.3174, 'react-chest3@1': 0.2662,
-  'react-chest3@2': 0.2491, 'react-chest3@3': 0.2253, 'react-poke': 0.3788,
+  'react-chest': 0.3413, 'react-chest2': 0.2014, 'react-chest3@0': 0.3174, 'react-chest3@1': 0.2696,
+  'react-chest3@2': 0.2491, 'react-chest3@3': 0.2321, 'react-poke': 0.3857,
 };
