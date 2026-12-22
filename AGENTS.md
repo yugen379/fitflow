@@ -23,7 +23,7 @@ The character's name is **Fitty** (the FitFlow mascot, like Duolingo's Duo). Cod
 ### Allowed
 - Create NEW files for the character (components, assets, hooks, a proof script).
 - Make the **smallest possible hook-in edit** in an existing file only if the character cannot be shown without it (for example one import and one JSX line to mount it). Say exactly which line you changed in your final message.
-- Add a character proof script and a `proof:character` entry in `package.json`.
+- Extend the existing character proof script (`npm run proof:character`).
 - If the character needs new UI text: add the `t('…')` strings (see section 5).
 
 ### Forbidden (needs the owner's explicit yes in the chat, every time)
@@ -46,13 +46,13 @@ The owner says the character is about 95% done, but the code state is not record
 ## 2. Project facts
 
 - **FitFlow**: fitness PWA + Capacitor Android app. React + Vite + TypeScript + Tailwind, Firebase (Auth, Firestore, Functions Node 22, Hosting), Stripe + RevenueCat/Play billing, Gemini AI via a server proxy.
-- Repo: `Desktop\fitflow\fitflow_FINAL\fitflow_scale` (a git worktree). Branch `fix/v1.6.8-steps-speed-food`. Package id `com.fitflow.fitness`.
-- Current build: v1.6.17 (versionCode 41).
+- Repo: `Desktop\fitflow\fitflow_FINAL\fitflow_scale` (a git worktree). Check the branch with `git branch --show-current`. Package id `com.fitflow.fitness`.
+- Current build: see `version` in `package.json` and `versionCode` in `android/app/build.gradle`.
 - Read `CLAUDE.md` (UI rules), `DESIGN.md` (tokens), `docs/SCORECARD.md`.
 
 ## 3. Design rules (non-negotiable; from `CLAUDE.md`)
 
-- Brand: dark canvas, neon lime (`#C6FF3D` family) and gold tokens. Use existing tokens from `DESIGN.md`. No purple/blue AI gradients, no glow effects, no heavy shadows.
+- Brand: dark canvas, neon lime (`#CCFF00`) and gold tokens. Use existing tokens from `DESIGN.md`. No purple/blue AI gradients, no glow effects, no heavy shadows.
 - No card-in-card, no grid of identical rounded boxes. Radii 8 to 12px, hairline dividers, typography for hierarchy, `tabular-nums` on numbers.
 - 8pt spacing grid. Touch targets 48px minimum. Animations 200 to 300ms ease-out.
 - The app has a light theme too (`:root[data-theme="light"]` in `src/index.css`). The character must look right in BOTH themes. Check both.
@@ -80,7 +80,7 @@ Free ports 8080, 9099, 9150 first (a leftover emulator makes proofs fail with "p
 If any gate that passed before now fails, you broke something: fix YOUR change, never weaken or edit the test.
 
 ### Your own tests
-- Add `scripts/character-proof.mjs` plus `"proof:character"` in `package.json`, in the same style as `scripts/perf-proof.mjs` or `scripts/biomechanics-proof.mjs`.
+- Add new character checks to `scripts/character-proof.mjs` and run `npm run proof:character`.
 - Every check needs a **control**: prove it can FAIL (re-introduce the bug and see it go red) before reporting PASS.
 - Test in dark AND light theme, on a small phone viewport (360x800) and desktop, and measure at scroll-bottom, not only the first screenful.
 - Test loading, empty and error states, and that the app still works if the character fails to load (it must degrade gracefully, never crash a screen).

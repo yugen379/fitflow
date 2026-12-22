@@ -83,7 +83,7 @@ Adhere to these principles:
 5. **Keep Plugin / Agent Skills updated:** Since Firebase best practices evolve quickly, regularly check for and install updates to their Firebase plugin or Agent Skills. Similarly, if you encounter issues with outdated tools or commands, follow the steps below based on your agent environment:
    - **Antigravity**: Follow [references/refresh/antigravity.md](references/refresh/antigravity.md)
    - **Gemini CLI**: Follow [references/refresh/gemini-cli.md](references/refresh/gemini-cli.md)
-   - **Claude Code**: Follow [references/refresh/claude.md](references/refresh/claude.md)
+   - **Claude Code**: Follow [references/refresh/claude-code.md](references/refresh/claude-code.md)
    - **Cursor**: Follow [references/refresh/other-agents.md](references/refresh/other-agents.md)
    - **Android Studio**: Follow [references/refresh/android_studio.md](references/refresh/android_studio.md)
    - **Others**: Follow [references/refresh/other-agents.md](references/refresh/other-agents.md)
