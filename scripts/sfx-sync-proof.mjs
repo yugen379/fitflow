@@ -33,6 +33,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', y: '\x1b[33m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
@@ -525,7 +526,7 @@ const INSTRUMENTS = () => {
 
 // ── node side: driving the day ──
 const PORT = Number(process.env.PROOF_PORT) || 5320;
-const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxsync-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxsync-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
 await vite.listen();
 const addr = vite.httpServer?.address();
 const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 5326}`;
@@ -538,6 +539,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/sfx-harness.html`);
 
 const openPage = async (query = '') => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

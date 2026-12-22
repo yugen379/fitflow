@@ -39,7 +39,12 @@ export const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
           : <feColorMatrix key={i} type={step.fn === 'saturate' ? 'saturate' : 'hueRotate'} values={String(step.value)} result="tint" />))}
         <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -5 5 0 -3`} result="matte" />
         <feComposite in="matte" in2="SourceGraphic" operator="in" result="lens" />
-        <feMerge><feMergeNode in="tint" /><feMergeNode in="lens" /></feMerge>
+        {/* a half-covered pixel on a lens edge is part key colour, and the tint turned it pink (a jagged rim round the eyes in the win
+            screen's close-up, phone, 2026-12-22): black goes over any pixel bluer than it is green, under the lens light. Not a
+            feBlend cap on the blue: that raised the alpha of every soft edge and drew a coloured line round his whole body */}
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -4 4 0 -0.2" result="rimMatte" />
+        <feComposite in="rimMatte" in2="SourceGraphic" operator="in" result="rim" />
+        <feMerge><feMergeNode in="tint" /><feMergeNode in="rim" /><feMergeNode in="lens" /></feMerge>
       </filter>
     </svg>
   );

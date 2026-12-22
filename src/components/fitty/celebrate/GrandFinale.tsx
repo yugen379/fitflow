@@ -27,11 +27,12 @@ import { t } from '../../../i18n/i18n';
 import { claimTrifecta } from '../../../services/xpService';
 import { BurstClip } from '../BurstClip';
 import { FittyRigFigure } from '../FittyRigLook';
-import { TIER_VISUALS, tierForStreak, tierSuitFilter } from '../fittyTier';
+import { TIER_ACCENT, TIER_VISUALS, tierForStreak, tierSuitFilter } from '../fittyTier';
 import { SOUND_KEY, sfx, soundChanged, soundWanted, warmSfx } from '../winSfx';
+import { TIER_LABEL } from '../tierArt';
 import { BadgeCrest } from './BadgeCrest';
 import { BoostScreen } from './BoostScreen';
-import { CLAIM_DONE_MS, GRAND_CONFETTI, GrandChest, type TrifectaReward } from './GrandChest';
+import { CLAIM_DONE_MS, GrandChest, grandConfetti, type TrifectaReward } from './GrandChest';
 import { holdRiveWarm, warmRive } from './rive/RiveAsset';
 import { LeagueSurge, useLeagueBoard } from './LeagueSurge';
 import { loadAllCatStreaks, type CatKind } from './categoryStreaks';
@@ -68,8 +69,9 @@ const RAY_LIGHT = '#FFF3C4';
 const BOOST_BEAT_MS = 1950;
 /** The boost's button shows as its lines land (the beat is shorter than CTA_AT_MS + a usable moment). */
 const BOOST_CTA_MS = 1000;
-/** Wide phones lost about 450 ms at lockup mount on the last proof run. Keep headroom for that startup cost. */
-const LOCKUP_CTA_MS = 1200;
+/** Wide phones lost about 450 ms at lockup mount on the last proof run. Keep headroom for that startup cost.
+ *  1200 plus the 0.2 s fade made it pressable 1389 ms in (1230 too: it is seen a frame or two late), just under the 1.4 s every screen keeps for its moment (2026-12-22). */
+const LOCKUP_CTA_MS = 1260;
 /** When each screen's button shows (ms after it starts). */
 const ctaAt = (s: Step): number => (s === 'boost' ? BOOST_CTA_MS : s === 'lockup' ? LOCKUP_CTA_MS : CTA_AT_MS);
 /** Reduced motion: a self-playing beat is a still screen, read from scratch. */
@@ -98,6 +100,8 @@ const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-mot
  */
 const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, still }) => {
   const ink = TIER_VISUALS[tierForStreak(streak)].energyDark;
+  // ruby is 3.47:1 on black: large text only, the small label stays white
+  const label = TIER_LABEL[tierForStreak(streak)];
   return (
     <motion.div className="flex items-center gap-2" data-testid="grand-super-flame"
       initial={still ? false : { scale: 0.8, opacity: 0 }} animate={{ scale: still ? 1 : [0.8, 1.12, 1], opacity: 1 }}
@@ -107,7 +111,7 @@ const SuperFlame: React.FC<{ streak: number; still: boolean }> = ({ streak, stil
         <p className="font-display text-2xl font-extrabold tabular-nums" style={{ color: ink }}>
           <Odometer value={streak} from={Math.max(0, streak - 1)} delay={CROWN_MS / 1000 + 0.2} calm={still} total="lockup:streak" />
         </p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: ink }}>{t('Super Streak')}</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: label }}>{t('Super Streak')}</p>
       </div>
     </motion.div>
   );
@@ -129,25 +133,25 @@ const FLAME_GAP = 96;
 const POPS: ReadonlyArray<readonly [number, number, number]> = [[0.2, 0.26, 250], [0.8, 0.22, 520], [0.5, 0.1, 800]];
 /** A point around the crown, given as a share of the box as it was when the crown sat at its centre. */
 const aroundCrown = (w: number, x: number, y: number) => ({ x: w / 2 + (x - 0.5) * w * CROWN_K, y: CROWN_AT_Y + (y - 0.5) * w * CROWN_K });
-const crownBurst = (stage: StageEngine, w: number): void => {
+const crownBurstIn = (colors: string[], stage: StageEngine, w: number): void => {
   const c = { x: w / 2, y: CROWN_AT_Y };
   stage.push(0);
   stage.shake(0.6);
   stage.punch(0, -150);
   stage.plate.rest(0.34);
   stage.plate.flare(1.2);
-  stage.burst({ kind: 'shard', n: 16, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [260, 560], size: [4.5, 6.5], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'shard', n: 16, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [260, 560], size: [4.5, 6.5], colors,
     life: [0.7, 1.1], gravity: 520, drag: 2.6, z: [0.6, 1.4], scatter: 46 });
-  stage.burst({ kind: 'spark', n: 20, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [520, 1150], size: [2, 3.2], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'spark', n: 20, ...c, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [520, 1150], size: [2, 3.2], colors,
     life: [0.28, 0.5], gravity: 300, drag: 3.2, z: [0.6, 1.45], scatter: 40 });
 };
-const crownPop = (stage: StageEngine, w: number, n: number): void => {
+const crownPopIn = (colors: string[], stage: StageEngine, w: number, n: number): void => {
   const p = aroundCrown(w, POPS[n][0], POPS[n][1]);
   stage.shake(0.12);
   stage.plate.flare(0.25);
-  stage.burst({ kind: 'spark', n: 10, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [180, 460], size: [1.8, 2.8], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'spark', n: 10, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [180, 460], size: [1.8, 2.8], colors,
     life: [0.3, 0.55], gravity: 420, drag: 3, z: [0.6, 1.4], scatter: 6 });
-  stage.burst({ kind: 'shard', n: 4, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [120, 300], size: [3.5, 5], colors: GRAND_CONFETTI,
+  stage.burst({ kind: 'shard', n: 4, x: p.x, y: p.y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: [120, 300], size: [3.5, 5], colors,
     life: [0.5, 0.8], gravity: 520, drag: 2.6, z: [0.6, 1.4], scatter: 6 });
 };
 
@@ -170,6 +174,9 @@ const SEAT: Record<CatKind, { x: number; y: number }> = { workout: { x: -92, y: 
  *  the rig and four crests included, on the beat's busiest frames (perf 2026-12-17, proof:grandprize CPU 4x). */
 const LockupBeat: React.FC<{ streaks: Record<CatKind, number> | null; master: number; still: boolean }> = ({ streaks, master, still }) => {
   const [snapped, setSnapped] = useState(still);
+  // the foil and sparks wear the streak tier; read from a ref, so a new streak never restarts the beat
+  const foil = useRef<string[]>([]);
+  foil.current = grandConfetti(master);
   // the crown: anticipation squash -> 1.14x burst -> settle, on the snap
   const crown = useAnimationControls();
   // ── The stage: the crest's box is the World (camera, light, particles); the flame, the headline and its pill are UI ──
@@ -185,6 +192,8 @@ const LockupBeat: React.FC<{ streaks: Record<CatKind, number> | null; master: nu
   useEffect(() => {
     if (still) return;
     const w = () => box.current?.clientWidth ?? 300;
+    const crownBurst = (s: StageEngine, px: number) => crownBurstIn(foil.current, s, px);
+    const crownPop = (s: StageEngine, px: number, n: number) => crownPopIn(foil.current, s, px, n);
     // every cue of the beat is on the stage's one timeline: a state, its sound and its motion start in the same frame
     // the crown's beats are chained on its entrance: none may start after the lockup unmounts (a page error in motion)
     let live = true;
@@ -294,6 +303,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const { profile } = useAuth();
   const uid = profile?.uid ?? '';
   const master = profile?.streak ?? 0;
+  // the button wears the streak tier's accent (.btn-slab reads these)
+  const slab = TIER_ACCENT[tierForStreak(master)];
   const [pref] = useState(reducedMotion);
   const [step, setStep] = useState<Step>('lockup');
   // Tap anywhere to skip: the screen that is up remounts in its settled pose and the
@@ -494,7 +505,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   return (
     <motion.div role="dialog" aria-modal="true" aria-label={t('ALL DAILY MISSIONS COMPLETE!')} data-testid="grand-finale" data-step={step}
       className="fixed inset-0 z-[165] touch-none flex flex-col items-center px-6 pb-8"
-      style={{ background: '#000', paddingTop: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.5rem))' }}
+      style={{ background: '#000', paddingTop: 'max(3.5rem, calc(env(safe-area-inset-top) + 2.5rem))', '--slab': slab.accent, '--slab-edge': slab.edge, '--slab-ink': slab.ink } as React.CSSProperties}
       onClick={onBackgroundTap} data-skipped={skipped} data-exiting={exiting ? '1' : undefined}
       initial={pref ? false : { opacity: 0 }} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.3, ease: physOut }}>
       <button type="button" onClick={toggleSound} aria-label={sound ? t('Sound on') : t('Sound off')} aria-pressed={sound}
@@ -512,7 +523,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
         {step === 'lockup' && <Lockup streaks={streaks} master={master} still={still} />}
         {step === 'chest' && (
           <>
-            <GrandChest reward={reward} still={still} claim={claim} onOpened={onChestOpened} onClaimed={claimed} />
+            <GrandChest reward={reward} still={still} streak={master} claim={claim} onOpened={onChestOpened} onClaimed={claimed} />
             {reward === null && (
               <p className="mb-2 max-w-xs text-sm text-center" style={{ color: WHITE }} data-testid="grand-offline">
                 {t("Couldn't reach the server. Your Grand Chest is saved for today: try again when you're online.")}
@@ -520,8 +531,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
             )}
           </>
         )}
-        {step === 'boost' && reward && <BoostScreen boostUntil={reward.boostUntil} still={still} />}
-        {step === 'league' && <LeagueSurge uid={uid} board={board} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} onLanded={onLeagueLanded} />}
+        {step === 'boost' && reward && <BoostScreen boostUntil={reward.boostUntil} streak={master} still={still} />}
+        {step === 'league' && <LeagueSurge uid={uid} streak={master} board={board} gain={(reward?.chest ?? 0) + (reward?.bonus ?? 0)} chest={reward?.chest ?? 0} bonus={reward?.bonus ?? 0} still={still} onLanded={onLeagueLanded} />}
       </motion.div>
       </SkipContext.Provider>
 

@@ -103,6 +103,8 @@
     "proof:look": "tsx scripts/fitty-look-proof.mjs",
     "proof:livesfx": "tsx scripts/fitty-live-sfx-proof.mjs",
     "proof:homehero": "node scripts/home-hero-proof.mjs",
+    "proof:daychange": "node scripts/fitty-day-change-proof.mjs",
+    "proof:hometabs": "node scripts/home-tabs-proof.mjs",
     "proof:reward": "node scripts/reward-e2e-proof.mjs",
     "proof:perfectweek": "node scripts/perfectweek-proof.mjs",
     "proof:fittysmooth": "node scripts/fitty-smooth-proof.mjs",

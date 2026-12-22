@@ -23,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 import { createServer as createViteServer } from 'vite';
 import admin from 'firebase-admin';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -121,12 +122,14 @@ process.env.VITE_USE_EMULATORS = 'true';
 const vite = await createViteServer({
   cacheDir: path.join(os.tmpdir(), 'vite-notifclient-proof'),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false },
+  optimizeDeps: { entries: ['index.html'] },
   logLevel: 'silent', plugins: [plugin],
 });
 await vite.listen();
 const setControl = (name) => { controlOn = name; vite.moduleGraph.invalidateAll(); };
 
 const browser = await chromium.launch();
+await warmPage(browser, BASE);
 const TODAY = localDay(new Date());
 const INIT = ([uid, today]) => {
   try {

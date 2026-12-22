@@ -9,7 +9,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { FittyVideo, moveHitMs, type FittyClip } from './FittyVideo';
 import { FittyHomeTouches } from './FittyHomeTouches';
-import { FittyLive, type FittyLiveReaction } from './FittyLive';
+import { FittyLive, type FittyLiveReaction, type FittyLiveState } from './FittyLive';
 import { useFittyCharge } from './FittyChargeBadge';
 import { getChargeLine, getStreakLine } from './fittyLines';
 import { TIER_MIN_DAYS, TIER_VISUALS, nextEvolution, tierForStreak } from './fittyTier';
@@ -32,6 +32,8 @@ const REST_ROOM = 0.03, SOLE_ROOM = 0.012;
 /** The camera pull-back's ceiling: no move reaches higher than CEILING_GAP px under the level bar (lead, 2026-12-18: he must
  *  stay fully visible; dark mode measured his streak fist 45 px above the top of the phone's screen). */
 const CEILING_GAP = 12;
+/** An idle line (bored, asleep, woken) covers the streak or Low Flow line this long, ms. */
+const IDLE_LINE_MS = 3500;
 /** The pixel ratio Home's rig draws at, at most (see k below). */
 const HOME_RIG_DPR = 2;
 
@@ -83,6 +85,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   //  - a tap: about one in three, at most one line per 8 s, on the move that tap starts;
   //  - a meal log: one line with the nod the log gets, once per log action, at most once per 20 s.
   const tapArmed = useRef(false);
+  /** Inside the click on him: the move reported now is the tap's, and a meal's line is not its to say or to drop. */
+  const tapping = useRef(false);
   const reactArmed = useRef(false);
   const lineTimer = useRef(0);
   const stopLine = useRef<(() => void) | null>(null);
@@ -90,6 +94,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     void haptic('light');
     setTaps((n) => n + 1);
     setTalking(true);
+    tapping.current = true;
+    queueMicrotask(() => { tapping.current = false; });
     if (tapMaySpeak()) {
       tapArmed.current = true;
       // FittyLive (or the FittyVideo fallback) starts the tap's move in this same click; a tap mid-move starts none, and gets no line
@@ -99,9 +105,9 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   // A move started (the live Fitty, or the video when it is the fallback): its line comes `hitMs` after now.
   // null: the move asked for did not start (he was mid-move), so nothing is armed for a later one.
   const speakAfter = useCallback((hitMs: number | null) => {
-    if (hitMs === null) { tapArmed.current = false; reactArmed.current = false; return; }
+    if (hitMs === null) { tapArmed.current = false; if (!tapping.current) reactArmed.current = false; return; }
     let moment: VoiceMoment | null = null;
-    if (tapArmed.current) { tapArmed.current = false; moment = 'tap'; tapSpoke(); } else if (reactArmed.current) {
+    if (tapArmed.current) { tapArmed.current = false; moment = 'tap'; tapSpoke(); } else if (reactArmed.current && !tapping.current) {
       reactArmed.current = false;
       if (takeMealVoice()) moment = 'meal';
     }
@@ -136,9 +142,19 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   }, []);
   useEffect(() => {
     if (!talking) return;
-    const timer = window.setTimeout(() => setTalking(false), 2800);
+    const timer = window.setTimeout(() => { setTalking(false); setMind('awake'); }, 2800);
     return () => window.clearTimeout(timer);
   }, [talking, taps]);
+  // What he is doing about you, in words, for a few seconds: bored, asleep, woken. Then the streak or Low Flow line is back.
+  const [mind, setMind] = useState<FittyLiveState>('awake');
+  const [mindKey, setMindKey] = useState(0);
+  const onLiveState = useCallback((s: FittyLiveState) => { setMind(s); setMindKey((n) => n + 1); }, []);
+  useEffect(() => {
+    if (mind === 'awake') return;
+    const timer = window.setTimeout(() => setMind('awake'), IDLE_LINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [mind, mindKey]);
+  const idleLine = talking || mind === 'awake' ? null : mind === 'bored' ? t('Still here when you are.') : mind === 'asleep' ? t('Resting my eyes. Tap to wake me.') : t('There you are! Good to see you.');
   const replies = [t('Ready when you are.'), t('Let’s beat yesterday.'), t('One small win. Go.')];
 
   // Fitty answers every log (owner, 2026-12-11): a workout or steps win gets his
@@ -293,7 +309,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
               : (
                 <div data-sharp={k.toFixed(3)} style={{ position: 'absolute', left: 0, top: 0, width: fw * k, height: boxH * k, transform: k === 1 ? undefined : `scale(${1 / k})`, transformOrigin: '0 0' }}>
                   <FittyLive charge={snapshot.level} tier={tier} theme={theme} onTap={onTap} onMove={onLiveMove} onFail={onRigFail} paused={victoryOpen}
-                    react={react?.live ?? null} reactKey={react?.key ?? 0} hitTop={tuck * k} ceiling={ceiling} className="w-full h-full" />
+                    react={react?.live ?? null} reactKey={react?.key ?? 0} hitTop={tuck * k} ceiling={ceiling} onState={onLiveState} className="w-full h-full" />
                 </div>
               )}
           </FittyHomeTouches>
@@ -322,7 +338,11 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
           </div>
           <span className="text-[13px] text-text-dim">{t('day streak')}</span>
         </div>
-        <p aria-live="polite" className="text-[15px] font-semibold text-white leading-snug">{line}</p>
+        {/* the live region keeps the streak or Low Flow line (or his reply); an idle line lies over it for a moment (one grid cell: a line that wraps makes room) and is never read out */}
+        <div className="grid text-[15px] font-semibold text-white leading-snug">
+          <p aria-live="polite" style={{ gridArea: '1 / 1', opacity: idleLine ? 0 : 1 }}>{line}</p>
+          {idleLine && <p aria-hidden="true" data-testid="fitty-idle-line" style={{ gridArea: '1 / 1' }}>{idleLine}</p>}
+        </div>
         <div className="mt-3 h-1.5 rounded-full bg-white/[0.08] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div style={{ width: `${pct}%`, backgroundColor: accent, transition: 'width 400ms ease-out' }} className="h-full rounded-full" />
         </div>

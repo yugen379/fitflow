@@ -62,7 +62,9 @@ const TWINKLES = [
 const SWOOSH = 0.55;
 
 /** Around the closed chest. Each time `level` goes up, a ring whips round it. */
-export const ChestTwinkles: React.FC<{ level: number }> = ({ level }) => {
+export const ChestTwinkles: React.FC<{ level: number; color: string }> = ({ level, color }) => {
+  const ink = useRef(color);
+  ink.current = color;
   const wanted = useRef(level);
   useLayoutEffect(() => { wanted.current = level; }, [level]);
   const seen = useRef(0);
@@ -76,7 +78,7 @@ export const ChestTwinkles: React.FC<{ level: number }> = ({ level }) => {
       if (u > 0.6) return;
       const k = Math.sin((u / 0.6) * Math.PI);
       ctx.globalAlpha = 0.85 * k;
-      star(ctx, px * w, py * h, (4 + (i % 3) * 3) * k, i % 3 ? '#FFFFFF' : '#CCFF00');
+      star(ctx, px * w, py * h, (4 + (i % 3) * 3) * k, i % 3 ? '#FFFFFF' : ink.current);
     });
 
     const t = time - since.current;
@@ -163,7 +165,11 @@ export const XpFountain: React.FC<{
   clear?: ReadonlyArray<React.RefObject<HTMLElement | null>>;
   /** The screen waits for its button (Codex r9): the hero orb beats once a cycle and lets out a soft ring. */
   pulse?: boolean;
-}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S, clear, pulse = false }) => {
+  /** The streak tier's accent: the rings and the light on the ground. */
+  color: string;
+}> = ({ floor, counter, onArrive, hold = false, gap: FLY_GAP = FLY_GAP_S, clear, pulse = false, color }) => {
+  const ink = useRef(color);
+  ink.current = color;
   const pulsing = useRef(pulse);
   pulsing.current = pulse;
   const pulseFrom = useRef<number | null>(null);
@@ -210,10 +216,12 @@ export const XpFountain: React.FC<{
     const heroY = fy + (rest - fy) * eased + Math.sin(time * 2.2) * big * 0.07 * rise;
 
     // the light it throws on the ground
-    ctx.fillStyle = 'rgba(204,255,0,0.14)';
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = ink.current;
     ctx.beginPath();
     ctx.ellipse(fx, fy + r * 0.2, big * 1.3 * eased, big * 0.2 * eased, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
 
     // the balls hover in a calm, shallow arc round the hero, each bobbing on its own beat
     const swirl = (i: number, at: number) => {
@@ -295,7 +303,7 @@ export const XpFountain: React.FC<{
       const reach = Math.max(0, Math.min(big * 2.6, heroY - ceiling - 2, under - heroY - 2));
       if (u < 1 && reach > big) {
         ctx.globalAlpha = 0.55 * (1 - u) ** 1.5;
-        ctx.strokeStyle = '#CCFF00';
+        ctx.strokeStyle = ink.current;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(fx, heroY, big + (reach - big) * (1 - (1 - u) ** 3), 0, Math.PI * 2);
@@ -327,12 +335,14 @@ export const XpFountain: React.FC<{
       const q = (time - (FLY + i * FLY_GAP + flightOf(i))) / 0.24;
       const to = targets.current[i];
       if (!to || q < 0 || q >= 1) continue;
-      ctx.strokeStyle = `rgba(204,255,0,${1 - q})`;
+      ctx.globalAlpha = 1 - q;
+      ctx.strokeStyle = ink.current;
       ctx.beginPath();
       // a small ring at the icon end, clear of the digits
       ctx.arc(to.x, to.y, 4 + 7 * (1 - (1 - q) ** 3), 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
 
     while (arrived.current < XP_FLIGHTS && time >= FLY + arrived.current * FLY_GAP + flightOf(arrived.current)) {
       onArrive(arrived.current);
@@ -343,7 +353,7 @@ export const XpFountain: React.FC<{
 };
 
 /** XP landing on the result: energy rushes in, pops into a ring and scatters. */
-export const XpBurst: React.FC<{ className?: string }> = ({ className }) => {
+export const XpBurst: React.FC<{ className?: string; color: string }> = ({ className, color }) => {
   const HIT = 0.57;
   const inbound = useRef(Array.from({ length: 14 }, (_, i) => ({
     angle: (i / 14) * Math.PI * 2 + Math.random() * 0.4 - 0.2, far: 210 + Math.random() * 75, late: (i % 5) * 0.033,
@@ -368,7 +378,7 @@ export const XpBurst: React.FC<{ className?: string }> = ({ className }) => {
     const out = 1 - t / 0.5;
     ctx.globalAlpha = out;
     ctx.lineWidth = 10;
-    ctx.strokeStyle = '#CCFF00';
+    ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.arc(c, c, 15 + 225 * (1 - out ** 3), 0, Math.PI * 2);
     ctx.stroke();

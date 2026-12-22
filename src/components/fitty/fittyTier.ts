@@ -56,6 +56,20 @@ export const TIER_VISUALS: Record<FittyTier, FittyTierVisual> = {
   },
 };
 
+/**
+ * The accent of the celebration screens (owner, 2026-12-22: "the color must match according to the days"): their button, icons and
+ * bars take the streak's colour. The rest of the app keeps the lime accent (CLAUDE.md s5). edge: the button's lower edge; ink: its text.
+ */
+export const TIER_ACCENT: Record<FittyTier, { accent: string; edge: string; ink: string }> = {
+  spark: { accent: '#CCFF00', edge: '#6B8F00', ink: '#06070A' },
+  blaze: { accent: '#C4122F', edge: '#540012', ink: '#FFFFFF' },
+  frost: { accent: '#0FA3A8', edge: '#0B6B6E', ink: '#06070A' },
+  legend: { accent: '#FFD700', edge: '#A855F7', ink: '#06070A' },
+};
+
+/** Small text in the accent (4.5:1 on black): Ruby is for large text only (CLAUDE.md s5), so Day 7-13 stays white. */
+const TIER_SMALL_TEXT: Record<FittyTier, string> = { spark: '#CCFF00', blaze: '#FFFFFF', frost: '#2ED4C7', legend: '#FFD700' };
+
 export const tierForStreak = (streakDays: number): FittyTier => {
   const d = Number.isFinite(streakDays) ? Math.max(0, Math.floor(streakDays)) : 0;
   if (d >= TIER_MIN_DAYS.legend) return 'legend';
@@ -119,4 +133,11 @@ export const tierSuitFilter = (tier: FittyTier, charge: FittyChargeLevel, theme:
   if (!tierApplies(charge)) return 'none';
   const v = TIER_VISUALS[tier];
   return theme === 'light' ? v.suitFilterLight : v.suitFilterDark;
+};
+
+/** The celebration screens' colours as CSS variables, set once on the screen's root: --slab (accent), --slab-edge, --slab-ink, --slab-text (small text). */
+export const tierVars = (streakDays: number): Record<`--${string}`, string> => {
+  const tier = tierForStreak(streakDays);
+  const a = TIER_ACCENT[tier];
+  return { '--slab': a.accent, '--slab-edge': a.edge, '--slab-ink': a.ink, '--slab-text': TIER_SMALL_TEXT[tier] };
 };

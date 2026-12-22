@@ -17,6 +17,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
 let passCount = 0;
@@ -111,7 +112,7 @@ const plugin = {
   },
 };
 
-const vite = await createViteServer({ server: { port: 54341, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: 'node_modules/.vite-perfectweek', server: { port: 54341, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
 await vite.listen();
 const addr = vite.httpServer?.address();
 const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 54341}`;
@@ -122,6 +123,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/pw-harness.html`);
 
 const setControl = (name) => { control = name; controlHit = false; vite.moduleGraph.invalidateAll(); };
 
@@ -133,7 +135,7 @@ const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revive
   page.on('pageerror', (e) => errors.push(e.message));
   const logged = [];
   page.on('console', (m) => { if (m.type() === 'error') logged.push(m.text()); });
-  await page.goto(`${base}/pw-harness.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/pw-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }).catch((e) => { throw new Error(`harness did not load: ${[...errors, ...logged].join(' | ') || e.message}`); });
   // Count every moving segment ever drawn (reduced motion must never draw one).
   await page.evaluate(() => {
@@ -142,12 +144,20 @@ const open = async ({ width = 412, height = 915, streak = 7, missed = -1, revive
       .observe(document.body, { childList: true, subtree: true });
   });
   await page.evaluate((o) => window.__harness.open(o), { streak, missed, revived, kind });
-  // The activity flow (owner spec 2026-12-13) puts its summary and own streak first; they play and move on by themselves: wait for the master streak screen, never tap (a late tap would land on Claim reward).
-  for (let i = 0; i < 40; i += 1) {
-    const step = await page.getAttribute('[data-testid="fitty-victory"]', 'data-step').catch(() => null);
+  // The activity flow puts its summary and own streak first, and since 2026-12-16 (owner: a button after each one) every screen
+  // waits for its CONTINUE. Press it once a screen, reading the screen and pressing in the same step, so a press can never land on "Claim reward".
+  const pressed = [];
+  for (let i = 0; i < 60; i += 1) {
+    const step = await page.evaluate((done) => {
+      const st = document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-step') ?? null;
+      const b = document.querySelector('[data-testid="fitty-victory-cta"]');
+      if (st && st !== 'streak' && !done.includes(st) && b && !b.disabled && b.getAttribute('data-cta') === 'ready') { b.click(); return 'pressed ' + st; }
+      return st;
+    }, pressed);
     if (step === 'streak') break;
-    if (process.env.PW_DEBUG) console.log('step', step, await page.evaluate(() => String(window.__closed) + ' ' + document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-steps') + ' ' + document.querySelector('[data-testid="fitty-victory-cta"]')?.textContent));
-    await page.waitForTimeout(600);
+    if (step?.startsWith('pressed ')) pressed.push(step.slice(8));
+    if (process.env.PW_DEBUG) console.log('step', step);
+    await page.waitForTimeout(400);
   }
   await page.waitForSelector('[data-testid="fitty-victory"][data-step="streak"] [data-testid="win-streak"]', { timeout: 20000 });
   return { ctx, page, errors };
@@ -242,7 +252,8 @@ const claimCase = async () => {
   await waitBar(page);
   await settle(page);
   const seen = [];
-  // one tap, on Claim reward; the badge after it plays and moves on to the chest by itself
+  // one press on Claim reward, then one on the badge's own button (since 2026-12-16 every screen waits for its button)
+  let badgePressed = false;
   for (let i = 0; i < 80; i += 1) {
     const closed = await page.evaluate(() => window.__closed);
     if (closed) { seen.push('closed'); break; }
@@ -252,6 +263,11 @@ const claimCase = async () => {
       if (step === 'quest') break;
       if (step === 'streak') await page.click('[data-testid="fitty-victory-cta"]');
     }
+    if (step === 'badge' && !badgePressed) badgePressed = await page.evaluate(() => {
+      const b = document.querySelector('[data-testid="fitty-victory"][data-step="badge"] [data-testid="fitty-victory-cta"]');
+      if (!b || b.disabled || b.getAttribute('data-cta') !== 'ready') return false;
+      b.click(); return true;
+    });
     await page.waitForTimeout(150);
   }
   await ctx.close();

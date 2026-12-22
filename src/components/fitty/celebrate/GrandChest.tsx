@@ -20,6 +20,7 @@ import { ChestArt } from '../ChestArt';
 import { drawEnergySprite, EnergyIcon, EnergyOrb } from '../EnergyOrb';
 import { XP_ANCHOR, xpAnchorRect } from '../xpAnchor';
 import { sfx, THUMP_LEAD_MS } from '../winSfx';
+import { TIER_ACCENT, tierForStreak } from '../fittyTier';
 import { PotionIcon } from './AnimatedIcons';
 import { ambient, energyLanded, physIn, physOut, sfxOr, SPRING } from './motionKit';
 import { Odometer } from './Odometer';
@@ -32,7 +33,6 @@ import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './riv
 
 // avoid-ai-design-ignore: M1 M4 (the drop, rattle and staggered reveal are the owner's brief)
 
-const LIME = '#CCFF00';
 const GOLD = '#FFB800';
 const WHITE = '#FFFFFF';
 const MUTED = 'rgba(255,255,255,0.6)';
@@ -58,8 +58,11 @@ const TWITCH_MS = [420, 860];
  *  Apex gold trim and decorations, a lime gem, a sweep, a glint and a light shaft (drawn/scenes/grandSkin).
  *  The same scene, layers and timing as before: false gives back the legendary wood-and-gold chest. */
 export const GRAND_PRIZE_SKIN = true;
-/** One restrained burst when the lid opens. */
-export const GRAND_CONFETTI = [LIME, GOLD, WHITE];
+/** One restrained burst when the lid opens, in the streak tier's accent with gold and white (Day 30+: its gold and violet). */
+export const grandConfetti = (streak: number): string[] => {
+  const tier = tierForStreak(streak);
+  return [TIER_ACCENT[tier].accent, tier === 'legend' ? '#A855F7' : GOLD, WHITE];
+};
 
 export interface TrifectaReward { chest: number; bonus: number; points: number; boostUntil: number }
 
@@ -230,13 +233,21 @@ export const GrandChest: React.FC<{
   /** undefined = still asking the server, null = it could not pay right now. */
   reward: TrifectaReward | null | undefined;
   still: boolean;
+  /** The master streak: its tier colours the Energy amounts and the confetti. */
+  streak: number;
   /** CLAIM REWARDS was pressed. */
   claim: boolean;
   /** The rewards are out and hovering: the parent shows CLAIM REWARDS. */
   onOpened: () => void;
   /** The balls reached the counter: the parent moves on. */
   onClaimed: () => void;
-}> = ({ reward, still, claim, onOpened, onClaimed }) => {
+}> = ({ reward, still, streak, claim, onOpened, onClaimed }) => {
+  const { accent } = TIER_ACCENT[tierForStreak(streak)];
+  // read from a ref by the opening: a streak that lands while this screen is up changes the colours, never opens the chest again
+  const streakNow = useRef(streak);
+  streakNow.current = streak;
+  // ruby is 3.47:1 on black: large text only, small text stays white
+  const smallInk = tierForStreak(streak) === 'blaze' ? WHITE : accent;
   // the reward_chest scene, legendary: drawn by the app (no splash), or the .riv when
   // RIVE_SCREENS.grandChest is on. Reduced motion shows it still.
   const art = useRiveArt(!RIVE_SCREENS.grandChest);
@@ -386,10 +397,10 @@ export const GrandChest: React.FC<{
       // impact: the camera lets go of its push-in and shakes, the body stretches and tilts, the lid flaps past open, the coins leave
       const at = spot();
       stage.particles.ground = at.ground;
-      chestBurst(stage, rig, at, GOLD, true);
+      chestBurst(stage, rig, at, GOLD, true, TIER_ACCENT[tierForStreak(streakNow.current)].accent);
       // the Rive chest throws its own confetti: still one burst, not two
       if (!rive) fireConfetti({ particleCount: 40, angle: 90, spread: 62, startVelocity: 34, gravity: 1.1, ticks: 72, decay: 0.9,
-        colors: GRAND_CONFETTI, origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true });
+        colors: grandConfetti(streakNow.current), origin: { x: 0.5, y: 0.55 }, scalar: 0.85, disableForReducedMotion: true });
     });
     later(popAt + 300, () => setBurstDone(true));
     later(popAt + RISE_AFTER_MS, () => setRisen(true));
@@ -456,13 +467,13 @@ export const GrandChest: React.FC<{
       {reward && createPortal(
         <div {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center" data-testid="grand-energy-pill" style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 170 }}>
           {/* each ball that lands rolls the meter up */}
-          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}>
+          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: accent }}>
             {/* the icon takes the bump; the total rolls up in place, so it reads while it counts (Codex r8) */}
             <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
               <EnergyIcon size={20} />
             </motion.span>
             <span className="flex items-center gap-1.5">
-              <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} total="grand:meter" /> <span className="text-sm font-semibold">{t('Energy')}</span>
+              <Odometer value={still ? (arrived ? before + chest : before) : shown} from={before} pop={false} calm={still} total="grand:meter" /> <span className="text-sm font-semibold" style={{ color: smallInk }}>{t('Energy')}</span>
             </span>
           </p>
         </div>,
@@ -556,8 +567,8 @@ export const GrandChest: React.FC<{
                 <motion.div {...idleSwell(idle, 0, 1.1)}><EnergyOrb size={92} /></motion.div>
               </motion.div>
               {/* settled, the amount only gleams (a light through its own glyphs, every other cycle): the number itself never moves */}
-              <p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: LIME }}>
-                <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S} every={GLEAM_EVERY_S}>
+              <p className="mt-2 font-display text-4xl font-bold tabular-nums leading-none" style={{ color: accent }}>
+                <Gleam on={idle} color={accent} phase={IDLE_PHASE_S} every={GLEAM_EVERY_S}>
                   <Odometer value={chest} prefix="+" delay={0.25} calm={still} total="grand:amount" />
                 </Gleam>
               </p>

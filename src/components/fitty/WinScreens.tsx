@@ -7,7 +7,7 @@ import { t } from '../../i18n/i18n';
 import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
-import { TIER_VISUALS, tierForStreak, tierRigFilterSteps } from './fittyTier';
+import { TIER_ACCENT, TIER_VISUALS, tierForStreak, tierRigFilterSteps, tierVars } from './fittyTier';
 import { AURA_BURST_MS, CELEBRATION_RIG, FittyLensFilter, FittyRigFigure, FittyRigStill, lensFilterId, rigLook, type FittyRigReaction } from './FittyRigLook';
 import { FittyAura, type AuraHandle } from './FittyAura';
 import { sfx } from './winSfx';
@@ -24,14 +24,16 @@ import { ambient, physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useS
 import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
-import { COUNT_HOLD_MS, Odometer } from './celebrate/Odometer';
+import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './celebrate/Odometer';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
 // The reward screens after a win: flat, black, one idea each. Motion, sound and
 // a tap of vibration carry the moment instead of boxes.
 
-const LIME = '#CCFF00';
+/** The streak's colour (owner, 2026-12-22), set on the screen's root by tierVars; lime where nothing sets it. */
+const ACCENT = 'var(--slab, #CCFF00)';
+const ACCENT_TEXT = 'var(--slab-text, #CCFF00)';
 const GOLD = '#FFB800';
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.62)';
@@ -94,9 +96,9 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
 
   const rows: Stat[] = [];
   if (stats.xp) rows.push({ label: t('XP earned'), value: xp, color: GOLD, prefix: '+' });
-  if (stats.minutes !== undefined) rows.push({ label: t('Minutes'), value: stats.minutes, color: LIME });
-  if (stats.sets) rows.push({ label: t('Sets'), value: stats.sets, color: LIME });
-  if (stats.steps !== undefined) rows.push({ label: t('Steps'), value: stats.steps, color: LIME });
+  if (stats.minutes !== undefined) rows.push({ label: t('Minutes'), value: stats.minutes, color: ACCENT });
+  if (stats.sets) rows.push({ label: t('Sets'), value: stats.sets, color: ACCENT });
+  if (stats.steps !== undefined) rows.push({ label: t('Steps'), value: stats.steps, color: ACCENT });
   if (stats.km !== undefined) rows.push({ label: 'km', value: stats.km, color: WHITE, decimals: 1 });
   if (stats.kcal !== undefined) rows.push({ label: 'kcal', value: stats.kcal, color: WHITE });
   const shown = rows.slice(0, 4);
@@ -126,12 +128,12 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
         className="font-display text-4xl font-bold leading-none" style={{ color: WHITE, originX: 0, originY: 1 }}>{title}</motion.h2>
       <p className="mt-2 text-sm" style={{ color: DIM }}>{line}</p>
       <motion.div initial={calm ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={springAt(0.25)}
-        className="mt-4 h-1 origin-left" style={{ background: LIME, clipPath: 'polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }} />
+        className="mt-4 h-1 origin-left" style={{ background: ACCENT, clipPath: 'polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }} />
       {hero && (
         <div className="mt-4 flex items-end justify-between gap-5">
           <motion.div {...squash(calm, 0.35)} className="relative" style={{ originX: 0, originY: 1 }}>
             {hero.value !== null && stats.xp && !calm && (
-              <XpBurst className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
+              <XpBurst color={TIER_ACCENT[tierForStreak(streak)].accent} className="pointer-events-none absolute left-1/2 top-1/2 h-60 w-60 -translate-x-1/2 -translate-y-1/2" />
             )}
             <p className="font-display font-bold leading-none tabular-nums" style={{ color: hero.color, fontSize: 76 }}>{value(hero, 0.4)}</p>
             <p className="mt-1 text-sm font-semibold" style={{ color: DIM }}>{hero.label}</p>
@@ -526,7 +528,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
         <div className="min-w-0">
           <motion.h2 {...squash(calm, 0)}
             className="font-display text-3xl font-bold leading-tight" style={{ color: WHITE, originX: 0, originY: 1 }}>{t('Today’s quests')}</motion.h2>
-          <p className="mt-1 flex items-baseline gap-3 font-display text-5xl font-bold leading-none tabular-nums" style={{ color: LIME }}>
+          <p className="mt-1 flex items-baseline gap-3 font-display text-5xl font-bold leading-none tabular-nums" style={{ color: ACCENT }}>
             <motion.span key={doneShown} className="inline-block" initial={calm || !flashed.length ? false : { scale: 1.5 }} animate={{ scale: 1 }} transition={POP}>
               {doneShown}<span className="text-2xl" style={{ color: DIM }}> / {mission.total}</span>
             </motion.span>
@@ -572,7 +574,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
               <div className="relative flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: task.state === 'over' ? OVER : done ? LIME : WHITE }}>
+                    <p className="min-w-0 flex items-center gap-2 text-base font-bold" style={{ color: task.state === 'over' ? OVER : done ? ACCENT_TEXT : WHITE }}>
                       {task.label}
                       {/* Eating past the band still finishes the quest (tick, counted),
                           but the row stays coral and says it is over target. */}
@@ -589,7 +591,7 @@ export const QuestScreen: React.FC<{ mission: Mission; before: Record<string, nu
                   </div>
                   <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
                     <motion.div className="h-full w-full"
-                      style={{ background: task.state === 'over' ? OVER : done ? LIME : WHITE, clipPath: BAR }}
+                      style={{ background: task.state === 'over' ? OVER : done ? ACCENT : WHITE, clipPath: BAR }}
                       initial={{ x: `${(calm ? task.pct : Math.min(task.pct, before[task.id] ?? 0)) - 100}%` }}
                       animate={{ x: `${pct - 100}%` }}
                       transition={calm ? { duration: 0 } : { ...SPRING, stiffness: 200, damping: 26 }} />
@@ -679,9 +681,25 @@ const MASCOT_SOLE = 30 / 780;
  */
 const MOOD_AUTO = 0;
 const MOOD_HAPPY = 2;
-const MOOD_PROUD = 8;
-/** After the clip he keeps his proud look this long, then goes back to blinking and glancing. */
-const MOOD_PROUD_MS = 1400;
+/** After the clip he stays happy this long (the counters finish inside it), then goes back to blinking and glancing. Until
+ *  2026-12-22 he went proud (half lids), which read as bored at your own result (judges' note). */
+const MOOD_HAPPY_MS = 2400;
+/** The face beat (2026-12-22, judges: "his happy face plays at 16% of the screen's width"): this long after the hero landing the camera
+ *  moves in on his head and stays there. Camera only: his head is not bigger. */
+const FACE_AT_MS = 130;
+const FACE_SCALE = 1.85;
+/** His head's centre then sits this far down his box, and stands this far up his body. */
+const FACE_Y = 0.3;
+const HEAD_UP = 0.9;
+/** 300 ms (owner, 2026-12-23, on the phone: "I want like 300 ms, fast, not hanging"; it was 750). */
+const FACE_IN = { duration: 0.3, ease: 'cubic-bezier(0.45, 0, 0.2, 1)' };
+/** A CSS transition, not a motion value: the phone's compositor runs it alone, so a busy frame of the page (his rig, his glow, the cards)
+ *  cannot hold the move up. */
+const faceMove = (prop: string, still: boolean): string => (still ? 'none' : `${prop} ${FACE_IN.duration}s ${FACE_IN.ease}`);
+/** No number counts while that camera moves (none starts that would still run when it does): each step of a count redraws its card, and on
+ *  the owner's phone that made the move stick (2026-12-22: 2-6 slow frames a move with the cards, 0-2 without). They count on his close-up. */
+const QUIET_BEFORE_MS = COUNT_MS + 40;
+const QUIET_AFTER_MS = FACE_IN.duration * 1000 + 20;
 /** The camera starts out this long before his feet leave the floor, and is fully out before the top of the jump. */
 const MASCOT_CAM_LEAD_MS = 60;
 const CAM_OUT = { duration: 0.26, ease: [0.3, 0, 0.3, 1] as const };
@@ -710,10 +728,10 @@ export const MASCOT_HERO_SEEN_MS = RIG_BEATS.hero + RIG_BEATS.hold;
 const SUMMARY_CHARGE = (
   <motion.div aria-hidden="true" className="absolute left-1/2" style={{ bottom: '16%', width: '62%', aspectRatio: '1', x: '-50%', borderRadius: '50%',
     // 30% dimmer than it was (Codex r8: less bloom where he stands)
-    background: 'radial-gradient(circle, rgba(204,255,0,0.21) 0%, rgba(204,255,0,0.07) 38%, rgba(204,255,0,0) 68%)' }}
+    background: 'radial-gradient(circle, color-mix(in srgb, var(--slab, #CCFF00) 21%, transparent) 0%, color-mix(in srgb, var(--slab, #CCFF00) 7%, transparent) 38%, transparent 68%)' }}
     initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: [0, 1, 0.7], scale: [0.6, 1.05, 0.95] }} transition={{ duration: 0.5, ease: 'easeOut' }} />
 );
-const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void }> = ({ kind, streak, onLanded }) => {
+const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void; onQuiet: (quiet: boolean) => void }> = ({ kind, streak, onLanded, onQuiet }) => {
   const calm = useCalm();
   const skipped = useSkip();
   // Timing hook for the stage (the summary is a self-playing beat): he is back on his feet,
@@ -724,18 +742,18 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   // After the hero landing he keeps breathing (a slow chest rise on the wrapper, transform only,
   // on top of the rig's own idle), so he is never a frozen pose while the summary waits for its button.
   const [rested, setRested] = useState(false);
-  // His eyes after the clip: the rig ends on its proud look; the app holds it while the summary waits,
-  // then hands the eyes back (idle blinks). A skipped screen never played the clip: he just smiles.
+  // His eyes after the clip: he stays happy while the summary counts up, then the app hands the eyes
+  // back (idle blinks). A skipped screen never played the clip: he just smiles.
   const [mood, setMood] = useState(MOOD_AUTO);
   const moodTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(moodTimer.current), []);
-  const tell = useCallback((face: number = MOOD_PROUD) => {
+  const tell = useCallback((handBack = true) => {
     if (told.current) return;
     told.current = true;
     setRested(true);
-    setMood(face);
+    setMood(MOOD_HAPPY);
     window.clearTimeout(moodTimer.current);
-    if (face === MOOD_PROUD) moodTimer.current = window.setTimeout(() => setMood(MOOD_AUTO), MOOD_PROUD_MS);
+    if (handBack) moodTimer.current = window.setTimeout(() => setMood(MOOD_AUTO), MOOD_HAPPY_MS);
     landed.current?.();
   }, []);
   // the camera: in on him while he is on the ground, out for the jump
@@ -745,6 +763,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const box = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState(1);
   const [feet, setFeet] = useState(0.955);
+  // the face beat: the point that stays put while the camera moves in (share of his box), and whether it is in
+  const [faceY, setFaceY] = useState(0.34);
+  const [near, setNear] = useState(false);
   // The camera eases only for the jump (out) and from then on (the landing, back in). A re-fit before it (his box shrinks as the
   // title and the cards arrive) is applied at once: eased, it showed him 2-3 points too tall for half a second.
   const [jumped, setJumped] = useState(false);
@@ -755,8 +776,12 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       // his canvas, as the style below sizes it
       const canvas = Math.min(h * 1.03 - 12 - MASCOT_LIFT, window.innerWidth * 1.6);
       // the camera pushes in about his soles (on MASCOT_FLOOR: the canvas is lifted so they stand there), so they stay put
-      setFeet(Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * MASCOT_FLOOR) / h));
-      setCam(Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY))));
+      const soles = Math.min(0.99, (h * 1.03 - MASCOT_LIFT - canvas * MASCOT_FLOOR) / h);
+      const zoom = Math.max(MASCOT_CAM_MIN, Math.min(MASCOT_CAM_MAX, (window.innerHeight * MASCOT_STAND) / (canvas * MASCOT_BODY)));
+      setFeet(soles);
+      setCam(zoom);
+      const head = soles - (HEAD_UP * canvas * MASCOT_BODY * zoom) / h;
+      setFaceY((FACE_SCALE * head - FACE_Y) / (FACE_SCALE - 1));
     };
     fit();
     // his box changes height as the header and the cards below it take their places
@@ -770,6 +795,9 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   // his hero pose is held: the aura dims to about 40% (judges' note, 2026-12-17)
   const [heroHold, setHeroHold] = useState(false);
   const tier = tierForStreak(streak);
+  // the streak of the day arrives while this screen is up: on Day 7, 14 or 30 his colour changes under the celebration, which must not start over
+  const tierNow = useRef(tier);
+  tierNow.current = tier;
   // the rig's art is the Day 1-6 lime and has its own tier filters; the app-drawn stand-in keeps the suit's
   // (the rig's tint is FittyLensFilter, which also keeps his lenses white; Day 1-6 has no tint, so no filter: the rig's own white lenses)
   const keyed = art.kind !== 'drawn' && tierRigFilterSteps(tier).length > 0;
@@ -779,7 +807,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   const rigNumbers = useMemo(() => ({ mood, lens: keyed ? 1 : 0, ribbon: 0, fx: 1 }), [mood, keyed]);
   useEffect(() => {
     // a skipped screen is already settled: he just stands there
-    if (skipped || calm) { setAirborne(false); tell(MOOD_HAPPY); return; }
+    if (skipped || calm) { setAirborne(false); setHeroHold(false); tell(false); return; }
     // the app-drawn mascot plays the same beats on its own clock
     if (art.mode === 'fallback') { const id = window.setTimeout(() => tell(), MASCOT_HERO_SEEN_MS); return () => window.clearTimeout(id); }
     if (art.mode !== 'rive') return;
@@ -802,7 +830,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
           // particles): two cannons either side of his shoulders, each firing up and away from him, and
           // gone (CONFETTI_TICKS) before he lands in his hero pose.
           window.setTimeout(() => CONFETTI_SIDES.forEach(({ x, angle }) => fireConfetti({ particleCount: 18, angle, spread: 44, startVelocity: 30, gravity: 1.1, ticks: CONFETTI_TICKS, decay: 0.9,
-            colors: [LIME, GOLD, WHITE], origin: { x, y: 0.4 }, scalar: 0.8, disableForReducedMotion: true }, confettiEnd)), MASCOT_JUMP_MS),
+            colors: [TIER_VISUALS[tierNow.current].energyDark, WHITE], origin: { x, y: 0.4 }, scalar: 0.8, disableForReducedMotion: true }, confettiEnd)), MASCOT_JUMP_MS),
           // the whoosh peaks ~50 ms into its file: it starts that much before the feet leave the floor (proof:sfxsync)
           window.setTimeout(() => sfxOr('launch', () => {}), MASCOT_JUMP_MS - LAUNCH_HIT_MS),
           window.setTimeout(() => { setJumped(true); setAirborne(true); }, MASCOT_JUMP_MS - MASCOT_CAM_LEAD_MS),
@@ -812,13 +840,19 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
           window.setTimeout(() => sfx.land(true), beats.hero - LAND_HIT_MS),
           window.setTimeout(() => { void haptic('light'); setHeroHold(true); }, beats.hero),
           window.setTimeout(() => setHeroHold(false), beats.hero + beats.hold),
+          // in on his happy face, once he stands (only the rig: the stand-in has no close-up art)
+          ...(art.kind === 'drawn' ? [] : [
+            window.setTimeout(() => onQuiet(true), beats.hero + FACE_AT_MS - QUIET_BEFORE_MS),
+            window.setTimeout(() => setNear(true), beats.hero + FACE_AT_MS),
+            window.setTimeout(() => onQuiet(false), beats.hero + FACE_AT_MS + QUIET_AFTER_MS),
+          ]),
           // his hero pose, the two pumps included, has been seen: the summary may move on
           window.setTimeout(() => tell(), beats.hero + beats.hold),
         ];
       });
     });
-    return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); };
-  }, [art.mode, art.kind, skipped, calm, tell]);
+    return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); onQuiet(false); };
+  }, [art.mode, art.kind, skipped, calm, tell, onQuiet]);
 
   if (art.mode === 'fallback') {
     return (
@@ -841,8 +875,12 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       style={{ originY: 1 }} animate={rested && !calm && !skipped ? { scaleY: [1, 1.014, 1], scaleX: [1, 0.994, 1] } : { scaleX: 1, scaleY: 1 }}
       transition={rested && !calm && !skipped ? ambient(2.2) : { duration: 0 }}>
       {keyed && <FittyLensFilter tier={tier} />}
+      {/* the face beat's own layer: in on his head, his legs clipped at the box's bottom so they never run under the title */}
+      <div className="pointer-events-none absolute inset-0" style={near ? { clipPath: 'inset(-100% -100% 0 -100%)' } : undefined}>
+      <div className="ff-win-cam absolute inset-0" data-testid="win-summary-face" data-near={near}
+        style={{ transformOrigin: `50% ${(faceY * 100).toFixed(2)}%`, transform: `scale(${near ? FACE_SCALE : 1})`, transition: faceMove('transform', calm || skipped) }}>
       {/* the camera has its own layer (transform only), under the breathing one */}
-      <motion.div className="pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
+      <motion.div className="ff-win-cam pointer-events-none absolute inset-0" data-testid="win-summary-camera" data-airborne={airborne}
         style={{ originX: 0.5, originY: feet }} initial={false} animate={{ scale: airborne ? Math.min(1, cam) : cam }} transition={calm || skipped ? { duration: 0 } : airborne ? CAM_OUT : jumped ? CAM_IN : { duration: 0 }}>
         {/* the sparkle aura around him (owner-approved 2026-12-17): its box is his canvas (same place and size as before),
             bursting as he jumps and dimmed to about 40% while he holds his hero pose */}
@@ -854,6 +892,10 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', filter: look === 'none' ? undefined : look }} />
         </FittyAura>
       </motion.div>
+      </div>
+      <div aria-hidden="true" className="absolute bottom-0"
+        style={{ left: '-50vw', right: '-50vw', height: '30%', background: 'linear-gradient(to top, #000 12%, rgba(0,0,0,0))', opacity: near ? 1 : 0, willChange: 'opacity', transition: faceMove('opacity', calm || skipped) }} />
+      </div>
     </motion.div>
   );
 };
@@ -868,19 +910,20 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
  */
 const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void; onCounted?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
+  const [quiet, setQuiet] = useState(false);
   // His line for this activity (workout, meal or steps), just after he lands from the jump. Said here, where a
   // tap-to-skip does not remount (SummaryBody does: it used to cut the line and start another).
   const { kind, cheer = false } = props;
   useEffect(() => (cheer ? sayMoment(kind, { delayMs: SUMMARY_VOICE_MS, fallback: kind === 'workout' ? 'champ' : false }) : undefined), [cheer, kind]);
   return (
-    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-6" data-testid="win-summary" data-kind={props.kind}>
-      <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} />
-      <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} />
+    <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-7" data-testid="win-summary" data-kind={props.kind} style={tierVars(props.streak) as React.CSSProperties}>
+      <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} onQuiet={setQuiet} />
+      <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} quiet={quiet} />
     </div>
   );
 };
 
-const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onCounted?: () => void }> = ({ kind, stats, onCounted }) => {
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; quiet: boolean; onCounted?: () => void }> = ({ kind, stats, quiet, onCounted }) => {
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
@@ -910,14 +953,14 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
     // the server's award for this log, in the one reward currency: the Energy the chest screens count up
     { key: 'xp', icon: (d) => <BoltIcon size={22} color={GOLD} delay={d} />, value: xp, prefix: '+', label: t('Energy'), gold: true },
     ...(kind === 'workout' ? [
-      { key: 'done', icon: (d) => <TargetCheckIcon size={22} color={LIME} delay={d} />, value: n(completion), suffix: '%', label: t('Completed') },
-      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'done', icon: (d) => <TargetCheckIcon size={22} color={ACCENT} delay={d} />, value: n(completion), suffix: '%', label: t('Completed') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ] : kind === 'meal' ? [
-      { key: 'kcal', icon: (d) => <PlateIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('Meal kcal') },
-      { key: 'protein', icon: (d) => <MuscleIcon size={22} color={LIME} delay={d} />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
+      { key: 'kcal', icon: (d) => <PlateIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('Meal kcal') },
+      { key: 'protein', icon: (d) => <MuscleIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
     ] : [
-      { key: 'steps', icon: (d) => <SneakerIcon size={22} color={LIME} delay={d} />, value: n(stats?.steps), label: t('Steps') },
-      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={LIME} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'steps', icon: (d) => <SneakerIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.steps), label: t('Steps') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
     ]),
   ];
   // Each card's pop sound and tap land on the frame it reaches its place: they are driven by the
@@ -948,10 +991,15 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   const pass = useRef(0);
   useEffect(() => () => window.clearTimeout(pass.current), []);
   const finish = (i: number) => { setDone((d) => new Set(d).add(i)); setTurn(null); };
+  // a count that ended just before the camera moves is closed after the move: closing it redraws the cards
+  const quietNow = useRef(quiet);
+  quietNow.current = quiet;
+  const waiting = useRef<number | null>(null);
+  useEffect(() => { if (!quiet && waiting.current !== null) { const i = waiting.current; waiting.current = null; finish(i); } }, [quiet]);
   const handOn = (i: number) => {
     if (turnNow.current !== i) return;
     turnNow.current = null; // handed on once
-    pass.current = window.setTimeout(() => finish(i), COUNT_HOLD_MS);
+    pass.current = window.setTimeout(() => { if (quietNow.current) waiting.current = i; else finish(i); }, COUNT_HOLD_MS);
   };
   useEffect(() => {
     if (calm) return;
@@ -961,11 +1009,11 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   // the next card with a value and no turn yet; a 0 has nothing to count
   const next = cards.findIndex((c, i) => c.value !== null && !done.has(i));
   useEffect(() => {
-    if (calm || !open || turn !== null || next < 0) return;
+    if (calm || !open || quiet || turn !== null || next < 0) return;
     if (cards[next].value === 0) finish(next); else setTurn(next);
     // cards is rebuilt every render; next and turn say all that matters here
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, open, turn, next]);
+  }, [calm, open, quiet, turn, next]);
   const counted = useRef(onCounted);
   counted.current = onCounted;
   const allCounted = calm || (open && turn === null && next < 0);
@@ -973,7 +1021,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   return (
     <>
       <motion.h2 {...squash(calm, 0.14)} className="font-display text-4xl font-bold leading-none text-center" style={{ color: WHITE, originY: 1 }}>{title}</motion.h2>
-      <div className="mt-6 grid grid-cols-3 gap-2" data-testid="win-summary-cards">
+      <div className="ff-win-cards relative mt-6 grid grid-cols-3 gap-2" data-testid="win-summary-cards">
         {cards.map((card, i) => (
           <motion.div key={card.key}
             initial={calm ? false : { opacity: 0, x: -24, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: calm ? 1 : [0.8, 1.12, 1] }}
@@ -995,8 +1043,9 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             <p className="mt-1 text-xs font-semibold" style={{ color: DIM }} data-total-label={`summary:${card.key}`}>{card.label}</p>
           </motion.div>
         ))}
+        {/* in the gap over the button, out of the layout: it can arrive while the camera is in on his face, and a line that took up room moved his head */}
+        {xpNote && <p className="absolute inset-x-0 top-full mt-1.5 text-xs text-center" style={{ color: DIM }}>{xpNote}</p>}
       </div>
-      {xpNote && <p className="mt-3 text-xs text-center" style={{ color: DIM }}>{xpNote}</p>}
     </>
   );
 };
@@ -1021,7 +1070,7 @@ const QuestStripImpl: React.FC<{ kind: CatKind; mission: Mission | null; meals?:
         <p className="text-sm tabular-nums" style={{ color: DIM }}>{current.toLocaleString()} / {target.toLocaleString()}</p>
       </div>
       <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
-        <motion.div className="h-full w-full" style={{ background: pct >= 100 ? LIME : WHITE, clipPath: BAR }}
+        <motion.div className="h-full w-full" style={{ background: pct >= 100 ? ACCENT : WHITE, clipPath: BAR }}
           initial={{ x: still ? `${pct - 100}%` : '-100%' }} animate={{ x: `${pct - 100}%` }}
           transition={still ? { duration: 0 } : { ...SPRING, stiffness: 260, damping: 26, delay: 0.05 }} />
       </div>

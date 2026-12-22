@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
-import { tierForStreak, tierSuitFilter } from './fittyTier';
+import { tierForStreak, tierSuitFilter, tierVars } from './fittyTier';
 // The first win shows the owner's video Fitty, picture and sound (owner decision 2026-12-14).
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
 import victoryPoster from '../../assets/fitty/video/fitty-victory-v3-poster.webp';
@@ -881,7 +881,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       data-steps={steps.join(",")}
       data-skipped={skipped}
       className="fixed inset-0 z-[160] touch-none flex flex-col items-center px-6 pb-8 fitty-victory-in"
-      style={{ background: '#000' }}
+      style={{ background: '#000', ...tierVars(streak) } as React.CSSProperties}
       onClick={onBackgroundTap}
     >
       <button
@@ -902,7 +902,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           style={{ left: 24, right: 68, top: 'max(5px, calc(env(safe-area-inset-top) - 6px))' }}>
           {beats.map((s, i) => (
             <span key={s} className="h-[3px] flex-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.16)' }}>
-              <motion.span className="block h-full w-full rounded-full" style={{ background: '#CCFF00', transformOrigin: 'left center' }}
+              <motion.span className="block h-full w-full rounded-full" style={{ background: 'var(--slab, #CCFF00)', transformOrigin: 'left center' }}
                 initial={false} animate={{ scaleX: i <= beatAt ? 1 : 0 }} transition={still ? { duration: 0 } : SPRING} />
             </span>
           ))}
@@ -933,7 +933,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
         </>
       )}
       {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
-      {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} onLanded={onStreakLanded} />}
+      {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
       {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {step === 'quest' && cat && (
         <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat} data-fly={fly} data-flown={flown}>

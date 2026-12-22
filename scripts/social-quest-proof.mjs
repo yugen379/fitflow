@@ -19,6 +19,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 import admin from 'firebase-admin';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
@@ -126,6 +127,8 @@ const until = async (read, ms = 20000) => {
 };
 
 const browser = await chromium.launch();
+// the server answers with index.html long before the app's own files are ready (server.ts scans every .html first)
+await warmPage(browser, BASE);
 const errors = [];
 const openAs = async (u, label) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' });
@@ -222,8 +225,8 @@ const claimA = A.locator(`[data-testid="quest-claim-${bob.uid}"]:visible`);
 await claimA.waitFor({ timeout: 15000 }).catch(() => {});
 const tapErr = (what) => (e) => console.log(`    ${what}: ${String(e.message).split('\n').slice(0, 12).join(' | ')}`);
 await claimA.click({ timeout: 15000 }).catch(tapErr('forged claim tap'));
-// The server must have been ASKED and said no: its 'not there yet' answer is on screen.
-const refused = await A.getByText(/Not there yet: 2\/3 counted/).first().waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
+// The server must have been ASKED and said no: its 'not there yet' answer is on screen. The first call of the run also boots the functions worker (over 10 s on 2026-12-23).
+const refused = await A.getByText(/Not there yet: 2\/3 counted/).first().waitFor({ timeout: 60000 }).then(() => true).catch(() => false);
 check('CONTROL: forged progress (Bob 40) shows Claim; the server recounts (2/3) and pays nothing', refused && (await pts(alice)) === a0 && !(await ledger(alice)), `server answer on screen ${refused}, points ${a0} -> ${await pts(alice)}`);
 await A.waitForTimeout(4500); // the toast leaves
 await db.doc(`friendQuests/${QID}`).update({ [`progress.${bob.uid}`]: 1 });

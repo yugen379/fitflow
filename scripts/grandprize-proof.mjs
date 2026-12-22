@@ -39,6 +39,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -250,7 +251,7 @@ const INSTRUMENT = () => {
     // Fitty: present on the lockup, its tier, its lenses filter, and whether its pixels change
     const f = document.querySelector('[data-testid="grand-lockup-fitty"]');
     if (f) {
-      const cv = f.querySelector('canvas'); let hash = null;
+      const cv = f.querySelector('[data-rive-name] canvas'); let hash = null; // the rig's own canvas: the first canvas in here is his sparkle aura (FittyAura), which has no lenses and moves by itself
       if (cv && cv.width) {
         try {
           const o = (G._fc ||= document.createElement('canvas')); o.width = 48; o.height = 78;
@@ -338,6 +339,7 @@ const vite = await createViteServer({
   root: ROOT,
   cacheDir: path.join(ROOT, `node_modules/.vite-grandprize-${PORT}`),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false },
+  optimizeDeps: { entries: ['zz-preview/qa/flow.html'] },
   logLevel: 'error',
   plugins: [plugin],
 });
@@ -347,6 +349,7 @@ const { tierForStreak } = await vite.ssrLoadModule('/src/components/fitty/fittyT
 const STREAK = 14;
 const TIER = tierForStreak(STREAK);
 const browser = await chromium.launch();
+await warmPage(browser, URL_);
 
 const STEPS = ['G:lockup', 'G:chest', 'G:boost', 'G:league'];
 const curOf = (page) => page.evaluate(() => (window.__cur ? window.__cur() : 'menu')).catch(() => 'nav');

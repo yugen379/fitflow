@@ -58,7 +58,7 @@ The target is the standard of top consumer apps: Duolingo for habit and progress
 
 Set by the owner after a Gemini review of a phone recording against Duolingo and the other fitness apps. They apply to every session. Audit status lives in `docs/FITTY_RULES_AUDIT.md`.
 
-- **Theme:** pure #000000 / #0A0D0C dark mode. App accent (buttons, links, bars) stays the existing lime #CCFF00 (owner decision 2026-12-09, after comparing both on the phone: a greener button would only match Fitty on Days 1-6 and clash once he turns red). #9DFF00 is Fitty's Day 1-6 colour only.
+- **Theme:** pure #000000 / #0A0D0C dark mode. App accent (buttons, links, bars) stays the existing lime #CCFF00 (owner decision 2026-12-09, after comparing both on the phone: a greener button would only match Fitty on Days 1-6 and clash once he turns red). #9DFF00 is Fitty's Day 1-6 colour only. Exception (owner, 2026-12-22: "the color must match according to the days"): on the full-screen celebrations (win screens, chest, comeback, grand prize) the button, bars, icons and particles take the streak tier's accent (TIER_ACCENT in src/components/fitty/fittyTier.ts). Everywhere else keeps the lime.
 - **Mascot (Fitty):** solid, sealed black cybernetic mask, never an open mouth, teeth or monster face when speaking or transforming. Pure #000000 background on every mascot animation: no grey fog, ground plane, scenery, or visible circle crop or border around Fitty on Home. No watermarks, text or logos baked into clips or stickers.
 - **Tier colours (strict, nothing outside these four palettes):**
   - Day 1-6: #9DFF00

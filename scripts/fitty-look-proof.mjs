@@ -21,8 +21,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
-import { LOOK_UP, NAP_LOOK_Y, TIRED_LOOK_Y, WAKE_LOOK_Y, lookToward } from '../src/components/fitty/fittyLook.ts';
+import { HEAD_AT, LOOK_CAP_X, LOOK_CAP_Y, LOOK_UP, NAP_LOOK_Y, TIRED_LOOK_Y, WAKE_LOOK_Y, lookAtFinger } from '../src/components/fitty/fittyLook.ts';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
 let passCount = 0, failCount = 0;
@@ -42,9 +43,9 @@ console.log(`${C.b}proof:look${C.x}\n\n${C.b}A the look maths${C.x}`);
 const box = { left: 100, top: 200, width: 300, height: 300 };
 const head = { x: box.left + box.width / 2, y: box.top + box.height * 0.3 };
 /** The direction checks, for any implementation. */
-const judge = (impl) => {
-  const above = impl.toward(head.x, head.y - 200, box).y;
-  const below = impl.toward(head.x, head.y + 200, box).y;
+const judge = (impl, y = head.y) => {
+  const above = impl.toward(head.x, y - 200, box).y;
+  const below = impl.toward(head.x, y + 200, box).y;
   return {
     above, below, tired: impl.tired, nap: impl.nap, wake: impl.wake,
     finger: above < 0 && below > 0,
@@ -52,7 +53,10 @@ const judge = (impl) => {
     wakeUp: impl.wake < 0,
   };
 };
-const now = judge({ toward: lookToward, tired: TIRED_LOOK_Y, nap: NAP_LOOK_Y, wake: WAKE_LOOK_Y });
+// FittyLive's own finger look: measured from his head (HEAD_AT), inside the caps
+const now = judge({ toward: lookAtFinger, tired: TIRED_LOOK_Y, nap: NAP_LOOK_Y, wake: WAKE_LOOK_Y }, box.top + box.height * HEAD_AT);
+const far = [[-3000, -3000], [3000, 3000]].map(([x, y]) => lookAtFinger(x, y, box));
+check('a finger in a far corner: the look stays inside the caps', far.every((p) => Math.abs(p.x) <= LOOK_CAP_X && Math.abs(p.y) <= LOOK_CAP_Y), JSON.stringify(far));
 check('lookY -1 is UP on fitty_live.riv', LOOK_UP === -1);
 check('a finger above his head: lookY < 0 (up); below: lookY > 0 (down)', now.finger, `above ${now.above.toFixed(3)}, below ${now.below.toFixed(3)}`);
 check('Low Flow rest and the nap droop DOWN (lookY > 0)', now.droop, `rest ${TIRED_LOOK_Y}, nap ${NAP_LOOK_Y}`);
@@ -67,11 +71,17 @@ const old = judge({
   toward: (cx, cy, r) => { const reach = Math.max(r.width, 260); return { x: 0, y: Math.max(-1, Math.min(1, oldYf(r, cy, reach))) }; },
   tired: num(/setLook\(0, tired \? (-?[\d.]+) : 0\)/), nap: num(/setMood\(MOOD_SLEEPY\); setLook\(0, (-?[\d.]+)\)/), wake: num(/setMood\(MOOD_WIDE\); setLook\(0, (-?[\d.]+)\)/),
 });
+{
+  const reach = Math.max(box.width, 260), oldFar = Math.max(-1, Math.min(1, oldYf(box, -3000, reach)));
+  control('the look stays inside the caps', !(Math.abs(oldFar) <= LOOK_CAP_Y), `old: far corner ${oldFar.toFixed(3)}`);
+}
 control('finger above -> up', !old.finger, `old: above ${old.above.toFixed(3)}, below ${old.below.toFixed(3)}`);
 control('rest and nap droop down', !old.droop, `old: rest ${old.tired}, nap ${old.nap}`);
 control('wake looks up', !old.wakeUp, `old: wake ${old.wake}`);
 const src = readFileSync('src/components/fitty/FittyLive.tsx', 'utf8');
-check('FittyLive takes every look from fittyLook (no raw lookY numbers left)', /lookToward\(/.test(src) && !/setLook\(0, -?0\.\d/.test(src));
+const clean = (s) => /lookAtFinger\(/.test(s) && !/setLook\(0, *(?:tired \? *)?-?[\d.]/.test(s);
+check('FittyLive takes every look from fittyLook (lookAtFinger; no raw lookY numbers left)', clean(src));
+control('every look from fittyLook', !clean(OLD));
 
 // ── Part B: the rendered rig ──
 console.log(`\n${C.b}B the rendered rig (real FittyLive, real fitty_live.riv)${C.x}`);
@@ -114,7 +124,7 @@ const plugin = {
   },
 };
 const PORT = Number(process.env.PROOF_PORT || 5227);
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin],
   cacheDir: join(tmpdir(), `fitflow-look-vite-${PORT}`) });
 await vite.listen();
 let browser;
@@ -122,6 +132,7 @@ for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true } : { headless: true }); break; } catch { /* next */ }
 }
 if (!browser) throw new Error('no browser');
+await warmPage(browser, `http://127.0.0.1:${PORT}/look.html`);
 
 /** Lit lens pixels (near-white) in his head only (x 0.38-0.62, y 0.33-0.5 of the box: his chest core, also near-white,
  *  starts below it and moved the centre when he waved): their centre, CSS px from the box top. */
@@ -158,8 +169,15 @@ const lookRun = async (old) => {
     const look = await page.evaluate(() => document.querySelector('[data-testid="fitty-live"]')?.dataset.look ?? null);
     return { ...(await eyes(page, `${old ? 'old' : 'new'}-${label}`)), look };
   };
-  const up = await at(b.head - 400, 'finger-above');
-  const down = await at(b.head + 400, 'finger-below');
+  // his weight shifts move the head too (2026-12-23), so one pair of moments says nothing: 6 of each, taken in turn at uneven times, and their averages
+  const U = [], D = [];
+  for (let i = 0; i < 12; i += 1) {
+    const above = [0, 3, 4, 7, 9, 10].includes(i);
+    (above ? U : D).push(await at(b.head + (above ? -400 : 400), above ? 'finger-above' : 'finger-below'));
+    await page.waitForTimeout((i * 370) % 1000);
+  }
+  const mean = (l) => ({ n: Math.min(...l.map((e) => e.n)), y: l.every((e) => e.y != null) ? l.reduce((t, e) => t + e.y, 0) / l.length : null, look: l[l.length - 1].look });
+  const up = mean(U), down = mean(D);
   await ctx.close();
   return { up, down, errors };
 };

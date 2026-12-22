@@ -235,14 +235,22 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: #CCFF00;
-    color: #06070A;
+    /* the celebration screens set these from the streak tier (TIER_ACCENT) */
+    background: var(--slab, #CCFF00);
+    color: var(--slab-ink, #06070A);
     border-radius: 10px;
     font-weight: 800;
     font-size: 1rem;
-    box-shadow: 0 5px 0 #6B8F00;
+    box-shadow: 0 5px 0 var(--slab-edge, #6B8F00);
     transition: transform 80ms ease-out, box-shadow 80ms ease-out;
   }
+  /* The win screen's camera: its layers keep their own textures, so a zoom only scales them. Without it the phone repainted his glow at
+     every step (2026-12-22, owner's phone: 3-10 slow frames in the move, up to 56 ms; with it 1, 22 ms). */
+  .ff-win-cam, .ff-win-cam canvas { will-change: transform; }
+  /* his breathing starts about 1 s after the zoom: made a layer only then, the phone stopped for 50-67 ms (2026-12-23, 4 of 4 runs; 0 of 4 with this) */
+  [data-testid="win-summary-fitty"] { will-change: transform; }
+  /* each stat card is its own layer: its number is rewritten on every frame of the count, during the camera move */
+  .ff-win-cards > div, .ff-win-cards [data-testid="odometer"] { will-change: transform; }
   /* Fitty breathing (motion board 2026-12-12): transform only, GPU-cheap */
   .ff-flicker { animation: ff-flicker 1.2s ease-in-out infinite; transform-origin: 50% 90%; }
   @keyframes ff-flicker { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.06) scaleX(0.97); } }
@@ -253,7 +261,7 @@
 .ff-mote { position: absolute; border-radius: 9999px; opacity: 0; animation: ff-mote var(--d, 6s) ease-in-out var(--w, 0s) infinite; will-change: transform, opacity; }
 @keyframes ff-mote { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 20% { opacity: var(--o, 0.7); } 70% { opacity: calc(var(--o, 0.7) * 0.6); } 100% { opacity: 0; transform: translate(var(--x, 0px), var(--y, -60px)) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ff-mote { animation: none; display: none; } }
-  .btn-slab:active { transform: translateY(5px); box-shadow: 0 0 0 #6B8F00; }
+  .btn-slab:active { transform: translateY(5px); box-shadow: 0 0 0 var(--slab-edge, #6B8F00); }
 
   .btn-3d {
     position: relative;
@@ -798,10 +806,13 @@
    render the blur, and at 78% white the card text underneath ran straight
    through "Home" and "Fuel" (Android 16 emulator, v1.6.3 review). */
 #bottom-nav {
-  background: rgba(14, 20, 34, 0.96);
+  /* solid: at 96% a white card title still showed through between the labels (screen tour, 2026-12-23) */
+  background: rgb(14, 20, 34);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root[data-theme="light"] #bottom-nav {
-  background: rgba(255, 255, 255, 0.96);
+  background: rgb(255, 255, 255);
 }
 
 /* ── Hard-coded utility rescue ─────────────────────────────────────────── */

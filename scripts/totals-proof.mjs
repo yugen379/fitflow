@@ -26,6 +26,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +54,7 @@ if (!existsSync(path.join(ROOT, 'zz-preview/qa/flow.html')) || !existsSync(path.
 // ── controls: the old behaviour put back, in the Vite transform, for one run only ──
 const CONTROLS = {
   summary: [{ file: /fitty[\\/]WinScreens\.tsx$/, from: 'value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0}', to: 'value={card.value} delay={CARD_AT + 0.2 + i * STAGGER}' }],
-  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + COUNT_MS + COUNT_HOLD_MS;', to: 'const COUNT_AT = 450;' }],
+  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;', to: 'const COUNT_AT = 450;' }],
   clear: [{ file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'let room = this.room(p.x, p.y, p.size);', to: 'let room = 1;' },
     { file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'room = Math.min(room, this.room(p.x - ux / 2, p.y - uy / 2, p.size), this.room(p.x - ux, p.y - uy, p.size));', to: 'room = 1;' }],
 };
@@ -143,12 +144,14 @@ const vite = await createViteServer({
   root: ROOT,
   cacheDir: path.join(ROOT, `node_modules/.vite-totals-${PORT}`),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false },
+  optimizeDeps: { entries: ['zz-preview/qa/flow.html'] },
   logLevel: 'error',
   plugins: [plugin],
 });
 await vite.listen();
 const URL_ = `http://127.0.0.1:${PORT}/zz-preview/qa/flow.html`;
 const browser = await chromium.launch();
+await warmPage(browser, URL_);
 
 const run = async ({ controls = [], missions = MISSIONS }) => {
   active = controls;

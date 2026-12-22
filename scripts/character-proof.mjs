@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 
 import {
   CHARGE_THRESHOLDS,
@@ -401,6 +402,8 @@ if (SHOTS_DIR) mkdirSync(SHOTS_DIR, { recursive: true });
 const vite = await createViteServer({
   server: { port: 54321, host: '127.0.0.1', strictPort: false, hmr: false },
   logLevel: 'silent',
+  cacheDir: 'node_modules/.vite-character',
+  optimizeDeps: { entries: ['index.html', 'character-preview.html'] },
 });
 await vite.listen();
 const addr = vite.httpServer?.address();
@@ -409,6 +412,7 @@ const appUrl = `http://127.0.0.1:${port}/`;
 const studioUrl = `http://127.0.0.1:${port}/character-preview.html`;
 
 const browser = await chromium.launch({ headless: true });
+for (const url of [appUrl, studioUrl]) await warmPage(browser, url);
 // mascot pop-ups would cover click targets
 const openPage = browser.newPage.bind(browser);
 browser.newPage = async (opts) => {
@@ -425,7 +429,7 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
 
     const t0 = Date.now();
-    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: 120000 });
     const introShown = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
     const introGone = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 4000 }).then(() => true, () => false);
     const elapsedAfterAppear = Date.now() - t0;

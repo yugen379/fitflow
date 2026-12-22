@@ -81,6 +81,8 @@ export interface FittyAuraProps {
   strength?: number;
   /** Stop drawing (e.g. a full-screen win covers Home). */
   paused?: boolean;
+  /** Drawn about 12 times a second instead of every frame (he is asleep). */
+  slow?: boolean;
   /** false: no sparkles at all (canvases hidden). Turn the aura off with this, never by unwrapping: changing the element
    *  tree around the rig remounts RiveAsset, which reloads it and shows a blank gap (motion-watch, 2026-12-17). */
   on?: boolean;
@@ -94,7 +96,7 @@ export interface FittyAuraProps {
 }
 
 function FittyAuraImpl(
-  { color, dim = false, strength = 1, paused = false, on = true, top: topShare = 0, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
+  { color, dim = false, strength = 1, paused = false, slow = false, on = true, top: topShare = 0, className, style, children }: FittyAuraProps, ref: React.ForwardedRef<AuraHandle>,
 ) {
   const root = useRef<HTMLDivElement | null>(null);
   const back = useRef<HTMLCanvasElement | null>(null);
@@ -102,8 +104,8 @@ function FittyAuraImpl(
   const sparks = useRef<Spark[]>([]);
   const size = useRef({ w: 0, h: 0 });
   const lastBurst = useRef(-1e9);
-  const live = useRef({ dim, strength, paused: paused || !on, top: topShare });
-  live.current = { dim, strength, paused: paused || !on, top: topShare };
+  const live = useRef({ dim, strength, paused: paused || !on, slow, top: topShare });
+  live.current = { dim, strength, paused: paused || !on, slow, top: topShare };
   const kick = useRef<() => void>(() => {});
   const cam = useRef({ scale: 1, anchor: 1 });
 
@@ -156,6 +158,7 @@ function FittyAuraImpl(
       g.drawImage(glow, x - s * 2, y - s * 2, s * 4, s * 4);
     };
 
+    const MIN_FRAME_MS = 12.5;
     let raf = 0, last = performance.now(), level = 1;
     const t0 = last;
     let onScreen = true;
@@ -219,15 +222,21 @@ function FittyAuraImpl(
       bg.globalAlpha = fg.globalAlpha = 1;
     };
 
+    let wait = 0;
     const frame = (now: number) => {
       raf = 0;
-      const dt = Math.min(50, now - last); last = now;
+      // a 90 or 120 Hz screen draws it every second frame (45 or 60 a second): slow drifting sparks look the same, and two canvases a
+      // frame took the time his own moves need (owner's phone, 2026-12-22)
+      if (now - last < MIN_FRAME_MS && running()) { raf = requestAnimationFrame(frame); return; }
+      const dt = Math.min(live.current.slow ? 100 : 50, now - last); last = now;
       draw(now, dt);
-      if (running()) raf = requestAnimationFrame(frame);
+      if (!running()) return;
+      if (live.current.slow) wait = window.setTimeout(() => { wait = 0; raf = requestAnimationFrame(frame); }, 66);
+      else raf = requestAnimationFrame(frame);
     };
     const running = () => !reduced && onScreen && !document.hidden && !live.current.paused && size.current.w > 0;
-    const start = () => { if (!raf && running()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    const start = () => { if (!raf && !wait && running()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; window.clearTimeout(wait); wait = 0; };
     const still = () => { level = Math.max(0, Math.min(1, live.current.strength)); draw(performance.now(), 16); };
     kick.current = () => (reduced ? undefined : start());
 

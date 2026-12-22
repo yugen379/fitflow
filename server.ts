@@ -27,6 +27,8 @@ async function startServer() {
   // Vite integration for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
+      // only the app page: scanning every html file in the repo held the first open for 50-105 s (measured 2026-12-22)
+      optimizeDeps: { entries: ['index.html'] },
       server: { middlewareMode: true },
       appType: "spa",
     });

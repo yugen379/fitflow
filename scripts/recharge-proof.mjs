@@ -25,6 +25,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
 let passCount = 0;
@@ -223,6 +224,8 @@ try { sharp = (await import('sharp')).default; } catch { /* checked below */ }
 const vite = await createViteServer({
   server: { port: 54341, host: '127.0.0.1', strictPort: false, hmr: false },
   logLevel: 'silent',
+  cacheDir: 'node_modules/.vite-recharge',
+  optimizeDeps: harnessDeps(HARNESS),
   plugins: [harnessPlugin],
 });
 await vite.listen();
@@ -239,6 +242,7 @@ const launch = async () => {
   throw new Error('needs an installed Chrome or Edge: the bundled Chromium cannot decode H.264');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/recharge-harness.html`);
 
 const openHarness = async (which) => {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
@@ -248,7 +252,7 @@ const openHarness = async (which) => {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('requestfailed', (r) => consoleErrors.push(`request failed: ${r.url()}`));
   await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('ff_stickers', 'off'); } catch { /* none */ } });
-  await page.goto(`${base}/recharge-harness.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/recharge-harness.html`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 }).catch((e) => {
     throw new Error(`harness never ready: ${[...errors, ...consoleErrors].join(' | ') || e.message}`);
   });

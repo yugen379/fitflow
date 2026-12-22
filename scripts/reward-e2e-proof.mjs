@@ -23,6 +23,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
@@ -646,7 +647,7 @@ const artReady = (page, sel, timeout = 12000) => page.waitForFunction((s) => {
 const artKind = (page, sel) => page.getAttribute(sel, 'data-art-kind').catch(() => null);
 
 // ── server + browser ──
-const vite = await createViteServer({ cacheDir: `node_modules/.vite-reward-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-reward-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
 const launch = async () => {
@@ -658,6 +659,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/rw-harness.html`);
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await ctx.addInitScript(INSTRUMENTS);
 const page = await ctx.newPage();
@@ -821,11 +823,12 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
   if (frames) await pg.evaluate(() => { window.__ft = []; });
   const cta = () => pg.evaluate(() => {
     const b = document.querySelector('[data-testid="fitty-victory-cta"]');
-    if (!b) return { present: false };
+    const on = document.querySelector('[data-testid="fitty-victory"]')?.getAttribute('data-step') ?? null;
+    if (!b) return { present: false, step: on };
     const r = b.getBoundingClientRect();
     let op = 1;
     for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
-    return { present: true, text: b.textContent.trim(), kind: b.getAttribute('data-cta'), usable: !b.disabled && op > 0.9 && r.bottom <= innerHeight + 2 && r.top >= 0 && r.height > 30, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { present: true, step: on, text: b.textContent.trim(), kind: b.getAttribute('data-cta'), usable: !b.disabled && op > 0.9 && r.bottom <= innerHeight + 2 && r.top >= 0 && r.height > 30, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
   const bgPoint = () => pg.evaluate(() => {
     const root = document.querySelector('[data-testid="fitty-victory"]');
@@ -894,6 +897,9 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
     // as a reader would (and as long as they used to play by themselves), so its motion can be sampled
     if (!eager && (step === 'summary' || step === 'catStreak' || step === 'badge') && Date.now() - stepAt < 2000) { await sleep(100); continue; }
     const c = await cta();
+    // the screen changed between the two reads: this button is the next screen's, so go round and read that screen first
+    // (2026-12-22: the summary's button was pressed and logged as the clip's)
+    if (c.step !== step) continue;
     if (step === 'quest') {
       res.meter.push({ at: 'fly', m: await meterValue(pg) });
       if (!c.usable || (!eager && c.kind !== 'ready')) { await sleep(eager ? 40 : 120); continue; }
@@ -947,6 +953,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
   res.fitty = res.samples.fitty ?? 'not seen';
   // a frame that took over 100 ms while the cards were arriving (see the cascade check)
   res.hitch = res.cats ? await pg.evaluate(({ k, a, b }) => (window.__gaps || []).filter((x) => x.step === `${k}:summary` && x.t >= a && x.t <= b + 60 && x.d > 100), { k: kind, a: res.cats.seenAt, b: Math.max(...res.cats.at.filter((x) => x != null), res.cats.seenAt + 1200) }) : [];
+  res.stalls = await pg.evaluate((k) => (window.__gaps || []).filter((x) => x.step.startsWith(`${k}:`) && x.d > 250), kind);
   dbg(kind, JSON.stringify({ beats: res.beats, taps: res.taps, tapped: res.tapped, questMs: res.questMs, skip: res.skip }));
   return res;
 };
@@ -1232,9 +1239,10 @@ if (await page.$('[data-testid="grand-finale"]')) {
   const y1 = await myRow();
   const countMs = rank.at.climbed - rank.at.counted; const riseMs = rank.at.locked - rank.at.climbed;
   // Codex r9: the count (600-900 ms) is followed by its final value held 300-500 ms before the row climbs
-  const rankWin = (c, r) => c >= 900 && c <= 1400 && r >= 800 && r <= 1000;
-  check('G4: the rank beat has three parts: the Energy counts up and holds (0.9-1.4 s), the row rises (0.8-1.0 s), then it locks in', rankWin(countMs, riseMs), JSON.stringify(rank.at));
-  check('CONTROL: the r6 league (count and climb on one frame, no lock beat) fails the same windows', !rankWin(0, 0));
+  // REPLACES 0.9-1.4 s and 0.8-1.0 s: commit 802f374 (2026-12-15) set the count and hold to 450 + 80 ms and the rise to 480 ms, so CONTINUE is usable before 2 s
+  const rankWin = (c, r) => c >= 450 && c <= 650 && r >= 420 && r <= 600;
+  check('G4: the rank beat has three parts: the Energy counts up and holds (0.45-0.65 s), the row rises (0.42-0.6 s), then it locks in', rankWin(countMs, riseMs), JSON.stringify(rank.at));
+  check('CONTROL: the r6 league (count and climb on one frame, no lock beat) and the slow one before 802f374 (1.0 s, 0.9 s) fail the same windows', !rankWin(0, 0) && !rankWin(1000, 480) && !rankWin(530, 900) && rankWin(530, 480));
   check('G4: the result is true to the table: it rose from #' + rank.before + ' to #' + rank.after + ' and says so, in large type (>= 24 px)',
     rank.after < rank.before && rank.result === `Up ${rank.before - rank.after} places to #${rank.after}!` && rank.resultPx >= 24, `"${rank.result}" ${rank.resultPx}px`);
   // REPLACES "CONTINUE waits for the rank beat to land" (Codex r8: a button by ~1.8 s). It is up while the
@@ -1403,7 +1411,13 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   // one workout flow, every button pressed the moment it can be pressed
   const { r, claims, errs, points } = await soloRun(false, {}, { eager: true });
   const first = r.cta.summary;
-  const slowLeave = r.presses.filter((p) => !(p.leftMs <= 600));
+  // on the closed quest chest the button says "Tap for a chance to upgrade!" and a press is a tap on the chest (6d1aca9): the press
+  // that is meant to leave is each screen's last one, and only the chest may have others before it
+  const leaving = (ps) => ps.filter((p, i) => !ps.slice(i + 1).some((q) => q.step === p.step));
+  const leaveBad = (ps) => leaving(ps).filter((p) => !(p.leftMs <= 600)).concat(ps.filter((p) => !leaving(ps).includes(p) && !p.step.endsWith(':quest')));
+  const slowLeave = leaveBad(r.presses);
+  check('CONTROL: a screen that leaves 1071 ms after its last press, or needs two presses on the summary, fails the leave check', leaveBad([{ step: 'workout:quest', leftMs: 1071 }]).length === 1 && leaveBad([{ step: 'workout:summary', leftMs: 900 }, { step: 'workout:summary', leftMs: 100 }]).length === 1 && leaveBad([{ step: 'workout:quest', leftMs: 1071 }, { step: 'workout:quest', leftMs: 299 }]).length === 0);
+  const stalls = r.stalls ?? [];
   const total = r.beats.filter((b) => b.step !== 'clip').reduce((a, b) => a + (b.ms ?? 0), 0);
   // the meter is read just before the press and then until the flow has left
   // (the meter is not on screen yet when the eager press lands, so there is no "before": the whole amount is the
@@ -1414,7 +1428,7 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   // REPLACES "summary to the end of the chest in under 5 s" (two of its screens used to play by themselves).
   // Since 2026-12-16 each of the four screens has its own button, usable within 2.0 s: an eager user is through in under 9 s.
   const eagerBtn = ['summary', 'catStreak', 'badge', 'quest'].map((st) => r.cta[st]?.at ?? null);
-  check('eager: every screen\'s button is usable within 2.0 s of it, so summary to the end of the chest takes under 9 s', eagerBtn.every((a) => a !== null && a <= CTA_WINDOW[1]) && total > 0 && total < 9000, `buttons ${eagerBtn.join(', ')} ms; ${total} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}`);
+  check('eager: every screen\'s button is usable within 2.0 s of it, so summary to the end of the chest takes under 9 s', eagerBtn.every((a) => a !== null && a <= CTA_WINDOW[1]) && total > 0 && total < 9000, `buttons ${eagerBtn.join(', ')} ms; ${total} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}; page frames over 250 ms: ${stalls.map((x) => `${x.step} ${Math.round(x.d)}`).join(', ') || 'none'}`);
   check('eager: CONTINUE pressed while the chest is paying: the meter shows the whole total at once (485 = 470 + 15, never a part of it) before the flow leaves', seen.length > 0 && seen.every((v) => v === 485), `${[...new Set(seen)].join(', ')} over ${seen.length} reads`);
   check('eager: the same beats in order, the quest chest claimed once, and the flow closed', r.seen.filter((x) => x !== 'clip').join(' > ') === 'summary > catStreak > badge > quest' && claims === 'workout' && r.closed, `${r.seen.join(' > ')} claims ${claims}`);
   check('eager: zero page errors', errs.length === 0, errs[0]);
@@ -1485,7 +1499,7 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   check('eager Grand Finale: G2 CLAIM REWARDS can be pressed 1.4-2.0 s in, before the chest has opened by itself ("early")', inCtaWindow(log.chest?.at) && log.chest?.kind === 'early' && /ready|rattle|drop/.test(phaseAtPress ?? ''), `${log.chest?.at} ms (${log.chest?.kind}), chest phase at the press "${phaseAtPress}"`);
   check('eager Grand Finale: pressed early, the chest opens, the meter takes the whole +100 and the screen leaves within 1 s', pressOn('chest')?.leftMs <= 1000 && !!meter0 && !!meterBoost && meterBoost.value - meter0.value === 100, `left ${pressOn('chest')?.leftMs} ms, meter ${meter0?.value} -> ${meterBoost?.value}`);
   check('eager Grand Finale: G3 boost has a usable button within 2.0 s, the one it waits on, and leaves within 0.6 s of its press', log.boost?.at !== null && log.boost?.at <= CTA_WINDOW[1] && log.boost?.kind === 'ready' && pressOn('boost')?.leftMs <= 600, `${log.boost?.at} ms (${log.boost?.kind}), left ${pressOn('boost')?.leftMs} ms`);
-  check('eager Grand Finale: G4 CONTINUE can be pressed 1.4-2.0 s in, while the rank beat plays ("early"), and the finale closes within 0.6 s of it', inCtaWindow(log.league?.at) && log.league?.kind === 'early' && pressOn('league')?.leftMs <= 600, `${log.league?.at} ms (${log.league?.kind}), left ${pressOn('league')?.leftMs} ms`);
+  check('eager Grand Finale: G4 CONTINUE can be pressed 1.4-2.0 s in, as the rank locks in (it lands about 1.7 s in since 802f374, so the button can be "early" or "ready"), and the finale closes within 0.6 s of it', inCtaWindow(log.league?.at) && (log.league?.kind === 'early' || log.league?.kind === 'ready') && pressOn('league')?.leftMs <= 600, `${log.league?.at} ms (${log.league?.kind}), left ${pressOn('league')?.leftMs} ms`);
   check('eager Grand Finale: one press per screen (4), every reward claimed once, and Home shows the Perfect Day', presses.map((p) => p.step).join() === 'G:lockup,G:chest,G:boost,G:league' && claims === 'workout,meal,steps,trifecta' && home.step === 'home' && home.banner, `${presses.map((p) => p.step).join(' ; ')} claims ${claims} ${JSON.stringify(home)}`);
   check('eager Grand Finale: zero page errors', errs.length === 0, errs[0]);
 }

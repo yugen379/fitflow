@@ -8,9 +8,11 @@ import { isVictoryOpen, useIntroOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
 import { TIER_VISUALS, type FittyTier } from './fittyTier';
 import { FittyAura, type AuraHandle } from './FittyAura';
+import { AWAY_AFTER_MS } from './FittyHomeTouches';
 import {
-  HAPPY_MS, HOME_TAU_MS, IDLE_DOZE_MS, LOOK_CAP_X, LOOK_CAP_Y, SCROLL_HOME_TAU_MS, SCROLL_STOP_MS, TAP_HOLD_MS, TAP_TAU_MS,
-  TIRED_LOOK_Y, WAKE_HOP_MS, WAKE_LOOK_Y, awayDepth, lookToward, pokeLeadMs, scrollGlance, sleepAura, sleepLookY, type AwayDepth,
+  BORED_MS, FAST_CAMERA_IN_MS, FLEX_MS, FOLD_AT_S, FOLD_RATE, GREET_AGAIN_MS, HEAD_AT, HOME_TAU_MS, LOOK_CAP_X, LOOK_CAP_Y, LOOK_UP, NAP_CAP_Y, NAP_TICK_MS,
+  SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_HIT_MS, WAKE_MS, WAKE_RATE,
+  awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
 import { LIVE_PEAKS, TIER_INDEX, VOICE_AT, pickVersion, planBeats, starMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
@@ -20,13 +22,13 @@ import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './l
  *  - a reaction for each kind of win, one of two versions at random (react-<name> / react-<name>2), with sound effects on
  *    his moves (each version's own beats, liveBeats.ts, scheduled on the audio clock: liveSfx.ts) and a voice line at the
  *    end; workout and badge stay full body, streak / chest / rank push in once
- *  - a 0.9 s happy wiggle (react-poke) when tapped or on a small log (CLAUDE.md s5: small logs get a micro-reaction): the
- *    pop on the touch, then a servo click and a thud on his moves, and happy eyes for 0.7 s; it starts ON the touch
- *  - a tap anywhere: he turns to it (a ~200 ms spring, capped so his head never tilts far), holds 1.2 s, looks home;
- *    the pointer moving near him: he follows it; a scroll: a small glance with the page
- *  - left alone 45 s he dozes; back after 10 min / 1 h / 1 day away he is dozing / asleep / deep asleep (half lids, head
- *    drooping, a slow breath, the aura dimmed, a soft doze sound); a touch or coming back wakes him (eyes wide, a chirp,
- *    a hop, happy), with his comeback line after a deep sleep
+ *  - tapped, or on a small log (CLAUDE.md s5: small logs get a micro-reaction): he dips on the touch, then throws both arms up
+ *    (rig `hype`, 1 s) with happy eyes; the pop on the touch, a servo click and a thud on his moves. Mid-move a tap does nothing
+ *  - a tap anywhere: he turns to it (a ~200 ms spring, capped so his head never tilts far) with a small dip, holds 1.2 s, looks
+ *    home; the pointer moving near him: he follows it; a scroll: he looks the way the page goes; scrolled back to him, he greets you
+ *  - left alone 15 s he is bored (half lids, looks about); 28 s: asleep on his feet (hands folded, head hanging, breathing); back
+ *    after 10 min / 1 h / 1 day away he is asleep too. A touch or coming back wakes him: head up, eyes wide, a chirp, his hands
+ *    open to you; with his comeback line after a deep sleep. Under a sheet, a celebration or while you type he does none of this
  *  - Low Flow (charge low or exhausted): the sleepy pose, head down; never dead (CLAUDE.md s5)
  *  - the sparkle aura (FittyAura, owner-approved 2026-12-17) around him in his tier colour, with a burst on each reaction
  * Reduced motion shows the still (FittyRigStill); a rig that cannot load calls onFail (Home then shows the Fitty video).
@@ -40,23 +42,27 @@ export type FittyLiveReaction = 'workout' | 'streak' | 'badge' | 'chest' | 'rank
 const VOICE: Record<Exclude<FittyLiveReaction, 'poke'>, [VoiceMoment, VoiceFallback]> = {
   workout: ['workout', 'goodjob'], streak: ['streak', 'goodjob'], badge: ['levelup', 'goodjob'], chest: ['chest', 'champ'], rank: ['levelup', 'champ'],
 };
-// rig moods (the Eyes layer): 0 his own, 2 happy, 3 wide, 7 half lids (sleepy)
-const REACT_MS = 5300, POKE_MS = 950, MOOD_HAPPY = 2, MOOD_SLEEPY = 7, MOOD_WIDE = 3;
-/** The poke's hit: frame 12 of its 54 at 60 fps (rive/fitty_rig/acting/poke.src: the eyes flare at f10, the hop peaks f12-17). */
-export const POKE_HIT_MS = 200;
+// rig moods (the Eyes layer): 0 his own, 2 happy, 3 wide, 4 shut, 7 half lids (sleepy)
+const REACT_MS = 5300, MOOD_HAPPY = 2, MOOD_SLEEPY = 7, MOOD_WIDE = 3, MOOD_SHUT = 4;
+/** Rig `handPose` 0: open hands. */
+const OPEN_HAND = 0;
+/** The tap's hit: both arms up (rig `hype`: his highest point 268-312 ms after the tap, measured on the real card). The card times his voice line on it. */
+export const POKE_HIT_MS = 290;
 /** A reaction's first beat, the star: the card's voice timing (onMove) keeps this; the aura bursts on each version's own star. */
 const BURST_AT_MS = 450;
 /** The camera pull-back: his soles' height in his box (FittyHomeCard FEET), the point the zoom keeps in place; the ease out
  *  and back (CLAUDE.md s3: 200-300 ms ease-out); and px of room kept under the ceiling for the per-frame sampling. */
 // CAMERA_SPARE: two measurements of the same move differ by up to 0.007 of the box (about 5 px on a 707 px box), and 4 px
 // let workout3 overshoot light theme's stage by 0.1 px at 411 x 903 (proof:homehero), so 8.
-const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 250, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8;
+const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8;
 /** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
 const HOME_RIG_WAIT_MS = 0;
 /** When the app was last seen (ms epoch), so a cold start after a day away opens with him asleep. */
 const SEEN_KEY = 'ff_fitty_seen';
+/** This page load already asked how long the app was closed. */
+let opened = false;
 const readSeen = (): number => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
 const writeSeen = (): void => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* private mode */ } };
 // The sparkle aura is FittyAura (owner-approved 2026-12-17). The old CSS motes and floor glow that sat here are gone:
@@ -85,7 +91,10 @@ export interface FittyLiveProps {
    *  each move starts; null or unset: no pull-back. */
   ceiling?: () => number | null;
   className?: string;
+  /** What he is doing about you (the card's idle line). */
+  onState?: (s: FittyLiveState) => void;
 }
+export type FittyLiveState = 'awake' | 'bored' | 'asleep' | 'woke';
 
 type Depth = 'awake' | AwayDepth;
 
@@ -96,7 +105,9 @@ type Depth = 'awake' | AwayDepth;
  *  motes, orbit ring and bursts live): 8.3% janky. */
 const AURA_TOP = 0.5;
 
-export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, hitTop, ceiling, className = '' }) => {
+export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react = null, reactKey = 0, onTap, onMove, onFail, paused = false, hitTop, ceiling, className = '', onState }) => {
+  const said = useRef(onState);
+  said.current = onState;
   const reduced = !!useReducedMotion();
   const art = useRiveArt(false, false);
   const look = rigLook(tier);
@@ -117,6 +128,23 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const bigUntil = useRef(0);
   const depth = useRef<Depth>('awake');
   const [sleepDim, setSleepDim] = useState(1);
+  const [asleep, setAsleep] = useState(false);
+  /** Asleep in the held fold (false: this runtime has no clock, he only droops). */
+  const folded = useRef(false);
+  const napFrom = useRef(0);
+  /** When he got bored (performance.now), 0 = he is not. */
+  const bored = useRef(0);
+  const squash = useRef(new Squash());
+  const greetedAt = useRef(-Infinity);
+  /** His box is in view (IntersectionObserver). */
+  const seen = useRef(true);
+  /** Asleep from a long time away: when to wake him (performance.now), as soon as nothing covers Home. 0: not coming back. */
+  const wakeAt = useRef(0);
+  /** A log's nod that waits for a sheet to close. */
+  const nod = useRef(false);
+  const zs = useRef<(HTMLElement | null)[]>([]);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const lastTouch = useRef(Date.now());
   const timers = useRef<number[]>([]);
   const stopVoice = useRef<(() => void) | null>(null);
@@ -127,11 +155,20 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const tierN = TIER_INDEX[tier] ?? 0;
   const tierRef = useRef(tierN);
   tierRef.current = tierN;
-  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 0, mood: 0, lookX: 0, lookY: 0, tier: tierN }), [look.keyed, tierN]);
+  const numbers = useMemo(() => ({ lens: look.keyed ? 1 : 0, ribbon: 0, tier: tierN }), [look.keyed, tierN]);
+  // (mood and look are not in it: sent again with a new tier, they opened his eyes while he slept. A fresh rig has them at 0.)
+  /** His artwork is on screen (his player says so), not only mounted. */
+  const up = useRef(false);
 
   const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, ms)); };
-  const clear = () => { timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
+  // back to rest: one timer, replaced each time (an older one must not end the next reaction)
+  const restT = useRef(0);
+  const restIn = (ms: number, f: () => void = () => rest()) => { window.clearTimeout(restT.current); restT.current = window.setTimeout(f, ms); };
+  const clear = () => { window.clearTimeout(restT.current); timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
   const onScreen = () => { const el = box.current; return !!el && el.getClientRects().length > 0 && document.visibilityState === 'visible'; };
+  const live = () => seen.current && !pausedRef.current && document.visibilityState === 'visible';
+  /** Something is over Home, or you are typing: he starts nothing of his own. A tap right on him counts even while a field has the focus. */
+  const blocked = (tapped = false) => pausedRef.current || introRef.current || isVictoryOpen() || coverOpen() || (!tapped && textFocused());
   // the look on screen as data-look="x,y" (proof:look reads it; set on the element, so it costs no render)
   const setLook = (x: number, y: number) => {
     rig.current?.setNumber('lookX', x); rig.current?.setNumber('lookY', y);
@@ -147,30 +184,57 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const homeY = (now: number): number => (depth.current !== 'awake' ? sleepLookY(depth.current, now) : tiredRef.current ? TIRED_LOOK_Y : 0);
   const step = useRef<(now: number) => void>(() => {});
   const lastStep = useRef(0);
+  const slowT = useRef(0);
   step.current = (now: number) => {
     raf.current = 0;
     const G = gaze.current;
-    const dt = Math.min(64, Math.max(0, now - (lastStep.current || now - 16)));
+    const dt = Math.min(120, Math.max(0, now - (lastStep.current || now - 16)));
     lastStep.current = now;
-    let tx = 0, ty = homeY(now);
-    if (depth.current === 'awake' && now < bigUntil.current) { /* a big reaction acts his head itself: home */ } else if (depth.current === 'awake' && now < G.hold) { tx = G.tx; ty = G.ty; } else if (depth.current === 'awake') { tx = G.sx; ty += G.sy; }
+    const awake = depth.current === 'awake';
+    let tx = 0, ty = homeY(now), capY = LOOK_CAP_Y;
+    if (!awake) {
+      capY = NAP_CAP_Y;
+      // his head sinks slowly to one side, then he catches it
+      if (folded.current) { const c = (now % 5200) / 5200, sink = c < 0.82 ? c / 0.82 : 1 - (c - 0.82) / 0.18; tx = 0.33 + 0.27 * sink; ty = 0.46 + 0.36 * sink; G.tau = 220; }
+    } else if (now < bigUntil.current) { /* a big reaction acts his head itself: home */ } else if (now < G.hold) { tx = G.tx; ty = G.ty; } else if (bored.current && !G.sx && !G.sy) {
+      // he looks about: left, you, right
+      const c = ((now - bored.current) % 5600) / 5600;
+      tx = c < 0.4 ? -LOOK_CAP_X : c < 0.5 ? 0 : c < 0.9 ? LOOK_CAP_X : 0; ty = LOOK_CAP_Y; G.tau = 320;
+    } else { tx = G.sx; ty += G.sy; }
+    tx = Math.max(-LOOK_CAP_X, Math.min(LOOK_CAP_X, tx)); ty = Math.max(-LOOK_CAP_Y, Math.min(capY, ty));
     const k = 1 - Math.exp(-dt / G.tau);
     const nx = G.x + (tx - G.x) * k, ny = G.y + (ty - G.y) * k;
     if (Math.abs(nx - G.x) > 0.0005 || Math.abs(ny - G.y) > 0.0005) setLook(nx, ny);
     G.x = nx; G.y = ny;
-    if (now > G.hold && Math.abs(G.sx) + Math.abs(G.sy) < 0.01) G.tau = depth.current === 'awake' ? HOME_TAU_MS : 600;
-    const breathing = depth.current === 'sleep' || depth.current === 'deep';
+    const springing = squash.current.step(dt, !awake && folded.current ? 0.975 + 0.018 * Math.sin((now / 3400) * Math.PI * 2) : 1);
+    rig.current?.pose?.(squash.current.x, squash.current.y); // after the look: asleep, this is what draws him
+    if (!awake) zs.current.forEach((z, i) => {
+      if (!z) return;
+      const p = (((now - napFrom.current) / 2600 - i * 0.5) % 1 + 1) % 1;
+      z.style.opacity = now < napFrom.current ? '0' : (Math.min(1, p * 5, (1 - p) * 3) * 0.9).toFixed(2);
+      z.style.transform = `translate(${(p * 26).toFixed(1)}px, ${(14 - p * 58).toFixed(1)}px) scale(${(0.6 + p * 0.65).toFixed(2)})`;
+    });
+    if (now > G.hold && Math.abs(G.sx) + Math.abs(G.sy) < 0.01) G.tau = awake ? HOME_TAU_MS : 600;
     const moving = Math.abs(tx - G.x) + Math.abs(ty - G.y) > 0.002;
-    if ((moving || now < G.hold || (breathing && onScreen())) && !reduced) raf.current = requestAnimationFrame((t) => step.current(t));
-    else lastStep.current = 0;
+    if (reduced) return;
+    if (awake ? springing || moving || now < G.hold || (!!bored.current && live()) : live()) {
+      // asleep and settled: about 12 frames a second
+      if (!awake && now > napFrom.current) slowT.current = window.setTimeout(() => { slowT.current = 0; raf.current = requestAnimationFrame((t) => step.current(t)); }, NAP_TICK_MS);
+      else raf.current = requestAnimationFrame((t) => step.current(t));
+    } else lastStep.current = 0;
   };
-  const kick = () => { if (!raf.current && !reduced) raf.current = requestAnimationFrame((t) => step.current(t)); };
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const kick = () => {
+    if (slowT.current) { window.clearTimeout(slowT.current); slowT.current = 0; }
+    if (!raf.current && !reduced) raf.current = requestAnimationFrame((t) => step.current(t));
+  };
+  // (zeroed too: Home is only hidden behind another tab, its refs live on, and kick() starts nothing while one of these is set)
+  useEffect(() => () => { cancelAnimationFrame(raf.current); window.clearTimeout(slowT.current); raf.current = 0; slowT.current = 0; lastStep.current = 0; }, []);
+  useEffect(() => { if (!paused) kick(); }, [paused]);
   /** Turn to a point on screen and hold it. */
   const lookAt = (clientX: number, clientY: number, holdMs = TAP_HOLD_MS) => {
     const el = box.current;
     if (!el) return;
-    const { x, y } = lookToward(clientX, clientY, el.getBoundingClientRect(), LOOK_CAP_X, LOOK_CAP_Y);
+    const { x, y } = lookAtFinger(clientX, clientY, el.getBoundingClientRect());
     const G = gaze.current;
     G.tx = x; G.ty = y; G.tau = TAP_TAU_MS; G.hold = performance.now() + holdMs;
     kick();
@@ -179,6 +243,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // Low Flow rests in the sleepy pose, head down; otherwise his own eyes (mood 0)
   const rest = useCallback(() => {
     if (depth.current !== 'awake') return;
+    rig.current?.play?.(1); // a move that ends the wake early must not leave his clock at WAKE_RATE
     setMood(tiredRef.current ? MOOD_SLEEPY : 0);
     kick();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +283,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     };
     camRaf.current = requestAnimationFrame(step);
   };
-  const pullBack = (key: string, ms: number) => {
+  const pullBack = (key: string, ms: number, inMs = CAMERA_IN_MS) => {
     const el = box.current;
     const c = ceilingRef.current?.();
     const peak = LIVE_PEAKS[key];
@@ -228,10 +293,32 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     const s = Math.min(1, (sole - c - CAMERA_SPARE) / (sole - peak * H));
     window.clearTimeout(camBack.current);
     if (s >= 0.999 && cam.current >= 0.999) return;
-    camera(Math.max(0.4, Math.min(1, s)), CAMERA_IN_MS);
-    camBack.current = window.setTimeout(() => camera(1, CAMERA_OUT_MS), ms);
+    camera(Math.max(0.4, Math.min(1, s)), inMs);
+    if (ms !== Infinity) camBack.current = window.setTimeout(() => camera(1, CAMERA_OUT_MS), ms); // Infinity: until the next move
   };
   useEffect(() => () => { cancelAnimationFrame(camRaf.current); window.clearTimeout(camBack.current); }, []);
+
+  // Another tab hides Home: every effect is cleaned up, but refs and state live on, and the rig is built anew when Home is shown.
+  // So he starts over, standing and awake. (The rig, the aura and his box are only reachable again once he is back: they are set then.)
+  const left = useRef(false);
+  useEffect(() => {
+    if (left.current) {
+      left.current = false;
+      rig.current?.zoom?.(1, CAMERA_ANCHOR); aura.current?.zoom(1, CAMERA_ANCHOR);
+      showDepth('awake'); setLook(gaze.current.x, gaze.current.y);
+      if (box.current) { box.current.dataset.clip = 'idle'; box.current.dataset.camera = '1.000'; }
+    }
+    return () => {
+      left.current = true; up.current = false;
+      const G = gaze.current;
+      G.sx = 0; G.sy = 0; G.tx = 0; G.ty = 0; G.x = 0; G.y = 0; G.hold = 0; G.tau = HOME_TAU_MS;
+      cam.current = 1; squash.current = new Squash();
+      busyUntil.current = 0; bigUntil.current = 0; bored.current = 0; folded.current = false; wakeAt.current = 0;
+      showDepth('awake'); setAsleep(false); setSleepDim(1);
+      said.current?.('awake');
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** The sound beats of `trigger`, on the audio clock, from the frame the rig takes it on (the next animation frame). */
   const scheduleBeats = (trigger: string, withStar: boolean) => {
@@ -245,70 +332,127 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     });
   };
 
-  /** The poke, now. `wide`: he is waking (his surprised eyes stay, then happy). */
-  const poke = (tapped: boolean, wide = false): boolean => {
-    if (!rig.current || Date.now() < busyUntil.current) return false;
-    rig.current.fire('react-poke');
-    pullBack('react-poke', POKE_MS);
-    showMove('poke', POKE_MS);
-    busyUntil.current = Date.now() + POKE_MS;
-    playHitAt('pop', null); // the touch's own sound: instant feedback, on the touch
-    scheduleBeats('react-poke', false);
+  /** Attentive again (bored ends). */
+  const perkUp = () => {
+    if (!bored.current) return;
+    bored.current = 0;
+    rig.current?.play?.(1);
+    setMood(tiredRef.current ? MOOD_SLEEPY : 0);
+    said.current?.('awake');
+    kick();
+  };
+  /** The poke, now: a dip on the touch, both arms up, happy eyes. `silent`: a greeting, not a touch. */
+  const flex = (tapped: boolean, silent = false): boolean => {
+    if (!rig.current || Date.now() < busyUntil.current || blocked(tapped && !silent)) return false;
+    squash.current.hit(-1.9);
+    // `hype` swings his arms through level on the way up (f3-6) and down (f44-56): the clock runs faster there, so no T shows
+    rig.current.play?.(1.6);
+    later(110, () => rig.current?.play?.(1));
+    later(700, () => rig.current?.play?.(2.6));
+    later(830, () => rig.current?.play?.(1));
+    rig.current.setNumber('handPose', OPEN_HAND);
+    rig.current.fire('hype');
+    pullBack('hype', FLEX_MS, FAST_CAMERA_IN_MS);
+    showMove('poke', FLEX_MS);
+    busyUntil.current = Date.now() + FLEX_MS;
+    if (!silent) {
+      playHitAt('pop', null); // the touch's own sound: instant feedback, on the touch
+      requestAnimationFrame((anchor) => {
+        for (const [ms, sound, level] of [[130, 'servo', 0.6], [440, 'thud', 0.4]] as const) { const at = ctxAtPerf(anchor + ms); if (at != null) playHitAt(sound, at, level); }
+      });
+    }
     if (!tapped) aura.current?.burst({ small: true });
-    if (!wide) { setMood(MOOD_HAPPY); later(HAPPY_MS, rest); }
+    setMood(MOOD_HAPPY);
+    restIn(FLEX_MS + 150);
+    kick();
     return true;
   };
 
-  const goAway = (d: AwayDepth) => {
-    if (reduced || Date.now() < busyUntil.current || depth.current === d) return;
+  /** Asleep. `back`: you were away a long time (then he is asleep under an intro or a win too, and wakes after it). */
+  const goAway = (d: AwayDepth, back = false) => {
+    if (reduced || Date.now() < busyUntil.current || depth.current === d || (!back && blocked())) return;
+    const wasAwake = depth.current === 'awake';
+    bored.current = 0;
+    if (!back) wakeAt.current = 0;
     showDepth(d);
     gaze.current.hold = 0; gaze.current.tau = 600;
-    setMood(MOOD_SLEEPY);
+    if (wasAwake) { // (already asleep: only deeper, he does not fold twice)
+      clear();
+      // he folds his hands, slowly, and the rig's clock stops there; the loop above breathes and nods him
+      folded.current = !!rig.current?.play?.(FOLD_RATE, FOLD_AT_S);
+      napFrom.current = performance.now() + (FOLD_AT_S / FOLD_RATE) * 1000 + 400;
+      setMood(MOOD_SLEEPY);
+      if (folded.current) {
+        rig.current?.setNumber('handPose', OPEN_HAND);
+        rig.current?.fire('react-foryou');
+        later(350, () => { if (depth.current !== 'awake') setMood(MOOD_SHUT); });
+      }
+      // asleep he already stands where the wake needs him: his first frame up is his highest, and no camera is that fast
+      pullBack('react-foryou', Infinity);
+      setAsleep(true);
+      said.current?.('asleep');
+    }
     setSleepDim(sleepAura(d));
-    if (onScreen()) playHitAt('doze', null, d === 'doze' ? 0.7 : 1);
+    if (onScreen() && !blocked()) playHitAt('doze', null, d === 'doze' ? 0.7 : 1);
     kick();
   };
-  /** Wakes him (true if he was asleep). `pokeNow`: the touch was ON him, so his hop starts on it. */
+  /** Wakes him (true if he was asleep and may). `pokeNow`: the touch was ON him (his move answers it, and the card hears of it). */
   const wake = (pokeNow: boolean): boolean => {
-    if (depth.current === 'awake') return false;
+    if (depth.current === 'awake' || blocked(pokeNow)) return false;
     const was = depth.current;
     showDepth('awake');
+    wakeAt.current = 0;
     lastTouch.current = Date.now();
     clear();
-    // 1. surprise: eyes wide, head snaps up to you, a chirp on the snap
+    setAsleep(false);
+    said.current?.('woke');
+    // head up and wide eyes on the touch, a chirp on the snap, and the held move runs on: his hands open to you
     setMood(MOOD_WIDE);
+    squash.current.hit(0.3);
+    if (folded.current) { rig.current?.play?.(WAKE_RATE); pullBack('react-foryou', WAKE_MS, FAST_CAMERA_IN_MS); }
+    else { rig.current?.fire('react-poke'); pullBack('react-poke', WAKE_MS); }
+    folded.current = false;
     const G = gaze.current;
-    G.tx = 0; G.ty = WAKE_LOOK_Y; G.tau = 60; G.hold = performance.now() + 420;
+    G.tx = 0; G.ty = LOOK_UP * LOOK_CAP_Y; G.sx = 0; G.sy = 0; G.tau = 55; G.hold = performance.now() + 700;
     kick();
     setSleepDim(1);
-    const at = ctxAtPerf(performance.now() + 90);
-    playHitAt('chirp', at);
-    // 2. the happy hop (react-poke, with its hop and landing sounds), then happy eyes, then his own eyes again
-    const lead = pokeLeadMs(pokeNow, true);
-    busyUntil.current = 0;
-    if (lead === 0) { if (poke(true, true)) moved.current?.('poke', POKE_HIT_MS); else moved.current?.('poke', null); } else later(lead, () => { busyUntil.current = 0; poke(true, true); aura.current?.burst({ small: true }); });
-    later(HAPPY_MS, () => setMood(MOOD_HAPPY));
-    later(was === 'deep' ? 2000 : 1500, rest);
-    // his comeback line after a deep sleep, never under the intro or a full-screen win (one voice at a time)
-    if (was === 'deep' && !introRef.current && !isVictoryOpen()) stopVoice.current = sayMoment('comeback', { delayMs: 1100, fallback: false });
+    if (pokeNow) playHitAt('pop', null);
+    playHitAt('chirp', ctxAtPerf(performance.now() + 90));
+    busyUntil.current = Date.now() + WAKE_MS;
+    showMove('poke', WAKE_MS);
+    // only a tap on him is a move the card asked for here (null would make it drop a meal line it holds)
+    if (pokeNow) moved.current?.('poke', WAKE_HIT_MS);
+    later(480, () => { setMood(MOOD_HAPPY); aura.current?.burst({ small: true }); });
+    restIn(WAKE_MS);
+    // his comeback line after a deep sleep (never under the intro or a full-screen win: blocked, above)
+    if (was === 'deep') stopVoice.current = sayMoment('comeback', { delayMs: 1100, fallback: false });
     return true;
   };
 
   // `tapped`: a poke from a finger (the card shows its own tap ripple, no sparks); a poke from a log gets a small burst
   const play = useCallback((what: FittyLiveReaction, tapped = false) => {
+    // a log before his artwork plays: he nods once he is up (the card keeps its meal line until then). Not `rig.current`: that is
+    // there as soon as the player mounts, and a nod then was heard and not seen (review, 2026-12-23)
+    if (!reduced && !up.current && what === 'poke' && !tapped) { nod.current = true; return; }
     if (reduced || !rig.current) { moved.current?.(what, null); return; }
     lastTouch.current = Date.now();
     if (what === 'poke') {
-      // asleep: a tap on him wakes him with the poke on the touch (wake reports the move); a log wakes him, hop after his surprise
-      if (depth.current !== 'awake') { wake(tapped); if (!tapped) moved.current?.(what, WAKE_HOP_MS + POKE_HIT_MS); return; }
-      const lead = pokeLeadMs(tapped, false);
-      if (!poke(tapped)) { moved.current?.(what, null); return; }
-      moved.current?.(what, lead + POKE_HIT_MS);
+      // a log under a sheet: he nods when you can see him (the card keeps its meal line until then)
+      if (!tapped && blocked()) { nod.current = true; return; }
+      perkUp();
+      // asleep: a tap on him wakes him on the touch (wake reports the move); a log wakes him the same way
+      if (depth.current !== 'awake') { if (!wake(tapped)) moved.current?.(what, null); else if (!tapped) moved.current?.(what, WAKE_HIT_MS); return; }
+      const went = flex(tapped); // on its own line: no onMove, no call, and its arguments are never run
+      moved.current?.(what, went ? POKE_HIT_MS : null);
       return;
     }
+    perkUp();
+    nod.current = false;
     // a big win wakes him at once (no surprise beat: the reaction itself is the answer)
-    if (depth.current !== 'awake') { showDepth('awake'); setSleepDim(1); }
+    if (depth.current !== 'awake') { showDepth('awake'); folded.current = false; setSleepDim(1); setAsleep(false); said.current?.('awake'); }
     clear(); cancelPending();
+    rig.current.play?.(1);
+    rig.current.setNumber('handPose', OPEN_HAND);
     setMood(0);
     const G = gaze.current;
     G.hold = 0; G.sx = 0; G.sy = 0; G.tau = HOME_TAU_MS;
@@ -337,7 +481,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       if (star != null) later(star, () => aura.current?.burst());
     }
     moved.current?.(what, BURST_AT_MS);
-    later(REACT_MS, rest);
+    restIn(REACT_MS);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced, rest]);
 
@@ -365,16 +509,21 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     const down = (e: PointerEvent) => {
       wakeAudio();
       lastTouch.current = Date.now();
-      if (!onScreen()) return;
+      if (!onScreen() || blocked()) return;
+      perkUp();
       const onHim = !!box.current && e.target instanceof Node && box.current.contains(e.target);
       if (depth.current !== 'awake') { if (!onHim) wake(false); return; }
       if (performance.now() < bigUntil.current) return; // a big reaction acts his head itself
       lookAt(e.clientX, e.clientY);
+      // beside him: head and shoulders dip toward it, eyes wide
+      if (!onHim && Date.now() >= busyUntil.current) { squash.current.hit(-0.9); setMood(MOOD_WIDE); restIn(800); }
     };
     const move = (e: PointerEvent) => {
       lastTouch.current = Date.now();
       if (e.buttons && e.pointerType === 'touch') return; // a finger dragging is a scroll: the scroll glance answers it
-      if (depth.current !== 'awake' || performance.now() < bigUntil.current || !onScreen()) return;
+      if (depth.current !== 'awake' || !onScreen() || blocked()) return;
+      perkUp();
+      if (performance.now() < bigUntil.current) return;
       lookAt(e.clientX, e.clientY, 1500);
     };
     window.addEventListener('pointerdown', down, { passive: true, capture: true });
@@ -383,64 +532,114 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
-  // A scroll: his eyes go a little with the page (it moves up: he glances up), home again ~0.6 s after it stops.
+  // A scroll by hand: he looks the way the page goes and leans into it, holds it a moment after it stops, and greets you when his head
+  // is back on screen. The size of each step sets the look (not px/ms: the first event of a scroll had the time since the LAST scroll in
+  // it, so one flick came out as ~0). The page moving by itself, or a jitter, is not a scroll by hand (ScrollSteps).
+  const steps = useRef(new ScrollSteps());
+  const headOut = useRef(false);
+  const isHeadOut = (): boolean => { const r = box.current?.getBoundingClientRect(); return r && r.height ? r.top + r.height * HEAD_AT < 40 : headOut.current; };
   useEffect(() => {
     if (reduced) return undefined;
-    let lastY = window.scrollY, lastT = performance.now(), v = 0, stopT = 0;
+    let stopT = 0;
+    const by = () => steps.current.touch(performance.now());
+    const key = (e: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) by(); };
     const onScroll = () => {
+      const now = performance.now(), dy = steps.current.step(window.scrollY, now);
+      if (dy === null) { headOut.current = isHeadOut(); return; }
       lastTouch.current = Date.now();
-      const now = performance.now(), dy = window.scrollY - lastY, dt = Math.max(8, now - lastT);
-      lastY = window.scrollY; lastT = now;
-      if (depth.current !== 'awake' || now < bigUntil.current || !onScreen()) return;
-      v = v * 0.6 + (dy / dt) * 0.4; // px/ms, smoothed
-      const G = gaze.current, g = scrollGlance(v);
-      G.hold = 0; // the finger that started this swipe was not a tap: the scroll wins over its glance
-      G.sx = g.x; G.sy = g.y; G.tau = 90;
-      kick();
+      if (!dy || !onScreen()) return;
+      const cameBack = headOut.current;
+      headOut.current = isHeadOut();
+      if (blocked()) return;
+      if (depth.current !== 'awake') { wake(false); return; }
+      perkUp();
+      if (now < bigUntil.current) return;
+      const G = gaze.current, a = Math.max(0.8, Math.min(1, Math.abs(dy) / 40)) * Math.sign(dy);
       window.clearTimeout(stopT);
-      stopT = window.setTimeout(() => { G.sx = 0; G.sy = 0; G.tau = SCROLL_HOME_TAU_MS; v = 0; kick(); }, SCROLL_STOP_MS);
+      if (cameBack && !headOut.current) {
+        G.sx = 0; G.sy = 0; G.tx = 0; G.ty = LOOK_UP * LOOK_CAP_Y; G.tau = TAP_TAU_MS; G.hold = now + 600;
+        if (now - greetedAt.current > GREET_AGAIN_MS && flex(true, true)) greetedAt.current = now;
+        else if (Date.now() >= busyUntil.current) { squash.current.hit(-1.6); setMood(MOOD_HAPPY); restIn(900); }
+      } else {
+        G.hold = 0; // the finger that started this swipe was not a tap: the scroll wins over its glance
+        G.sx = LOOK_CAP_X * 0.8 * a; G.sy = LOOK_CAP_Y * a; G.tau = TAP_TAU_MS;
+        if (squash.current.y > 0.97) squash.current.hit(-0.35 * Math.abs(a));
+        stopT = window.setTimeout(() => { G.sx = 0; G.sy = 0; G.tau = SCROLL_HOME_TAU_MS; kick(); }, SCROLL_HOLD_MS);
+      }
+      kick();
     };
+    const on = { passive: true, capture: true };
+    window.addEventListener('touchmove', by, on); window.addEventListener('wheel', by, on); window.addEventListener('keydown', key, on);
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); window.clearTimeout(stopT); };
+    return () => {
+      window.removeEventListener('touchmove', by, on); window.removeEventListener('wheel', by, on); window.removeEventListener('keydown', key, on);
+      window.removeEventListener('scroll', onScroll); window.clearTimeout(stopT);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduced]);
+  // Home shown again, or he comes back into view: where he is now is where he starts (no greeting for a tab switch), and his loop runs on
+  useEffect(() => {
+    if (reduced || !box.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((es) => {
+      const was = seen.current;
+      seen.current = es[es.length - 1].isIntersecting;
+      if (!seen.current || was) return;
+      lastTouch.current = Date.now();
+      headOut.current = isHeadOut();
+      kick();
+    });
+    io.observe(box.current);
+    return () => { io.disconnect(); seen.current = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
   // Left alone on screen he dozes; back after a long time away (or opened again after one) he is asleep, then wakes.
-  const wakeSoon = (tries = 0) => {
-    later(tries ? 600 : 1400, () => {
-      if (depth.current === 'awake') return;
-      // not under the intro or a full-screen win (their own voice and moment): wait for them, up to ~20 s
-      if (introRef.current || isVictoryOpen() || !onScreen()) { if (tries < 30) wakeSoon(tries + 1); return; }
-      wake(false);
-    });
-  };
+  // Not under the intro, a sheet or a full-screen win (their own voice and moment): the interval below waits for them, however long.
+  const wakeSoon = () => { wakeAt.current = performance.now() + 1200; };
   const awayOnOpen = useRef<AwayDepth | null>(null);
   useEffect(() => {
     if (reduced) return undefined;
-    awayOnOpen.current = awayDepth(Date.now() - (readSeen() || Date.now()));
+    lastTouch.current = Date.now(); bored.current = 0; // shown again: the time on another tab is not time alone
+    if (!opened) { opened = true; awayOnOpen.current = awayDepth(Date.now() - (readSeen() || Date.now())); } // the app was opened: once, not each time Home is shown
     writeSeen();
     const id = window.setInterval(() => {
-      if (depth.current === 'awake' && onScreen() && Date.now() - lastTouch.current > IDLE_DOZE_MS) goAway('doze');
-    }, 2000);
+      if (blocked()) { lastTouch.current = Date.now(); perkUp(); return; }
+      if (wakeAt.current && performance.now() >= wakeAt.current && live()) { wakeAt.current = 0; wake(false); return; }
+      if (nod.current && up.current && onScreen() && Date.now() >= busyUntil.current) { nod.current = false; play('poke'); return; }
+      if (depth.current !== 'awake' || !live() || Date.now() < busyUntil.current) return;
+      const alone = Date.now() - lastTouch.current;
+      if (alone > AWAY_AFTER_MS) goAway('doze');
+      else if (alone > BORED_MS && !bored.current && !tiredRef.current) {
+        bored.current = performance.now();
+        setMood(MOOD_SLEEPY); rig.current?.play?.(0.75); squash.current.hit(-0.5);
+        said.current?.('bored');
+        kick();
+      }
+    }, 500);
     let hiddenAt = 0;
     const onVis = () => {
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); writeSeen(); return; }
       writeSeen();
       const d = hiddenAt ? awayDepth(Date.now() - hiddenAt) : null;
       hiddenAt = 0;
-      if (d) { goAway(d); lastTouch.current = Date.now(); wakeSoon(); }
+      lastTouch.current = Date.now(); // the time away is not time alone
+      if (d) goAway(d, true);
+      if (depth.current !== 'awake') wakeSoon(); // asleep from before counts too: you are back
+      kick();
     };
     const onHide = () => writeSeen();
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('pagehide', onHide);
-    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); };
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); writeSeen(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
   /** The rig is up: a cold start after a long time away opens with him asleep, and he wakes. */
   const onRigPlaying = () => {
+    up.current = true;
     rest();
     const d = awayOnOpen.current;
     awayOnOpen.current = null;
-    if (d) { goAway(d); wakeSoon(); }
+    if (d) { goAway(d, true); wakeSoon(); }
   };
 
   const tap = () => { onTap?.(); play('poke', true); };
@@ -453,7 +652,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       {/* his hit area when the top of the box is headroom over other rows (a click on it is the button's click) */}
       {hitTop != null && <span aria-hidden="true" data-hit="fitty" style={{ position: 'absolute', left: 0, right: 0, top: hitTop, bottom: 0, pointerEvents: 'auto' }} />}
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired or asleep */}
-      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} slow={asleep} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
         <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out' }}>
           {reduced || art.mode === 'fallback' ? still : (
             <>
@@ -467,6 +666,12 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
           )}
         </div>
       </FittyAura>
+      {/* asleep: two z's drift up beside his head, in his tier colour (moved by his own loop, so they stop with it) */}
+      {asleep && !reduced && (
+        <span aria-hidden="true" data-testid="fitty-zzz" style={{ position: 'absolute', left: '64%', top: '36%', color: TIER_VISUALS[tier].energyDark, pointerEvents: 'none' }}>
+          {[26, 34].map((px, i) => <b key={px} ref={(el) => { zs.current[i] = el; }} className="font-display" style={{ position: 'absolute', left: 0, top: 0, fontSize: px, lineHeight: 1, opacity: 0 }}>z</b>)}
+        </span>
+      )}
     </button>
   );
 };

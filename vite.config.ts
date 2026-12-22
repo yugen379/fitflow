@@ -43,10 +43,29 @@ const CHARTS = new Set([
   'fast-equals',
 ]);
 
+/**
+ * Rive draws soft and bent parts on one hidden WebGL canvas and makes it again whenever the size it needs changes, a few times in every
+ * camera push: 56-100 ms stops on the owner's phone (2026-12-23). This lets the app ask for the big size before a move
+ * (globalThis.__ffRoom, in blocks of 256 px; see roomFor in RivePlayer.tsx). The build stops if a new Rive version no longer has the line.
+ */
+const RIVE_SIZE_LINE = 'this.push=function(p){p=p+255>>8;';
+const riveRoom = () => ({
+  name: 'fitty-rive-room',
+  apply: 'build' as const,
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    // the real file only: the bundler also passes stand-ins for it (a leading null, '?commonjs-…') that hold none of its code
+    if (!/@rive-app[\\/]canvas[\\/]rive\.js$/.test(id)) return null;
+    if (code.split(RIVE_SIZE_LINE).length !== 2) throw new Error('fitty-rive-room: the size line is not in this Rive version, measure the camera push on a phone again');
+    return { code: code.replace(RIVE_SIZE_LINE, () => `${RIVE_SIZE_LINE}p=Math.max(p,globalThis.__ffRoom|0);`), map: null };
+  },
+});
+
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [
+      riveRoom(),
       react(), 
       tailwindcss(),
       VitePWA({

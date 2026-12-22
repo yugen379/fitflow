@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
@@ -50,7 +51,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 // ── source edits: test timings, and the bad builds for the controls ──
 const S = String.fromCharCode(96); // backtick
 const EDITS = {
-  fastAway: [['AWAY_AFTER_MS = 45_000', 'AWAY_AFTER_MS = 1_500'], ['}, 2000);', '}, 250);']],
+  fastAway: [['AWAY_AFTER_MS = 28_000', 'AWAY_AFTER_MS = 1_500'], ['}, 2000);', '}, 250);']],
   fastHidden: [['LONG_HIDDEN_MS = 10 * 60_000', 'LONG_HIDDEN_MS = 3_000']],
   noripple: [['const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {', 'const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => { return;']],
   offset: [['const x = e.clientX - r.left + BLEED,', 'const x = e.clientX - r.left + BLEED + 60,']],
@@ -123,7 +124,7 @@ const plugin = {
     });
   },
 };
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin],
   cacheDir: join(tmpdir(), `fitflow-home-touches-vite-${PORT}`) });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
@@ -135,6 +136,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const { b: browser, channel } = await launch();
+await warmPage(browser, `${base}/ht-harness.html`);
 console.log(`${C.b}Home live touches proof${C.x} ${C.d}(${channel}, ${VW}x${VH} @${DPR}x)${C.x}`);
 
 /** Open the harness with these source edits. */
@@ -294,7 +296,7 @@ const awayRun = async (edits) => {
   await s.close();
   return { slept: sleptAt != null && breath.length > 0, woke: sleptAt != null && woke, detail: `sleepy after ${sleptAt ?? 'never (6 s)'} ms with the idle time at 1.5 s, breathing glow ${breath.length ? 'running' : 'none'}; after a tap away=${woke ? '0' : '1'}, wake brighten ${flashAfterWake ? 'ran' : 'none'}` };
 };
-console.log(`\n${C.b}2 away and wake${C.x} ${C.d}(idle time shortened 45 s -> 1.5 s by the proof's source edit)${C.x}`);
+console.log(`\n${C.b}2 away and wake${C.x} ${C.d}(idle time shortened 28 s -> 1.5 s by the proof's source edit)${C.x}`);
 {
   const ok = await awayRun([]);
   check('left alone, he turns sleepy (dim, slow breathing glow)', ok.slept, ok.detail);

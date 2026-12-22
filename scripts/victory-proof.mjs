@@ -23,6 +23,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
 let passCount = 0;
@@ -241,6 +242,8 @@ const WATCH = () => {
 const vite = await createViteServer({
   server: { port: 54331, host: '127.0.0.1', strictPort: false, hmr: false },
   logLevel: 'silent',
+  cacheDir: 'node_modules/.vite-victory',
+  optimizeDeps: harnessDeps(HARNESS),
   plugins: [harnessPlugin],
 });
 await vite.listen();
@@ -255,6 +258,7 @@ const launch = async () => {
   throw new Error('needs an installed Chrome or Edge: the bundled Chromium cannot decode H.264/AAC');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/victory-harness.html`);
 
 const openHarness = async (mode = null) => {
   // re-transform only when the stage served changes (a full re-transform on every page made the later runs slow, and

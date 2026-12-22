@@ -99,6 +99,8 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
       seen = raw === null ? null : Number(raw);
     } catch { return; }
     const remember = () => { try { localStorage.setItem(seenKey(uid), String(streak)); } catch { /* private mode */ } };
+    // the streak ended while its screen was up or waiting: "Fitty evolved! 0 day streak!" must never show
+    if (streak < 1) setQueue((q) => (q.some((k) => k === 'evolve' || k === 'streak') ? q.filter((k) => k !== 'evolve' && k !== 'streak') : q));
     if (seen === null || !Number.isFinite(seen) || streak <= seen) { remember(); return; }
     const kind: FittyTaskKind = tierForStreak(streak) !== tierForStreak(seen) ? 'evolve' : 'streak';
     // The log that raised the streak reports its own win a moment later; let it

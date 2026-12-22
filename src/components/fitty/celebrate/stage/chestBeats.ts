@@ -90,7 +90,7 @@ export const chestRattle = (stage: StageEngine, rig: HeroRig, n: number): void =
 };
 
 /** The lid goes. */
-export const chestBurst = (stage: StageEngine, rig: HeroRig, at: ChestSpot, metal: string, heavy = false): void => {
+export const chestBurst = (stage: StageEngine, rig: HeroRig, at: ChestSpot, metal: string, heavy = false, accent: string = LIME): void => {
   const k = heavy ? 1.25 : 1;
   stage.push(0);
   stage.shake(0.62 * k);
@@ -101,23 +101,23 @@ export const chestBurst = (stage: StageEngine, rig: HeroRig, at: ChestSpot, meta
   stage.plate.rest(heavy ? 0.3 : 0);
   stage.plate.flare(1.1 * k);
   // the Grand Chest's lid is drawn a frame or two after its cue (a state change away): its coins wait for it
-  if (heavy) { stage.at(34, () => chestSpill(stage, at, metal, k, true)); return; }
-  chestSpill(stage, at, metal, k, false);
+  if (heavy) { stage.at(34, () => chestSpill(stage, at, metal, k, true, accent)); return; }
+  chestSpill(stage, at, metal, k, false, accent);
 };
 
-/** What leaves the mouth as the lid goes. */
-const chestSpill = (stage: StageEngine, at: ChestSpot, metal: string, k: number, heavy: boolean): void => {
+/** What leaves the mouth as the lid goes; accent is the streak tier colour. */
+const chestSpill = (stage: StageEngine, at: ChestSpot, metal: string, k: number, heavy: boolean, accent: string): void => {
   const mouth = { x: at.x, y: at.mouth };
   // coins leave to both sides on low arcs (the amount lands above the mouth: nothing is thrown at it), and bounce
   for (const side of [-1, 1]) {
     stage.burst({ kind: 'coin', n: heavy ? 5 : 3, ...mouth, angle: -Math.PI / 2 + side * 0.72, spread: 0.6,
       speed: [460, 760 * k], size: [5, 7], colors: [GOLD, '#FFC933'], life: [0.8, 1.15], gravity: 2300, drag: 0.5, z: [0.62, 1.4], bounce: 0.46, scatter: 60 });
     stage.burst({ kind: 'shard', n: heavy ? 7 : 5, ...mouth, angle: -Math.PI / 2 + side * 0.9, spread: 0.9,
-      speed: [300, 640 * k], size: [4.5, 6.5], colors: [LIME, metal, WHITE], life: [1, 1.7], gravity: 820, drag: 2.3, z: [0.6, 1.4], bounce: 0.18, scatter: 70 });
+      speed: [300, 640 * k], size: [4.5, 6.5], colors: [accent, metal, WHITE], life: [1, 1.7], gravity: 820, drag: 2.3, z: [0.6, 1.4], bounce: 0.18, scatter: 70 });
   }
   // sparks: fast, short, stretched along their way
   stage.burst({ kind: 'spark', n: heavy ? 22 : 16, ...mouth, angle: -Math.PI / 2, spread: Math.PI * 1.25,
-    speed: [520, 1250 * k], size: [2, 3.2], colors: [WHITE, LIME, metal], life: [0.3, 0.55], gravity: 700, drag: 3, z: [0.6, 1.45], scatter: 50 });
+    speed: [520, 1250 * k], size: [2, 3.2], colors: [WHITE, accent, metal], life: [0.3, 0.55], gravity: 700, drag: 3, z: [0.6, 1.45], scatter: 50 });
 };
 
 /** Its idle life while the screen waits: a small hop that lands with weight. */

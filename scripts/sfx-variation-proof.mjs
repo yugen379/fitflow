@@ -22,6 +22,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
@@ -155,7 +156,7 @@ const INSTRUMENTS = () => {
 
 // ── node side ──
 const PORT = Number(process.env.PROOF_PORT) || 5334;
-const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxvariety-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-sfxvariety-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HTML), plugins: [plugin] });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}`;
 const launch = async () => {
@@ -166,6 +167,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const browser = await launch();
+await warmPage(browser, `${base}/sfxvar.html`);
 
 /** One full run of every measure, on the source as it is (or with `ctl` re-injected). */
 const run = async (ctl = null) => {

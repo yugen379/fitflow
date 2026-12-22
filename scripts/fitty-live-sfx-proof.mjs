@@ -8,7 +8,7 @@
 //     CONTROL: the old single table (FittyLive CUES at 1f02408, the same times for both versions) must miss
 //   3 the poke starts on the touch: a tap on him, awake or asleep, starts it 0 ms later
 //     CONTROL: the old lead (`woke ? 450 : 0` at 1f02408) must fail it
-//   4 the live-touch numbers: tap look capped (0.6 / 0.45), scroll glance up for a page scrolling down and down for up,
+//   4 the live-touch numbers: tap look capped (0.6 / 0.45), scrolls answered by hand only (ScrollSteps),
 //     doze 10 min / sleep 1 h / deep 1 day, every sleep depth droops DOWN
 //   5 the Fitty SFX switch: on with both switches on; off with ff_fitty_sfx=off; off with the app's all-sound switch off
 // Part B (headless Chrome, the real FittyLive, the real fitty_live.riv)
@@ -17,7 +17,8 @@
 //     CONTROL: the old FittyLive (served in its place; its idle doze shortened to 1.5 s) asleep: the poke starts late
 //   8 a reaction schedules its sound effects on the audio clock (sources started), none with ff_fitty_sfx=off, none
 //     with all sound off
-//   9 scrolling the page down: he glances up (lookY < -0.08), and is home again (|lookY| < 0.02) 1 s after it stops
+//   9 scrolling the page down: he looks down with it (0.2 < lookY <= 0.45), and is home again (|lookY| < 0.02) 1.8 s after it stops
+//     CONTROL: FittyLive at 0f1cafd (he glanced up) must fail
 //
 //   npx tsx scripts/fitty-live-sfx-proof.mjs
 
@@ -84,10 +85,26 @@ if (!oldLead) throw new Error('old poke lead not found');
 control('poke on the touch when asleep', !(Number(oldLead[1]) <= 100), `old lead asleep ${oldLead[1]} ms`);
 // 4
 const box = { left: 0, top: 300, width: 400, height: 400 };
-const corner = L.lookToward(-2000, -2000, box, L.LOOK_CAP_X, L.LOOK_CAP_Y);
-check('a tap in a far corner: the look is capped (|x| <= 0.6, |y| <= 0.45) and still points up-left', Math.abs(corner.x) <= 0.6 && Math.abs(corner.y) <= 0.45 && corner.x < 0 && corner.y < 0, JSON.stringify(corner));
-const down = L.scrollGlance(0.5), up = L.scrollGlance(-0.5);
-check('scroll: the page going down -> he glances up (lookY < 0), going up -> down (> 0), small', down.y < 0 && up.y > 0 && Math.abs(down.y) <= 0.4, `down-scroll ${down.y.toFixed(3)}, up-scroll ${up.y.toFixed(3)}`);
+const corner = L.lookAtFinger(-2000, -2000, box);
+const inCaps = (p) => Math.abs(p.x) <= 0.6 && Math.abs(p.y) <= 0.45 && p.x < 0 && p.y < 0;
+check('a tap in a far corner: the look is capped (|x| <= 0.6, |y| <= 0.45) and still points up-left', inCaps(corner), JSON.stringify(corner));
+control('look capped in a far corner', !inCaps(L.lookToward(-2000, -2000, box)), `uncapped ${JSON.stringify(L.lookToward(-2000, -2000, box))}`);
+// which scrolls he answers (ScrollSteps): by hand, in steps of 6 px or more, small ones adding up; never the page moving by itself
+const scrollRun = (S) => {
+  const s = new S();
+  const alone = s.step(300, 1000); s.touch(5000);
+  const jitter = [303, 300, 303].map((y, i) => s.step(y, 5010 + i * 16));
+  const slow = [306, 309].map((y, i) => s.step(y, 5080 + i * 16));
+  const fling = s.step(500, 5200), late = s.step(700, 9000), upward = (s.touch(9500), s.step(640, 9510));
+  return { ok: alone === null && jitter.every((d) => d === 0) && slow.some((d) => d >= 6) && fling > 0 && late === null && upward < 0, alone, jitter, slow, fling, late, upward };
+};
+const steps = scrollRun(L.ScrollSteps);
+check('scroll: he answers a scroll by hand in steps >= 6 px (small ones add up), its fling, both ways; not a jitter, not the page moving by itself', steps.ok, JSON.stringify(steps));
+{
+  class Raw { constructor() { this.y = 0; } touch() {} step(y) { const d = y - this.y; this.y = y; return d; } }
+  const raw = scrollRun(Raw);
+  control('which scrolls he answers', !raw.ok, `every scroll event answered: ${JSON.stringify(raw)}`);
+}
 const H = 3_600_000;
 check('away: 5 min none, 10 min doze, 1 h sleep, 1 day deep', L.awayDepth(5 * 60_000) === null && L.awayDepth(10 * 60_000) === 'doze' && L.awayDepth(H) === 'sleep' && L.awayDepth(24 * H) === 'deep');
 const droops = ['doze', 'sleep', 'deep'].flatMap((d) => [0, 800, 1600, 2400, 3200].map((t) => L.sleepLookY(d, t)));
@@ -118,12 +135,13 @@ check('the picker plays version 1, 2 or 3, one in three each', vs.join('|') === 
 const pickRe = /setNumber\('tier', tierRef\.current\)[\s\S]{0,200}fire\(trigger\)/;
 const live = readFileSync('src/components/fitty/FittyLive.tsx', 'utf8');
 const prev = execFileSync('git', ['show', '747ed54:src/components/fitty/FittyLive.tsx'], { encoding: 'utf8' });
-check('FittyLive sets the rig number `tier` before it fires a third version, and has `tier` in its numbers', pickRe.test(live) && /mood: 0, lookX: 0, lookY: 0, tier: tierN/.test(live));
+check('FittyLive sets the rig number `tier` before it fires a third version, and has `tier` in its numbers', pickRe.test(live) && /const numbers = useMemo\(\(\) => \(\{[^}]*\btier: tierN\b/.test(live));
 control('tier set before a third version', !pickRe.test(prev), 'FittyLive at 747ed54 (two versions only)');
 
 // ?????? Part B ??????
 console.log(`\n${C.b}B the real FittyLive in Chrome${C.x}`);
 const { createServer: createViteServer } = await import('vite');
+const { harnessDeps, warmPage } = await import('./vite-warm.mjs');
 const { chromium } = await import('playwright');
 const HARNESS = `
 import React, { useState } from 'react';
@@ -148,7 +166,10 @@ createRoot(document.getElementById('root')).render(h(App));
 `;
 const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><link rel="icon" href="data:," /></head>
 <body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:lsfx-harness"></script></body></html>`;
-let serveOld = false, noFallback = false;
+let serveOld = false, noFallback = false, serveGlance = false;
+/** The last FittyLive that glanced against the scroll. */
+const GLANCE_REF = '0f1cafd';
+const GLANCE = execFileSync('git', ['show', `${GLANCE_REF}:src/components/fitty/FittyLive.tsx`], { encoding: 'utf8' });
 const plugin = {
   name: 'livesfx-proof', enforce: 'pre',
   resolveId(s) { return s === 'virtual:lsfx-harness' ? '\0lsfx' : null; },
@@ -157,6 +178,7 @@ const plugin = {
     if (serveOld && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
       return OLD.replace('SLEEP_AFTER_MS = 45000', 'SLEEP_AFTER_MS = 1500').replace('}, 2000);\n    let hiddenAt', '}, 250);\n    let hiddenAt');
     }
+    if (serveGlance && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) return GLANCE;
     // the control: the third-version fallback taken out (a rig without react-<r>3 then plays nothing new)
     if (noFallback && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
       return readFileSync('src/components/fitty/FittyLive.tsx', 'utf8').replace('if (!rig.current.fire(trigger)) {', 'if (!rig.current.fire(trigger) && false) {');
@@ -172,7 +194,7 @@ const plugin = {
   },
 };
 const PORT = Number(process.env.PROOF_PORT || 5229);
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin],
   cacheDir: join(tmpdir(), `fitflow-livesfx-vite-${PORT}`) });
 await vite.listen();
 let browser;
@@ -181,6 +203,7 @@ for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true, args } : { headless: true, args }); break; } catch { /* next */ }
 }
 if (!browser) throw new Error('no browser');
+await warmPage(browser, `http://127.0.0.1:${PORT}/lsfx.html`);
 // the rig before the third versions (fitty_live.riv at b4b5093a, two versions only), for the fallback check: the live riv has react-<r>3 since 2026-12-18
 const NO_X3_RIG = execFileSync('git', ['cat-file', 'blob', 'b4b5093a0d02d2b9c92b75e862623c5db8191e89'], { maxBuffer: 1 << 26 });
 const open = async ({ old = false, init = {}, rand = null, nofb = false, noX3 = false } = {}) => {
@@ -263,21 +286,27 @@ const pickRun = async (nofb, noX3 = true) => {
   const live = await pickRun(false, false);
   check('on the live rig (it has react-badge3) the same pick plays the third version', String(live.v).startsWith('react-badge3@') && live.clip === 'badge', JSON.stringify(live));
 }
-// 9 scroll
-{
+// 9 scroll: he looks the way the page goes (owner's demo touch_demo, 2026-12-22; it was the other way before)
+const scrollLook = async (glance = false) => {
+  serveGlance = glance;
   const s = await open();
   await s.page.waitForTimeout(800);
+  const y = () => s.page.evaluate(() => Number((document.querySelector('[data-testid="fitty-live"]').dataset.look || '0,0').split(',')[1]));
   const trace = [];
-  for (let i = 0; i < 12; i += 1) {
-    await s.page.mouse.wheel(0, 60);
-    await s.page.waitForTimeout(30);
-    trace.push(await s.page.evaluate(() => Number((document.querySelector('[data-testid="fitty-live"]').dataset.look || '0,0').split(',')[1])));
-  }
-  await s.page.waitForTimeout(1200);
-  const end =await s.page.evaluate(() => Number((document.querySelector('[data-testid="fitty-live"]').dataset.look || '0,0').split(',')[1]));
-  const min = Math.min(...trace);
-  check('scrolling down: he glances up (lookY < -0.08), then home within 1.2 s of the stop', min < -0.08 && Math.abs(end) < 0.02, `min ${min.toFixed(3)}, 1.2 s after ${end.toFixed(3)}`);
+  for (let i = 0; i < 12; i += 1) { await s.page.mouse.wheel(0, 60); await s.page.waitForTimeout(30); trace.push(await y()); }
+  for (let i = 0; i < 6; i += 1) { await s.page.waitForTimeout(50); trace.push(await y()); }
+  await s.page.waitForTimeout(1500);
+  const end = await y();
   await s.close();
+  serveGlance = false;
+  const max = Math.max(...trace);
+  return { ok: max > 0.2 && max <= 0.4501 && Math.abs(end) < 0.02, detail: `max ${max.toFixed(3)}, min ${Math.min(...trace).toFixed(3)}, 1.8 s after ${end.toFixed(3)}` };
+};
+{
+  const r = await scrollLook();
+  check('scrolling down: he looks DOWN with the page (0.2 < lookY <= 0.45), then home within 1.8 s of the stop', r.ok, r.detail);
+  const old = await scrollLook(true);
+  control('scrolling down: he looks down', !old.ok, `FittyLive at ${GLANCE_REF}: ${old.detail}`);
 }
 
 await browser.close();

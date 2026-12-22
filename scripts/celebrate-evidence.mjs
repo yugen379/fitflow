@@ -44,6 +44,7 @@
 import { build, createServer as createViteServer, preview } from 'vite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -245,6 +246,7 @@ const vite = await createViteServer({
   root: ROOT,
   cacheDir: path.join(os.tmpdir(), 'ff-celebrate-vite'),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false },
+  optimizeDeps: { entries: ['zz-preview/qa/flow.html'] },
   logLevel: 'error',
   plugins: [plugin],
 });
@@ -278,6 +280,7 @@ const launch = async () => {
   throw new Error('no browser');
 };
 const { b: browser, channel } = await launch();
+await warmPage(browser, DEV_URL);
 
 /** A fixed busy loop and idle frames, under the throttle: a run on a machine that is busy elsewhere shows up here. */
 const CALIBRATE = () => new Promise((done) => {

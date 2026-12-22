@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
 import type { FittyTier } from './fittyTier';
+import { coverOpen, textFocused } from './fittyLook';
 
 // Live touches AROUND the video Fitty on Home (owner, 2026-12-17: "Video Fitty + live touches";
 // earlier: "motion or animation around him, not to him, around him, like some particles ... Don't
@@ -9,7 +10,7 @@ import type { FittyTier } from './fittyTier';
 // in the soft edge of his frame and just outside it.
 //  - tap: a ring and a soft glow open where the finger lands, about 0.6 s
 //  - back to him (scrolled back on screen, or the app back in front): a brief brighten
-//  - left alone 45 s, or back after more than 10 min away: the aura dims and his glow breathes slowly
+//  - left alone 28 s (when the live Fitty falls asleep), or back after more than 10 min away: the aura dims and his glow breathes slowly
 //    (sleepy); any touch, key, wheel or scroll wakes it with a small brighten
 //  - a log or a win: a small burst of sparks from behind him, about 0.9 s
 //  - Low Flow: dimmer and slower, never dead (CLAUDE.md s5)
@@ -17,8 +18,8 @@ import type { FittyTier } from './fittyTier';
 // Web Animations API on pooled spans, the sleepy state is a data attribute read by CSS.
 // Tier colours strictly from the four palettes (CLAUDE.md s5).
 
-/** On screen with nothing touched for this long: sleepy. */
-export const AWAY_AFTER_MS = 45_000;
+/** On screen with nothing touched for this long: sleepy (the live Fitty falls asleep then too: FittyLive reads this). */
+export const AWAY_AFTER_MS = 28_000;
 /** The app in the background for longer than this: he comes back sleepy. */
 export const LONG_HIDDEN_MS = 10 * 60_000;
 const RIPPLE_MS = 600;
@@ -91,8 +92,10 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
     away.current = on;
     root.current?.setAttribute('data-away', on ? '1' : '0');
   };
-  const flash = (peak: number, ms = BRIGHTEN_MS) => {
+  const flash = (full: number, ms = BRIGHTEN_MS) => {
     if (reduced) return;
+    // at hero size a full flash is a big haze behind him (CLAUDE.md s5: pure black): a third of it
+    const peak = tall ? full * 0.3 : full;
     flashEl.current?.animate(
       [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: peak, transform: 'scale(1.04)', offset: 0.3 }, { opacity: 0, transform: 'scale(1)' }],
       { duration: ms, easing: 'ease-out' },
@@ -131,6 +134,8 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
     let onScreen = true, out = false, hiddenAt = 0;
     const run = () => el.setAttribute('data-run', onScreen && document.visibilityState === 'visible' ? '1' : '0');
     const id = window.setInterval(() => {
+      // under a sheet or while typing nobody is ignoring him: his time alone starts after it
+      if (coverOpen() || textFocused()) lastTouch.current = Date.now();
       // Home stays mounted under the dock: only a Fitty you can see gets sleepy
       if (!away.current && onScreen && el.getClientRects().length > 0 && document.visibilityState === 'visible'
         && Date.now() - lastTouch.current >= AWAY_AFTER_MS) setAway(true);
@@ -142,6 +147,7 @@ export const FittyHomeTouches: React.FC<FittyHomeTouchesProps> = ({ tier, lowFlo
     const onVis = () => {
       run();
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      lastTouch.current = Date.now(); // the time away is not time alone
       if (!hiddenAt) return;
       const gone = Date.now() - hiddenAt;
       hiddenAt = 0;

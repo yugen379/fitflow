@@ -31,6 +31,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
@@ -73,6 +74,8 @@ window.__ready = true;
 `;
 const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head>
 <body style="margin:0"><div id="root"></div><script type="module" src="/@id/virtual:hero-harness"></script></body></html>`;
+/** The pull-back lines taken out (each must be there, or the control would run the good build). */
+const noPull = (code) => ['    pullBack(beats, REACT_MS);', "    pullBack('hype', FLEX_MS, FAST_CAMERA_IN_MS);"].reduce((c, l) => { if (!c.includes(l)) throw new Error(`nopull: not in FittyLive: ${l}`); return c.replace(l, ''); }, code);
 let mode = 'new';
 const norm = (id) => id.split('?')[0].replace(/\\/g, '/');
 const plugin = {
@@ -87,7 +90,7 @@ const plugin = {
   transform(code, id) {
     const p = norm(id);
     // no camera pull-back: the moves play at full size
-    if (mode === 'nopull') return p.endsWith('/components/fitty/FittyLive.tsx') ? code.replace('    pullBack(beats, REACT_MS);', '').replace("    pullBack('react-poke', POKE_MS);", '') : null;
+    if (mode === 'nopull') return p.endsWith('/components/fitty/FittyLive.tsx') ? noPull(code) : null;
     if (mode !== 'tappable') return null;
     if (p.endsWith('/components/fitty/FittyHomeTouches.tsx')) return code.replace("pointerEvents: hitTop ? 'none' : undefined", "pointerEvents: 'auto'");
     if (p.endsWith('/components/fitty/FittyLive.tsx')) return code.replace("pointerEvents: hitTop != null ? 'none' : undefined", "pointerEvents: 'auto'");
@@ -102,7 +105,7 @@ const plugin = {
   },
 };
 const PORT = Number(process.env.PROOF_PORT || 5231);
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin],
   cacheDir: join(tmpdir(), `fitflow-hero-vite-${PORT}`) });
 await vite.listen();
 let browser;
@@ -110,6 +113,7 @@ for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true } : { headless: true }); break; } catch { /* next */ }
 }
 if (!browser) throw new Error('no browser');
+await warmPage(browser, `http://127.0.0.1:${PORT}/hero.html`);
 console.log(`${C.b}proof:homehero${C.x} ${C.d}(411 x 903 @2.625)${C.x}`);
 const open = async (m = 'new', query = '', vp = { width: 411, height: 903, dpr: 2.625 }) => {
   mode = m;
@@ -349,6 +353,8 @@ for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {
 {
   const per = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: ['streak', 'evolve'], picks: [0.1], poke: false });
   control('every move stays inside his stage (no pull-back)', !inside(per), fmt(per));
+  const tap = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: [], picks: [] });
+  control('his answer to a tap stays inside his stage (no pull-back)', !inside(tap), fmt(tap));
 }
 
 await browser.close();

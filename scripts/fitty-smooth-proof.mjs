@@ -214,7 +214,7 @@ async function browserCheck() {
   const { createServer } = await import('vite');
   const { chromium } = await import('playwright');
   const port = Number(process.env.PROOF_PORT || 5487);
-  const server = await createServer({ configFile: join(ROOT, 'zz-preview/vite.qa.mjs'), cacheDir: join(ROOT, 'node_modules/.vite-fittysmooth'), server: { port, strictPort: true, host: '127.0.0.1', hmr: false }, logLevel: 'error' });
+  const server = await createServer({ configFile: join(ROOT, 'zz-preview/vite.qa.mjs'), cacheDir: join(ROOT, 'node_modules/.vite-fittysmooth'), server: { port, strictPort: true, host: '127.0.0.1', hmr: false }, optimizeDeps: { entries: ['zz-preview/fitty-home.html'] }, logLevel: 'error' });
   await server.listen();
   // Playwright's own Chromium may not decode H.264: fall back to the installed Edge / Chrome
   let browser = null, used = '';

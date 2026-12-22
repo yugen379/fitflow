@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const HARNESS = `
@@ -38,19 +39,23 @@ const plugin = {
   },
 };
 const PORT = Number(process.env.PROOF_PORT || 5233);
-const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin],
+const vite = await createViteServer({ server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin],
   cacheDir: join(tmpdir(), `fitflow-peak-vite-${PORT}`) });
 await vite.listen();
 let browser;
 for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true } : { headless: true }); break; } catch { /* next */ }
 }
+await warmPage(browser, `http://127.0.0.1:${PORT}/peak.html`);
 const ctx = await browser.newContext({ viewport: { width: 360, height: 574 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
 const page = await ctx.newPage();
 await page.goto(`http://127.0.0.1:${PORT}/peak.html`, { waitUntil: 'load', timeout: 120000 });
 await page.waitForSelector('[data-rive="playing"]', { timeout: 120000 });
 await page.waitForTimeout(1500);
 
+// Left alone he gets bored (15 s) and falls asleep (28 s), and asleep the rig's clock is held: from the fifth move on this script
+// read a sleeping Fitty (top ~0.348, rise ~0.00). His idle timers read Date.now, so it stands still here; the frames do not.
+if (!process.argv.includes('--nap')) await page.evaluate(() => { const n = Date.now(); Date.now = () => n; }); // --nap: the control
 const sampler = async (trigger, tier, ms) => page.evaluate(async ({ trigger, tier, ms }) => {
   const el = document.querySelector('[data-testid="fitty-live"]');
   const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$')); let f = el[k], h = null;

@@ -6,10 +6,10 @@ import { motion } from 'motion/react';
 import { haptic } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
 import { t } from '../../i18n/i18n';
-import { tierForStreak, tierSuitFilter } from './fittyTier';
+import { TIER_ACCENT, tierForStreak, tierSuitFilter } from './fittyTier';
 import restSrc from '../../assets/fitty/video/fitty-rest.mp4';
 import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
-import { TIER_INK, TIER_SPARK } from './tierArt';
+import { TIER_LABEL, TIER_SPARK } from './tierArt';
 import { Embers } from './TierFx';
 import { sfx, soundWanted } from './winSfx';
 import { playVoice } from './voiceChannel';
@@ -18,7 +18,6 @@ import { VOICE_AFTER_HIT_MS } from './voice/voiceCues';
 import beforeSound from '../../assets/fitty/voice/reentry-before.m4a';
 import chargeSound from '../../assets/fitty/voice/reentry-charge.m4a';
 
-const LIME = '#CCFF00';
 // the footage's own black melts into the screen's
 const EDGES = 'linear-gradient(transparent, #000 7%, #000 90%, transparent)';
 const SIDES = 'linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent)';
@@ -38,6 +37,7 @@ export interface ReentryProps {
 
 export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWorkout, onMeal, onClose }) => {
   const tier = tierForStreak(streak);
+  const { accent, edge, ink } = TIER_ACCENT[tier];
   const power = useRef<HTMLVideoElement | null>(null);
   const look = tierSuitFilter(tier, 'full', 'dark');
   const footage: React.CSSProperties = { filter: look, objectFit: 'contain' };
@@ -121,7 +121,7 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }}
-      className="fixed inset-0 z-[115] flex flex-col overflow-hidden" style={{ background: '#000' }}
+      className="fixed inset-0 z-[115] flex flex-col overflow-hidden" style={{ background: '#000', '--slab': accent, '--slab-edge': edge, '--slab-ink': ink } as React.CSSProperties}
       role="dialog" aria-modal="true" aria-label={t('Easy re-entry')} data-testid="streak-reentry" data-tier={tier}
     >
       {/* shards stay up with Fitty, never across the words */}
@@ -158,11 +158,11 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
       >
         <p className="text-xl font-bold text-balance" style={{ color: '#fff' }}>{t('Busy couple of days? No stress.')}</p>
         <p className="mt-2 text-sm" style={{ color: 'rgba(255,255,255,0.65)' }}>
-          {t('Your streak is paused at')} <strong style={{ color: TIER_INK[tier] }}>{streak}</strong>.{' '}
+          {t('Your streak is paused at')} <strong style={{ color: TIER_LABEL[tier] }}>{streak}</strong>.{' '}
           {daysLeft <= 1 ? t('Today is the last day to bring it back.') : t('Do one thing in the next {n} days to bring it back.', { n: daysLeft })}
         </p>
         <button ref={first} type="button" onClick={() => wake(onWorkout)} className="btn-slab mt-6 h-[52px] w-full">{t('15-minute express workout')}</button>
-        <button type="button" onClick={() => wake(onMeal)} className="mt-4 h-12 w-full rounded-[10px] text-sm font-bold" style={{ color: LIME, border: `1.5px solid ${LIME}` }}>
+        <button type="button" onClick={() => wake(onMeal)} className="mt-4 h-12 w-full rounded-[10px] text-sm font-bold" style={{ color: tier === 'blaze' ? '#FFFFFF' : accent, border: `1.5px solid ${accent}` }}>
           {t('Log a meal')}
         </button>
         <button type="button" onClick={onClose} className="mt-2 h-11 w-full text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>

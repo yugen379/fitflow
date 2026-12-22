@@ -13,6 +13,7 @@
 
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 
@@ -159,10 +160,11 @@ const isCardPng = (buf) => { const s = pngSize(buf); return !!s && s.w === 1080 
 const sharedACard = (call) => !!call && Array.isArray(call.files) && call.files.length === 1 && call.files[0].type === 'image/png'
   && /\.png$/.test(call.files[0].name) && isCardPng(Buffer.from(call.files[0].b64 ?? '', 'base64'));
 
-const vite = await createViteServer({ cacheDir: `node_modules/.vite-sharecard-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ cacheDir: `node_modules/.vite-sharecard-${PORT}`, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
 await vite.listen();
 const base = `http://127.0.0.1:${PORT}/sc-harness.html`;
 const browser = await chromium.launch({ headless: !process.env.SC_HEADED });
+await warmPage(browser, base);
 const consoleErrors = [];
 const open = async (opts = {}) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, acceptDownloads: true, ...opts });

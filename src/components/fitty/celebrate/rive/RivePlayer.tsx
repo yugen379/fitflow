@@ -119,6 +119,9 @@ export const warmGpu = async (buffer: ArrayBuffer, stateMachine: string, width: 
   });
 };
 
+/** The soles in a bottom-aligned Fitty box (FittyLive CAMERA_ANCHOR): the point squash and stretch keep in place. */
+const SOLES_AT = 1 - 0.037;
+
 // The canvas backing store follows its CSS box at the screen's pixel ratio, capped at 2:
 // a 3x phone would paint 2.25x the pixels for no visible gain.
 const dpr = (): number => Math.min(2, window.devicePixelRatio || 1);
@@ -142,6 +145,17 @@ const PLAYING_TIMEOUT_MS = 5000;
 // wasm), give up and let RiveAsset show the fallback instead of a blank box.
 const LOAD_TIMEOUT_MS = 8000;
 
+/** The rig's big moves push the camera in on him. The room that needs on Rive's hidden canvas is taken at the first frame, where nothing
+ *  moves yet, and given back once the move is over (vite.config.ts, riveRoom). In blocks of 256 px, 2048 px at most. */
+const MOVE_MS = 4100;
+let roomTimer = 0;
+const roomFor = (canvas: HTMLCanvasElement) => {
+  const g = globalThis as { __ffRoom?: number };
+  g.__ffRoom = Math.max(g.__ffRoom ?? 0, Math.min(8, Math.ceil((canvas.height * 1.75) / 256)));
+  window.clearTimeout(roomTimer);
+  roomTimer = window.setTimeout(() => { g.__ffRoom = 0; }, MOVE_MS);
+};
+
 const RivePlayerImpl = (
   { buffer, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, splash = true, onReady, onPlaying, onFail }: RivePlayerProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
@@ -158,7 +172,7 @@ const RivePlayerImpl = (
   failRef.current = onFail;
 
   const [ratio] = useState(dpr);
-  const riveRef = useRef<{ pause: () => void } | null>(null);
+  const riveRef = useRef<Rive | null>(null);
   // the file parsed at warm time, if it is in (no parse and no image decode on this mount); else the bytes
   const [shared] = useState(() => parsed.get(buffer) ?? null);
   // The instance is made (and its first frame drawn, ~35 ms on the OPPO) in a task of its own, just after
@@ -201,13 +215,55 @@ const RivePlayerImpl = (
   // The camera pull-back (handle.zoom): the artboard laid out in smaller bounds of the same drawing surface.
   const zoomRef = useRef({ scale: 1, anchor: 1 });
   const applyZoom = useRef<() => void>(() => {});
+  // Squash and stretch (handle.pose: sx, sy about the soles) and the rig's own clock (handle.play: a rate, and where to stop).
+  const poseRef = useRef({ sx: 1, sy: 1 });
+  const clock = useRef({ rate: 1, left: Infinity, resumed: false });
+  // The clock is put in on the first play() only: every other rig runs the runtime untouched. It needs one method the runtime does
+  // not document; without it (a later version) play() says false and nothing changes.
+  const clocked = useRef<Rive | null>(null);
+  const takeClock = (r: Rive): boolean => {
+    if (clocked.current === r) return true;
+    type Inner = { advanceAndReportChanges?: (dt: number, frameTime?: number | null) => boolean; _needsRedraw?: boolean };
+    const inner = r as unknown as Inner;
+    const real = inner.advanceAndReportChanges;
+    if (typeof real !== 'function' || typeof r.stopRendering !== 'function' || typeof r.drawFrame !== 'function') return false;
+    inner.advanceAndReportChanges = (dt, frameTime) => {
+      const c = clock.current;
+      // the first timed frame after a hold carries the whole hold in its dt
+      if (c.resumed && dt > 0) { c.resumed = false; dt = Math.min(dt, 1 / 60); }
+      if (c.rate === 1 && c.left === Infinity) return real.call(r, dt, frameTime);
+      const step = Math.min(c.left, dt * c.rate);
+      if (c.left !== Infinity) c.left -= step;
+      const more = real.call(r, step, frameTime);
+      inner._needsRedraw = true; // a stopped clock reports no change, but the look and the pose may have moved
+      // held: this frame is drawn, then the loop stops; pose() draws the next one
+      if (c.left <= 0) queueMicrotask(() => { if (clock.current.left <= 0 && riveRef.current === r) r.stopRendering(); });
+      return more || c.left > 0;
+    };
+    clocked.current = r;
+    return true;
+  };
   applyZoom.current = () => {
     const base = alignBottom ? LAYOUT_BOTTOM : LAYOUT;
     if (!rive || !canvas || !canvas.width || !canvas.height) return;
     const { scale, anchor } = zoomRef.current;
+    const { sx, sy } = poseRef.current;
+    // pulled back, the canvas ends a little under his soles: a close-up's own fade, and what it draws under that fade, would lie
+    // over the row below him (Home: the streak number)
+    const cut = scale < 0.999 && anchor < 1 ? `inset(0 0 ${((1 - anchor) * 70).toFixed(2)}% 0)` : '';
+    if (canvas.style.clipPath !== cut) canvas.style.clipPath = cut;
+    if (sx !== 1 || sy !== 1) {
+      // Fill over the box the artboard really takes up in the normal layout. The canvas is taller than the artboard (780 to 720): filling
+      // the canvas itself drew him 8% too tall for as long as a squash lasted, and all the time he slept (review, 2026-12-23)
+      const cw = canvas.width, ch = canvas.height, b = rive.bounds, floor = anchor * ch;
+      const aw = b ? b.maxX - b.minX : cw, ah = b ? b.maxY - b.minY : ch, fitTo = Math.min(cw / aw, ch / ah);
+      const w = aw * fitTo * scale * sx, h0 = ah * fitTo, top = alignBottom ? ch - h0 : (ch - h0) / 2, k = scale * sy;
+      rive.layout = new Layout({ fit: Fit.Fill, alignment: Alignment.Center, minX: (cw - w) / 2, maxX: (cw + w) / 2, minY: floor - (floor - top) * k, maxY: floor + (top + h0 - floor) * k });
+      return;
+    }
     if (scale >= 0.999) {
       // bounds left at 0: the runtime sizes them to the canvas again
-      if (rive.layout.maxX !== canvas.width || rive.layout.minX !== 0 || rive.layout.maxY !== canvas.height) rive.layout = base;
+      if (rive.layout.fit !== base.fit || rive.layout.maxX !== canvas.width || rive.layout.minX !== 0 || rive.layout.maxY !== canvas.height) rive.layout = base;
       return;
     }
     const W = canvas.width, H = canvas.height;
@@ -226,6 +282,8 @@ const RivePlayerImpl = (
     }
     vmRef.current = vm;
     readyRef.current();
+    // this instance is going (a dock tab hidden): a call before the next one plays has to wait in the queue, not reach the dead one
+    return () => { vmRef.current = null; };
   }, [rive, stateMachine]);
 
   // Watch for the first artwork frame, then flush the queued calls and report playing.
@@ -285,8 +343,13 @@ const RivePlayerImpl = (
       else raf = window.requestAnimationFrame(look);
     };
     raf = window.requestAnimationFrame(look);
-    return () => window.cancelAnimationFrame(raf);
+    return () => { window.cancelAnimationFrame(raf); playing.current = false; };
   }, [rive, canvas, splash]);
+
+  const canvasNow = useRef(canvas);
+  canvasNow.current = canvas;
+  const takeClockRef = useRef(takeClock);
+  takeClockRef.current = takeClock;
 
   /** Declarative values: as soon as the file is loaded, so the first artwork frame is already right. */
   const apply = (op: Op) => {
@@ -305,6 +368,7 @@ const RivePlayerImpl = (
         const vm = vmRef.current;
         if (vm && !vm.trigger(trigger)) return false;
         run((v) => {
+          if (/^react-(?!poke)/.test(trigger) && canvasNow.current) roomFor(canvasNow.current);
           v.trigger(trigger)?.trigger();
           // dev only: the frame the trigger really reached the file, for the sound-sync proof
           traceImpact('rive-fire', stateMachine, trigger);
@@ -327,6 +391,23 @@ const RivePlayerImpl = (
       zoom(scale, anchor) {
         zoomRef.current = { scale, anchor };
         applyZoom.current();
+      },
+      pose(sx, sy) {
+        const p = poseRef.current, held = clock.current.left <= 0;
+        if (!held && p.sx === sx && p.sy === sy) return;
+        poseRef.current = { sx, sy };
+        // about his soles, also before the first pull-back
+        if (zoomRef.current.anchor === 1) zoomRef.current = { ...zoomRef.current, anchor: SOLES_AT };
+        applyZoom.current();
+        if (held) riveRef.current?.drawFrame();
+      },
+      play(rate, stopAfter = Infinity) {
+        const r = riveRef.current;
+        if (!r || !takeClockRef.current(r)) return false;
+        const held = clock.current.left <= 0;
+        clock.current = { rate, left: stopAfter, resumed: held || clock.current.resumed };
+        if (held) r.startRendering();
+        return true;
       },
       setBool(path, value) {
         const vm = vmRef.current;

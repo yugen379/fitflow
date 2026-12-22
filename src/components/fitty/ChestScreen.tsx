@@ -5,7 +5,7 @@ import { buzz, haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
 import { sfx, THUMP_LEAD_MS } from './winSfx';
 import { ChestArt } from './ChestArt';
-import { tierForStreak, tierSuitFilter } from './fittyTier';
+import { TIER_ACCENT, tierForStreak, tierSuitFilter } from './fittyTier';
 import { ChestTwinkles, XP_FLIGHTS, XpFountain } from './ChestFx';
 import { EnergyIcon, EnergyOrb } from './EnergyOrb';
 import { XP_ANCHOR } from './xpAnchor';
@@ -19,7 +19,6 @@ import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './cel
 // avoid-ai-design-ignore: M1 M4 (the spring bounce and staggered entrances are the
 // owner's brief: Duolingo-grade reward motion)
 
-const LIME = '#CCFF00';
 const WHITE = '#FFFFFF';
 const POP = SPRING;
 const SLAM = { type: 'spring', stiffness: 700, damping: 22, mass: 0.7 } as const;
@@ -42,8 +41,8 @@ const INK = ['#C9D1DD', '#5CF2C0'];
 /** A quest chest's name in its own metal. */
 const METAL = { bronze: '#CD7F32', silver: '#C9D1DD', gold: '#FFB800', grand: '#FFB800' } as const;
 const QUEST_WASH: Record<ChestTier, string> = { bronze: 'rgba(205,127,50,0.20)', silver: 'rgba(201,209,221,0.18)', gold: 'rgba(255,184,0,0.20)', grand: 'rgba(255,215,0,0.22)' };
-/** The combo stamp: x5 in the app lime, x10 in chest gold. */
-const STAMP: Record<Combo, string> = { 1: LIME, 5: LIME, 10: '#FFB800' };
+/** The x10 combo stamp is chest gold; x5 wears the streak tier's accent. */
+const STAMP_X10 = '#FFB800';
 
 // ── Chest ──────────────────────────────────────────────────────────────────
 /** Taps it takes to open: the first powers it up, the second bursts it. */
@@ -131,7 +130,15 @@ const ChestScreenImpl: React.FC<{
   const REWARD_AT = quest ? QUEST_REWARD_MS : REWARD_MS;
   const AMOUNT_AT = quest ? QUEST_AMOUNT_MS : AMOUNT_MS;
   // The burst and the energy orb wear the streak tier colour, like Fitty.
-  const tierLook = tierSuitFilter(tierForStreak(streak), 'full', 'dark');
+  const streakTier = tierForStreak(streak);
+  const tierLook = tierSuitFilter(streakTier, 'full', 'dark');
+  // So do the amount, the meter, the x5 stamp and the rings (owner, 2026-12-22: the colours match the day).
+  const { accent, ink: onAccent } = TIER_ACCENT[streakTier];
+  // ruby is 3.47:1 on black: large text only, small text stays white
+  const smallInk = streakTier === 'blaze' ? WHITE : accent;
+  // the opening's timers are set once: read here, a day that turns while it plays gives the new colour
+  const accentNow = useRef(accent);
+  accentNow.current = accent;
   // Live: a tap-to-skip settles this screen in place (it is not remounted, so the Rive chest keeps playing).
   const still = useCalmNow();
   // The quest chest's "+N" has counted and been held (COUNT_HOLD_MS): only then do its balls fly. The stage's
@@ -293,12 +300,12 @@ const ChestScreenImpl: React.FC<{
     const at = (ms: number, f: () => void) => stageFx.at(ms, f);
     const ids = [
       // impact: the lid goes, the camera lets go of its push-in and shakes, the coins leave
-      at(LID_MS, () => { setPopped(true); const s = spot(); stageFx.particles.ground = s.ground; chestBurst(stageFx, rig, s, metal); }),
+      at(LID_MS, () => { setPopped(true); const s = spot(); stageFx.particles.ground = s.ground; chestBurst(stageFx, rig, s, metal, false, accentNow.current); }),
       // follow-through: the chest steps back and down as the Energy comes out of it; the light settles low
       at(REWARD_AT, () => {
         setReward(true);
         const w = box.current?.clientWidth ?? 320; const h = box.current?.clientHeight ?? 370;
-        stageFx.burst({ kind: 'spark', n: 10, x: w / 2, y: h * 0.66, angle: -Math.PI / 2, spread: Math.PI * 1.5, speed: [260, 620], size: [2, 3], colors: [LIME, metal, WHITE], life: [0.3, 0.5], gravity: 500, drag: 3.2, z: [0.7, 1.4], scatter: 24 });
+        stageFx.burst({ kind: 'spark', n: 10, x: w / 2, y: h * 0.66, angle: -Math.PI / 2, spread: Math.PI * 1.5, speed: [260, 620], size: [2, 3], colors: [accentNow.current, metal, WHITE], life: [0.3, 0.5], gravity: 500, drag: 3.2, z: [0.7, 1.4], scatter: 24 });
         // the success tap is felt on the frame the Energy bursts out (it was on a timer 80 ms before it; proof:sfxsync)
         void haptic('success');
       }),
@@ -386,12 +393,12 @@ const ChestScreenImpl: React.FC<{
         <div ref={counter} {...XP_ANCHOR} className="pointer-events-none fixed flex h-11 items-center"
           style={{ right: 68, top: 'max(0.75rem, env(safe-area-inset-top))', zIndex: 10 }}>
           {/* each ball that lands bumps the icon only: the total rolls up in place, so it reads while it counts (Codex r8) */}
-          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: LIME }}>
+          <p className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums" style={{ color: accent }}>
             <motion.span key={arrived} className="inline-flex" initial={still || !arrived ? false : { scale: 1.3 }} animate={{ scale: 1 }} transition={POP}>
               <EnergyIcon size={20} />
             </motion.span>
             <span className="flex items-center gap-1.5">
-              <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} total="meter" /> <span className="text-sm font-semibold">{t('Energy')}</span>
+              <Odometer value={staticScene ? total : shown} from={before} pop={false} calm={still} total="meter" /> <span className="text-sm font-semibold" style={{ color: smallInk }}>{t('Energy')}</span>
             </span>
           </p>
         </div>
@@ -466,7 +473,7 @@ const ChestScreenImpl: React.FC<{
               </motion.div>
             </Hero>
           )}
-          {!open && !still && <ChestTwinkles level={level} />}
+          {!open && !still && <ChestTwinkles level={level} color={accent} />}
           {/* the open chest the energy bursts out of (the daily chest's own art); its mouth sits on `floor` */}
           {reward && !staticScene && !riveOn && (
             <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">
@@ -476,7 +483,7 @@ const ChestScreenImpl: React.FC<{
           {/* the Energy's birth: one ring from the chest mouth, once (its sparks are the stage's) */}
           {reward && !still && (
             <div className="pointer-events-none absolute left-1/2 top-[66%] h-0 w-0" aria-hidden="true">
-              <motion.span className="absolute block rounded-full" style={{ left: -40, top: -40, width: 80, height: 80, border: `3px solid ${LIME}` }}
+              <motion.span className="absolute block rounded-full" style={{ left: -40, top: -40, width: 80, height: 80, border: `3px solid ${accent}` }}
                 initial={{ scale: 0.3, opacity: 0.9 }} animate={{ scale: 3.2, opacity: 0 }} transition={{ duration: 0.55, ease: physOut }} />
             </div>
           )}
@@ -494,9 +501,9 @@ const ChestScreenImpl: React.FC<{
               {amount && (
                 <motion.p initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }}
                   transition={still ? { duration: 0 } : SPRING}
-                  className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP[10] : LIME }}>
+                  className="font-display text-5xl font-bold leading-none tabular-nums" style={{ color: stamp === 10 ? STAMP_X10 : accent }}>
                   {/* settled, it only gleams (a light through its own glyphs, every other cycle): the number itself never moves */}
-                  <Gleam on={idle} color={stamp === 10 ? STAMP[10] : LIME} phase={IDLE_PHASE_S} every={GLEAM_EVERY_S}>
+                  <Gleam on={idle} color={stamp === 10 ? STAMP_X10 : accent} phase={IDLE_PHASE_S} every={GLEAM_EVERY_S}>
                     <Odometer value={label} prefix="+" from={paid !== undefined ? 0 : base} calm={still} total="chest:amount" onDone={quest ? onAmountDone : undefined} />
                   </Gleam>
                 </motion.p>
@@ -508,7 +515,7 @@ const ChestScreenImpl: React.FC<{
                   initial={still ? false : { scale: 3.2, opacity: 0, rotate: -14, y: -40 }}
                   animate={{ scale: 1, opacity: 1, rotate: -6, y: 0 }} transition={SLAM}>
                   <span className="rounded-[10px] px-3 py-1 font-display text-3xl font-extrabold leading-none tabular-nums"
-                    style={{ background: STAMP[stamp], color: '#000' }}>
+                    style={{ background: stamp === 10 ? STAMP_X10 : accent, color: stamp === 10 ? '#000' : onAccent }}>
                     ×{stamp}
                   </span>
                   <span className="font-display text-sm font-bold uppercase tracking-wide" style={{ color: WHITE }}>
@@ -519,7 +526,7 @@ const ChestScreenImpl: React.FC<{
               {/* a ring snaps out of the stamp as it lands */}
               {stamp > 1 && !still && (
                 <motion.span key={`ring${stamp}`} aria-hidden="true" className="pointer-events-none absolute block rounded-full"
-                  style={{ top: 70, width: 60, height: 60, border: `5px solid ${STAMP[stamp]}` }}
+                  style={{ top: 70, width: 60, height: 60, border: `5px solid ${stamp === 10 ? STAMP_X10 : accent}` }}
                   initial={{ scale: 0.4, opacity: 1 }} animate={{ scale: 5, opacity: 0 }} transition={{ duration: 0.5, ease: physOut }} />
               )}
             </div>
@@ -583,7 +590,7 @@ const ChestScreenImpl: React.FC<{
               background: 'radial-gradient(circle, #FFFFFF 0%, rgba(255,250,225,0.96) 34%, rgba(255,240,190,0.4) 52%, transparent 70%)' }} />
         </motion.div>
       ))}
-      {reward && !staticScene && <XpFountain floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} pulse={idle} clear={clearOf} />}
+      {reward && !staticScene && <XpFountain color={accent} floor={floor} counter={counter} onArrive={onArrive} hold={hold} gap={quest ? QUEST_BALL_GAP_S : undefined} pulse={idle} clear={clearOf} />}
     </div>
   );
 };

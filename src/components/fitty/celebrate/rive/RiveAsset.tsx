@@ -94,6 +94,11 @@ export interface RiveAssetHandle {
    * keeps its size and gets no CSS transform. Optional (the drawn art has no camera).
    */
   zoom?(scale: number, anchor: number): void;
+  /** Squash and stretch about his soles: width x sx, height x sy (layout bounds only, like zoom). */
+  pose?(sx: number, sy: number): void;
+  /** The rig's own clock. `rate` 1 = real time; with `stopAfter` (rig seconds from now) it stops there and holds that pose, drawn again
+   *  only on the next pose(), until the next play(). False: this runtime cannot (nothing changed). */
+  play?(rate: number, stopAfter?: number): boolean;
 }
 
 export interface RiveAssetProps {

@@ -75,3 +75,98 @@ export const sleepAura = (d: AwayDepth): number => (d === 'doze' ? 0.75 : d === 
  */
 export const WAKE_HOP_MS = 420;
 export const pokeLeadMs = (onFitty: boolean, waking: boolean): number => (onFitty || !waking ? 0 : WAKE_HOP_MS);
+
+// ── Tap, scroll, left alone, welcome back (demo touch_demo, 2026-12-22) ──
+
+/** His head's centre, as a share of his box's height from its top (Home's hero box has headroom over him). */
+export const HEAD_AT = 0.45;
+/** Every look while he is awake stays inside LOOK_CAP_X / LOOK_CAP_Y; asleep his head may hang this low (the old deep sleep: 0.82). */
+export const NAP_CAP_Y = 0.82;
+/** A finger: twice the old gain, so a tap beside him already turns him as far as the cap lets him. */
+const FINGER_GAIN = 2;
+export const lookAtFinger = (clientX: number, clientY: number, b: LookBox): { x: number; y: number } => {
+  // lookToward measures from 30% down the box; his head is at HEAD_AT
+  const p = lookToward(clientX, clientY, { left: b.left, top: b.top + b.height * (HEAD_AT - 0.3), width: b.width, height: b.height });
+  return { x: clamp(p.x * FINGER_GAIN, LOOK_CAP_X), y: clamp(p.y * FINGER_GAIN, LOOK_CAP_Y) };
+};
+
+/** Left alone on screen this long he gets bored: half lids, he looks about. (He falls asleep after FittyHomeTouches AWAY_AFTER_MS.) */
+export const BORED_MS = 15_000;
+/** react-foryou, 60 fps: his hands meet at his waist by f23 and stay there to f39, then open to you from f46 to f58. Asleep = its clock
+ *  slowed to FOLD_RATE and stopped at FOLD_AT_S. */
+export const FOLD_AT_S = 33 / 60, FOLD_RATE = 0.45;
+/** Asleep and settled he is drawn about 12 times a second: this wait, then the next frame. */
+export const NAP_TICK_MS = 66;
+/** The wake: the held move runs on at WAKE_RATE, hands open to you, home by WAKE_MS (111 frames). Its hit is his highest point (398-417 ms, measured). */
+export const WAKE_RATE = 1.15, WAKE_MS = 1850, WAKE_HIT_MS = 400;
+/** The tap's answer: rig `hype`, 60 frames, both arms up, two hops. */
+export const FLEX_MS = 1050;
+/** The tap and the wake: his arms or his head are up this fast, so the camera must be out this fast too. */
+export const FAST_CAMERA_IN_MS = 60;
+/** Scrolled back to him he throws his arms up at most this often; sooner he only bounces. */
+export const GREET_AGAIN_MS = 15_000;
+/** After a scroll stops he keeps looking that way this long, then looks home. */
+export const SCROLL_HOLD_MS = 420;
+
+/** A spring for his height (1 = his own; shorter is wider). */
+export class Squash {
+  y = 1;
+  v = 0;
+  /** Push him down (v < 0) or up. */
+  hit(v: number): void { this.v += v; }
+  /** One step toward `to`; false once he has settled there (then exactly there, at rest). */
+  step(dtMs: number, to: number): boolean {
+    let left = Math.min(120, dtMs) / 1000;
+    while (left > 0) {
+      const h = Math.min(left, 0.008);
+      this.v += (-260 * (this.y - to) - 15 * this.v) * h;
+      this.y += this.v * h;
+      left -= h;
+    }
+    this.y = Math.max(0.86, Math.min(1.05, this.y));
+    if (Math.abs(this.y - to) > 0.0006 || Math.abs(this.v) > 0.004) return true;
+    this.y = to; this.v = 0;
+    return false;
+  }
+  get x(): number { return 1 + (1 - this.y) * 0.6; }
+}
+
+/** Which scrolls he answers: only ones a person makes (a finger, a wheel or a key moments ago, and the fling after it), in steps of
+ *  at least SCROLL_STEP_PX. Small steps add up, so a slow drag still counts; a page that moves by itself never does. */
+export const SCROLL_STEP_PX = 6;
+const SCROLL_TOUCH_MS = 1200, SCROLL_RIDE_MS = 150;
+export class ScrollSteps {
+  private from = 0;
+  private touchedAt = -Infinity;
+  private lastAt = -Infinity;
+  /** The page is here now, and nothing is under way (Home shown again). */
+  reset(y: number): void { this.from = y; this.lastAt = -Infinity; }
+  touch(now: number): void { this.touchedAt = now; }
+  /** null: not a person's scroll. 0: theirs, but too small yet. Otherwise px since the last answered step (down > 0). */
+  step(y: number, now: number): number | null {
+    if (now - this.touchedAt > SCROLL_TOUCH_MS && now - this.lastAt > SCROLL_RIDE_MS) { this.from = y; return null; }
+    this.lastAt = now;
+    const d = y - this.from;
+    if (Math.abs(d) < SCROLL_STEP_PX) return 0;
+    this.from = y;
+    return d;
+  }
+}
+
+/** A text field has the focus (the same test as StickerHost). */
+export const textFocused = (): boolean => {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return true;
+  return el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range', 'file', 'submit'].includes((el as HTMLInputElement).type);
+};
+let coverAt = -Infinity;
+let cover = false;
+/** A sheet, dialog or full-screen celebration covers the page (the same test as StickerHost; hidden dock tabs have no boxes, so they
+ *  do not count). Looked up at most every 200 ms. */
+export const coverOpen = (now = performance.now()): boolean => {
+  if (now - coverAt < 200) return cover;
+  coverAt = now;
+  cover = Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"], .fixed.inset-0:not(.pointer-events-none)')).some((el) => el.getClientRects().length > 0);
+  return cover;
+};

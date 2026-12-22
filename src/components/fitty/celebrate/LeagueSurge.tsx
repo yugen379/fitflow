@@ -26,12 +26,12 @@ import { safeUnsubscribe } from '../../../lib/firestore';
 import { PROMOTE_COUNT, leagueWeekKey, rankRows, type LeagueRow } from '../../../lib/leagueUtils';
 import { watchLeagueGroup, watchLeagueStatus } from '../../../services/leagueService';
 import { sfx } from '../winSfx';
+import { TIER_ACCENT, tierForStreak } from '../fittyTier';
 import { EnergyIcon } from '../EnergyOrb';
 import { Gleam, IDLE_CYCLE_S, IDLE_PHASE_S } from './IdleFx';
 
 // avoid-ai-design-ignore: M1 M4 (the lifted, climbing row is the owner's brief)
 
-const LIME = '#CCFF00';
 const WHITE = '#FFFFFF';
 const DIM = 'rgba(255,255,255,0.6)';
 const HAIR = 'rgba(255,255,255,0.08)';
@@ -116,7 +116,10 @@ export const useLeagueBoard = (uid: string, off = false): LeagueBoard => {
 };
 
 /** gain = chest + bonus, both as the server paid them (claimTrifecta). `board`: the table the finale has been watching (without it the screen watches its own). */
-export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; bonus?: number; still: boolean; onLanded?: () => void; board?: LeagueBoard }> = ({ uid, gain, chest = 0, bonus = 0, still, onLanded, board }) => {
+export const LeagueSurge: React.FC<{ uid: string; streak: number; gain: number; chest?: number; bonus?: number; still: boolean; onLanded?: () => void; board?: LeagueBoard }> = ({ uid, streak, gain, chest = 0, bonus = 0, still, onLanded, board }) => {
+  const { accent } = TIER_ACCENT[tierForStreak(streak)];
+  // ruby is 3.47:1 on black: large text and shapes only, small text stays white
+  const smallInk = tierForStreak(streak) === 'blaze' ? WHITE : accent;
   const own = useLeagueBoard(uid, !!board);
   const { groupId, rows, base } = board ?? own;
   // the Trifecta's Energy has been counted by the league: up by at least what was paid since the first read
@@ -205,8 +208,8 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
       <motion.p initial={still ? false : { opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
         className="text-[13px] font-bold uppercase tracking-[0.14em]" style={{ color: DIM }}>{t('Weekly League')}</motion.p>
       <motion.h2 initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(STAGGER)}
-        className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: LIME }}>
-        <Gleam on={idle} color={LIME} phase={IDLE_PHASE_S}>
+        className="mt-1 font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: accent }}>
+        <Gleam on={idle} color={accent} phase={IDLE_PHASE_S}>
           {still ? t('+{n} Energy', { n: gain }) : <><Odometer value={gain} prefix="+" delay={GAIN_AT / 1000} duration={LEAGUE_COUNT_MS} pop={false} total="league:gain" /> {t('Energy')}</>}
         </Gleam>
       </motion.h2>
@@ -241,27 +244,27 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                   {/* the lift's drop shadow: a fixed shadow faded in and out (opacity only, never an animated box-shadow) */}
                   {r.me && !still && (
                     <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[8px]"
-                      style={{ boxShadow: '0 12px 28px rgba(0,0,0,0.7), 0 2px 0 rgba(204,255,0,0.18)' }}
+                      style={{ boxShadow: `0 12px 28px rgba(0,0,0,0.7), 0 2px 0 ${accent}2E` }}
                       initial={{ opacity: 0 }} animate={{ opacity: lifted ? 1 : 0 }} transition={SPRING} />
                   )}
-                  {r.me && <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full" style={{ background: LIME }} />}
+                  {r.me && <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full" style={{ background: accent }} />}
                   {/* once it waits: a light runs along the user's row each cycle (its own clipped layer, so the lift's shadow is not cut) */}
                   {r.me && idle && !still && (
                     <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[8px]">
-                      <motion.span className="absolute inset-y-0 left-0 block w-2/5" style={{ background: 'linear-gradient(90deg, rgba(204,255,0,0) 0%, rgba(204,255,0,0.22) 50%, rgba(204,255,0,0) 100%)' }}
+                      <motion.span className="absolute inset-y-0 left-0 block w-2/5" style={{ background: `linear-gradient(90deg, ${accent}00 0%, ${accent}38 50%, ${accent}00 100%)` }}
                         initial={{ x: '-110%' }} animate={{ x: ['-110%', '260%'] }}
                         transition={{ duration: 0.7, ease: physOut, repeat: Infinity, repeatDelay: IDLE_CYCLE_S - 0.7 }} />
                     </span>
                   )}
-                  <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? LIME : DIM }}>
+                  <span className="relative w-7 text-center text-sm font-bold tabular-nums" style={{ color: rank <= PROMOTE_COUNT ? smallInk : DIM }}>
                     {r.me && !still ? <Odometer value={climbed ? table.afterRank : table.beforeRank} from={table.beforeRank} duration={RISE_MS} pop={false} total="league:rank" /> : rank}
                     {r.me && crossed && locked && !still && (
                       <motion.span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -ml-3 -mt-3 block h-6 w-6 rounded-full"
-                        style={{ border: `1.5px solid ${LIME}` }}
+                        style={{ border: `1.5px solid ${accent}` }}
                         initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 0.6, ease: physOut }} />
                     )}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-base" style={{ color: r.me ? LIME : WHITE, fontWeight: r.me ? 800 : 500 }}>
+                  <span className="min-w-0 flex-1 truncate text-base" style={{ color: r.me ? smallInk : WHITE, fontWeight: r.me ? 800 : 500 }}>
                     {r.me ? t('You') : r.name}
                   </span>
                   <span className="flex items-center gap-1 text-sm font-bold tabular-nums" style={{ color: r.me ? WHITE : DIM }}>
@@ -272,8 +275,8 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
                 {!r.me && <div className="mx-3 h-px" style={{ background: HAIR }} />}
                 {promoteLine && (
                   <div className="flex items-center gap-2 py-1" data-testid="grand-promotion-line">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: LIME }}>{t('▲ PROMOTION ZONE')}</span>
-                    <span className="h-px flex-1" style={{ background: LIME, opacity: 0.45 }} />
+                    <span className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: smallInk }}>{t('▲ PROMOTION ZONE')}</span>
+                    <span className="h-px flex-1" style={{ background: accent, opacity: 0.45 }} />
                   </div>
                 )}
               </motion.li>
@@ -290,7 +293,7 @@ export const LeagueSurge: React.FC<{ uid: string; gain: number; chest?: number; 
               className="font-display text-[26px] font-extrabold leading-tight tabular-nums" style={{ originX: 0 }}>
               {/* settled, the result only gleams: the line itself does not swell (Codex r10: moving numbers read as busy) */}
               <motion.span className="inline-block" style={{ originX: 0 }}>
-                <Gleam on={idle} color={rose ? LIME : WHITE} every={IDLE_CYCLE_S * 2}>
+                <Gleam on={idle} color={rose ? accent : WHITE} every={IDLE_CYCLE_S * 2}>
                   {rose
                     ? t('Up {n} places to #{rank}!', { n: table.beforeRank - table.afterRank, rank: table.afterRank })
                     : t('Holding #{rank}', { rank: table.afterRank })}

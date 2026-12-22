@@ -17,6 +17,7 @@
 //   node scripts/celebrate-perf.mjs
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
 
 const DELAY = { winData: 900, cat: 1500, quest: 1800, trifecta: 1800, allCat: 1500 };
 
@@ -96,7 +97,7 @@ const plugin = {
   },
 };
 
-const vite = await createViteServer({ server: { port: 54361, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', plugins: [plugin] });
+const vite = await createViteServer({ server: { port: 54361, host: '127.0.0.1', strictPort: false, hmr: false }, logLevel: 'silent', cacheDir: 'node_modules/.vite-celebrateperf', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
 await vite.listen();
 const addr = vite.httpServer?.address();
 const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 54361}`;
@@ -104,6 +105,7 @@ let browser;
 for (const channel of ['chrome', 'msedge', undefined]) {
   try { browser = await chromium.launch(channel ? { channel, headless: true } : { headless: true }); break; } catch { /* next */ }
 }
+await warmPage(browser, `${base}/cp-harness.html`);
 
 const INSTRUMENT = () => {
   window.__long = [];

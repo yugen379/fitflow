@@ -12,7 +12,7 @@ import { CategoryFlame, FLAME_ANTICIPATION_MS, FLAME_IGNITE_MS, FLAME_SETTLE_MS 
 import { crestPalette } from './BadgeCrest';
 import { RollingNumber } from '../StreakFx';
 import { TIER_CHECK } from '../tierArt';
-import { tierForStreak } from '../fittyTier';
+import { TIER_ACCENT, tierForStreak } from '../fittyTier';
 import { markCatSeen, type CatKind, type CatStreak } from './categoryStreaks';
 import { useAuth } from '../../../hooks/useAuth';
 import { physOut, popT, sfxOr, SPRING, STAGGER, useCalm } from './motionKit';
@@ -53,11 +53,12 @@ const Odometer: React.FC<{ from: number; to: number; lit: boolean; ink: string }
   <RollingNumber value={to} from={from} lit={lit} ink={ink} delay={0.08} />
 );
 
-const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boolean; onLanded?: () => void }> = ({ data, masterIgnite = false, onLanded }) => {
+const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boolean; /** The daily streak: its flame takes that streak's colour, not this activity's. */ masterStreak: number; onLanded?: () => void }> = ({ data, masterIgnite = false, masterStreak, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   const [lit, setLit] = useState(calm);
   const [master, setMaster] = useState(calm && masterIgnite);
+  const daily = TIER_ACCENT[tierForStreak(masterStreak)].accent;
   const [stamped, setStamped] = useState(calm);
   const c = crestPalette(data.count);
   const today = data.week.length - 1;
@@ -110,7 +111,7 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
         <motion.div className="absolute left-0 flex items-center gap-1.5" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
           initial={false} animate={{ opacity: master ? 1 : 0.35, scale: master && !calm ? [1, 1.2, 1] : 1 }} transition={master && !calm ? popT(0, 0.36) : SPRING}
           data-testid="master-ignite">
-          <Flame size={22} color={master ? c.bright : '#6E6E73'} fill={master ? c.bright : 'none'} aria-hidden="true" />
+          <Flame size={22} color={master ? daily : '#6E6E73'} fill={master ? daily : 'none'} aria-hidden="true" />
           <span className="text-sm font-bold tabular-nums" style={{ color: master ? WHITE : DIM }}>{t('Daily streak')}</span>
         </motion.div>
       )}
