@@ -18,7 +18,7 @@ export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
 // contract OK (28 properties, 100 timelines, 0 page errors); X3 go/land beats measured within 0..1 frame (scripts/fitty-x3-beats-measure.mjs);
 // LIVE_PEAKS re-measured on this exact blob (scripts/fitty-peak-measure.mjs).
 // 2026-12-23: LIVE_PEAKS and the go / land beats measured on the file at LIVE_RIG_BLOB (its name and SHA256 are at LIVE_PEAKS).
-export const LIVE_RIG_BLOB = '1d6e46d5ae16944361e2bdb30742cc9ae6fa0446';
+export const LIVE_RIG_BLOB = '04e46d4c7a690cebf5089bb505469bd9a1794d3b';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -134,13 +134,14 @@ export const starMs = (trigger: string): number | null => {
  *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB (B15 ff1c52e) by
  *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back). A move missing here never pulls back. */
 export const LIVE_PEAKS: Record<string, number> = {
-  // 2026-12-23, rig leg9 (blob 1d6e46d5, SHA256 757538AF...): measured on this exact file. Its jumps (whoosh, land) were
+  // 2026-12-23, rig p5 (blob 04e46d4c, SHA256 349A3225...; leg9 with resting pupils and a longer close-up fade, same body keys): the react rows measured on this
+  // exact file; hype and react-foryou carried over from leg9. The beat notes below are leg9 (blob 1d6e46d5): Its jumps (whoosh, land) were
   // measured too, all within 4 frames of the tables above (chest and poke landings read off the foot trace); the star and hit frames stay judged by eye (their detector fails its control).
-  'react-workout': 0.2184, 'react-workout2': 0.3447, 'react-workout3@0': 0.2218, 'react-workout3@1': 0.2218, 'react-workout3@2': 0.2184, 'react-workout3@3': 0.2218,
-  'react-streak': 0.2048, 'react-streak2': 0.1536, 'react-streak3@0': 0.314, 'react-streak3@1': 0.2867, 'react-streak3@2': 0.2594, 'react-streak3@3': 0.2253,
-  'react-rank': 0.1092, 'react-rank2': 0.1195, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195, 'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195,
+  'react-workout': 0.2184, 'react-workout2': 0.3481, 'react-workout3@0': 0.2218, 'react-workout3@1': 0.2218, 'react-workout3@2': 0.2253, 'react-workout3@3': 0.2184,
+  'react-streak': 0.2082, 'react-streak2': 0.1536, 'react-streak3@0': 0.3208, 'react-streak3@1': 0.2935, 'react-streak3@2': 0.2628, 'react-streak3@3': 0.2287,
+  'react-rank': 0.1058, 'react-rank2': 0.1195, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195, 'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195,
   'react-badge': 0.1809, 'react-badge2': 0.1809, 'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
-  'react-chest': 0.1775, 'react-chest2': 0.2014, 'react-chest3@0': 0.3174, 'react-chest3@1': 0.2696, 'react-chest3@2': 0.2457, 'react-chest3@3': 0.2287,
-  'react-poke': 0.372,
+  'react-chest': 0.198, 'react-chest2': 0.2014, 'react-chest3@0': 0.3174, 'react-chest3@1': 0.2662, 'react-chest3@2': 0.2457, 'react-chest3@3': 0.2253,
+  'react-poke': 0.3618,
   hype: 0.2901, 'react-foryou': 0.3003,
 };
