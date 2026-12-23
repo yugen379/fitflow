@@ -121,6 +121,12 @@ const x3ok = REACTIONS.every((r) => [0, 1, 2, 3].every((t) => {
 }));
 check('every reaction has a third version with its own sound table at every tier (a star, >= 3 hits, none after the voice)', x3ok,
   REACTIONS.map((r) => `${r}3 ${planBeats(B3.x3Key(r, 0)).length}/${planBeats(B3.x3Key(r, 3)).length} hits`).join(', '));
+// 12 the voice line follows the action: it starts 100-200 ms after the move's last hit (a fixed 4.1 s left him talking over idle)
+const voiceGaps = (at) => REACTIONS.flatMap((r) => [`react-${r}`, `react-${r}2`, ...[0, 1, 2, 3].map((t) => B3.x3Key(r, t))].map((k) => ({ k, gap: at(k) - Math.max(...planBeats(k).map((h) => h.ms)) })));
+const badGap = (g) => g.filter((x) => !(x.gap >= 25 && x.gap <= 200));
+const gapsNow = badGap(voiceGaps(B3.voiceMs)), gapsOld = badGap(voiceGaps(() => VOICE_AT * 1000));
+check('his line starts right after the last hit of every move (25-200 ms)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${voiceGaps(B3.voiceMs).length} moves`);
+control('the line right after the last hit', gapsOld.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late`);
 // which reactions hold: measured on a render of the merged rig (liveBeats X3 `held`: badge and rank hold; chest, streak and workout move on the same
 // frames at every tier, only bigger), so a held reaction's hits after the hero move TIER.hold frames and a not-held one's do not move at all
 const shifts = (r) => B3.x3Beats(r, 3).map((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f));

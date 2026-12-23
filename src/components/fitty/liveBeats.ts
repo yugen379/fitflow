@@ -99,7 +99,7 @@ export const TIER_INDEX = { spark: 0, blaze: 1, frost: 2, legend: 3 } as const;
 /** Which version a reaction plays: '', '2' or '3', one in three each (`rand` in [0, 1)). */
 export const pickVersion = (rand: number): '' | '2' | '3' => (rand < 1 / 3 ? '' : rand < 2 / 3 ? '2' : '3');
 
-/** His voice line starts this long into a reaction (s): no sound hit is placed after VOICE_AT - 0.15 s. */
+/** The latest his voice line starts in a reaction (s; each move's own time is voiceMs): no sound hit is placed after VOICE_AT - 0.15 s. */
 export const VOICE_AT = 4.1;
 const FPS = 60;
 
@@ -113,6 +113,16 @@ export const planBeats = (trigger: string): PlannedHit[] =>
   (LIVE_BEATS[trigger] ?? [])
     .filter((b) => b.kind !== 'ui' && b.f / FPS <= VOICE_AT - 0.15)
     .map((b) => ({ ms: (b.f / FPS) * 1000, sound: b.s, level: b.lv ?? 1, kind: b.kind }));
+
+/**
+ * When his line starts in one trigger's move (ms after its frame 0): right after the move's last hit, never later than
+ * VOICE_AT. At a fixed 4.1 s the line ran on over his idle after the move had ended (six blind judges, 2026-12-23).
+ */
+export const voiceMs = (trigger: string): number => {
+  const hits = planBeats(trigger);
+  if (!hits.length) return VOICE_AT * 1000;
+  return Math.min(VOICE_AT * 1000, Math.max(...hits.map((h) => h.ms)) + 150);
+};
 
 /** The aura's burst goes with the variant's star (ms after frame 0), or null. */
 export const starMs = (trigger: string): number | null => {

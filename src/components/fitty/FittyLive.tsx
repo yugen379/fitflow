@@ -14,7 +14,7 @@ import {
   SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_HIT_MS, WAKE_MS, WAKE_RATE,
   awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
-import { LIVE_PEAKS, TIER_INDEX, VOICE_AT, pickVersion, planBeats, starMs, x3Key } from './liveBeats';
+import { LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -475,7 +475,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
-      stopVoice.current = sayMoment(moment, { delayMs: VOICE_AT * 1000, fallback });
+      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fallback });
     } else {
       const star = starMs(beats);
       if (star != null) later(star, () => aura.current?.burst());

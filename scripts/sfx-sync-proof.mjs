@@ -755,10 +755,15 @@ const impactsOf = (raw) => {
     if (stepStart(raw, sum) != null) {
       const fire = raw.trace.find((e) => e.kind === 'rive-fire' && e.step === sum && e.data === 'celebrate');
       const f2ms = (f) => (fire ? paintedAt(raw, fire.t + (f * 1000) / 60) : null);
+      // a meal plays its own move (react-foryou: his hands open to you, no jump), so it has one beat, not the jump's four
+      const offer = raw.trace.find((e) => e.kind === 'rive-fire' && e.step === sum && e.data === 'react-foryou');
+      if (k === 'meal') add('Fitty opens his hands to you', sum, offer ? paintedAt(raw, offer.t + (58 * 1000) / 60) : null, 'rig f58 (react-foryou: hands fully open)', ['hero_sparkle'], 'light');
+      else {
       add('Fitty leaves the floor', sum, f2ms(rigBeats.liftoff[0]), `rig f${rigBeats.liftoff[0]} (Jump.y leaves 0)`, ['fitty_launch'], null);
       add('Fitty lands (impact squash)', sum, f2ms(rigBeats.touchdown[0]), `rig f${rigBeats.touchdown[0]} (Jump.y back to 0)`, ['fitty_land'], 'medium');
       add('Fitty rebound hop', sum, f2ms(rigBeats.liftoff[1]), `rig f${rigBeats.liftoff[1]}`, ['fitty_hop'], null);
       add('Fitty hero landing', sum, f2ms(rigBeats.touchdown[1]), `rig f${rigBeats.touchdown[1]}`, ['fitty_land', 'hero_sparkle'], 'light');
+      }
       series(raw, sum, 'card', COL.tx).forEach((s, i) => add(`stat card ${i + 1} lands`, sum, arrive(s, 0, 0.75, 4), 'card reaches its place (translateX 0)', ['card_pop'], 'light'));
       // the Energy card (when the server awarded some): its count reaches the award and its number pops
       const xpTxt = (raw.digits ?? []).filter((d) => d.step === sum && d.total === 'summary:xp');
@@ -879,6 +884,11 @@ const impactsOf = (raw) => {
   }
   // every odometer: each digit place's first change in a run of counting (a run ends after 400 ms with no change),
   // read from the text it paints; places that first change on one frame are one roll
+  // a frozen page (a frame gap over 120 ms) is not a pause in the count: the app counts on frames, so that time is left out
+  const ft = (raw.frames ?? []).map((f) => (typeof f === 'number' ? f : f.t ?? f[0]));
+  const frozen = (a, b) => { let ms = 0; for (let i = 1; i < ft.length && ft[i - 1] < b; i += 1) if (ft[i] - ft[i - 1] > 120) ms += Math.max(0, Math.min(b, ft[i]) - Math.max(a, ft[i - 1])); return ms; };
+  // a summary card can still be counting when CONTINUE has already brought the next screen: the beat keeps the summary's name on every day, and is paired with its tick on the screen it played on
+  const ownStep = (d) => (String(d.total).startsWith('summary:') ? d.step.replace(/:.*$/, ':summary') : d.step);
   const byEl = new Map();
   for (const d of raw.digits ?? []) { if (d.step === 'home') continue; if (!byEl.has(d.id)) byEl.set(d.id, []); byEl.get(d.id).push(d); }
   for (const ds of byEl.values()) {
@@ -887,14 +897,14 @@ const impactsOf = (raw) => {
       const dig = d.text.replace(/[^0-9]/g, '');
       if (!dig) { prev = null; continue; }
       if (prev == null) { prev = dig; prevT = d.t; base = dig; rolled = new Set(); continue; }
-      if (d.t - prevT > ROLL_IDLE_MS) { base = prev; rolled = new Set(); }
+      if (d.t - prevT - frozen(prevT, d.t) > ROLL_IDLE_MS) { base = prev; rolled = new Set(); }
       const fresh = [];
       for (let p = 0; p < Math.max(base.length, dig.length); p += 1) {
         const a = base[base.length - 1 - p] ?? '0'; const b = dig[dig.length - 1 - p] ?? '0';
         if (a !== b && !rolled.has(p)) fresh.push(p);
       }
       fresh.forEach((p) => rolled.add(p));
-      if (fresh.length) add(`${d.step.split(':')[1]} ${d.total} count: a digit place starts to roll`, d.step, d.t, 'the frame a digit place first changes on screen', ['odometer_tick'], null, 'tick');
+      if (fresh.length) add(`${ownStep(d).split(':')[1]} ${d.total} count: a digit place starts to roll`, d.step, d.t, 'the frame a digit place first changes on screen', ['odometer_tick'], null, 'tick');
       prev = dig; prevT = d.t;
     }
   }

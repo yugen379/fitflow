@@ -276,7 +276,8 @@ const capture = async ({ label, streak = STREAK, until = 3000, clock = true, onF
   // lossless PNG at zlib's fast setting; the same pixels as page.screenshot, checked on the first one
   const cdp = await ctx.newCDPSession(page);
   const snap = async () => Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })).data, 'base64');
-  { const m = await sharp(await snap()).metadata(); if (m.width !== VW * DPR || m.height !== VH * DPR) throw new Error(`${label}: the screenshot is ${m.width} x ${m.height}`); }
+  // the browser can hand back one 1x picture before the phone scale reaches it (seen 2026-12-23); the page clock is paused here, so asking again changes nothing
+  { let m; for (let i = 0; i < 5; i += 1) { m = await sharp(await snap()).metadata(); if (m.width === VW * DPR && m.height === VH * DPR) break; await cdp.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: DPR, mobile: true }); await sleep(200); } if (m.width !== VW * DPR || m.height !== VH * DPR) throw new Error(`${label}: the screenshot is ${m.width} x ${m.height}`); }
   const state = () => page.evaluate(() => {
     const box = document.querySelector('[data-testid="win-summary-fitty"]');
     const at = Number(box?.getAttribute('data-celebrate-at') || NaN);

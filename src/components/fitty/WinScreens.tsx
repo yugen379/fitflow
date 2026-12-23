@@ -684,6 +684,11 @@ const MOOD_HAPPY = 2;
 /** After the clip he stays happy this long (the counters finish inside it), then goes back to blinking and glancing. Until
  *  2026-12-22 he went proud (half lids), which read as bored at your own result (judges' note). */
 const MOOD_HAPPY_MS = 2400;
+/** A meal has its own, calmer move (judges, 2026-12-23: the meal and workout screens were twins): react-foryou, his hands meet at his
+ *  waist (f23), then open to you (f46 to f58) and stay open. No jump and no close-up. `end` is the move's length (f144). */
+const MEAL_MOVE = { rig: 'react-foryou', open: (46 / 60) * 1000, hero: (58 / 60) * 1000, end: 2400 } as const;
+/** hero_sparkle's hit, into its file: it starts that much early, so it lands as his hands are open. */
+const SPARKLE_HIT_MS = 15;
 /** The face beat (2026-12-22, judges: "his happy face plays at 16% of the screen's width"): this long after the hero landing the camera
  *  moves in on his head and stays there. Camera only: his head is not bigger. */
 const FACE_AT_MS = 130;
@@ -818,10 +823,20 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
     let ids: number[] = [];
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        fitty.current?.fire('celebrate');
+        const gentle = kind === 'meal' && art.kind !== 'drawn' && !!fitty.current?.fire(MEAL_MOVE.rig);
+        if (!gentle) fitty.current?.fire('celebrate');
         // the clock the proofs read his beats against (scripts/fitty-eyes-proof.mjs)
         const celebrateAt = performance.now();
         if (box.current) box.current.dataset.celebrateAt = String(celebrateAt);
+        if (gentle) {
+          ids = [
+            window.setTimeout(() => aura.current?.burst(), MEAL_MOVE.open),
+            window.setTimeout(() => sfx.heroPose(), MEAL_MOVE.hero - SPARKLE_HIT_MS),
+            window.setTimeout(() => { void haptic('light'); setHeroHold(true); }, MEAL_MOVE.hero),
+            window.setTimeout(() => { setHeroHold(false); tell(); }, MEAL_MOVE.end),
+          ];
+          return;
+        }
         // the confetti's end, counted from the clip start (not from its own, possibly late, timer)
         const confettiEnd = celebrateAt + CONFETTI_GONE_MS;
         ids = [
@@ -852,7 +867,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
       });
     });
     return () => { cancelAnimationFrame(frame); ids.forEach((id) => window.clearTimeout(id)); onQuiet(false); };
-  }, [art.mode, art.kind, skipped, calm, tell, onQuiet]);
+  }, [art.mode, art.kind, kind, skipped, calm, tell, onQuiet]);
 
   if (art.mode === 'fallback') {
     return (
