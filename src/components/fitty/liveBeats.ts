@@ -18,7 +18,7 @@ export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
 // contract OK (28 properties, 100 timelines, 0 page errors); X3 go/land beats measured within 0..1 frame (scripts/fitty-x3-beats-measure.mjs);
 // LIVE_PEAKS re-measured on this exact blob (scripts/fitty-peak-measure.mjs).
 // 2026-12-23: LIVE_PEAKS and the go / land beats measured on the file at LIVE_RIG_BLOB (its name and SHA256 are at LIVE_PEAKS).
-export const LIVE_RIG_BLOB = 'd8439e6e64f618ce7b33716a735dd305265cde54';
+export const LIVE_RIG_BLOB = '110e0a3f224a6319cd42a3d68c93ff4927428762';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -63,7 +63,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: true, burst: 170, accents: [50, 184, 216] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = '3340EF6DB2754376237FF94E6493AA502923DD2B6E81BB3EB6EF93CC0D2900D1';
+export const X3_MEASURED_ON = 'C76BD877D95C630C6F1EDD6A4835B7FE10866BA6B0DDB8BEB58DE6293771EDC2';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
@@ -124,14 +124,13 @@ export const starMs = (trigger: string): number | null => {
  *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB (B15 ff1c52e) by
  *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back). A move missing here never pulls back. */
 export const LIVE_PEAKS: Record<string, number> = {
-  // 2026-12-23, measured on rig combo13; combo14 (blob d8439e6e, SHA256 3340EF6D...) differs from it only in the shadow under the
-  // close-up (every other key is identical, compared as text), so these values hold for it. The jumps of combo12 (whoosh, land) were
+  // 2026-12-23, rig turn6 (blob 110e0a3f, SHA256 C76BD877...): measured on this exact file. Its jumps (whoosh, land) were
   // measured too, all within 4 frames of the tables above; the star and hit frames stay judged by eye (their detector fails its control).
-  'react-workout': 0.2594, 'react-workout2': 0.3447, 'react-workout3@0': 0.2662, 'react-workout3@1': 0.2628, 'react-workout3@2': 0.2594, 'react-workout3@3': 0.2628,
-  'react-streak': 0.2082, 'react-streak2': 0.157, 'react-streak3@0': 0.314, 'react-streak3@1': 0.2867, 'react-streak3@2': 0.256, 'react-streak3@3': 0.2218,
+  'react-workout': 0.2184, 'react-workout2': 0.3413, 'react-workout3@0': 0.2253, 'react-workout3@1': 0.2218, 'react-workout3@2': 0.2218, 'react-workout3@3': 0.2218,
+  'react-streak': 0.2082, 'react-streak2': 0.1604, 'react-streak3@0': 0.3106, 'react-streak3@1': 0.2833, 'react-streak3@2': 0.2594, 'react-streak3@3': 0.2218,
   'react-rank': 0.1092, 'react-rank2': 0.1195, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195, 'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195,
   'react-badge': 0.1809, 'react-badge2': 0.1809, 'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
-  'react-chest': 0.2184, 'react-chest2': 0.2014, 'react-chest3@0': 0.314, 'react-chest3@1': 0.2696, 'react-chest3@2': 0.2457, 'react-chest3@3': 0.2287,
-  'react-poke': 0.3823,
-  hype: 0.3038, 'react-foryou': 0.3242,
+  'react-chest': 0.1809, 'react-chest2': 0.2082, 'react-chest3@0': 0.314, 'react-chest3@1': 0.2696, 'react-chest3@2': 0.2457, 'react-chest3@3': 0.2287,
+  'react-poke': 0.372,
+  hype: 0.2901, 'react-foryou': 0.3003,
 };
