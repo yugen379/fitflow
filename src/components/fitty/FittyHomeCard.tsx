@@ -19,7 +19,7 @@ import type { HomeRecoveryInput } from './fittyCharge';
 const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as const;
 /** Measured on the rig (idle, read off 1080 px renders): his figure from the top of his head to his soles is FIG of the
  *  box height; his head starts HEAD down from the top; his soles sit FEET up from the bottom. */
-const FIG = 0.575, HEAD = 0.385, FEET = 0.037;
+const FIG = 0.575, HEAD = 0.371, FEET = 0.037;
 /** His figure's height as a share of the screen's height (variant A "Hero"). */
 const HERO_SHARE = 0.45;
 /** The rig canvas's width over its height (480 x 780 artboard, bottom-aligned, as tall as the box). */

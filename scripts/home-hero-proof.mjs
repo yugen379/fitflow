@@ -353,7 +353,8 @@ for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {
 {
   const per = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: ['streak', 'evolve'], picks: [0.1], poke: false });
   control('every move stays inside his stage (no pull-back)', !inside(per), fmt(per));
-  const tap = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: [], picks: [] });
+  // dark: 12 px under the level bar is the tighter limit; in light his answer fits without a pull-back since he stands 10 px lower (HEAD 0.371)
+  const tap = await scanMoves('nopull', VIEWPORTS[1], 'dark', { kinds: [], picks: [] });
   control('his answer to a tap stays inside his stage (no pull-back)', !inside(tap), fmt(tap));
 }
 

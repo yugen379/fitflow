@@ -42,7 +42,7 @@ import { chromium } from 'playwright';
 import { warmPage } from './vite-warm.mjs';
 import sharp from 'sharp';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PACE_INSTRUMENT, runFlow, MISSIONS, gapStats, screenTable } from './celebrate-lib.mjs';
@@ -732,7 +732,10 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
     if (!rowsFile) {
       rowsFile = path.join(OUT, 'sfx-rows.json');
       console.log(`  ${C.d}running proof:sfxsync as a child on port ${PORT + 3} (several minutes)...${C.x}`);
+      const began = Date.now();
       await new Promise((done) => { const p = spawn(process.execPath, ['scripts/sfx-sync-proof.mjs'], { cwd: ROOT, env: { ...process.env, PROOF_PORT: String(PORT + 3), SFX_ROWS: rowsFile }, stdio: process.env.GP_DEBUG ? 'inherit' : 'ignore' }); p.on('exit', done); });
+      // A child that dies leaves the rows of an earlier run behind: those are not this run's (2026-12-23, rows from 12-17 were judged).
+      if (!existsSync(rowsFile) || statSync(rowsFile).mtimeMs < began) throw new Error('proof:sfxsync wrote no rows in this run: sound NOT judged');
     }
     const dump = JSON.parse(readFileSync(rowsFile, 'utf8'));
     const g = dump.rows.filter((r) => r.step.startsWith('G:'));

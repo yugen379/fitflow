@@ -130,7 +130,9 @@ const CROWN_AT_Y = -4;
 /** The crown's size against the one it replaces (170 px): its pops and its ring keep their places around it. */
 const CROWN_K = CROWN_PX / 170;
 const FLAME_GAP = 96;
-const POPS: ReadonlyArray<readonly [number, number, number]> = [[0.2, 0.26, 250], [0.8, 0.22, 520], [0.5, 0.1, 800]];
+// The third sits right under the flame: at 0.1 it started inside the 24 px kept clear of the flame and its count,
+// and its sparks were first drawn 57-71 ms after its sound (proof:sfxsync 2026-12-23).
+const POPS: ReadonlyArray<readonly [number, number, number]> = [[0.2, 0.26, 250], [0.8, 0.22, 520], [0.5, 0.24, 800]];
 /** A point around the crown, given as a share of the box as it was when the crown sat at its centre. */
 const aroundCrown = (w: number, x: number, y: number) => ({ x: w / 2 + (x - 0.5) * w * CROWN_K, y: CROWN_AT_Y + (y - 0.5) * w * CROWN_K });
 const crownBurstIn = (colors: string[], stage: StageEngine, w: number): void => {

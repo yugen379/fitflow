@@ -178,7 +178,7 @@ const CONTROLS = {
   // the meal wiring on Home taken out: the arm is still taken, no line is asked for
   meal: [{ file: HOME, from: "if (takeMealVoice()) moment = 'meal';", to: 'takeMealVoice();' }],
   // a log before his file has loaded is dropped again (before the fix)
-  earlyNod: [{ file: LIVE, from: "if (!reduced && !rig.current && what === 'poke' && !tapped) { nod.current = true; return; }", to: '' }],
+  earlyNod: [{ file: LIVE, from: "if (!reduced && !up.current && what === 'poke' && !tapped) { nod.current = true; return; }", to: '' }],
   // every Home reaction may carry the meal line again (before the fix): a water nod then says it
   stale: [{ file: HOME, from: 'reactArmed.current = pendingMeal.current;', to: 'reactArmed.current = true;' }],
   // the stage no longer stops his line when its sound button turns the sound off
