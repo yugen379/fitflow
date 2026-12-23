@@ -127,13 +127,15 @@ const badGap = (g) => g.filter((x) => !(x.gap >= 25 && x.gap <= 200));
 const gapsNow = badGap(voiceGaps(B3.voiceMs)), gapsOld = badGap(voiceGaps(() => VOICE_AT * 1000));
 check('his line starts right after the last hit of every move (25-200 ms)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${voiceGaps(B3.voiceMs).length} moves`);
 control('the line right after the last hit', gapsOld.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late`);
-// which reactions hold: measured on a render of the merged rig (liveBeats X3 `held`: badge and rank hold; chest, streak and workout move on the same
-// frames at every tier, only bigger), so a held reaction's hits after the hero move TIER.hold frames and a not-held one's do not move at all
+// rig c2 (2026-12-24): the tier versions of every third move are the same acting with bigger bursts (copied by turn_demo/tiercopy.cjs), so no hit may move with the
+// tier. Up to rig b11 badge and rank held their hero up to 18 frames longer; that is the control: the same test must see such a shift.
 const shifts = (r) => B3.x3Beats(r, 3).map((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f));
 const held = REACTIONS.filter((r) => shifts(r).some((d) => d === B3.X3_HOLD[3]));
 const still = REACTIONS.filter((r) => shifts(r).every((d) => d === 0));
-check('a higher tier holds his hero beat longer where the render does (Day 30+: 18 frames later), and nowhere else',
-  REACTIONS.every((r) => (B3.x3Held(r) ? held.includes(r) : still.includes(r))) && REACTIONS.some((r) => B3.x3Held(r)), `held: ${held.join(', ')}; same frames: ${still.join(', ')}`);
+const sameFrames = (at) => REACTIONS.every((r) => at(r).every((d) => d === 0));
+check('a higher tier plays every hit on the same frame (rig c2: same acting, bigger bursts)',
+  sameFrames(shifts) && held.length === 0 && REACTIONS.every((r) => !B3.x3Held(r)), `same frames: ${still.join(', ')}`);
+control('the same frames at every tier', !sameFrames((r) => shifts(r).map((d, i, a) => (r === 'badge' && i === a.length - 1 ? d + B3.X3_HOLD[3] : d))), 'an 18-frame hold planted in badge is seen');
 const vs = [0.1, 0.5, 0.9].map(B3.pickVersion);
 const share = { '': 0, 2: 0, 3: 0 };
 for (let i = 0; i < 3000; i += 1) share[B3.pickVersion(i / 3000)] += 1;
