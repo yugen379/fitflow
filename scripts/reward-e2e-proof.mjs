@@ -918,7 +918,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
       res.tapped.push(`${step} "${c.text}"`); await pg.mouse.click(c.x, c.y);
       if (!eager) { await sleep(700); continue; }
       // the eager run: what the meter shows while the pressed screen settles and leaves
-      for (let i = 0; i < 8; i += 1) { await sleep(50); const mv = await meterValue(pg); if (mv) res.meter.push({ at: 'pressed', m: mv }); }
+      for (let i = 0; i < 8; i += 1) { await sleep(50); const mv = await meterValue(pg); if (mv) res.meter.push({ at: 'pressed', m: mv, step, press: res.tapped.length, text: c.text }); }
       continue;
     }
     await sleep(eager ? 40 : 100);
@@ -1422,14 +1422,21 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   // the meter is read just before the press and then until the flow has left
   // (the meter is not on screen yet when the eager press lands, so there is no "before": the whole amount is the
   // profile's total, 485 in this harness, the same number the patient run counts up to from 470)
-  const seen = r.meter.filter((x) => x.at === 'pressed' && x.m).map((x) => x.m.value);
+  // Only the press that leaves is judged. Since the closed chest's button is a tap for an upgrade (6d1aca9), the reads after those
+  // taps are of a chest that has not paid yet: 470 is right there (2026-12-24: they were read as the leaving press's own).
+  const pressedReads = r.meter.filter((x) => x.at === 'pressed' && x.m);
+  const lastPress = r.tapped.length;
+  const paidAtOnce = (reads, last) => { const own = reads.filter((x) => x.press === last && x.step === 'quest').map((x) => x.m.value); return own.length > 0 && own.every((v) => v === 485); };
+  const readsText = pressedReads.map((x) => `press ${x.press} "${x.text}" ${x.m.value}`).join(', ');
+  check('CONTROL: a meter still at 470 on any read after the leaving press, or never read after it, fails the meter check',
+    !paidAtOnce([{ press: 4, step: 'quest', m: { value: 470 } }, { press: 4, step: 'quest', m: { value: 485 } }], 4) && !paidAtOnce([{ press: 3, step: 'quest', m: { value: 485 } }], 4) && paidAtOnce([{ press: 3, step: 'quest', m: { value: 470 } }, { press: 4, step: 'quest', m: { value: 485 } }], 4));
   check('eager: the first button of the flow can be pressed 1.4-2.0 s into the summary', inCtaWindow(first?.at), `${first?.at} ms (${first?.kind})`);
   check('eager: every pressed screen settles and leaves within 0.6 s of its press', r.presses.length >= 2 && slowLeave.length === 0, r.presses.map((p) => `${p.step} ${p.leftMs} ms`).join(', '));
   // REPLACES "summary to the end of the chest in under 5 s" (two of its screens used to play by themselves).
   // Since 2026-12-16 each of the four screens has its own button, usable within 2.0 s: an eager user is through in under 9 s.
   const eagerBtn = ['summary', 'catStreak', 'badge', 'quest'].map((st) => r.cta[st]?.at ?? null);
   check('eager: every screen\'s button is usable within 2.0 s of it, so summary to the end of the chest takes under 9 s', eagerBtn.every((a) => a !== null && a <= CTA_WINDOW[1]) && total > 0 && total < 9000, `buttons ${eagerBtn.join(', ')} ms; ${total} ms: ${r.beats.map((b) => `${b.step} ${b.ms}`).join(', ')}; page frames over 250 ms: ${stalls.map((x) => `${x.step} ${Math.round(x.d)}`).join(', ') || 'none'}`);
-  check('eager: CONTINUE pressed while the chest is paying: the meter shows the whole total at once (485 = 470 + 15, never a part of it) before the flow leaves', seen.length > 0 && seen.every((v) => v === 485), `${[...new Set(seen)].join(', ')} over ${seen.length} reads`);
+  check('eager: CONTINUE pressed while the chest is paying: the meter shows the whole total at once (485 = 470 + 15, never a part of it) before the flow leaves', paidAtOnce(pressedReads, lastPress), `leaving press ${lastPress}; ${readsText}`);
   check('eager: the same beats in order, the quest chest claimed once, and the flow closed', r.seen.filter((x) => x !== 'clip').join(' > ') === 'summary > catStreak > badge > quest' && claims === 'workout' && r.closed, `${r.seen.join(' > ')} claims ${claims}`);
   check('eager: zero page errors', errs.length === 0, errs[0]);
 }

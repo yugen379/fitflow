@@ -923,7 +923,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
  * A tap-to-skip settles the header and cards (they remount in their final pose) while
  * Fitty stays as he is: his canvas is never remounted.
  */
-const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; onLanded?: () => void; onCounted?: () => void }> = ({ onLanded, ...props }) => {
+const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; settle?: boolean; onLanded?: () => void; onCounted?: () => void }> = ({ onLanded, ...props }) => {
   const skipped = useSkip();
   const [quiet, setQuiet] = useState(false);
   // His line for this activity (workout, meal or steps), just after he lands from the jump. Said here, where a
@@ -938,7 +938,7 @@ const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; strea
   );
 };
 
-const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; quiet: boolean; onCounted?: () => void }> = ({ kind, stats, quiet, onCounted }) => {
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; quiet: boolean; settle?: boolean; onCounted?: () => void }> = ({ kind, stats, quiet, settle = false, onCounted }) => {
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
@@ -1024,11 +1024,11 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   // the next card with a value and no turn yet; a 0 has nothing to count
   const next = cards.findIndex((c, i) => c.value !== null && !done.has(i));
   useEffect(() => {
-    if (calm || !open || quiet || turn !== null || next < 0) return;
+    if (calm || settle || !open || quiet || turn !== null || next < 0) return;
     if (cards[next].value === 0) finish(next); else setTurn(next);
     // cards is rebuilt every render; next and turn say all that matters here
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, open, quiet, turn, next]);
+  }, [calm, settle, open, quiet, turn, next]);
   const counted = useRef(onCounted);
   counted.current = onCounted;
   const allCounted = calm || (open && turn === null && next < 0);
@@ -1048,7 +1048,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
             {card.icon(calm ? 0 : CARD_AT + 0.17 + i * STAGGER)}
             <p className="mt-2 font-display text-2xl font-bold leading-none tabular-nums" style={{ color: card.gold ? GOLD : WHITE }}>
               {/* until its turn it shows where it counts from; a value not known yet is a dash, as before */}
-              <Odometer value={card.value === null ? null : calm || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} total={`summary:${card.key}`}
+              <Odometer value={card.value === null ? null : calm || settle || turn === i || done.has(i) ? card.value : 0} prefix={card.prefix} suffix={card.suffix} calm={calm} settle={settle} total={`summary:${card.key}`}
                 onDone={() => {
                   // the chime is the count's own final pop: not the "0" it shows while it waits for its turn
                   if (card.key === 'xp' && turnNow.current === i) xpLanded();

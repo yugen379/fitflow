@@ -218,6 +218,8 @@ const CONTROLS = {
     { cls: 'clipTap', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "if (due) void haptic(due);", to: "if (due) { const d = due; window.setTimeout(() => { void haptic(d); }, 120); }" },
     { cls: 'burstChime', file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "const onQuickBurst = useCallback(() => { void haptic('success'); sfx.chime(); }, []);", to: "const onQuickBurst = useCallback(() => { window.setTimeout(() => { void haptic('success'); sfx.chime(); }, 120); }, []);" },
   ],
+  // the counter's old rule: a pause of 400 ms looked for on every frame, so a page frozen mid-count ticked its digits again
+  idle: [{ file: /celebrate[\\/]Odometer\.tsx$/, from: 'if (!begun && now - r.last > ROLL_IDLE_MS)', to: 'if (now - r.last > ROLL_IDLE_MS)' }],
   // the one-frame guard in winSfx.sample() switched off
   noguard: [{ file: /fitty[\\/]winSfx\.ts$/, from: '    const stack = stackGain(name);\n    if (stack === null) return true;\n    level *= stack;\n', to: '' }],
   shift: [{ file: /celebrate[\\/]BadgeScreen\.tsx$/, from: 'at(CLANG_MS, () => { sfx.badgeClang(); void haptic(\'heavy\'); hit(); });', to: 'at(CLANG_MS, () => { hit(); }); at(CLANG_MS + 120, () => { sfx.badgeClang(); void haptic(\'heavy\'); });' }],
@@ -1167,6 +1169,50 @@ if (!process.env.SFX_QUICK) {
     controlTally.push({ cls, off: off.length, of: mine.length });
   }
   await ctx.close();
+  controlOn = false;
+  controlHits.clear();
+}
+
+// 2026-12-23: day 1 had one odometer_tick with no digit (workout:summary+1769, the end of the first card's count). A page frozen for over 400 ms
+// between two frames of one count was taken for a pause in it. Here the page is frozen on purpose, at the same place, in every full run.
+section('A page frozen for 450 ms in the middle of a count: no digit place ticks twice');
+if (!process.env.SFX_QUICK) {
+  const frozenCount = async () => {
+    vite.moduleGraph.invalidateAll();
+    const { page, ctx } = await openPage();
+    await page.evaluate(() => window.__warm());
+    await page.waitForFunction((n) => new Set(window.__decoded.map((u) => u.split('/').pop())).size >= n, SOUND_FILES.length, { timeout: 30000 }).catch(() => {});
+    await sleep(3500);
+    await page.evaluate(() => {
+      window.__froze = null;
+      // the long jump clip has been seen today: the win opens on its quick hit, so the summary comes by itself
+      const day = new Date(); localStorage.setItem('ff_win_clip_proof', `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`);
+      const watch = () => {
+        const el = document.querySelector('[data-total="summary:xp"] > [aria-hidden="true"]:last-child');
+        const v = Number((el?.textContent ?? '').replace(/[^0-9]/g, ''));
+        if (v >= 45 && v < 60) { const t = performance.now(); while (performance.now() - t < 450) { /* frozen */ } window.__froze = { v, t }; return; }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+      window.__do.workout();
+    });
+    await waitFor(page, () => !!window.__froze, 30000);
+    await waitFor(page, () => /60/.test(document.querySelector('[data-total="summary:xp"] > [aria-hidden="true"]:last-child')?.textContent ?? ''), 5000);
+    await sleep(200);
+    const froze = await page.evaluate(() => window.__froze);
+    const raw = await collect(page);
+    await ctx.close();
+    const { orphans } = pairUp(raw, impactsOf(raw));
+    if (process.env.SFX_DUMP) writeFileSync(process.env.SFX_DUMP.replace(/(\.json)?$/, `-frozen-${controlOn || 'now'}.json`), JSON.stringify(raw));
+    return { froze, ticks: raw.plays.filter((p) => fileOf(p.url) === 'odometer_tick' && p.step === 'workout:summary').length, extra: orphans.filter((o) => o.file === 'odometer_tick' && o.step === 'workout:summary') };
+  };
+  const text = (x) => `frozen at ${x.froze ? `+${x.froze.v}` : 'nothing'}, ${x.ticks} ticks, ${x.extra.length} with no digit${x.extra.length ? ` (${x.extra.map((o) => `${Math.round(o.t - x.froze.t)} ms after the freeze began`).join(', ')})` : ''}`;
+  const now = await frozenCount();
+  check('a count frozen for 450 ms: every tick belongs to a digit place that starts to roll', !!now.froze && now.ticks > 0 && now.extra.length === 0, text(now));
+  controlOn = 'idle';
+  controlHits.clear();
+  const old = await frozenCount();
+  check('CONTROL: with the old rule back in the real Odometer source, the same freeze plays a tick with no digit (the check FAILS on it)', controlHits.size === 1 && !!old.froze && old.extra.length > 0, text(old));
   controlOn = false;
   controlHits.clear();
 }

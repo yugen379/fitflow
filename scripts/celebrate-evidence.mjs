@@ -92,6 +92,8 @@ const CONTROLS = {
   ],
   // b) two digit layers: the box's hidden sizer digits made visible under the live value
   value: [{ file: /celebrate[\\/]Odometer\.tsx$/, from: 'className="invisible whitespace-nowrap"', to: 'className="whitespace-nowrap"' }],
+  // f) CONTINUE on the summary leaves with its totals wherever they are (the app until 2026-12-24)
+  settle: [{ file: /fitty[\\/]FittyVictoryStage\.tsx$/, from: "if (step === 'summary' && !summaryCounted && !skipped && !still) {", to: 'if (false) {' }],
   // e) the button's clock moved past 2 s
   cta: [{ file: /celebrate[\\/]motionKit\.ts$/, from: 'export const CTA_AT_MS = 1600;', to: 'export const CTA_AT_MS = 2600;' }],
 };
@@ -501,6 +503,14 @@ const clearChecks = (ev, label) => {
   check(`${label} no particle within 24 px of a total or its label`, bad.length === 0, bad.length ? bad.slice(0, 6).map(([k, v]) => `${k} x${v.n} worst ${v.worst}px at ${JSON.stringify(v.at)}`).join('; ') : `${ev.probes} canvas particles + ${ev.sparks} DOM sparkles measured`);
   return bad;
 };
+/** What the QA demo's wins are worth (zz-preview/qa/flow.tsx STATS and its awards). The page's own "final" is 0 for a total whose turn to count has
+ *  not come, so a total left at 0 read as finished (the workout's and the steps' kcal, 2026-12-23): the real values are held here. */
+const SUMMARY_REAL = {
+  'workout:summary': { 'summary:xp': 60, 'summary:done': 100, 'summary:kcal': 310 },
+  'meal:summary': { 'summary:xp': 30, 'summary:kcal': 520, 'summary:protein': 38 },
+  'steps:summary': { 'summary:xp': 50, 'summary:steps': 8500, 'summary:kcal': 340 },
+};
+const unsettled = (rows) => rows.filter((r) => /:summary$/.test(r.step) && /^summary:/.test(r.name) && num(r.last) !== SUMMARY_REAL[r.step]?.[r.name]);
 const valueChecks = (rows, label, { timing = true } = {}) => {
   const multi = rows.filter((r) => r.multiFrames > 0);
   check(`${label} one visible text layer per total, every frame`, multi.length === 0, multi.length ? multi.slice(0, 4).map((r) => `${r.step} ${r.name}: ${r.multiFrames} frames e.g. ${r.multiSample[0]}`).join('; ') : `${rows.length} totals, ${rows.reduce((s, r) => s + r.frames, 0)} frames`);
@@ -508,6 +518,8 @@ const valueChecks = (rows, label, { timing = true } = {}) => {
   check(`${label} every frame parses as one number`, parse.length === 0, parse.map((r) => `${r.name}: ${r.badParse.join(',')}`).join('; '));
   const mono = rows.filter((r) => !r.monotone || !r.reachesFinal);
   check(`${label} every total runs monotonically to its final value`, mono.length === 0, mono.map((r) => `${r.step} ${r.name}: ${r.first}..${r.last} final ${r.final}`).join('; '));
+  const short0 = unsettled(rows);
+  check(`${label} every summary total shows its real value before its screen is gone, however early CONTINUE is pressed`, rows.some((r) => /:summary$/.test(r.step)) && short0.length === 0, short0.map((r) => `${r.step} ${r.name}: ${r.last}, real ${SUMMARY_REAL[r.step]?.[r.name]}`).join('; '));
   if (!timing) return;
   const counted = rows.filter((r) => r.values >= 3);
   check(`${label} the counts really animated (totals that showed >= 3 values)`, counted.length >= 6, `${counted.length} of ${rows.length}`);
@@ -620,6 +632,13 @@ try {
       const st = gapStats(r.pace.gaps);
       const sum = Object.entries(st).find(([s]) => /:summary$/.test(s));
       check('CONTROL pacing: applied, and the gap check FAILS', busy && !!sum && sum[1].max > 100, `summary max gap ${sum?.[1].max} ms`);
+    }
+    section('CONTROL f: CONTINUE on the summary leaves its totals wherever they are');
+    {
+      const r = await run({ kind: 'evidence', missions: one, linger: 300, ctl: 'settle' });
+      const applied = [...hits].some((h) => h.startsWith('settle:'));
+      const left = unsettled(analyseValues(r.ev, r.pace));
+      check('CONTROL settle: applied, and the "real value before its screen is gone" check FAILS', applied && left.length > 0, `applied=${applied}, ${left.map((x) => `${x.name} ${x.last}`).join(', ')}`);
     }
     section('CONTROL e: the button clock at 2.6 s');
     {

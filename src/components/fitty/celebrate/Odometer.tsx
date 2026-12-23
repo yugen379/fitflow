@@ -48,6 +48,8 @@ export const Odometer: React.FC<{
   pop?: boolean;
   /** Final value at once: reduced motion or a skipped screen. */
   calm?: boolean;
+  /** The final value now, in the middle of a count or before it (CONTINUE pressed on the summary): no count, but its digits still tick as they change. */
+  settle?: boolean;
   /** Milliseconds one count takes (default COUNT_MS). */
   duration?: number;
   className?: string;
@@ -56,7 +58,7 @@ export const Odometer: React.FC<{
   total?: string;
   /** Called on the frame the final value is on screen (at once when there is nothing to count). */
   onDone?: () => void;
-}> = ({ value, from = 0, decimals = 0, prefix = '', suffix = '', delay = 0, pop = true, calm = false, duration = COUNT_MS, className, style, total, onDone }) => {
+}> = ({ value, from = 0, decimals = 0, prefix = '', suffix = '', delay = 0, pop = true, calm = false, settle = false, duration = COUNT_MS, className, style, total, onDone }) => {
   const p = 10 ** decimals;
   const to = value === null ? null : Math.round(value * p);
   // the value on screen right now (in 1/p units): a new target counts on from here, never jumps back
@@ -78,9 +80,26 @@ export const Odometer: React.FC<{
   useEffect(() => {
     if (to === null) return;
     const was = shown.current;
+    // settled in the middle of its own final pop: the pop still comes back to 1
+    if (settle && pop) void scale.start({ scale: 1, transition: SPRING });
     if (calm || to === was) { shown.current = to; write(to); done.current?.(); return; }
     let raf = 0;
     let t0 = 0;
+    // the pause that ends a run is looked for once, as this count begins: a page frozen mid-count (400 ms or more between two
+    // of its frames) is not a pause in it, and used to tick its digit places a second time (proof:sfxsync, an extra odometer_tick)
+    let begun = false;
+    // One tick for each digit place that changes, on the frame that place first changes on screen (the
+    // units flip on the first frame, the tens a little later, the hundreds as the count crosses them):
+    // the sound follows the digits, never a timer beside them (proof:sfxsync).
+    const tickTo = (n: number, now: number) => {
+      const r = roll.current;
+      if (!begun && now - r.last > ROLL_IDLE_MS) { r.base = shown.current; r.mask = 0; r.ticks = 0; }
+      begun = true;
+      r.last = now;
+      const fresh = placesChanged(r.base, n) & ~r.mask;
+      if (fresh) { r.mask |= fresh; sfxOr('tick', () => {}, r.ticks); r.ticks += 1; }
+    };
+    if (settle) { tickTo(to, performance.now()); shown.current = to; write(to); done.current?.(); return; }
     // the pop's second half is chained on the first: it must not start after this count unmounts (a page error in motion)
     let live = true;
     const popNow = () => {
@@ -95,16 +114,7 @@ export const Odometer: React.FC<{
       if (!t0) { t0 = Math.min(now, startAt); if (import.meta.env.DEV && text.current) text.current.dataset.counting = '1'; }
       const u = Math.min(1, (now - t0) / duration);
       const n = u >= 1 ? to : Math.round(was + (to - was) * ease(u));
-      if (n !== shown.current) {
-        // One tick for each digit place that changes, on the frame that place first changes on screen (the
-        // units flip on the first frame, the tens a little later, the hundreds as the count crosses them):
-        // the sound follows the digits, never a timer beside them (proof:sfxsync).
-        const r = roll.current;
-        if (now - r.last > ROLL_IDLE_MS) { r.base = shown.current; r.mask = 0; r.ticks = 0; }
-        r.last = now;
-        const fresh = placesChanged(r.base, n) & ~r.mask;
-        if (fresh) { r.mask |= fresh; sfxOr('tick', () => {}, r.ticks); r.ticks += 1; }
-      }
+      if (n !== shown.current) tickTo(n, now);
       if (n !== shown.current || u >= 1) { shown.current = n; write(n); }
       if (import.meta.env.DEV && u >= 1 && text.current) text.current.dataset.counting = '0';
       // the pop lands on the frame the final value is written (a timer drifts from it when the page is busy)
@@ -115,7 +125,7 @@ export const Odometer: React.FC<{
     raf = requestAnimationFrame(step);
     return () => { live = false; cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to, calm, delay, pop, duration, scale]);
+  }, [to, calm, settle, delay, pop, duration, scale]);
 
   if (to === null) return <span className={className} style={style}>–</span>;
   // the box: as wide as the widest value it shows (tabular digits all share one width), so it never resizes

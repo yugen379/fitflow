@@ -540,6 +540,9 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   // the summary's three numbers count one after another (Codex r10): the beat lands once the last has been counted and held
   const [summaryCounted, setSummaryCounted] = useState(false);
   const onSummaryCounted = useCallback(() => setSummaryCounted(true), []);
+  // CONTINUE pressed while they are still counting (its button is up from CTA_AT_MS, the last count ends near 3.8 s): every total shows its
+  // final value, then the screen leaves. Without it the meal's "0g" protein, never counted yet, was the last thing the user saw of it.
+  const [summarySettle, setSummarySettle] = useState(false);
   useEffect(() => {
     if (step !== 'summary' || summaryCounted) return;
     const id = window.setTimeout(() => setSummaryCounted(true), SUMMARY_COUNT_WAIT_MS);
@@ -817,6 +820,13 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       leaveSoon();
       return;
     }
+    if (step === 'summary' && !summaryCounted && !skipped && !still) {
+      if (summarySettle) return; // pressed already: it is leaving
+      setSummarySettle(true);
+      // one frame later: the leaving screen keeps what it last showed while it fades out
+      requestAnimationFrame(() => advanceNow.current());
+      return;
+    }
     if (!chestClosed) { advance(); return; }
     if (tapCount.current >= CHEST_TAPS) return;
     const next = ++tapCount.current;
@@ -932,7 +942,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
         </>
       )}
-      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
+      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} settle={summarySettle} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
       {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
       {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {step === 'quest' && cat && (
