@@ -14,7 +14,7 @@ import {
   SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_HIT_MS, WAKE_MS, WAKE_RATE,
   awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
-import { LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, x3Key } from './liveBeats';
+import { LIVE_CLOSEUPS, LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -54,7 +54,7 @@ const BURST_AT_MS = 450;
  *  and back (CLAUDE.md s3: 200-300 ms ease-out); and px of room kept under the ceiling for the per-frame sampling. */
 // CAMERA_SPARE: two measurements of the same move differ by up to 0.007 of the box (about 5 px on a 707 px box), and 4 px
 // let workout3 overshoot light theme's stage by 0.1 px at 411 x 903 (proof:homehero), so 8.
-const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8;
+const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8, CLOSE_LEAD_MS = 60, CLOSE_LEAD_TIGHT_MS = 120, CLOSE_IN_MS = 150, CLOSE_OUT_MS = 200, CLOSE_WAKE_MS = 500;
 /** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
@@ -87,9 +87,9 @@ export interface FittyLiveProps {
   /** Only the box below its top `hitTop` px takes taps (Home's hero: that headroom lies over the header and the level
    *  bar, which keep their taps). Unset: the whole box. */
   hitTop?: number;
-  /** The camera pull-back (Home): px from the top of his box that no move may reach above (under the level bar). Read as
-   *  each move starts; null or unset: no pull-back. */
-  ceiling?: () => number | null;
+  /** The camera pull-back (Home): px from the top of his box that no move may reach above; `closeUp` asks for the limit
+   *  while a move is zoomed in on his face. Read as each move starts; null or unset: no pull-back. */
+  ceiling?: (closeUp?: boolean) => number | null;
   className?: string;
   /** What he is doing about you (the card's idle line). */
   onState?: (s: FittyLiveState) => void;
@@ -268,18 +268,33 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // canvas's size or a CSS transform (a scaled composited canvas cost Home ~40 points of janky frames on the OPPO). ──
   const cam = useRef(1);
   const camRaf = useRef(0);
-  const camBack = useRef(0);
+  const camCues = useRef<number[]>([]);
+  const zoomTo = (s: number) => {
+    if (s === cam.current) return;
+    cam.current = s;
+    rig.current?.zoom?.(s, CAMERA_ANCHOR);
+    aura.current?.zoom(s, CAMERA_ANCHOR);
+    if (box.current) box.current.dataset.camera = s.toFixed(3);
+  };
   const camera = (to: number, ms: number) => {
     cancelAnimationFrame(camRaf.current);
     const from = cam.current, t0 = performance.now();
     const step = (now: number) => {
       const p = Math.min(1, (now - t0) / ms);
-      const s = from + (to - from) * (1 - (1 - p) ** 3);
-      cam.current = s;
-      rig.current?.zoom?.(s, CAMERA_ANCHOR);
-      aura.current?.zoom(s, CAMERA_ANCHOR);
-      if (box.current) box.current.dataset.camera = s.toFixed(3);
+      zoomTo(p < 1 ? from + (to - from) * (1 - (1 - p) ** 3) : to);
       camRaf.current = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    camRaf.current = requestAnimationFrame(step);
+  };
+  /** The close-up's camera: from `body` to `close` at `inAt` and back at `outAt` (ms after `t0`, the move's start). Every frame
+   *  reads its size off the move's own clock, so a stalled frame or a late timer cannot leave the camera behind the rig. */
+  const closeUp = (t0: number, body: number, close: number, inAt: number, outAt: number) => {
+    cancelAnimationFrame(camRaf.current);
+    const ease = (p: number) => { const q = Math.max(0, Math.min(1, p)); return q * q * (3 - 2 * q); };
+    const step = (now: number) => {
+      const t = now - t0;
+      zoomTo(body + (close - body) * (ease((t - inAt) / CLOSE_IN_MS) - ease((t - outAt) / CLOSE_OUT_MS)));
+      camRaf.current = t < outAt + CLOSE_OUT_MS ? requestAnimationFrame(step) : 0;
     };
     camRaf.current = requestAnimationFrame(step);
   };
@@ -290,13 +305,28 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!el || c == null || peak == null) return;
     const H = el.getBoundingClientRect().height;
     const sole = CAMERA_ANCHOR * H;
-    const s = Math.min(1, (sole - c - CAMERA_SPARE) / (sole - peak * H));
-    window.clearTimeout(camBack.current);
-    if (s >= 0.999 && cam.current >= 0.999) return;
-    camera(Math.max(0.4, Math.min(1, s)), inMs);
-    if (ms !== Infinity) camBack.current = window.setTimeout(() => camera(1, CAMERA_OUT_MS), ms); // Infinity: until the next move
+    const fit = (limit: number, top: number) => Math.max(0.4, Math.min(1, (sole - limit - CAMERA_SPARE) / (sole - top * H)));
+    const up = LIVE_CLOSEUPS[key];
+    const body = fit(c, up ? up[4] : peak);
+    camCues.current.forEach((id) => window.clearTimeout(id));
+    camCues.current = [];
+    const at = (t: number, f: () => void) => { camCues.current.push(window.setTimeout(f, t)); };
+    if (body < 0.999 || cam.current < 0.999) camera(body, inMs);
+    if (up) {
+      // the close-up: down to its own limit as the rig zooms in, back up once the rig is well on its way out. The timing was
+      // searched on his traced heights (turn_demo/camopt.cjs): his size on screen dips by 2% going in and 6% coming out (a plain
+      // ease back with the rig sent him 12-45 px over the ceiling). The timer only wakes the loop, CLOSE_WAKE_MS early: timers
+      // that did the easing themselves fired up to 200 ms late on a busy machine and let him 14-53 px over it (light theme)
+      const tight = ceilingRef.current?.(true) ?? c; // light theme: the same limit all through, so no room for a camera that comes late
+      const close = Math.min(body, fit(tight, peak));
+      if (close < body - 0.001) {
+        const t0 = performance.now(), inAt = up[0] - (tight === c ? CLOSE_LEAD_TIGHT_MS : CLOSE_LEAD_MS);
+        at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, up[2] + (up[3] - up[2]) * 0.45));
+      }
+    }
+    if (ms !== Infinity) at(ms, () => { if (cam.current < 0.999) camera(1, CAMERA_OUT_MS); }); // Infinity: until the next move
   };
-  useEffect(() => () => { cancelAnimationFrame(camRaf.current); window.clearTimeout(camBack.current); }, []);
+  useEffect(() => () => { cancelAnimationFrame(camRaf.current); camCues.current.forEach((id) => window.clearTimeout(id)); }, []);
 
   // Another tab hides Home: every effect is cleaned up, but refs and state live on, and the rig is built anew when Home is shown.
   // So he starts over, standing and awake. (The rig, the aura and his box are only reachable again once he is back: they are set then.)

@@ -29,9 +29,11 @@ const RIG_ASPECT = 480 / 780;
  *  his poke hop, 5-8 px), SOLE_ROOM under his soles. Shares of the box height. His bigger moves stay inside it because
  *  FittyLive's camera pulls back for them (the ceiling below). */
 const REST_ROOM = 0.03, SOLE_ROOM = 0.012;
-/** The camera pull-back's ceiling: no move reaches higher than CEILING_GAP px under the level bar (lead, 2026-12-18: he must
- *  stay fully visible; dark mode measured his streak fist 45 px above the top of the phone's screen). */
-const CEILING_GAP = 12;
+/** The camera pull-back's ceiling: he must stay fully visible (owner), so no move reaches above the top of Home's header. In
+ *  dark mode he plays in front of the header and the level bar (variant A). Until 2026-12-24 the ceiling was 12 px under the
+ *  level bar, which shrank him to 70-86% in every move. BAR_GAP: a close-up keeps that older limit (full size cost it its
+ *  smoothness, see LIVE_CLOSEUPS), and so does a Home without a header. */
+const BAR_GAP = 12;
 /** An idle line (bored, asleep, woken) covers the streak or Low Flow line this long, ms. */
 const IDLE_LINE_MS = 3500;
 /** The pixel ratio Home's rig draws at, at most (see k below). */
@@ -123,17 +125,20 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   }, []);
   const onMove = useCallback((m: Exclude<FittyClip, 'idle'>) => { if (m !== 'rest') speakAfter(moveHitMs(m)); }, [speakAfter]);
   const onLiveMove = useCallback((_: FittyLiveReaction, hitMs: number | null) => speakAfter(hitMs), [speakAfter]);
-  // the camera pull-back's ceiling, px from the top of his box, read as each move starts: CEILING_GAP under the row above
-  // (the level bar); in light theme never above his black stage's top either (geom is this render's layout, set below)
+  // the camera pull-back's ceiling, px from the top of his box, read as each move starts: the top of Home's header in dark
+  // mode (12 px under the level bar for a close-up), the top of his black stage in light theme (geom is this render's layout,
+  // set below)
   const geom = useRef({ light: false, stageTop: 0 });
-  const ceiling = useCallback((): number | null => {
+  const ceiling = useCallback((closeUp = false): number | null => {
     const sec = card.current;
     const box = sec?.firstElementChild;
     if (!sec || !box) return null;
     const top = box.getBoundingClientRect().top;
     const bar = sec.previousElementSibling?.getBoundingClientRect();
-    const c = (bar ? bar.bottom : top) + CEILING_GAP - top;
-    return geom.current.light ? Math.max(c, geom.current.stageTop) : c;
+    const underBar = (bar ? bar.bottom : top) + BAR_GAP - top;
+    if (geom.current.light) return Math.max(underBar, geom.current.stageTop);
+    const header = closeUp ? null : sec.parentElement?.querySelector(':scope > header');
+    return header ? header.getBoundingClientRect().top - top : underBar;
   }, []);
   useEffect(() => {
     // his lines are probed and buffered once Home has settled, so a line starts on its frame
@@ -317,7 +322,8 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       </div>
       {/* dark: the rows tuck up under his soles (black on black); light: they start under his black stage, never under it */}
       <div className="px-4" style={{ marginTop: light ? -soleCut + 8 : -feet + 8 }}>
-        <div className="mb-3 flex items-center gap-2" data-testid="fitty-flame">
+        {/* over his box: his close-up fades to black at the box's bottom edge and cut the top off the number as he zoomed back out; his feet stay tappable through it */}
+        <div className="relative pointer-events-none mb-3 flex items-center gap-2" data-testid="fitty-flame">
           {/* The flame flickers; a new streak day pops it and the number (motion board). */}
           {/* Lit when today has a finished mission; the colour is always the existing flame colour. */}
           <div className="flex items-center gap-1.5">

@@ -19,8 +19,8 @@
 //     over his head and the streak row under the nav): at rest his black stage is his idle figure + at most 40 px, it starts
 //     under the level bar, and the streak row ends above the nav (411 x 903 and the phone's own 360 x 734)
 //     CONTROL: the layout that shipped in vc47 (git 9c63c98, a fixed 0.28 room) must fail the rest-size and nav checks
-//   9 the camera pull-back: every move (all versions, the third at every tier, and the poke) keeps his highest point 12 px
-//     under the level bar (dark) and inside his black stage (light), sampled every frame, and the camera eases back
+//   9 the camera pull-back: every move (all versions, the third at every tier, and the poke) keeps his highest point
+//     under the top of Home's header (dark: fully on screen) and inside his black stage (light), sampled every frame, and the camera eases back
 //     CONTROL: no pull-back must fail
 //
 //   node scripts/home-hero-proof.mjs [--shots <dir>]
@@ -292,7 +292,7 @@ for (const vp of VIEWPORTS) {
 }
 // 9 the camera pull-back (lead, 2026-12-18: he must stay fully visible): each move played the way Home plays it (its own win
 //   event, every version, and a tap's poke) while his topmost body row is read off the rig canvas every animation frame; it
-//   must stay CEILING_GAP (12) px under the level bar in dark mode and inside his black stage in light theme, at the phone's
+//   must stay under the top of Home's header in dark mode (he plays in front of the header and the level bar) and inside his black stage in light theme, at the phone's
 //   360 x 734 and at 411 x 903; the camera eases back to 1 after each move. CONTROL: no pull-back must fail.
 const KINDS = ['workout', 'streak', 'evolve', 'badge'];
 /** Version picks: pickVersion(r) gives '' under 1/3, '2' under 2/3, '3' above. */
@@ -309,9 +309,9 @@ const playMove = (page, kind, pick) => page.evaluate(async ({ kind, pick }) => {
   const stage = card.firstElementChild;
   const m = /inset\(([\d.]+)px/.exec(getComputedStyle(stage).clipPath || '');
   const stageTop = stage.getBoundingClientRect().top + (m ? Number(m[1]) : 0);
-  const xpBottom = document.querySelector('#xp').getBoundingClientRect().bottom;
+  const headerTop = document.querySelector('header').getBoundingClientRect().top;
   const light = !!m;
-  const limit = light ? stageTop : xpBottom + 12;
+  const limit = light ? stageTop : headerTop;
   let rest = Infinity; for (let i = 0; i < 4; i += 1) { rest = Math.min(rest, topCss()); await new Promise((r) => requestAnimationFrame(r)); }
   if (kind === 'poke') {
     const hit = el.querySelector('[data-hit="fitty"]').getBoundingClientRect();
@@ -341,21 +341,22 @@ const back = (per) => Object.values(per).every((v) => v.camEnd >= 0.999);
 for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {
   const per = await scanMoves('new', vp, theme);
   const played = Object.entries(per).filter(([k]) => !k.startsWith('poke')).length === KINDS.length * PICKS.length;
-  check(`${theme} ${vp.width} x ${vp.height}: every move (4 reactions x 3 versions + 2 pokes) keeps his highest point ${theme === 'light' ? 'inside his black stage' : '12 px under the level bar'} (sampled every frame), and the camera eases back`, played && inside(per) && back(per), fmt(per));
+  check(`${theme} ${vp.width} x ${vp.height}: every move (4 reactions x 3 versions + 2 pokes) keeps his highest point ${theme === 'light' ? 'inside his black stage' : 'under the top of the header'} (sampled every frame), and the camera eases back`, played && inside(per) && back(per), fmt(per));
 }
 {
   // the third versions at the other streak tiers (blaze 7, frost 14, legend 30), on the phone's screen
   const vp = VIEWPORTS[1];
   const all = {};
   for (const streak of [7, 14, 30]) Object.assign(all, await scanMoves('new', vp, 'dark', { streak, picks: [0.9], poke: false }));
-  check(`dark ${vp.width} x ${vp.height}: the third versions at tiers 1-3 keep him 12 px under the level bar too`, Object.keys(all).length === 12 && inside(all) && back(all), fmt(all));
+  check(`dark ${vp.width} x ${vp.height}: the third versions at tiers 1-3 keep him under the top of the header too`, Object.keys(all).length === 12 && inside(all) && back(all), fmt(all));
 }
 {
   const per = await scanMoves('nopull', VIEWPORTS[1], 'light', { kinds: ['streak', 'evolve'], picks: [0.1], poke: false });
   control('every move stays inside his stage (no pull-back)', !inside(per), fmt(per));
-  // dark: 12 px under the level bar is the tighter limit; in light his answer fits without a pull-back since he stands 10 px lower (HEAD 0.371)
-  const tap = await scanMoves('nopull', VIEWPORTS[1], 'dark', { kinds: [], picks: [] });
-  control('his answer to a tap stays inside his stage (no pull-back)', !inside(tap), fmt(tap));
+  // dark: the same moves without the pull-back leave the top of Home. (His answer to a tap barely rises, so since the ceiling
+  // moved up to the header, 2026-12-24, it fits without a pull-back in both themes and cannot be a control.)
+  const dark = await scanMoves('nopull', VIEWPORTS[1], 'dark', { kinds: ['workout', 'evolve'], picks: [0.1], poke: false });
+  control('every move stays under the top of the header (no pull-back)', !inside(dark), fmt(dark));
 }
 
 await browser.close();

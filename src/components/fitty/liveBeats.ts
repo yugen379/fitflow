@@ -148,3 +148,15 @@ export const LIVE_PEAKS: Record<string, number> = {
   'react-poke': 0.372,
   hype: 0.2901, 'react-foryou': 0.3003,
 };
+
+/** The moves that zoom in on his face, by beats key: [the zoom starts, is full, starts back, is over (ms after the trigger), the
+ *  highest row his body reaches OUTSIDE the zoom]. The camera (FittyLive) plays the body part of the move at the body ceiling
+ *  and eases to the tighter close-up ceiling with the zoom: a close-up at full size cost the OPPO 87 -> 73 fps and 56-89 ms
+ *  hitches as it zoomed in (2026-12-24). Times read off the rig file at LIVE_RIG_BLOB (turn_demo/closetable.cjs), rows traced on
+ *  the real Home card; chest is not played there, so it keeps its whole peak. */
+export const LIVE_CLOSEUPS: Record<string, [number, number, number, number, number]> = {
+  'react-workout': [2700, 2950, 3983, 4250, 0.281], 'react-streak': [2533, 2783, 3867, 4217, 0.201], 'react-rank': [1133, 1383, 2517, 3233, 0.126],
+  'react-badge': [2667, 2917, 3917, 4150, 0.177], 'react-badge2': [2133, 2383, 3417, 3683, 0.179], 'react-chest': [1733, 1983, 3200, 3883, 0.1024],
+  'react-workout3@0': [2367, 2617, 3700, 4033, 0.334], 'react-workout3@1': [2367, 2617, 3700, 4033, 0.334], 'react-workout3@2': [2367, 2617, 3700, 4033, 0.334], 'react-workout3@3': [2367, 2617, 3700, 4033, 0.334],
+  'react-badge3@0': [2467, 2717, 3783, 4050, 0.14], 'react-badge3@1': [2467, 2717, 3783, 4050, 0.14], 'react-badge3@2': [2467, 2717, 3783, 4050, 0.14], 'react-badge3@3': [2467, 2717, 3783, 4050, 0.14],
+};
