@@ -303,8 +303,15 @@ const playMove = (page, kind, pick) => page.evaluate(async ({ kind, pick }) => {
   const cv = el.querySelector('[data-rive-name="fitty_live"] canvas');
   const W = 180, H = Math.round(W * cv.height / cv.width);
   const g = document.createElement('canvas'); g.width = W; g.height = H; const x = g.getContext('2d', { willReadFrequently: true });
-  const topCss = () => { x.clearRect(0, 0, W, H); x.drawImage(cv, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; const r0 = cv.getBoundingClientRect();
-    for (let r = 0; r < H; r += 1) { let run = 0; for (let c = 0; c < W; c += 1) { const i = (r * W + c) * 4; run = d[i + 3] > 128 && Math.max(d[i], d[i + 1], d[i + 2]) > 90 ? run + 1 : 0; if (run >= 4) return r0.top + (r / H) * r0.height; } } return Infinity; };
+  // a run of bright samples on a small loose piece is a spark of the star's burst, not him (2026-12-25: the bursting star throws sparks over the
+  // header while he stands far below it): skipped, by the size LIVE_PEAKS uses (agents_1224/tables/peaks.mjs) times the camera, and reported on its own.
+  const SMALL = 160, seen = new Uint8Array(W * H), stack = new Int32Array(W * H);
+  const pieceSize = (d, i0) => { let n = 0, sp = 0; stack[sp++] = i0; seen[i0] = 1; while (sp) { const i = stack[--sp]; n += 1; const c = i % W;
+    for (const j of [c ? i - 1 : -1, c < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < W * H && !seen[j] && d[j * 4 + 3] > 128) { seen[j] = 1; stack[sp++] = j; } } return n; };
+  let spark = Infinity, sparkSize = 0;
+  const topCss = () => { x.clearRect(0, 0, W, H); x.drawImage(cv, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; const r0 = cv.getBoundingClientRect(); seen.fill(0);
+    for (let r = 0; r < H; r += 1) { let run = 0; for (let c = 0; c < W; c += 1) { const i = (r * W + c) * 4; run = d[i + 3] > 128 && Math.max(d[i], d[i + 1], d[i + 2]) > 90 ? run + 1 : 0;
+      if (run >= 4) { const y = r0.top + (r / H) * r0.height; if (seen[r * W + c]) { run = 0; continue; } const n = pieceSize(d, r * W + c); const z = Number(el.dataset.camera || 1); if (n >= SMALL * z * z) return y; spark = Math.min(spark, y); sparkSize = Math.max(sparkSize, n); run = 0; } } } return Infinity; };
   const card = document.querySelector('[data-testid="fitty-home-card"]');
   const stage = card.firstElementChild;
   const m = /inset\(([\d.]+)px/.exec(getComputedStyle(stage).clipPath || '');
@@ -324,7 +331,7 @@ const playMove = (page, kind, pick) => page.evaluate(async ({ kind, pick }) => {
   let peak = Infinity, at = 0, camMin = 1; const t0 = performance.now();
   await new Promise((done) => { const tick = (now) => { const y = topCss(); if (y < peak) { peak = y; at = now - t0; } camMin = Math.min(camMin, Number(el.dataset.camera || 1)); if (now - t0 < len) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
   await new Promise((r) => setTimeout(r, 700));
-  return { version: kind === 'poke' ? 'poke' : el.dataset.version || '', light, rest: +rest.toFixed(1), peak: +peak.toFixed(1), at: Math.round(at), limit: +limit.toFixed(1), gap: +(peak - limit).toFixed(1), cam: +camMin.toFixed(3), camEnd: Number(el.dataset.camera || 1) };
+  return { version: kind === 'poke' ? 'poke' : el.dataset.version || '', light, rest: +rest.toFixed(1), peak: +peak.toFixed(1), at: Math.round(at), limit: +limit.toFixed(1), gap: +(peak - limit).toFixed(1), spark: Number.isFinite(spark) && spark < peak ? +(spark - limit).toFixed(1) : null, sparkSize, cam: +camMin.toFixed(3), camEnd: Number(el.dataset.camera || 1) };
 }, { kind, pick });
 const scanMoves = async (m, vp, theme, { streak = 5, kinds = KINDS, picks = PICKS, poke = true } = {}) => {
   const s = await open(m, `theme=${theme}&streak=${streak}`, vp);
@@ -335,7 +342,7 @@ const scanMoves = async (m, vp, theme, { streak = 5, kinds = KINDS, picks = PICK
   await s.close();
   return per;
 };
-const fmt = (per) => JSON.stringify(Object.fromEntries(Object.entries(per).map(([k, v]) => [k, `gap ${v.gap} cam ${v.cam}${v.camEnd < 0.999 ? ' NOT-BACK' : ''}`])));
+const fmt = (per) => JSON.stringify(Object.fromEntries(Object.entries(per).map(([k, v]) => [k, `gap ${v.gap} cam ${v.cam}${v.spark !== null && v.spark < 0 ? ` spark ${v.spark} (${v.sparkSize})` : ''}${v.camEnd < 0.999 ? ' NOT-BACK' : ''}`])));
 const inside = (per) => Object.values(per).every((v) => Number.isFinite(v.peak) && v.gap >= 0);
 const back = (per) => Object.values(per).every((v) => v.camEnd >= 0.999);
 for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {

@@ -148,10 +148,13 @@ const LOAD_TIMEOUT_MS = 8000;
 /** The rig's big moves push the camera in on him. The room that needs on Rive's hidden canvas is taken at the first frame, where nothing
  *  moves yet, and given back once the move is over (vite.config.ts, riveRoom). In blocks of 256 px, 2048 px at most. */
 const MOVE_MS = 4100;
+/** How much room, in canvas heights. Measured on the OPPO 2026-12-24: a 1008 px canvas needs 8 blocks (7 gave 83 ms stops), so 1.75 was too little for
+ *  phones under about 650 px tall; taller ones already got the full 8. */
+const ROOM = 2.05;
 let roomTimer = 0;
 const roomFor = (canvas: HTMLCanvasElement) => {
   const g = globalThis as { __ffRoom?: number };
-  g.__ffRoom = Math.max(g.__ffRoom ?? 0, Math.min(8, Math.ceil((canvas.height * 1.75) / 256)));
+  g.__ffRoom = Math.max(g.__ffRoom ?? 0, Math.min(8, Math.ceil((canvas.height * ROOM) / 256)));
   window.clearTimeout(roomTimer);
   roomTimer = window.setTimeout(() => { g.__ffRoom = 0; }, MOVE_MS);
 };
