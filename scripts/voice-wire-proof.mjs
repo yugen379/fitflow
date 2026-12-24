@@ -171,7 +171,16 @@ const SAY_LOG = {
 const REENTRY = /fitty[\\/]ReentryScreen\.tsx$/;
 // a busy mount: the re-entry screen's sound effect runs 300 ms after the screen is up (a phone under load)
 const SLOW_MOUNT = { file: REENTRY, from: '  useEffect(() => {\n    if (!soundWanted()) return;', to: '  useEffect(() => {\n    { const t0 = performance.now(); while (performance.now() - t0 < 300) { /* busy */ } }\n    if (!soundWanted()) return;' };
+const SFX = /fitty[\\/]liveSfx\.ts$/;
+// every sound hit of Home's Fitty: when it is due, and whether it was cancelled before it started
+const HIT_LOG = [
+  { file: SFX, from: 'live.add(h);', to: '{ const w = { due: performance.now() + (start - c.currentTime) * 1000, sound: s, off: false }; (window as unknown as { __hits?: unknown[] }).__hits?.push(w); const stop0 = h.stop; h.stop = () => { w.off = true; stop0(); }; } live.add(h);' },
+];
 const CONTROLS = {
+  // his sounds are queued a frame late, after the win has already told him to be quiet (before 2026-12-24)
+  lateHits: [{ file: LIVE, from: '      if (hushed()) return; // a win opened over him since the move began\n', to: '' }],
+  // Home's Fitty keeps his waiting line when a win opens over him (before 2026-12-24)
+  underWin: [{ file: LIVE, from: '    stopVoice.current?.(); stopVoice.current = null; cancelPending();\n  }, [paused]);', to: '  }, [paused]);' }],
   slowMount: [SLOW_MOUNT],
   // ... with his line timed from that late effect again (before the fix), not from when the screen went up
   slowMountOld: [SLOW_MOUNT, { file: REENTRY, from: 'delayMs: leftOf(COMEBACK_VOICE_MS),', to: 'delayMs: COMEBACK_VOICE_MS,' }],
@@ -196,7 +205,7 @@ const plugin = {
   enforce: 'pre',
   transform(code, id) {
     const file = id.split('?')[0];
-    const edits = [SAY_LOG, ...(control ? CONTROLS[control] : [])].filter((e) => e.file.test(file));
+    const edits = [SAY_LOG, ...HIT_LOG, ...(control ? CONTROLS[control] : [])].filter((e) => e.file.test(file));
     if (!edits.length) return null;
     let src = code.replace(/\r\n/g, '\n');
     for (const e of edits) {
@@ -231,7 +240,7 @@ const INSTRUMENTS = () => {
   if (window.top !== window) return;
   const W = window;
   W.__rw = { workouts: 0, meals: 0, steps: 0, points: 485 };
-  W.__plays = []; W.__pauses = []; W.__sayLog = []; W.__marks = []; W.__maxAudible = 0; W.__overlaps = [];
+  W.__plays = []; W.__pauses = []; W.__sayLog = []; W.__hits = []; W.__marks = []; W.__maxAudible = 0; W.__overlaps = [];
   // main-thread stalls (a late line's cause), for the timing details
   W.__long = [];
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) W.__long.push({ t: e.startTime, d: e.duration }); }).observe({ type: 'longtask', buffered: true }); } catch { /* no longtask API */ }
@@ -485,7 +494,7 @@ const playDay = async (page, parts) => {
     await sleep(2500);
   }
   T.end = await now(page);
-  const raw = await page.evaluate(() => ({ plays: window.__plays, pauses: window.__pauses, says: window.__sayLog, marks: window.__marks, maxAudible: window.__maxAudible, overlaps: window.__overlaps, K: window.__K, long: window.__long, soundTaps: window.__soundTaps }));
+  const raw = await page.evaluate(() => ({ plays: window.__plays, pauses: window.__pauses, says: window.__sayLog, hits: window.__hits, marks: window.__marks, maxAudible: window.__maxAudible, overlaps: window.__overlaps, K: window.__K, long: window.__long, soundTaps: window.__soundTaps }));
   return { T, ...raw };
 };
 
@@ -541,6 +550,10 @@ const report = (d, errors) => {
 
   section('Workout flow (quick win)');
   lineCheck(d, 'workout: a workout line just after he lands on the summary', 'workout', markAfter(d, 'V=workout:summary', T.workout), K.SUMMARY_VOICE_MS);
+  const under = hitsUnderWin(d);
+  check('workout: none of Home\'s sound effects play under the win', under.all > 0 && !!under.under && under.under.length === 0, under.text);
+  const said = winLines(d);
+  check('workout: he says one line in the win, not two (Home stays quiet under it)', said.length === 1, said.join(', ') || 'none');
   lineCheck(d, 'streak: a streak line just after today\'s stamp (activity streak)', 'streak', markAfter(d, 'V=workout:catStreak', T.workout), K.CAT_STREAK_VOICE_MS);
   const quest = markAfter(d, 'V=workout:quest', T.workout);
   const chestCall = quest && d.says.find((s) => s.moment === 'chest' && s.t >= quest.t);
@@ -616,6 +629,17 @@ const muteMidRun = async () => {
     if (r.live || i === 3) return { r, errors };
     console.log(`  ${C.d}mute run ${i} not valid, again: ${r.detail}${C.x}`);
   }
+};
+/** The workout lines started from the moment the win opens until its streak page: exactly one, the win's own. */
+const winLines = (d) => {
+  const from = markAfter(d, 'V=workout:clip', d.T.workout), sum = markAfter(d, 'V=workout:summary', d.T.workout);
+  return from && sum ? d.plays.filter((p) => p.t >= from.t && p.t <= sum.t + 3500 && isLine(p, 'workout')).map((p) => `${p.src.split('/').pop()} at +${r0(p.t - sum.t)} ms`) : [];
+};
+/** Home's sound hits: all of them, and those heard after the win has opened (100 ms for the opening itself). */
+const hitsUnderWin = (d) => {
+  const from = markAfter(d, 'V=workout:clip', d.T.workout), all = d.hits || [];
+  const under = from ? all.filter((h) => !h.off && h.due > from.t + 100 && h.due < from.t + 5000) : null;
+  return { all: all.length, under, text: `${all.length} hits that day; under the win: ${under ? under.map((h) => `${h.sound} +${r0(h.due - from.t)} ms`).join(', ') || 'none' : 'no win seen'}` };
 };
 const mealOk = (d) => {
   const nod = markAfter(d, 'C=poke', d.T.meal1, d.T.meal2);
@@ -733,6 +757,20 @@ try {
     control = 'muteMid';
     const { r } = await muteMidRun();
     check('control muteMid (the stage no longer stops his line on its sound button) is caught by the mid-line mute check', r.live && !r.ok, `check would say ${r.ok ? 'PASS' : 'FAIL'}: ${r.detail}`);
+  }
+  {
+    control = 'underWin';
+    const { ctx, page } = await openPage();
+    const said = winLines(await playDay(page, new Set(['workout'])));
+    check('control underWin (Home keeps its waiting line under a win) is caught by the one-line check', said.length > 1, said.join(', ') || 'none');
+    await ctx.close();
+  }
+  {
+    control = 'lateHits';
+    const { ctx, page } = await openPage();
+    const u = hitsUnderWin(await playDay(page, new Set(['tap', 'workout'])));
+    check('control lateHits (his sounds are queued after the win opened) is caught by the sound check', !!u.under && u.under.length > 0, u.text);
+    await ctx.close();
   }
   {
     control = 'mute';

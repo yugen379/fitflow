@@ -14,7 +14,7 @@ import {
   SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_HIT_MS, WAKE_MS, WAKE_RATE,
   awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
-import { LIVE_CLOSEUPS, LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, x3Key } from './liveBeats';
+import { LIVE_CLOSEUPS, LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, voiceRoomMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -167,6 +167,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const clear = () => { window.clearTimeout(restT.current); timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
   const onScreen = () => { const el = box.current; return !!el && el.getClientRects().length > 0 && document.visibilityState === 'visible'; };
   const live = () => seen.current && !pausedRef.current && document.visibilityState === 'visible';
+  /** A full-screen win is over him: he makes no sound. */
+  const hushed = () => pausedRef.current || isVictoryOpen();
   /** Something is over Home, or you are typing: he starts nothing of his own. A tap right on him counts even while a field has the focus. */
   const blocked = (tapped = false) => pausedRef.current || introRef.current || isVictoryOpen() || coverOpen() || (!tapped && textFocused());
   // the look on screen as data-look="x,y" (proof:look reads it; set on the element, so it costs no render)
@@ -229,7 +231,11 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   };
   // (zeroed too: Home is only hidden behind another tab, its refs live on, and kick() starts nothing while one of these is set)
   useEffect(() => () => { cancelAnimationFrame(raf.current); window.clearTimeout(slowT.current); raf.current = 0; slowT.current = 0; lastStep.current = 0; }, []);
-  useEffect(() => { if (!paused) kick(); }, [paused]);
+  // a full-screen win opened over him: the win speaks now, so his waiting line and sounds are dropped (both used to play, 0.4 s apart)
+  useEffect(() => {
+    if (!paused) { kick(); return; }
+    stopVoice.current?.(); stopVoice.current = null; cancelPending();
+  }, [paused]);
   /** Turn to a point on screen and hold it. */
   const lookAt = (clientX: number, clientY: number, holdMs = TAP_HOLD_MS) => {
     const el = box.current;
@@ -353,6 +359,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   /** The sound beats of `trigger`, on the audio clock, from the frame the rig takes it on (the next animation frame). */
   const scheduleBeats = (trigger: string, withStar: boolean) => {
     requestAnimationFrame((anchor) => {
+      if (hushed()) return; // a win opened over him since the move began
       for (const hit of planBeats(trigger)) {
         const at = ctxAtPerf(anchor + hit.ms);
         if (at != null) playHitAt(hit.sound, at, hit.level);
@@ -388,6 +395,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!silent) {
       playHitAt('pop', null); // the touch's own sound: instant feedback, on the touch
       requestAnimationFrame((anchor) => {
+        if (hushed()) return;
         for (const [ms, sound, level] of [[130, 'servo', 0.6], [440, 'thud', 0.4]] as const) { const at = ctxAtPerf(anchor + ms); if (at != null) playHitAt(sound, at, level); }
       });
     }
@@ -505,7 +513,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
-      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fallback });
+      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fitMs: voiceRoomMs(beats), fallback });
     } else {
       const star = starMs(beats);
       if (star != null) later(star, () => aura.current?.burst());

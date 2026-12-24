@@ -110,20 +110,31 @@ export interface PlannedHit { ms: number; sound: LiveSound; level: number; kind:
  * The hits of one trigger, as ms after the frame the rig took the trigger on (its frame 0): frame f is drawn f/60 s
  * later. The touch's own sound ('ui') is not in the plan: it plays on the touch.
  */
-export const planBeats = (trigger: string): PlannedHit[] =>
-  (LIVE_BEATS[trigger] ?? [])
-    .filter((b) => b.kind !== 'ui' && b.f / FPS <= VOICE_AT - 0.15)
-    .map((b) => ({ ms: (b.f / FPS) * 1000, sound: b.s, level: b.lv ?? 1, kind: b.kind }));
+export const planBeats = (trigger: string): PlannedHit[] => {
+  const speaks = voiceMs(trigger);
+  return hitsOf(trigger).map((b) => {
+    const ms = (b.f / FPS) * 1000;
+    return { ms, sound: b.s, level: (b.lv ?? 1) * (ms > speaks ? UNDER_VOICE : 1), kind: b.kind };
+  });
+};
+const hitsOf = (trigger: string): Beat[] => (LIVE_BEATS[trigger] ?? []).filter((b) => b.kind !== 'ui' && b.f / FPS <= VOICE_AT - 0.15);
+/** The light arm servos (level 0.5 and under) are not what his line waits for; those after it starts play this much softer. */
+const LIGHT = 0.5, UNDER_VOICE = 0.5;
 
 /**
- * When his line starts in one trigger's move (ms after its frame 0): right after the move's last hit, never later than
- * VOICE_AT. At a fixed 4.1 s the line ran on over his idle after the move had ended (six blind judges, 2026-12-23).
+ * When his line starts in one trigger's move (ms after its frame 0): right after the move's last big hit, never later than
+ * VOICE_AT. At a fixed 4.1 s, and then after a last light servo, the line ran on over his idle after the move had ended (six
+ * blind judges, 2026-12-23 and again 2026-12-24).
  */
 export const voiceMs = (trigger: string): number => {
-  const hits = planBeats(trigger);
+  const all = hitsOf(trigger), big = all.filter((b) => (b.lv ?? 1) > LIGHT), hits = big.length ? big : all;
   if (!hits.length) return VOICE_AT * 1000;
-  return Math.min(VOICE_AT * 1000, Math.max(...hits.map((h) => h.ms)) + 150);
+  return Math.min(VOICE_AT * 1000, (Math.max(...hits.map((b) => b.f)) / FPS) * 1000 + 150);
 };
+/** Every move is 300 frames; his line may run this long past it, while he settles. */
+const MOVE_MS = 5000, SETTLE_MS = 350;
+/** How long a line fits in one trigger's move (ms), from voiceMs. */
+export const voiceRoomMs = (trigger: string): number => MOVE_MS + SETTLE_MS - voiceMs(trigger);
 
 /** The aura's burst goes with the variant's star (ms after frame 0), or null. */
 export const starMs = (trigger: string): number | null => {

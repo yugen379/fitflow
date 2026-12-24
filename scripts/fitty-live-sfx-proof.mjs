@@ -121,12 +121,22 @@ const x3ok = REACTIONS.every((r) => [0, 1, 2, 3].every((t) => {
 }));
 check('every reaction has a third version with its own sound table at every tier (a star, >= 3 hits, none after the voice)', x3ok,
   REACTIONS.map((r) => `${r}3 ${planBeats(B3.x3Key(r, 0)).length}/${planBeats(B3.x3Key(r, 3)).length} hits`).join(', '));
-// 12 the voice line follows the action: it starts 100-200 ms after the move's last hit (a fixed 4.1 s left him talking over idle)
-const voiceGaps = (at) => REACTIONS.flatMap((r) => [`react-${r}`, `react-${r}2`, ...[0, 1, 2, 3].map((t) => B3.x3Key(r, t))].map((k) => ({ k, gap: at(k) - Math.max(...planBeats(k).map((h) => h.ms)) })));
-const badGap = (g) => g.filter((x) => !(x.gap >= 25 && x.gap <= 200));
-const gapsNow = badGap(voiceGaps(B3.voiceMs)), gapsOld = badGap(voiceGaps(() => VOICE_AT * 1000));
-check('his line starts right after the last hit of every move (25-200 ms)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${voiceGaps(B3.voiceMs).length} moves`);
-control('the line right after the last hit', gapsOld.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late`);
+// 12 the voice line follows the action: it starts 25-200 ms after the move's last BIG hit (a last light servo held it back up to
+// 1.8 s: six blind judges, 2026-12-24), and the lines he may pick end with the move (his words at most 400 ms past its 5 s)
+const { SPOKEN_MS } = await import('../src/components/fitty/voice/spokenMs.ts');
+const hitMs = (k, big) => LIVE_BEATS[k].filter((x) => x.kind !== 'ui' && x.f / 60 <= VOICE_AT - 0.15 && (!big || (x.lv ?? 1) > 0.5)).map((x) => (x.f / 60) * 1000);
+const allMoves = REACTIONS.flatMap((r) => [`react-${r}`, `react-${r}2`, ...[0, 1, 2, 3].map((t) => B3.x3Key(r, t))]);
+const badGap = (at) => allMoves.map((k) => ({ k, gap: at(k) - Math.max(...hitMs(k, true)) })).filter((x) => !(x.gap >= 25 && x.gap <= 200));
+const oldRule = (k) => Math.max(...hitMs(k, false)) + 150;
+const gapsNow = badGap(B3.voiceMs), gapsServo = badGap(oldRule), gapsOld = badGap(() => VOICE_AT * 1000);
+check('his line starts right after the last big hit of every move (25-200 ms)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${allMoves.length} moves`);
+control('the line right after the last big hit', gapsOld.length > 0 && gapsServo.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late; after the last servo: ${gapsServo.length} moves late`);
+const talkers = allMoves.filter((k) => /streak|workout/.test(k));
+const linesOf = (k) => Object.keys(SPOKEN_MS).filter((id) => id.startsWith(`${/streak/.test(k) ? 'streak' : 'workout'}-`)).map((id) => SPOKEN_MS[id]);
+const past = (at, room) => Math.max(...talkers.map((k) => at(k) + Math.max(...linesOf(k).filter((d) => d <= room(k))) - 5000));
+const pastNow = past(B3.voiceMs, B3.voiceRoomMs), pastAny = past(B3.voiceMs, () => Infinity), pastOld = past(oldRule, () => Infinity);
+check('his words end with the move (at most 400 ms past it), with 5 or more lines to pick from', pastNow <= 400 && talkers.every((k) => linesOf(k).filter((d) => d <= B3.voiceRoomMs(k)).length >= 5), `longest ${pastNow.toFixed(0)} ms past`);
+control('his words end with the move', pastAny > 400 && pastOld > 400, `any line: ${pastAny.toFixed(0)} ms past; the old start too: ${pastOld.toFixed(0)} ms past`);
 // rig c2 (2026-12-24): the tier versions of every third move are the same acting with bigger bursts (copied by turn_demo/tiercopy.cjs), so no hit may move with the
 // tier. Up to rig b11 badge and rank held their hero up to 18 frames longer; that is the control: the same test must see such a shift.
 const shifts = (r) => B3.x3Beats(r, 3).map((b, i) => b.f - (B3.x3Beats(r, 0)[i]?.f ?? b.f));

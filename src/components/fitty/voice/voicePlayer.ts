@@ -18,6 +18,7 @@
 // on media elements; winSfx's say() makes a fresh Audio per call, which fetches and decodes late.
 import { soundWanted } from '../winSfx';
 import { speakThrough, takeVoice } from '../voiceChannel';
+import { SPOKEN_MS } from './spokenMs';
 import { VOICE_LINES, voiceClipPath, type VoiceMoment } from './voiceLines';
 import goodJobVoice from '../../../assets/fitty/voice/goodjob.mp3';
 import champVoice from '../../../assets/fitty/voice/champ.mp3';
@@ -104,9 +105,12 @@ export const warmVoice = (moments: VoiceMoment[] = Object.keys(VOICE_LINES) as V
 };
 
 /** A recorded line of `moment` whose file exists, never the id played last time; null when none exists (yet). */
-const pickLine = (moment: VoiceMoment): { src: string; maxSec: number } | null => {
-  const avail = (VOICE_LINES[moment] ?? []).filter((l) => known.get(urlOf(moment, l.id)) === true);
-  if (!avail.length) return null;
+const pickLine = (moment: VoiceMoment, fitMs = Infinity): { src: string; maxSec: number } | null => {
+  const all = (VOICE_LINES[moment] ?? []).filter((l) => known.get(urlOf(moment, l.id)) === true);
+  if (!all.length) return null;
+  // the lines that end with the move; fewer than two of them: any line (better a long one than the same one every time)
+  const fits = all.filter((l) => (SPOKEN_MS[l.id] ?? 0) <= fitMs);
+  const avail = fits.length > 1 ? fits : all;
   let last: string | null = null;
   try { last = localStorage.getItem(LAST_KEY(moment)); } catch { /* private mode */ }
   const pool = avail.length > 1 ? avail.filter((l) => l.id !== last) : avail;
@@ -127,6 +131,8 @@ let calls = 0;
 export interface SayMomentOptions {
   /** Start this long after the call (timed to the motion). */
   delayMs?: number;
+  /** Prefer a line whose words last at most this long (it ends with the motion). */
+  fitMs?: number;
   /** Clip to play when the moment has no recording yet: the moment's own (default), another, or false for silence. */
   fallback?: VoiceFallback;
   /** Called when the line ends, is refused, or is stopped (as winSfx say()). */
@@ -144,7 +150,7 @@ export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (()
   const end = () => { if (ended) return; ended = true; window.clearTimeout(cut); opts.onEnd?.(); };
   const timer = window.setTimeout(() => {
     if (!soundWanted()) { end(); return; }
-    const clip = pickLine(moment) ?? fallbackFor(moment, opts.fallback);
+    const clip = pickLine(moment, opts.fitMs) ?? fallbackFor(moment, opts.fallback);
     if (!clip) { end(); return; }
     const a = element(clip.src);
     el = a;

@@ -47,7 +47,7 @@ const PLAYER = 'src/components/fitty/voice/voicePlayer.ts';
 const MUTATIONS = {
   repeat: [['const pool = avail.length > 1 ? avail.filter((l) => l.id !== last) : avail;', 'const pool = avail;']],
   missing: [["return r.ok && !/text\\/html/i.test(r.headers.get('content-type') ?? '');", 'return true;']],
-  fallback: [['const clip = pickLine(moment) ?? fallbackFor(moment, opts.fallback);', 'const clip = pickLine(moment);']],
+  fallback: [['const clip = pickLine(moment, opts.fitMs) ?? fallbackFor(moment, opts.fallback);', 'const clip = pickLine(moment, opts.fitMs);']],
   mute: [['if (!soundWanted()) return noop;', ''], ['if (!soundWanted()) { end(); return; }', '']],
   // both ties to voiceChannel go: speakThrough also takes the voice when a clip starts playing
   overlap: [['takeVoice(a); //', '//'], ['    speakThrough(el); //', '    //']],
