@@ -152,11 +152,20 @@ const MOVE_MS = 4100;
  *  phones under about 650 px tall; taller ones already got the full 8. */
 const ROOM = 2.05;
 let roomTimer = 0;
+let roomHeld = false;
+/** A celebration is up: the hidden canvas keeps one size through all its screens. Each screen made it again otherwise (it shrinks after 1 s
+ *  without a Rive frame), a 34 ms wait on the graphics chip as the screen came in (phone trace, OPPO, 2026-12-26). */
+export const holdRoom = (on: boolean): void => {
+  const g = globalThis as { __ffRoom?: number };
+  roomHeld = on;
+  window.clearTimeout(roomTimer);
+  g.__ffRoom = on ? Math.min(8, Math.ceil((window.innerHeight * dpr() * ROOM) / 256)) : 0;
+};
 const roomFor = (canvas: HTMLCanvasElement) => {
   const g = globalThis as { __ffRoom?: number };
   g.__ffRoom = Math.max(g.__ffRoom ?? 0, Math.min(8, Math.ceil((canvas.height * ROOM) / 256)));
   window.clearTimeout(roomTimer);
-  roomTimer = window.setTimeout(() => { g.__ffRoom = 0; }, MOVE_MS);
+  if (!roomHeld) roomTimer = window.setTimeout(() => { g.__ffRoom = 0; }, MOVE_MS);
 };
 
 const RivePlayerImpl = (

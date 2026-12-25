@@ -159,7 +159,7 @@ export interface RivePlayerProps {
 // still suspend once and hold the canvas back ~300 ms behind its Suspense fallback.
 let playerNow: (typeof import('./RivePlayer'))['default'] | null = null;
 let playerMod: typeof import('./RivePlayer') | null = null;
-const loadPlayer = () => import('./RivePlayer').then((m) => { playerNow = m.default; playerMod = m; return m; });
+const loadPlayer = () => import('./RivePlayer').then((m) => { playerNow = m.default; playerMod = m; if (warmHolds > 0) m.holdRoom(true); return m; });
 const RivePlayer = lazy(loadPlayer);
 
 // One fetch per file per session, shared by every mount.
@@ -276,10 +276,11 @@ export const holdRiveWarm = (): (() => void) => {
   if (gpuTask) { cancelIdle(gpuTask); gpuTask = 0; }
   // a warm already playing (in the page, at 1% opacity) ends now: it never shares frames with a celebration
   playerMod?.stopGpuWarm();
+  playerMod?.holdRoom(true);
   return () => {
     warmHolds = Math.max(0, warmHolds - 1);
     // the celebration has gone: a later warm plays its whole move again
-    if (warmHolds === 0) playerMod?.resumeGpuWarm();
+    if (warmHolds === 0) { playerMod?.resumeGpuWarm(); playerMod?.holdRoom(false); }
     scheduleGpuWarm();
   };
 };
