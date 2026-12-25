@@ -135,8 +135,8 @@ export const applyRigLook = (img: ImageData, tier: FittyTier): void => {
         r = clamp01(r * st.k); g = clamp01(g * st.k); b = clamp01(b * st.k);
       }
     }
-    // the matte: alpha = 5 x (B - G) - 3 of the source, cut to the source's own alpha (feComposite in)
-    const la = clamp01(5 * (sb - sg) - 3) * a;
+    // the matte: alpha = 1.667 x (B - G) - 0.667 of the source, as in FittyRigLook, cut to the source's own alpha (feComposite in)
+    const la = clamp01(1.667 * (sb - sg) - 0.667) * a;
     if (la > 0) {
       const out = la + a * (1 - la);
       r = (lr * la + r * a * (1 - la)) / out;

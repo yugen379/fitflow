@@ -12,10 +12,11 @@ import { RIG_LENS_LIGHT, TIER_VISUALS, tierRigFilterSteps, type FittyTier } from
  * left white lenses at 3.8:1. So on a tinted tier the rig is told (view model number `lens` = 1) to draw its lens cores in a
  * key colour (RIG_LENS_KEY, pure blue #0000FF, rive/fitty_rig/scene.rml) and this filter does two things with the canvas:
  *   tint  the tier's own filter steps, unchanged (fittyTier RIG_FILTER): the body, the lens rims and the glow take the tier colour
- *   lens  where a pixel is far bluer than it is green (alpha = 5 x (B - G) - 3: nothing below B - G = 0.6, and only the key
+ *   lens  where a pixel is far bluer than it is green (alpha = 1.667 x (B - G) - 0.667: nothing below B - G = 0.4, and only the key
  *         gets there), the lens light, laid over the tint. It is then cut to the canvas's own alpha (feComposite in), so a
  *         faint, nearly transparent pixel (whose un-premultiplied colour can be anything) never lights up as a white speck:
- *         the #8080FF key with a 8 x (B - G) - 0.8 matte lit 1 px sparks on the hands and legs (2026-12-14).
+ *         the #8080FF key with a 8 x (B - G) - 0.8 matte lit 1 px sparks on the hands and legs (2026-12-14). The slope was 5 until
+ *         2026-12-25: so steep that it drew the eye edges in stairs on the phone; this one keeps the size and the soft edge.
  * Colours are worked in sRGB, as CSS filter functions do, so the tint is the same as the CSS filter it replaces.
  * Day 1-6 has no tint: no filter, and the rig's own white lenses (`lens` = 0).
  */
@@ -37,7 +38,7 @@ export const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
         {tierRigFilterSteps(tier).map((step, i) => (step.fn === 'brightness'
           ? <feComponentTransfer key={i} result="tint"><feFuncR type="linear" slope={step.value} /><feFuncG type="linear" slope={step.value} /><feFuncB type="linear" slope={step.value} /></feComponentTransfer>
           : <feColorMatrix key={i} type={step.fn === 'saturate' ? 'saturate' : 'hueRotate'} values={String(step.value)} result="tint" />))}
-        <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -5 5 0 -3`} result="matte" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values={`0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 -1.667 1.667 0 -0.667`} result="matte" />
         <feComposite in="matte" in2="SourceGraphic" operator="in" result="lens" />
         {/* a half-covered pixel on a lens edge is part key colour, and the tint turned it pink (a jagged rim round the eyes in the win
             screen's close-up, phone, 2026-12-22): black goes over any pixel bluer than it is green, under the lens light. Not a
