@@ -11,7 +11,7 @@ import { FittyAura, type AuraHandle } from './FittyAura';
 import { AWAY_AFTER_MS } from './FittyHomeTouches';
 import {
   BORED_MS, FAST_CAMERA_IN_MS, FLEX_MS, FOLD_AT_S, FOLD_RATE, GREET_AGAIN_MS, HEAD_AT, HOME_TAU_MS, LOOK_CAP_X, LOOK_CAP_Y, LOOK_UP, NAP_CAP_Y, NAP_TICK_MS,
-  SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_HIT_MS, WAKE_MS, WAKE_RATE,
+  SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_FOLDED_MS, WAKE_HIT_MS, WAKE_MS, WAKE_RATE, WAKE_TAIL_AT_MS, WAKE_TAIL_RATE,
   awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
 import { LIVE_CLOSEUPS, LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, voiceRoomMs, x3Key } from './liveBeats';
@@ -460,7 +460,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const wake = (pokeNow: boolean): boolean => {
     if (depth.current === 'awake' || blocked(pokeNow)) return false;
     const was = depth.current;
-    let wokeFolded = false;
+    const wokeFolded = folded.current, wakeMs = wokeFolded ? WAKE_FOLDED_MS : WAKE_MS;
     showDepth('awake');
     wakeAt.current = 0;
     lastTouch.current = Date.now();
@@ -470,8 +470,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     // head up and wide eyes on the touch, a chirp on the snap, and the held move runs on: his hands open to you
     setMood(MOOD_WIDE);
     squash.current.hit(0.3);
-    if (folded.current) { rig.current?.play?.(WAKE_RATE); wokeFolded = true; pullBack('react-foryou', WAKE_MS, FAST_CAMERA_IN_MS); }
-    else { rig.current?.fire('react-poke'); pullBack('react-poke', WAKE_MS); }
+    if (wokeFolded) { rig.current?.play?.(WAKE_RATE); pullBack('react-foryou', wakeMs, FAST_CAMERA_IN_MS); }
+    else { rig.current?.fire('react-poke'); pullBack('react-poke', wakeMs); }
     folded.current = false;
     const G = gaze.current;
     G.tx = 0; G.ty = LOOK_UP * LOOK_CAP_Y; G.sx = 0; G.sy = 0; G.tau = 55; G.hold = performance.now() + 700;
@@ -479,13 +479,13 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     setSleepDim(1);
     if (pokeNow) playHitAt('pop', null);
     playHitAt('chirp', ctxAtPerf(performance.now() + 90));
-    busyUntil.current = Date.now() + WAKE_MS;
-    showMove('poke', WAKE_MS);
+    busyUntil.current = Date.now() + wakeMs;
+    showMove('poke', wakeMs);
     // only a tap on him is a move the card asked for here (null would make it drop a meal line it holds)
     if (pokeNow) moved.current?.('poke', WAKE_HIT_MS);
     later(480, () => { setMood(MOOD_HAPPY); aura.current?.burst({ small: true }); });
-    if (wokeFolded) later(1150, () => rig.current?.play?.(0.7));
-    restIn(WAKE_MS);
+    if (wokeFolded) later(WAKE_TAIL_AT_MS, () => rig.current?.play?.(WAKE_TAIL_RATE));
+    restIn(wakeMs);
     // his comeback line after a deep sleep (never under the intro or a full-screen win: blocked, above)
     if (was === 'deep') stopVoice.current = sayMoment('comeback', { delayMs: 1100, fallback: false });
     return true;
@@ -537,7 +537,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
-      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fitMs: voiceRoomMs(beats), fallback, onPhrase: (i: number) => squash.current.hit(i ? -1.3 : -0.8) });
+      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fitMs: voiceRoomMs(beats), fallback, onPhrase: (i: number) => { squash.current.hit(i ? -1.3 : -0.8); kick(); } }); // kick: his loop sleeps by then
     } else {
       const star = starMs(beats);
       if (star != null) later(star, () => aura.current?.burst());

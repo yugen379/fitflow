@@ -126,13 +126,19 @@ check('every reaction has a third version with its own sound table at every tier
 const { SPOKEN_MS } = await import('../src/components/fitty/voice/spokenMs.ts');
 const hitMs = (k, big) => LIVE_BEATS[k].filter((x) => x.kind !== 'ui' && x.f / 60 <= VOICE_AT - 0.15 && (!big || (x.lv ?? 1) > 0.5)).map((x) => (x.f / 60) * 1000);
 const allMoves = REACTIONS.flatMap((r) => [`react-${r}`, `react-${r}2`, ...[0, 1, 2, 3].map((t) => B3.x3Key(r, t))]);
-const lastBig = (k) => LIVE_BEATS[k].filter((x) => x.kind !== 'ui' && x.f / 60 <= VOICE_AT - 0.15 && (x.lv ?? 1) > 0.5).reduce((a, b) => (b.f > a.f ? b : a));
-const inGap = (k, gap) => (lastBig(k).kind === 'land' ? gap >= 400 && gap <= 460 : gap >= 25 && gap <= 200);
+// his last big landing (ms), also when a flame or a surge comes just after it (streak3): the line starts 400 ms or more after it
+const landMs = (k) => Math.max(-Infinity, ...LIVE_BEATS[k].filter((x) => x.kind === 'land' && x.f / 60 <= VOICE_AT - 0.15 && (x.lv ?? 1) > 0.5).map((x) => (x.f / 60) * 1000));
+const inGap = (k, gap) => { const line = gap + Math.max(...hitMs(k, true)), past = line - landMs(k); return past >= 400 && ((gap >= 25 && gap <= 200) || past <= 460); };
 const badGap = (at) => allMoves.map((k) => ({ k, gap: at(k) - Math.max(...hitMs(k, true)) })).filter((x) => !inGap(x.k, x.gap));
 const oldRule = (k) => Math.max(...hitMs(k, false)) + 150;
-const gapsNow = badGap(B3.voiceMs), gapsServo = badGap(oldRule), gapsOld = badGap(() => VOICE_AT * 1000), gapsOnThud = badGap((k) => Math.max(...hitMs(k, true)) + 150);
+const gapsNow = badGap(B3.voiceMs), gapsServo = badGap(oldRule), gapsOld = badGap(() => VOICE_AT * 1000), gapsOnThud = badGap((k) => Math.max(...hitMs(k, true)) + 150), streak3OnThud = gapsOnThud.filter((x) => x.k.startsWith('react-streak3')).length;
 check('his line starts right after the last big hit of every move (25-200 ms; 400-460 ms after a landing)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${allMoves.length} moves`);
-control('the line right after the last big hit', gapsOld.length > 0 && gapsServo.length > 0 && gapsOnThud.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late; after the last servo: ${gapsServo.length} moves wrong; 150 ms after a landing (over the thud): ${gapsOnThud.length} moves wrong`);
+control('the line right after the last big hit', gapsOld.length > 0 && gapsServo.length > 0 && gapsOnThud.length > 0 && streak3OnThud === 4, `fixed 4.1 s: ${gapsOld.length} moves late; after the last servo: ${gapsServo.length} moves wrong; 150 ms after a landing (over the thud): ${gapsOnThud.length} moves wrong, streak3 ${streak3OnThud} of 4 tiers`);
+// woken from the folded sleep the slowed move is home when the wake ends
+const L3 = await import('../src/components/fitty/fittyLook.ts');
+const wakeLeft = (ms) => L3.WAKE_MS * L3.WAKE_RATE - (L3.WAKE_TAIL_AT_MS * L3.WAKE_RATE + (ms - L3.WAKE_TAIL_AT_MS) * L3.WAKE_TAIL_RATE);
+check('woken from the folded sleep, his slowed arms are home when the wake ends (within a frame)', Math.abs(wakeLeft(L3.WAKE_FOLDED_MS)) <= 17, `${L3.WAKE_FOLDED_MS} ms, ${wakeLeft(L3.WAKE_FOLDED_MS).toFixed(0)} ms of the move left`);
+control('the wake ends with the move', Math.abs(wakeLeft(L3.WAKE_MS)) > 17, `at the old ${L3.WAKE_MS} ms: ${wakeLeft(L3.WAKE_MS).toFixed(0)} ms of the move left`);
 const talkers = allMoves.filter((k) => /streak|workout/.test(k));
 const linesOf = (k) => Object.keys(SPOKEN_MS).filter((id) => id.startsWith(`${/streak/.test(k) ? 'streak' : 'workout'}-`)).map((id) => SPOKEN_MS[id]);
 const past = (at, room) => Math.max(...talkers.map((k) => at(k) + Math.max(...linesOf(k).filter((d) => d <= room(k))) - 5000));
@@ -186,7 +192,7 @@ createRoot(document.getElementById('root')).render(h(App));
 `;
 const HTML = `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><link rel="icon" href="data:," /></head>
 <body style="background:#000;margin:0"><div id="root"></div><script type="module" src="/@id/virtual:lsfx-harness"></script></body></html>`;
-let serveOld = false, noFallback = false, serveGlance = false;
+let serveOld = false, noFallback = false, serveGlance = false, dipLog = null;
 /** The last FittyLive that glanced against the scroll. */
 const GLANCE_REF = '0f1cafd';
 const GLANCE = execFileSync('git', ['show', `${GLANCE_REF}:src/components/fitty/FittyLive.tsx`], { encoding: 'utf8' });
@@ -199,6 +205,14 @@ const plugin = {
       return OLD.replace('SLEEP_AFTER_MS = 45000', 'SLEEP_AFTER_MS = 1500').replace('}, 2000);\n    let hiddenAt', '}, 250);\n    let hiddenAt');
     }
     if (serveGlance && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) return GLANCE;
+    // his height on every drawn frame and the start of each phrase; 'nokick' = the control: the dip without waking his loop
+    if (dipLog && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
+      let s = readFileSync('src/components/fitty/FittyLive.tsx', 'utf8');
+      const swap = (a, b) => { if (s.split(a).length !== 2) throw new Error('dip probe: source changed: ' + a); s = s.replace(a, () => b); };
+      swap('rig.current?.pose?.(squash.current.x, squash.current.y);', 'rig.current?.pose?.(squash.current.x, squash.current.y); ((window as any).__ys ??= []).push([performance.now(), squash.current.y]);');
+      swap('squash.current.hit(i ? -1.3 : -0.8); kick();', '((window as any).__ph ??= []).push(performance.now()); squash.current.hit(i ? -1.3 : -0.8);' + (dipLog === 'nokick' ? '' : ' kick();'));
+      return s;
+    }
     // the control: the third-version fallback taken out (a rig without react-<r>3 then plays nothing new)
     if (noFallback && id.split('?')[0].replace(/\\/g, '/').endsWith('/components/fitty/FittyLive.tsx')) {
       return readFileSync('src/components/fitty/FittyLive.tsx', 'utf8').replace('if (!rig.current.fire(trigger)) {', 'if (!rig.current.fire(trigger) && false) {');
@@ -268,6 +282,23 @@ const tapLag = async (page) => {
   const oldLag = await tapLag(o.page);
   control('asleep: poke within 100 ms of the touch', !(oldLag != null && oldLag <= 100), `old: poke ${oldLag?.toFixed(0)} ms after the touch`);
   await o.close();
+}
+// 7b his body dips on each phrase while he says it
+const dips = async (mode) => {
+  dipLog = mode;
+  const s = await open({ rand: 0.1 });
+  await s.page.mouse.click(5, 5);
+  await s.page.waitForTimeout(1500);
+  await s.page.evaluate(() => window.__react('workout'));
+  await s.page.waitForTimeout(5100); // before rest() at 5.3 s, which wakes his loop anyway
+  const r = await s.page.evaluate(() => { const ys = window.__ys ?? [], ph = window.__ph ?? []; return ph.filter((t) => t < performance.now() - 300).map((t) => Math.min(1, ...ys.filter(([u]) => u >= t && u <= t + 300).map(([, y]) => y))); });
+  await s.close(); dipLog = null;
+  return r;
+};
+{
+  const [ok, still] = [await dips('on'), await dips('nokick')];
+  check('his body dips on each phrase of his line, while he says it', ok.length > 0 && ok.every((y) => y < 0.99), `lowest height per phrase ${ok.map((y) => y.toFixed(3)).join(' ') || 'no phrase'}`);
+  control('the dips are drawn', still.length > 0 && still.some((y) => y >= 0.99), `loop not woken: ${still.map((y) => y.toFixed(3)).join(' ') || 'no phrase'}`);
 }
 // 8 sound
 const startsFor = async (init) => {

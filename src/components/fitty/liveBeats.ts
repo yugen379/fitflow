@@ -132,7 +132,10 @@ export const voiceMs = (trigger: string): number => {
   const last = hits.reduce((a, b) => (b.f > a.f ? b : a));
   // after a landing the line waits until the thud has rung out (0.42 s): it covered the landing (blind judges, 2026-12-25)
   // (a landing may push it up to 0.33 s past VOICE_AT: react-chest lands at 3.87 s)
-  return last.kind === 'land' ? (last.f / FPS) * 1000 + 430 : Math.min(VOICE_AT * 1000, (last.f / FPS) * 1000 + 150);
+  // (the last LANDING, not only a landing that comes last: streak3 lands 4 frames before its flame)
+  const land = Math.max(-1, ...hits.filter((b) => b.kind === 'land').map((b) => b.f));
+  const after = Math.min(VOICE_AT * 1000, (last.f / FPS) * 1000 + 150);
+  return land < 0 ? after : last.kind === 'land' ? (land / FPS) * 1000 + 430 : Math.max(after, (land / FPS) * 1000 + 430);
 };
 /** Every move is 300 frames; his line may run this long past it, while he settles. */
 const MOVE_MS = 5000, SETTLE_MS = 350;

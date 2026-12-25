@@ -96,7 +96,9 @@ apply from: 'capacitor.build.gradle'
 // A release build now refuses to start without it. Debug builds still may.
 def servicesJSON = file('google-services.json')
 def buildingRelease = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
-if (servicesJSON.exists() && servicesJSON.text) {
+// -PsideBySideTest: the debug app (com.fitflow.fitness.debug) next to a store copy; its package is not in the json.
+// A release build with it fails below, on purpose.
+if (!project.hasProperty('sideBySideTest') && servicesJSON.exists() && servicesJSON.text) {
     apply plugin: 'com.google.gms.google-services'
 } else if (buildingRelease) {
     throw new GradleException(

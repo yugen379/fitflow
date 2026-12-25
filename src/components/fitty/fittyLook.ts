@@ -99,6 +99,9 @@ export const FOLD_AT_S = 33 / 60, FOLD_RATE = 0.45;
 export const NAP_TICK_MS = 66;
 /** The wake: the held move runs on at WAKE_RATE, hands open to you, home by WAKE_MS (111 frames). Its hit is his highest point (398-417 ms, measured). */
 export const WAKE_RATE = 1.15, WAKE_MS = 1850, WAKE_HIT_MS = 400;
+/** Woken from the folded sleep his arms come down slower: from WAKE_TAIL_AT_MS the move runs at WAKE_TAIL_RATE, so it is home later (2300 ms). */
+export const WAKE_TAIL_AT_MS = 1150, WAKE_TAIL_RATE = 0.7;
+export const WAKE_FOLDED_MS = Math.round(WAKE_TAIL_AT_MS + ((WAKE_MS - WAKE_TAIL_AT_MS) * WAKE_RATE) / WAKE_TAIL_RATE);
 /** The tap's answer: rig `hype`, 60 frames, both arms up, two hops. */
 export const FLEX_MS = 1050;
 /** The tap and the wake: his arms or his head are up this fast, so the camera must be out this fast too. */
