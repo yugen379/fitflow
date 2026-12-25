@@ -54,7 +54,7 @@ const BURST_AT_MS = 450;
  *  and back (CLAUDE.md s3: 200-300 ms ease-out); and px of room kept under the ceiling for the per-frame sampling. */
 // CAMERA_SPARE: two measurements of the same move differ by up to 0.007 of the box (about 5 px on a 707 px box), and 4 px
 // let workout3 overshoot light theme's stage by 0.1 px at 411 x 903 (proof:homehero), so 8.
-const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8, CLOSE_LEAD_MS = 60, CLOSE_LEAD_TIGHT_MS = 120, CLOSE_IN_MS = 150, CLOSE_OUT_MS = 200, CLOSE_WAKE_MS = 500, CLOSE_PAD_MS = 60;
+const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8, CLOSE_LEAD_MS = 60, CLOSE_LEAD_TIGHT_MS = 120, CLOSE_IN_MS = 150, CLOSE_OUT_MS = 200, CLOSE_WAKE_MS = 500, CLOSE_PAD_MS = 60, STEP_LEAD_MS = 60;
 /** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
@@ -323,14 +323,15 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       // searched on his traced heights (turn_demo/camopt.cjs): his size on screen dips by 2% going in and 6% coming out (a plain
       // ease back with the rig sent him 12-45 px over the ceiling). The timer only wakes the loop, CLOSE_WAKE_MS early: timers
       // that did the easing themselves fired up to 200 ms late on a busy machine and let him 14-53 px over it (light theme)
-      const tight = ceilingRef.current?.(true) ?? c; // light theme: the same limit all through, so no room for a camera that comes late
+      const tight = up[6] ? c : ceilingRef.current?.(true) ?? c; // light theme: the same limit all through, so no room for a camera that comes late
       const inside = up[5];
       const close = inside == null ? Math.min(body, fit(tight, peak)) : fit(tight, inside);
       if (inside != null) {
         // the rig stops at twice his size and stays under the limit by itself, so there is nothing to undo: two cameras working against each other
         // made him shrink 8% before he grew. Where a jump holds him small (light theme) this camera grows WITH the rig, on the rig's own times
-        const t0 = performance.now(), inAt = up[0] - CLOSE_PAD_MS, outAt = up[2] - CLOSE_PAD_MS;
-        if (Math.abs(close - body) > 0.02) at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, outAt, up[1] - up[0] + 2 * CLOSE_PAD_MS, up[3] - up[2] + 2 * CLOSE_PAD_MS));
+        const lead = up[6] ? STEP_LEAD_MS : 0; // his step forward lifts him before the rig zooms: without it he stood 2.7 px over the header (411 px)
+        const t0 = performance.now(), inAt = up[0] - CLOSE_PAD_MS - lead, outAt = up[2] - CLOSE_PAD_MS;
+        if (Math.abs(close - body) > 0.02) at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, outAt, up[1] - up[0] + 2 * CLOSE_PAD_MS + lead, up[3] - up[2] + 2 * CLOSE_PAD_MS));
       } else if (close < body - 0.001) {
         const t0 = performance.now(), inAt = up[0] - (tight === c ? CLOSE_LEAD_TIGHT_MS : CLOSE_LEAD_MS);
         at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, up[2] + (up[3] - up[2]) * 0.45));
@@ -383,6 +384,21 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     setMood(tiredRef.current ? MOOD_SLEEPY : 0);
     said.current?.('awake');
     kick();
+  };
+  /** Scrolled back to him: he turns, opens both arms and sways (rig `react-poke`), not the tap's two arms up. */
+  const greet = (): boolean => {
+    if (!rig.current || Date.now() < busyUntil.current || blocked(false)) return false;
+    squash.current.hit(-1.2);
+    rig.current.play?.(1);
+    rig.current.setNumber('handPose', OPEN_HAND);
+    rig.current.fire('react-poke');
+    pullBack('react-poke', 900, FAST_CAMERA_IN_MS);
+    showMove('poke', 900);
+    busyUntil.current = Date.now() + 900;
+    setMood(MOOD_HAPPY);
+    restIn(1050);
+    kick();
+    return true;
   };
   /** The poke, now: a dip on the touch, both arms up, happy eyes. `silent`: a greeting, not a touch. */
   const flex = (tapped: boolean, silent = false): boolean => {
@@ -444,6 +460,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const wake = (pokeNow: boolean): boolean => {
     if (depth.current === 'awake' || blocked(pokeNow)) return false;
     const was = depth.current;
+    let wokeFolded = false;
     showDepth('awake');
     wakeAt.current = 0;
     lastTouch.current = Date.now();
@@ -453,7 +470,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     // head up and wide eyes on the touch, a chirp on the snap, and the held move runs on: his hands open to you
     setMood(MOOD_WIDE);
     squash.current.hit(0.3);
-    if (folded.current) { rig.current?.play?.(WAKE_RATE); pullBack('react-foryou', WAKE_MS, FAST_CAMERA_IN_MS); }
+    if (folded.current) { rig.current?.play?.(WAKE_RATE); wokeFolded = true; pullBack('react-foryou', WAKE_MS, FAST_CAMERA_IN_MS); }
     else { rig.current?.fire('react-poke'); pullBack('react-poke', WAKE_MS); }
     folded.current = false;
     const G = gaze.current;
@@ -467,6 +484,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     // only a tap on him is a move the card asked for here (null would make it drop a meal line it holds)
     if (pokeNow) moved.current?.('poke', WAKE_HIT_MS);
     later(480, () => { setMood(MOOD_HAPPY); aura.current?.burst({ small: true }); });
+    if (wokeFolded) later(1150, () => rig.current?.play?.(0.7));
     restIn(WAKE_MS);
     // his comeback line after a deep sleep (never under the intro or a full-screen win: blocked, above)
     if (was === 'deep') stopVoice.current = sayMoment('comeback', { delayMs: 1100, fallback: false });
@@ -519,7 +537,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
-      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fitMs: voiceRoomMs(beats), fallback });
+      stopVoice.current = sayMoment(moment, { delayMs: voiceMs(beats), fitMs: voiceRoomMs(beats), fallback, onPhrase: (i: number) => squash.current.hit(i ? -1.3 : -0.8) });
     } else {
       const star = starMs(beats);
       if (star != null) later(star, () => aura.current?.burst());
@@ -602,7 +620,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       window.clearTimeout(stopT);
       if (cameBack && !headOut.current) {
         G.sx = 0; G.sy = 0; G.tx = 0; G.ty = LOOK_UP * LOOK_CAP_Y; G.tau = TAP_TAU_MS; G.hold = now + 600;
-        if (now - greetedAt.current > GREET_AGAIN_MS && flex(true, true)) greetedAt.current = now;
+        if (now - greetedAt.current > GREET_AGAIN_MS && greet()) greetedAt.current = now;
         else if (Date.now() >= busyUntil.current) { squash.current.hit(-1.6); setMood(MOOD_HAPPY); restIn(900); }
       } else {
         G.hold = 0; // the finger that started this swipe was not a tap: the scroll wins over its glance

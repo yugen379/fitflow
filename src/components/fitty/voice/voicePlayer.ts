@@ -19,6 +19,7 @@
 import { soundWanted } from '../winSfx';
 import { speakThrough, takeVoice } from '../voiceChannel';
 import { SPOKEN_MS } from './spokenMs';
+import { PHRASE_MS } from './phraseMs';
 import { VOICE_LINES, voiceClipPath, type VoiceMoment } from './voiceLines';
 import goodJobVoice from '../../../assets/fitty/voice/goodjob.mp3';
 import champVoice from '../../../assets/fitty/voice/champ.mp3';
@@ -137,6 +138,8 @@ export interface SayMomentOptions {
   fallback?: VoiceFallback;
   /** Called when the line ends, is refused, or is stopped (as winSfx say()). */
   onEnd?: () => void;
+  /** Called at the start of each phrase of the line, with its number. */
+  onPhrase?: (i: number) => void;
 }
 
 /** Fitty says a line for `moment`. Returns a stop function, so a closed screen goes quiet. */
@@ -158,7 +161,7 @@ export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (()
     try { a.currentTime = 0; } catch { /* not seekable yet: it starts at 0 anyway */ }
     a.onended = () => { if (owner.get(a) === token) end(); };
     takeVoice(a); // the one voice: whatever was speaking stops now
-    a.play().catch(() => end()); // sound refused: the picture carries on
+    a.play().then(() => (PHRASE_MS[clip.src.split('/').pop()?.replace(/\.mp3.*$/, '') ?? ''] ?? []).forEach((ms, i) => window.setTimeout(() => { if (owner.get(a) === token && !a.paused) opts.onPhrase?.(i); }, ms))).catch(() => end()); // sound refused: the picture carries on
     // a recorded line never runs past its slot into the next screen
     if (clip.maxSec > 0) cut = window.setTimeout(() => { if (owner.get(a) === token) { a.pause(); end(); } }, clip.maxSec * 1000 + 150);
   }, Math.max(0, opts.delayMs ?? 0));

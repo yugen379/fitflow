@@ -122,15 +122,17 @@ const x3ok = REACTIONS.every((r) => [0, 1, 2, 3].every((t) => {
 check('every reaction has a third version with its own sound table at every tier (a star, >= 3 hits, none after the voice)', x3ok,
   REACTIONS.map((r) => `${r}3 ${planBeats(B3.x3Key(r, 0)).length}/${planBeats(B3.x3Key(r, 3)).length} hits`).join(', '));
 // 12 the voice line follows the action: it starts 25-200 ms after the move's last BIG hit (a last light servo held it back up to
-// 1.8 s: six blind judges, 2026-12-24), and the lines he may pick end with the move (his words at most 400 ms past its 5 s)
+// 1.8 s: six blind judges, 2026-12-24; after a LANDING it waits 400-460 ms, until the thud has rung out: the line covered it, blind judges 2026-12-25, owner approved 2026-12-26), and the lines he may pick end with the move (his words at most 400 ms past its 5 s)
 const { SPOKEN_MS } = await import('../src/components/fitty/voice/spokenMs.ts');
 const hitMs = (k, big) => LIVE_BEATS[k].filter((x) => x.kind !== 'ui' && x.f / 60 <= VOICE_AT - 0.15 && (!big || (x.lv ?? 1) > 0.5)).map((x) => (x.f / 60) * 1000);
 const allMoves = REACTIONS.flatMap((r) => [`react-${r}`, `react-${r}2`, ...[0, 1, 2, 3].map((t) => B3.x3Key(r, t))]);
-const badGap = (at) => allMoves.map((k) => ({ k, gap: at(k) - Math.max(...hitMs(k, true)) })).filter((x) => !(x.gap >= 25 && x.gap <= 200));
+const lastBig = (k) => LIVE_BEATS[k].filter((x) => x.kind !== 'ui' && x.f / 60 <= VOICE_AT - 0.15 && (x.lv ?? 1) > 0.5).reduce((a, b) => (b.f > a.f ? b : a));
+const inGap = (k, gap) => (lastBig(k).kind === 'land' ? gap >= 400 && gap <= 460 : gap >= 25 && gap <= 200);
+const badGap = (at) => allMoves.map((k) => ({ k, gap: at(k) - Math.max(...hitMs(k, true)) })).filter((x) => !inGap(x.k, x.gap));
 const oldRule = (k) => Math.max(...hitMs(k, false)) + 150;
-const gapsNow = badGap(B3.voiceMs), gapsServo = badGap(oldRule), gapsOld = badGap(() => VOICE_AT * 1000);
-check('his line starts right after the last big hit of every move (25-200 ms)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${allMoves.length} moves`);
-control('the line right after the last big hit', gapsOld.length > 0 && gapsServo.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late; after the last servo: ${gapsServo.length} moves late`);
+const gapsNow = badGap(B3.voiceMs), gapsServo = badGap(oldRule), gapsOld = badGap(() => VOICE_AT * 1000), gapsOnThud = badGap((k) => Math.max(...hitMs(k, true)) + 150);
+check('his line starts right after the last big hit of every move (25-200 ms; 400-460 ms after a landing)', gapsNow.length === 0, gapsNow.slice(0, 4).map((x) => `${x.k} ${x.gap.toFixed(0)}`).join('; ') || `${allMoves.length} moves`);
+control('the line right after the last big hit', gapsOld.length > 0 && gapsServo.length > 0 && gapsOnThud.length > 0, `fixed 4.1 s: ${gapsOld.length} moves late; after the last servo: ${gapsServo.length} moves wrong; 150 ms after a landing (over the thud): ${gapsOnThud.length} moves wrong`);
 const talkers = allMoves.filter((k) => /streak|workout/.test(k));
 const linesOf = (k) => Object.keys(SPOKEN_MS).filter((id) => id.startsWith(`${/streak/.test(k) ? 'streak' : 'workout'}-`)).map((id) => SPOKEN_MS[id]);
 const past = (at, room) => Math.max(...talkers.map((k) => at(k) + Math.max(...linesOf(k).filter((d) => d <= room(k))) - 5000));
