@@ -18,7 +18,7 @@ export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
 // contract OK (28 properties, 100 timelines, 0 page errors); X3 go/land beats measured within 0..1 frame (scripts/fitty-x3-beats-measure.mjs);
 // LIVE_PEAKS re-measured on this exact blob (scripts/fitty-peak-measure.mjs).
 // 2026-12-23: LIVE_PEAKS and the go / land beats measured on the file at LIVE_RIG_BLOB (its name and SHA256 are at LIVE_PEAKS).
-export const LIVE_RIG_BLOB = '6b16ec0d03d19e17ebf74a194d6ba34392392274';
+export const LIVE_RIG_BLOB = 'f4c8d5501ffc08baceadb6449daa2a2cb7b001aa';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -64,7 +64,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: false, burst: 170, accents: [50], extra: [{ f: 187, s: 'whoosh', lv: 0.7, kind: 'go' }, { f: 199, s: 'land', kind: 'land' }] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = 'A6DB25BF98967374FE4DD2D4717029D0E5BAB309E6F72677ADA2606A8C203F3E';
+export const X3_MEASURED_ON = '93DF72978B3A013EA930972AADC1063387321635A962011F1DD8377E2E2F4F0A';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
@@ -146,17 +146,18 @@ export const starMs = (trigger: string): number | null => {
  *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB (B15 ff1c52e) by
  *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back). A move missing here never pulls back. */
 export const LIVE_PEAKS: Record<string, number> = {
+  // 2026-12-25, rig q_full3 (blob f4c8d550, SHA256 93DF7297...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. Before it:
   // 2026-12-25, rig q_combo3 (blob 6b16ec0d, SHA256 A6DB25BF...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. Before it:
   // 2026-12-24, rig c2 (blob 9af31fa4, SHA256 76F162F6...: workout, workout2, badge3, streak3, chest3, chest and rank3 re-acted; the tier versions of a third move are now
   // the same acting with bigger bursts, so no tier holds longer): the react rows measured on this exact file; hype and react-foryou carried over. Before it, rig b11 (blob 3223af8f, SHA256 0730BD7C...; new body: hips, separate legs, arm follow-through): the react rows measured on this exact
   // file; hype and react-foryou carried over. X3 whooshes of workout and chest moved to the measured lift-off (107, 180). Before it, rig p5 (blob 04e46d4c, SHA256 349A3225...; leg9 with resting pupils and a longer close-up fade, same body keys): the react rows measured on this
   // exact file; hype and react-foryou carried over from leg9. The beat notes below are leg9 (blob 1d6e46d5): Its jumps (whoosh, land) were
   // measured too, all within 4 frames of the tables above (chest and poke landings read off the foot trace); the star and hit frames stay judged by eye (their detector fails its control).
-  'react-workout': 0.1195, 'react-workout2': 0.2765, 'react-workout3@0': 0.2594, 'react-workout3@1': 0.2457, 'react-workout3@2': 0.2355, 'react-workout3@3': 0.2321,
-  'react-streak': 0.1741, 'react-streak2': 0.2048, 'react-streak3@0': 0.2321, 'react-streak3@1': 0.2321, 'react-streak3@2': 0.2355, 'react-streak3@3': 0.2321,
+  'react-workout': 0.215, 'react-workout2': 0.2765, 'react-workout3@0': 0.256, 'react-workout3@1': 0.2457, 'react-workout3@2': 0.2355, 'react-workout3@3': 0.2355,
+  'react-streak': 0.1741, 'react-streak2': 0.2048, 'react-streak3@0': 0.2321, 'react-streak3@1': 0.2321, 'react-streak3@2': 0.2321, 'react-streak3@3': 0.2321,
   'react-rank': 0.1195, 'react-rank2': 0.1229, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195, 'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195,
   'react-badge': 0.1809, 'react-badge2': 0.1843, 'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
-  'react-chest': 0.1741, 'react-chest2': 0.2218, 'react-chest3@0': 0.198, 'react-chest3@1': 0.198, 'react-chest3@2': 0.198, 'react-chest3@3': 0.198,
+  'react-chest': 0.2014, 'react-chest2': 0.2218, 'react-chest3@0': 0.198, 'react-chest3@1': 0.198, 'react-chest3@2': 0.198, 'react-chest3@3': 0.198,
   'react-poke': 0.3686,
   hype: 0.2901, 'react-foryou': 0.3003,
 };
@@ -165,10 +166,11 @@ export const LIVE_PEAKS: Record<string, number> = {
  *  highest row his body reaches OUTSIDE the zoom]. The camera (FittyLive) plays the body part of the move at the body ceiling
  *  and eases to the tighter close-up ceiling with the zoom: a close-up at full size cost the OPPO 87 -> 73 fps and 56-89 ms
  *  hitches as it zoomed in (2026-12-24). Times read off the rig file at LIVE_RIG_BLOB (turn_demo/closetable.cjs), rows traced on
- *  the real Home card; chest is not played there, so it keeps its whole peak. */
-export const LIVE_CLOSEUPS: Record<string, [number, number, number, number, number]> = {
-  'react-workout': [2700, 2950, 3983, 4250, 0.208], 'react-streak': [2533, 2783, 3867, 4217, 0.17], 'react-rank': [1133, 1383, 2517, 3233, 0.115],
-  'react-badge': [2667, 2917, 3917, 4150, 0.177], 'react-badge2': [2133, 2383, 3417, 3683, 0.18], 'react-chest': [1733, 1983, 3200, 3883, 0.1741],
-  'react-workout3@0': [2367, 2617, 3700, 4033, 0.259], 'react-workout3@1': [2367, 2617, 3700, 4033, 0.242], 'react-workout3@2': [2367, 2617, 3700, 4033, 0.231], 'react-workout3@3': [2367, 2617, 3700, 4033, 0.235],
+ *  the real Home card; chest is not played there, so it keeps its whole peak. A sixth number = the highest row INSIDE the zoom: the rig itself
+ *  stops at twice his size there (agents_1224/zoom/zoom.cjs), so the camera no longer shrinks him while he grows. */
+export const LIVE_CLOSEUPS: Record<string, [number, number, number, number, number, number?]> = {
+  'react-workout': [2733, 2933, 3950, 4250, 0.211, 0.361], 'react-streak': [2600, 2800, 3833, 4200, 0.17, 0.313], 'react-rank': [1183, 1383, 2517, 3217, 0.115, 0.283],
+  'react-badge': [2700, 2900, 3900, 4217, 0.177, 0.303], 'react-badge2': [2133, 2383, 3417, 3683, 0.18], 'react-chest': [1867, 2067, 3150, 3850, 0.2014, 0.221],
+  'react-workout3@0': [2367, 2617, 3700, 4033, 0.259], 'react-workout3@1': [2367, 2617, 3700, 4033, 0.242], 'react-workout3@2': [2367, 2617, 3700, 4033, 0.238], 'react-workout3@3': [2367, 2617, 3700, 4033, 0.235],
   'react-badge3@0': [2467, 2717, 3783, 4050, 0.139], 'react-badge3@1': [2467, 2717, 3783, 4050, 0.139], 'react-badge3@2': [2467, 2717, 3783, 4050, 0.139], 'react-badge3@3': [2467, 2717, 3783, 4050, 0.139],
 };

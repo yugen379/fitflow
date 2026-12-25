@@ -54,7 +54,7 @@ const BURST_AT_MS = 450;
  *  and back (CLAUDE.md s3: 200-300 ms ease-out); and px of room kept under the ceiling for the per-frame sampling. */
 // CAMERA_SPARE: two measurements of the same move differ by up to 0.007 of the box (about 5 px on a 707 px box), and 4 px
 // let workout3 overshoot light theme's stage by 0.1 px at 411 x 903 (proof:homehero), so 8.
-const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8, CLOSE_LEAD_MS = 60, CLOSE_LEAD_TIGHT_MS = 120, CLOSE_IN_MS = 150, CLOSE_OUT_MS = 200, CLOSE_WAKE_MS = 500;
+const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA_SPARE = 8, CLOSE_LEAD_MS = 60, CLOSE_LEAD_TIGHT_MS = 120, CLOSE_IN_MS = 150, CLOSE_OUT_MS = 200, CLOSE_WAKE_MS = 500, CLOSE_PAD_MS = 60;
 /** Home never gives up on a slow rig (0 = no timeout): Home stays mounted all session, so a slow cold start (runtime + wasm
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
@@ -294,13 +294,13 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   };
   /** The close-up's camera: from `body` to `close` at `inAt` and back at `outAt` (ms after `t0`, the move's start). Every frame
    *  reads its size off the move's own clock, so a stalled frame or a late timer cannot leave the camera behind the rig. */
-  const closeUp = (t0: number, body: number, close: number, inAt: number, outAt: number) => {
+  const closeUp = (t0: number, body: number, close: number, inAt: number, outAt: number, inMs = CLOSE_IN_MS, outMs = CLOSE_OUT_MS) => {
     cancelAnimationFrame(camRaf.current);
     const ease = (p: number) => { const q = Math.max(0, Math.min(1, p)); return q * q * (3 - 2 * q); };
     const step = (now: number) => {
       const t = now - t0;
-      zoomTo(body + (close - body) * (ease((t - inAt) / CLOSE_IN_MS) - ease((t - outAt) / CLOSE_OUT_MS)));
-      camRaf.current = t < outAt + CLOSE_OUT_MS ? requestAnimationFrame(step) : 0;
+      zoomTo(body + (close - body) * (ease((t - inAt) / inMs) - ease((t - outAt) / outMs)));
+      camRaf.current = t < outAt + outMs ? requestAnimationFrame(step) : 0;
     };
     camRaf.current = requestAnimationFrame(step);
   };
@@ -324,8 +324,14 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       // ease back with the rig sent him 12-45 px over the ceiling). The timer only wakes the loop, CLOSE_WAKE_MS early: timers
       // that did the easing themselves fired up to 200 ms late on a busy machine and let him 14-53 px over it (light theme)
       const tight = ceilingRef.current?.(true) ?? c; // light theme: the same limit all through, so no room for a camera that comes late
-      const close = Math.min(body, fit(tight, peak));
-      if (close < body - 0.001) {
+      const inside = up[5];
+      const close = inside == null ? Math.min(body, fit(tight, peak)) : fit(tight, inside);
+      if (inside != null) {
+        // the rig stops at twice his size and stays under the limit by itself, so there is nothing to undo: two cameras working against each other
+        // made him shrink 8% before he grew. Where a jump holds him small (light theme) this camera grows WITH the rig, on the rig's own times
+        const t0 = performance.now(), inAt = up[0] - CLOSE_PAD_MS, outAt = up[2] - CLOSE_PAD_MS;
+        if (Math.abs(close - body) > 0.02) at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, outAt, up[1] - up[0] + 2 * CLOSE_PAD_MS, up[3] - up[2] + 2 * CLOSE_PAD_MS));
+      } else if (close < body - 0.001) {
         const t0 = performance.now(), inAt = up[0] - (tight === c ? CLOSE_LEAD_TIGHT_MS : CLOSE_LEAD_MS);
         at(inAt - CLOSE_WAKE_MS, () => closeUp(t0, body, close, inAt, up[2] + (up[3] - up[2]) * 0.45));
       }
