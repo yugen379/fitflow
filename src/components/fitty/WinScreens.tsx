@@ -25,6 +25,7 @@ import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './celebrate/Odometer';
+import { LOOK_CAP_X, LOOK_CAP_Y } from './fittyLook';
 
 // avoid-ai-design-ignore: I3 M1 M4 (the app's own icon set; the spring bounce and
 // staggered entrances are the owner's brief: Duolingo-grade reward motion)
@@ -736,7 +737,21 @@ const SUMMARY_CHARGE = (
     background: 'radial-gradient(circle, color-mix(in srgb, var(--slab, #CCFF00) 21%, transparent) 0%, color-mix(in srgb, var(--slab, #CCFF00) 7%, transparent) 38%, transparent 68%)' }}
     initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: [0, 1, 0.7], scale: [0.6, 1.05, 0.95] }} transition={{ duration: 0.5, ease: 'easeOut' }} />
 );
-const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void; onQuiet: (quiet: boolean) => void }> = ({ kind, streak, onLanded, onQuiet }) => {
+/** What the cards tell him: number `i` of `of` starts to count, or has landed (`last`: none is left). A ref, not state: no render while the camera moves. */
+type CardCue = { at: 'count' | 'landed'; i: number; of: number; last?: boolean };
+type CueRef = React.MutableRefObject<((c: CardCue) => void) | null>;
+/** His look at a card (the rig's lookX / lookY, -1..1): the cards stand under him, left to right. */
+const CARD_LOOK_X = LOOK_CAP_X;
+const CARD_LOOK_Y = LOOK_CAP_Y;
+/** How fast his look travels (ms to cover 63% of the way), as on Home (fittyLook). */
+const CARD_LOOK_TAU_MS = 95;
+/** His answer to the last number, and how long he looks back at you before it. */
+const COUNTED_MOVE: Record<CatKind, string> = { workout: MEAL_MOVE.rig, meal: 'hype', steps: MEAL_MOVE.rig };
+const COUNTED_AFTER_MS = 170;
+/** The clips he plays on arrival own his body this long (rig time): the answer never cuts into them. */
+const ARRIVAL_MS = { celebrate: 2880, meal: 2430 } as const;
+
+const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => void; onQuiet: (quiet: boolean) => void; cue: CueRef }> = ({ kind, streak, onLanded, onQuiet, cue }) => {
   const calm = useCalm();
   const skipped = useSkip();
   // Timing hook for the stage (the summary is a self-playing beat): he is back on his feet,
@@ -797,6 +812,49 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   }, [art.mode]);
   const fitty = useRef<RiveAssetHandle | null>(null);
   const aura = useRef<AuraHandle | null>(null);
+  // until when (performance clock) his arrival clip owns his body
+  const busyUntil = useRef(Infinity);
+  // he follows his own numbers: down to the card that counts, back up to you when it has landed
+  useEffect(() => {
+    if (skipped || calm || art.mode !== 'rive') return;
+    const G = { x: 0, y: 0, tx: 0, ty: 0, last: 0, raf: 0 };
+    let answer = 0, mooder = 0;
+    const frame = (now: number) => {
+      const k = 1 - Math.exp(-Math.min(64, now - G.last) / CARD_LOOK_TAU_MS);
+      G.last = now;
+      G.x += (G.tx - G.x) * k; G.y += (G.ty - G.y) * k;
+      const there = Math.abs(G.tx - G.x) + Math.abs(G.ty - G.y) < 0.004;
+      if (there) { G.x = G.tx; G.y = G.ty; }
+      fitty.current?.setNumber('lookX', G.x); fitty.current?.setNumber('lookY', G.y);
+      if (box.current) box.current.dataset.look = `${G.x.toFixed(3)},${G.y.toFixed(3)}`;
+      G.raf = there ? 0 : requestAnimationFrame(frame);
+    };
+    const look = (x: number, y: number) => { G.tx = x; G.ty = y; if (!G.raf) { G.last = performance.now(); G.raf = requestAnimationFrame(frame); } };
+    cue.current = (c) => {
+      const wait = Math.max(0, busyUntil.current - performance.now());
+      if (c.at === 'count') {
+        // his eyes open to read it; the smile comes back with the landing
+        window.clearTimeout(mooder);
+        mooder = window.setTimeout(() => { window.clearTimeout(moodTimer.current); setMood(MOOD_AUTO); }, wait);
+        look(c.of > 1 ? CARD_LOOK_X * ((2 * c.i) / (c.of - 1) - 1) : 0, CARD_LOOK_Y);
+        return;
+      }
+      if (!c.last) return;
+      window.clearTimeout(answer);
+      answer = window.setTimeout(() => {
+        look(0, 0);
+        window.clearTimeout(mooder);
+        setMood(MOOD_HAPPY);
+        answer = window.setTimeout(() => {
+          fitty.current?.fire(COUNTED_MOVE[kind]);
+          aura.current?.burst();
+          if (box.current) box.current.dataset.answered = String(performance.now());
+          moodTimer.current = window.setTimeout(() => setMood(MOOD_AUTO), MOOD_HAPPY_MS);
+        }, COUNTED_AFTER_MS);
+      }, wait);
+    };
+    return () => { cue.current = null; cancelAnimationFrame(G.raf); window.clearTimeout(answer); window.clearTimeout(mooder); fitty.current?.setNumber('lookX', 0); fitty.current?.setNumber('lookY', 0); };
+  }, [art.mode, calm, cue, kind, skipped]);
   // his hero pose is held: the aura dims to about 40% (judges' note, 2026-12-17)
   const [heroHold, setHeroHold] = useState(false);
   const tier = tierForStreak(streak);
@@ -827,6 +885,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
         if (!gentle) fitty.current?.fire('celebrate');
         // the clock the proofs read his beats against (scripts/fitty-eyes-proof.mjs)
         const celebrateAt = performance.now();
+        busyUntil.current = celebrateAt + (gentle ? ARRIVAL_MS.meal : ARRIVAL_MS.celebrate);
         if (box.current) box.current.dataset.celebrateAt = String(celebrateAt);
         if (gentle) {
           ids = [
@@ -929,16 +988,17 @@ const SummaryScreenImpl: React.FC<{ kind: CatKind; stats: WinStats | null; strea
   // His line for this activity (workout, meal or steps), just after he lands from the jump. Said here, where a
   // tap-to-skip does not remount (SummaryBody does: it used to cut the line and start another).
   const { kind, cheer = false } = props;
+  const cue: CueRef = useRef(null);
   useEffect(() => (cheer ? sayMoment(kind, { delayMs: SUMMARY_VOICE_MS, fallback: kind === 'workout' ? 'champ' : false }) : undefined), [cheer, kind]);
   return (
     <div className="flex-1 min-h-0 w-full max-w-sm flex flex-col justify-end pb-7" data-testid="win-summary" data-kind={props.kind} style={tierVars(props.streak) as React.CSSProperties}>
-      <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} onQuiet={setQuiet} />
-      <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} quiet={quiet} />
+      <SummaryMascot kind={props.kind} streak={props.streak} onLanded={onLanded} onQuiet={setQuiet} cue={cue} />
+      <SummaryBody key={skipped ? 'skipped' : 'live'} {...props} quiet={quiet} cue={cue} />
     </div>
   );
 };
 
-const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; quiet: boolean; settle?: boolean; onCounted?: () => void }> = ({ kind, stats, quiet, settle = false, onCounted }) => {
+const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: number; mission: Mission | null; cheer?: boolean; quiet: boolean; settle?: boolean; onCounted?: () => void; cue?: CueRef }> = ({ kind, stats, quiet, settle = false, onCounted, cue }) => {
   const calm = useCalm();
   const [xp, setXp] = useState<number | null>(null);
   const [xpNote, setXpNote] = useState('');
@@ -1014,6 +1074,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   const handOn = (i: number) => {
     if (turnNow.current !== i) return;
     turnNow.current = null; // handed on once
+    cue?.current?.({ at: 'landed', i, of: cards.length, last: !cards.some((c, k) => k !== i && c.value !== null && c.value !== 0 && !done.has(k)) });
     pass.current = window.setTimeout(() => { if (quietNow.current) waiting.current = i; else finish(i); }, COUNT_HOLD_MS);
   };
   useEffect(() => {
@@ -1025,7 +1086,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   const next = cards.findIndex((c, i) => c.value !== null && !done.has(i));
   useEffect(() => {
     if (calm || settle || !open || quiet || turn !== null || next < 0) return;
-    if (cards[next].value === 0) finish(next); else setTurn(next);
+    if (cards[next].value === 0) finish(next); else { setTurn(next); cue?.current?.({ at: 'count', i: next, of: cards.length }); }
     // cards is rebuilt every render; next and turn say all that matters here
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calm, settle, open, quiet, turn, next]);

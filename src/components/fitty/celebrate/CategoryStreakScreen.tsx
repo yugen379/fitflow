@@ -13,6 +13,7 @@ import { crestPalette } from './BadgeCrest';
 import { RollingNumber } from '../StreakFx';
 import { TIER_CHECK } from '../tierArt';
 import { TIER_ACCENT, tierForStreak } from '../fittyTier';
+import { PeekFitty } from './PeekFitty';
 import { markCatSeen, type CatKind, type CatStreak } from './categoryStreaks';
 import { useAuth } from '../../../hooks/useAuth';
 import { physOut, popT, sfxOr, SPRING, STAGGER, useCalm } from './motionKit';
@@ -106,7 +107,7 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
   const letter = (d: Date): string => d.toLocaleDateString(undefined, { weekday: 'narrow' });
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="cat-streak" data-kind={data.kind} data-lit={lit}>
+    <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center pt-[7dvh]" data-testid="cat-streak" data-kind={data.kind} data-lit={lit}>
       {masterIgnite && (
         <motion.div className="absolute left-0 flex items-center gap-1.5" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
           initial={false} animate={{ opacity: master ? 1 : 0.35, scale: master && !calm ? [1, 1.2, 1] : 1 }} transition={master && !calm ? popT(0, 0.36) : SPRING}
@@ -150,6 +151,7 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
           );
         })}
       </div>
+      <PeekFitty streak={masterStreak} beat={stamped ? 'after' : lit ? 'land' : 'wait'} />
     </div>
   );
 };

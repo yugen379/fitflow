@@ -944,7 +944,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
       )}
       {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} settle={summarySettle} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
       {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
-      {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
+      {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} masterStreak={streak} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {step === 'quest' && cat && (
         <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat} data-fly={fly} data-flown={flown}>
           <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || skipped} />

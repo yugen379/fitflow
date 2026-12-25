@@ -9,14 +9,14 @@ import { chromium } from 'playwright';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PROOF_PORT) || 5497;
-const FROM = '[art.mode, art.kind, skipped, calm, tell, onQuiet]';
+const FROM = '[art.mode, art.kind, kind, skipped, calm, tell, onQuiet]';
 let old = false, hits = 0, pass = 0, fail = 0;
 const check = (name, ok, detail) => { if (ok) pass += 1; else fail += 1; console.log(`  ${ok ? 'PASS' : 'FAIL'} ${name} (${detail})`); };
 const plugin = { name: 'day-change', enforce: 'pre', transform(code, id) {
   if (!old || !/fitty[\\/]WinScreens\.tsx$/.test(id.split('?')[0])) return null;
   if (!code.includes(FROM)) throw new Error('day-change-proof: the effect was not found, so the control cannot run');
   hits += 1;
-  return code.replace(FROM, '[art.mode, art.kind, skipped, calm, tell, tier, onQuiet]');
+  return code.replace(FROM, '[art.mode, art.kind, kind, skipped, calm, tell, tier, onQuiet]');
 } };
 const vite = await createServer({ configFile: path.join(ROOT, 'zz-preview/vite.qa.mjs'), root: ROOT, cacheDir: path.join(ROOT, `node_modules/.vite-daychange-${PORT}`),
   optimizeDeps: { entries: ['zz-preview/qa/celebrate.html'] }, server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'error', plugins: [plugin] });

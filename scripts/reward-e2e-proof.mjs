@@ -432,8 +432,16 @@ const INSTRUMENTS = () => {
         rec.flameZ = flame && line ? { flame: getComputedStyle(flame).zIndex, line: getComputedStyle(line).zIndex } : null;
         // the flame keeps burning after it has caught: its flicker loop is running (a moving transform)
         const fl = document.querySelector('[data-testid="cat-flame-flicker"]');
-        rec.flicker = fl ? [getComputedStyle(fl).transform] : null;
-        if (fl) setTimeout(() => { rec.flicker.push(getComputedStyle(fl).transform); }, 120);
+        // (waits up to 0.9 s for the first move: on a laptop that draws ~10 frames a second it starts after this read, 2026-12-25;
+        // rec.flickerAt says when it was seen. The control: the same read on an element that never moves)
+        const sample = (el, done) => { const t0 = performance.now(); const poll = setInterval(() => {
+          const a = getComputedStyle(el).transform;
+          if (a === 'none' && performance.now() - t0 < 900) return;
+          clearInterval(poll); setTimeout(() => done([a, getComputedStyle(el).transform], Math.round(760 + performance.now() - t0 - 120)), 120);
+        }, 16); };
+        rec.flicker = null;
+        if (fl) sample(fl, (v, at) => { rec.flicker = v; rec.flickerAt = at; });
+        const dead = document.createElement('i'); document.body.appendChild(dead); sample(dead, (v) => { rec.flickerDead = v; dead.remove(); });
       // the streak beat is ~1.1 s now (0.22 s anticipation, 0.42 s ignition, 0.26 s settle): sampled once it has caught
       }, 760);
     }
@@ -994,7 +1002,8 @@ const reportFlow = (r, label) => {
   // Review 2026-12-13 (Codex r6): no multi-second unchanged hold. Each beat has its own window:
   // Fitty 1.5-2.0 s (plus the rig's start), the streak ignition 0.8-1.2 s, the medal 1.2-1.5 s.
   // (the self-playing beat windows were retired on 2026-12-16: a screen now lasts until it is pressed)
-  check(`${label}: the streak flame keeps flickering after it has caught (its transform moves between two samples)`, Array.isArray(r.samples.flicker) && r.samples.flicker.length === 2 && r.samples.flicker[0] !== r.samples.flicker[1], JSON.stringify(r.samples.flicker));
+  check(`${label}: the streak flame keeps flickering after it has caught (its transform moves between two samples)`, Array.isArray(r.samples.flicker) && r.samples.flicker.length === 2 && r.samples.flicker[0] !== r.samples.flicker[1], `${JSON.stringify(r.samples.flicker)}, first seen moving ${r.samples.flickerAt} ms into the screen`);
+  check(`CONTROL ${label}: the same read on an element that never moves FAILS`, Array.isArray(r.samples.flickerDead) && r.samples.flickerDead[0] === r.samples.flickerDead[1], JSON.stringify(r.samples.flickerDead));
   // stagger
   const at = r.cats?.at ?? [];
   const gaps = at.slice(1).map((t, i) => (t != null && at[i] != null ? Math.round(t - at[i]) : null));

@@ -20,6 +20,7 @@ import { sfx } from '../winSfx';
 import { physIn, physOut, useCalm, useSkip, safeStart } from './motionKit';
 import { BadgeCrest, MEDAL_MILESTONES, SPRING, medalLabel, medalPalette, medalTier, nextMedal, type CrestState } from './BadgeCrest';
 import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
+import { PeekFitty } from './PeekFitty';
 import { markBadgeOwned, type CatKind } from './categoryStreaks';
 
 // avoid-ai-design-ignore: M1 M4 (the drop, rays and particles are the owner's brief)
@@ -183,7 +184,7 @@ const Sheen: React.FC<{ crest: number }> = ({ crest: CREST }) => (
   </span>
 );
 
-const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boolean; onLanded?: () => void }> = ({ kind, streak, unlocked, onLanded }) => {
+const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boolean; /** The daily streak: Fitty wears its colour, not this activity's. */ masterStreak?: number; onLanded?: () => void }> = ({ kind, streak, unlocked, masterStreak = streak, onLanded }) => {
   const { profile } = useAuth();
   const calm = useCalm();
   // This screen is not remounted by a skip (its Rive canvas would start over): it settles in place.
@@ -338,6 +339,7 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
       </motion.p>
       <TierPill streak={streak} calm={settled} delay={textDelay + 0.27} />
       </div>
+      {started && <PeekFitty streak={masterStreak} beat={sheen ? 'after' : phase === 'new' ? 'land' : 'wait'} glanceX={0} still={skipped} />}
     </div>
   );
 };

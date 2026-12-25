@@ -267,7 +267,9 @@ const openHarness = async (mode = null) => {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('ff_stickers', 'off'); } catch { /* none */ } });
+  // main page only: the app's reCAPTCHA (App Check) adds frames about 2 s in, and a clear() run in one of them wiped the page's own
+  // storage, so B4's "already won today" was gone and the full clip came (found 2026-12-25)
+  await page.addInitScript(() => { if (window !== window.top) return; try { localStorage.clear(); localStorage.setItem('ff_stickers', 'off'); } catch { /* none */ } });
   await page.addInitScript(WATCH);
   await page.goto(`${base}/victory-harness.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
