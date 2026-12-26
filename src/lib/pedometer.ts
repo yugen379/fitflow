@@ -149,6 +149,10 @@ export const formatActiveTime = (ms: number): string => {
 };
 
 
+const isNativeShell = (): boolean =>
+  typeof window !== 'undefined' &&
+  !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+
 // ---------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------
@@ -180,7 +184,12 @@ class Pedometer {
   private sampleTimes: number[] = [];
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private hydrated = false;
+  /** The one load of today's stored count; every caller waits for the same one. */
+  private hydration: Promise<void> | null = null;
+  /** True once that load has finished. Nothing is written over the stored day before. */
+  private loaded = false;
+  /** iOS: the user gave the motion grant in this session. */
+  private motionGranted = false;
   private handler: ((event: DeviceMotionEvent) => void) | null = null;
 
   // -------------------------------------------------------------------------
@@ -285,6 +294,7 @@ class Pedometer {
   addSteps(delta: number): void {
     const n = Number(delta);
     if (!Number.isFinite(n) || n <= 0) return;
+    void this.hydrate();
     this.rollDateIfNeeded();
     this.steps += Math.round(n);
     const now = Date.now();
@@ -324,6 +334,7 @@ class Pedometer {
           this.setStatus('denied');
           return this.status;
         }
+        this.motionGranted = true;
       } catch {
         this.setStatus('denied');
         return this.status;
@@ -339,6 +350,9 @@ class Pedometer {
       return this.status;
     }
     await this.hydrate();
+    // Never on a native phone, whoever asks (this file's own listener below did,
+    // on every return to the app): it counts a shaken phone as steps.
+    if (isNativeShell()) return this.status;
     if (this.handler) {
       this.setStatus('running');
       return this.status;
@@ -346,7 +360,7 @@ class Pedometer {
 
     // iOS needs an explicit grant that only a user gesture can request.
     const anyEvent = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> };
-    if (typeof anyEvent.requestPermission === 'function' && this.status !== 'running') {
+    if (typeof anyEvent.requestPermission === 'function' && !this.motionGranted) {
       this.setStatus('permission-required');
       return this.status;
     }
@@ -447,31 +461,36 @@ class Pedometer {
     return Math.round((recent.length / 10) * 60);
   }
 
-  private async hydrate(): Promise<void> {
-    if (this.hydrated) return;
-    this.hydrated = true;
-    this.date = localDateKey();
+  private hydrate(): Promise<void> {
+    this.hydration ??= this.load();
+    return this.hydration;
+  }
+
+  private async load(): Promise<void> {
+    this.rollDateIfNeeded();
+    const day = this.date;
     try {
-      const stored = (await get(STORAGE_PREFIX + this.date)) as StoredDay | undefined;
-      if (stored) {
+      const stored = (await get(STORAGE_PREFIX + day)) as StoredDay | undefined;
+      // Past midnight while loading: that count belongs to yesterday.
+      if (stored && day === this.date) {
         // SELF-HEAL. A day already poisoned by a cumulative reading is stored
         // on disk, so guarding only the write path would leave the bad number
         // on screen forever. Anything impossible is dropped on load and the day
         // restarts from the honest tiers.
         const persisted = stored.steps ?? 0;
         if (isPlausibleDailySteps(persisted)) {
-          this.steps = persisted;
-          this.activeMs = stored.activeMs ?? 0;
+          // Steps counted while this was loading come on top of the stored day.
+          this.steps += persisted;
+          this.activeMs += stored.activeMs ?? 0;
         } else {
           console.warn(`Discarding corrupt stored day (${persisted} steps) for ${this.date}`);
-          this.steps = 0;
-          this.activeMs = 0;
           this.scheduleSave();
         }
       }
     } catch {
       // No IndexedDB (private mode, old webview): count for this session only.
     }
+    this.loaded = true;
     this.emit();
   }
 
@@ -537,6 +556,11 @@ class Pedometer {
   }
 
   private flush(): void {
+    if (!this.loaded) {
+      // The stored day is not known yet; writing now would replace it with less.
+      if (this.steps > 0) void this.hydrate().then(() => this.flush());
+      return;
+    }
     const payload: StoredDay = { steps: this.steps, activeMs: this.activeMs };
     void set(STORAGE_PREFIX + this.date, payload).catch(() => {
       // Storage unavailable — the in-memory count still drives the UI.

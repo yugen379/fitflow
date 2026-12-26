@@ -1256,6 +1256,74 @@ const accuracy = (counted, actual) => (counted / actual) * 100;
   check('CONTROL: with a baseline reset they would be lost', lost.stepsToday === 900, `${lost.stepsToday}`);
 }
 
+// --- The day store: loading, saving, and what may start the motion guess (2026-12-26) ---
+{
+  const { readFileSync, writeFileSync, mkdirSync, rmSync } = await import('node:fs');
+  const dir = new URL('../tmp/steps-proof/', import.meta.url);
+  mkdirSync(dir, { recursive: true });
+  const source = process.env.PEDOMETER_SRC ?? new URL('../src/lib/pedometer.ts', import.meta.url);
+  const src = readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
+  const store = new Map();
+  let delay = 20;
+  const later = (value, act) => { const q = {}; setTimeout(() => { act?.(); q.result = value(); q.onsuccess?.(); }, delay); return q; };
+  const objectStore = () => ({
+    get: (key) => later(() => store.get(key)),
+    put: (value, key) => { store.set(key, structuredClone(value)); },
+    transaction: later(() => undefined),
+  });
+  const page = () => ({ on: {}, addEventListener(n, f) { (this.on[n] ??= new Set()).add(f); }, removeEventListener(n, f) { this.on[n]?.delete(f); } });
+  const had = ['window', 'document', 'DeviceMotionEvent', 'indexedDB'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  put('indexedDB', { open: () => later(() => ({ transaction: () => ({ objectStore }) })) });
+  const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  let n = 0;
+  const open = async ({ native = false, ios = false, edit = (x) => x, stored = 5000 } = {}) => {
+    put('window', Object.assign(page(), { Capacitor: { isNativePlatform: () => native } }));
+    put('document', Object.assign(page(), { visibilityState: 'visible' }));
+    put('DeviceMotionEvent', ios ? class { static requestPermission() { return Promise.resolve('granted'); } } : class {});
+    const text = edit(src);
+    const file = new URL(`p${process.pid}_${++n}.ts`, dir);
+    writeFileSync(file, text.replace(/from '\.\//g, "from '../../src/lib/").replace(/from '\.\.\//g, "from '../../src/"));
+    const { pedometer, localDateKey } = await import(file.href);
+    const key = 'ff-pedometer:' + localDateKey();
+    store.clear();
+    if (stored) store.set(key, { steps: stored, activeMs: 0 });
+    return { p: pedometer, saved: () => store.get(key)?.steps, steps: () => pedometer.getSnapshot().steps, listening: () => (globalThis.window.on.devicemotion?.size ?? 0) > 0, edited: text !== src };
+  };
+  try {
+    const race = async (o) => { const a = await open(o); const one = a.p.adoptDeviceCount(1); const two = a.p.setAuthoritativeCount(6200); await Promise.all([one, two]); await rest(60); return { ...a, got: a.steps() }; };
+    check('two readings at opening: the phone\'s 6,200 is not replaced by the saved 5,000', (await race()).got === 6200);
+    const c1 = await race({ edit: (x) => x.replace('this.hydration ??= this.load();\n    return this.hydration;', 'if (this.hydration) return Promise.resolve();\n    this.hydration = this.load();\n    return this.hydration;').replace('this.steps += persisted', 'this.steps = persisted') });
+    check('CONTROL: without waiting for the same load the saved 5,000 wins', c1.edited && c1.got === 5000, `${c1.got}`);
+
+    const walk = async (o) => { const a = await open(o); a.p.addSteps(12); a.p.stop(); await rest(120); return { ...a, got: a.steps(), kept: a.saved() }; };
+    const w = await walk({ native: true });
+    check('12 new steps before the load: 5,012 shown and saved', w.got === 5012 && w.kept === 5012, `${w.got} / ${w.kept}`);
+    const c2 = await walk({ native: true, edit: (x) => x.replace('if (!this.loaded) {', 'if (false) {').replace('void this.hydrate();\n    this.rollDateIfNeeded();', 'this.rollDateIfNeeded();') });
+    check('CONTROL: without the guard the saved day drops to 12', c2.edited && c2.kept === 12, `${c2.kept}`);
+    const shut = await open({ native: true });
+    shut.p.stop();
+    await rest(60);
+    check('closing the app before anything loaded leaves the saved day alone', shut.saved() === 5000, `${shut.saved()}`);
+
+    const back = async (o) => { const a = await open(o); for (const f of globalThis.document.on.visibilitychange) f(); await rest(80); return { ...a, got: a.listening() }; };
+    check('Android app, coming back to it: the motion guess is not started', (await back({ native: true })).got === false);
+    const c3 = await back({ native: true, edit: (x) => x.replace('if (isNativeShell()) return this.status;', '') });
+    check('CONTROL: without the rule it starts', c3.edited && c3.got === true);
+    check('web app, coming back to it: it does start', (await back()).got === true);
+
+    const iphone = async (o) => { const a = await open({ ios: true, ...o }); const before = await a.p.start(); await a.p.requestPermission(); const granted = a.listening(); a.p.stop(); await a.p.start(); return { ...a, before, granted, again: a.listening() }; };
+    const i = await iphone();
+    check('iPhone: asks first, counts after the grant, and again after a pause', i.before === 'permission-required' && i.granted && i.again, JSON.stringify([i.before, i.granted, i.again]));
+    const c4 = await iphone({ edit: (x) => x.replace('&& !this.motionGranted', "&& this.status !== 'running'") });
+    check('CONTROL: the old rule never starts there, even after the grant', c4.edited && !c4.granted);
+  } finally {
+    await rest(4200); // the last delayed save
+    for (const [k, d] of had) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k];
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // --- Summary -----------------------------------------------------------------
 const total = passCount + failCount;
 console.log(`\n${C.b}Result: ${passCount}/${total} checks passed${C.x}`);
