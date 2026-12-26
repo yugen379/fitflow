@@ -67,6 +67,7 @@ import {
 } from '../lib/backgroundSteps';
 import type { BackgroundStepsStatus } from '../lib/backgroundSteps';
 import { fetchStepDay, upsertStepDay } from '../services/stepSyncService';
+import { serviceStarting } from '../services/backgroundStepPolicy';
 
 const isNativeShell = (): boolean =>
   typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
@@ -197,7 +198,14 @@ export const useSteps = ({
   // it has been counting the whole time the WebView was gone.
   const refreshBackground = useCallback(async () => {
     if (!isBackgroundStepsSupported()) return;
-    const [next, steps] = await Promise.all([getBackgroundStatus(), readTodayBackgroundSteps()]);
+    let [next, steps] = await Promise.all([getBackgroundStatus(), readTodayBackgroundSteps()]);
+    // Opening the app restarts a service the phone had stopped; it needs a moment to come up.
+    for (let tries = 0; tries < 4 && serviceStarting(next); tries += 1) {
+      setBackground(next);
+      if (steps > 0) await pedometer.adoptDeviceCount(steps);
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+      [next, steps] = await Promise.all([getBackgroundStatus(), readTodayBackgroundSteps()]);
+    }
     setBackground(next);
     // Service running = it owns today's number (can correct a stuck-high value).
     if (next?.serviceRunning) await pedometer.setAuthoritativeCount(steps);

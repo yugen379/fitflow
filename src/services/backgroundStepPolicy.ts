@@ -256,3 +256,10 @@ export const rollDay = (
     archived: finished > 0 ? { day: storedDay, steps: finished } : null,
   };
 };
+
+/**
+ * Counting is switched on and allowed, but the service is not up yet: the app has just asked for it again
+ * (BackgroundStepsPlugin.handleOnResume), so its status is worth reading once more before trusting it.
+ */
+export const serviceStarting = (s: { enabled: boolean; serviceRunning: boolean; sensorAvailable: boolean; activityRecognition: string }): boolean =>
+  s.enabled && !s.serviceRunning && s.sensorAvailable && s.activityRecognition === 'granted';

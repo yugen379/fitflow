@@ -1232,6 +1232,30 @@ const accuracy = (counted, actual) => (counted / actual) * 100;
   check('CONTROL: without the midnight clamp the gap is credited', noClamp.stepsToday > walk.stepsToday);
 }
 
+// --- Opening the app restarts a counter the phone had stopped (OPPO after an update, 2026-12-26) ---
+{
+  const { readFileSync } = await import('node:fs');
+  const { serviceStarting } = await import('../src/services/backgroundStepPolicy.ts');
+  const on = { enabled: true, serviceRunning: false, sensorAvailable: true, activityRecognition: 'granted' };
+  check('on, allowed, not running: the app waits for the restart', serviceStarting(on));
+  check('already running: nothing to wait for', !serviceStarting({ ...on, serviceRunning: true }));
+  check('switched off by the user: never restarted', !serviceStarting({ ...on, enabled: false }));
+  check('no permission: never restarted', !serviceStarting({ ...on, activityRecognition: 'denied' }));
+  const java = readFileSync(new URL('../android/app/src/main/java/com/fitflow/app/steps/BackgroundStepsPlugin.java', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const resume = (src) => /void handleOnResume\(\) \{([\s\S]*?)\n    \}\n/.exec(src)?.[1] ?? '';
+  const ok = (src) => { const b = resume(src); return /KEY_ENABLED/.test(b) && /isRunning\(\)/.test(b) && /StepCounterService\.start\(/.test(b) && !/resetBaseline/.test(b); };
+  check('native: opening the app starts a stopped counter, without a baseline reset', ok(java));
+  check('CONTROL: the plugin without that start fails the check', !ok(java.replace(/StepCounterService\.start\(getContext\(\)\); \/\/ checks/, '// checks')));
+  // the steps walked while it was down: 1,200 in 20 minutes, the sensor kept counting
+  const H = 3_600_000;
+  let s = applyRawReading(50_000, emptyCounterState(), { elapsedMs: 1 * H, bootCount: 3 });
+  s = applyRawReading(50_900, s, { elapsedMs: 1.3 * H, bootCount: 3 });
+  const back = applyRawReading(52_100, s, { elapsedMs: 1.3 * H + 20 * 60_000, bootCount: 3 });
+  check('steps walked while it was down are credited on restart', back.stepsToday === 2_100, `${back.stepsToday}`);
+  const lost = applyRawReading(52_100, resetBaseline(s), { elapsedMs: 1.3 * H + 20 * 60_000, bootCount: 3 });
+  check('CONTROL: with a baseline reset they would be lost', lost.stepsToday === 900, `${lost.stepsToday}`);
+}
+
 // --- Summary -----------------------------------------------------------------
 const total = passCount + failCount;
 console.log(`\n${C.b}Result: ${passCount}/${total} checks passed${C.x}`);

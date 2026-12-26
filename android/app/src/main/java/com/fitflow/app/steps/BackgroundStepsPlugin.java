@@ -101,6 +101,25 @@ public class BackgroundStepsPlugin extends Plugin {
         }
     }
 
+    /**
+     * The app is in front: if counting is switched on but the service is not running, start it again.
+     * BootReceiver asks for this after an update or a reboot, but some phones (OPPO, 2026-12-26) keep that
+     * request and never deliver it, and Home then showed 0 steps. No baseline reset here: counting was on the
+     * whole time, so the steps the sensor kept counting are owed (StepStore still caps them).
+     */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (!prefs().getBoolean(KEY_ENABLED, false) || StepCounterService.isRunning()) {
+            return;
+        }
+        try {
+            StepCounterService.start(getContext()); // checks the permission and the sensor itself
+        } catch (Exception ignored) {
+            // Not allowed right now: the next time the app opens tries again.
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
         if (stepReceiver != null) {
