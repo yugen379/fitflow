@@ -107,7 +107,10 @@ export const warmVoice = (moments: VoiceMoment[] = Object.keys(VOICE_LINES) as V
 
 /** A recorded line of `moment` whose file exists, never the id played last time; null when none exists (yet). */
 const pickLine = (moment: VoiceMoment, fitMs = Infinity): { src: string; maxSec: number } | null => {
-  const all = (VOICE_LINES[moment] ?? []).filter((l) => known.get(urlOf(moment, l.id)) === true);
+  const bank = VOICE_LINES[moment] ?? [];
+  let all = bank.filter((l) => known.get(urlOf(moment, l.id)) === true);
+  // no answer yet (a slow start): a line with a measured length ships with the app, so it may play instead of being lost
+  if (!all.length) all = bank.filter((l) => !known.has(urlOf(moment, l.id)) && l.id in SPOKEN_MS);
   if (!all.length) return null;
   // the lines that end with the move; fewer than two of them: any line (better a long one than the same one every time)
   const fits = all.filter((l) => (SPOKEN_MS[l.id] ?? 0) <= fitMs);

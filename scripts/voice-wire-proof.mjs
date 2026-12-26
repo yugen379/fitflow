@@ -177,6 +177,8 @@ const HIT_LOG = [
   { file: SFX, from: 'live.add(h);', to: '{ const w = { due: performance.now() + (start - c.currentTime) * 1000, sound: s, off: false }; (window as unknown as { __hits?: unknown[] }).__hits?.push(w); const stop0 = h.stop; h.stop = () => { w.off = true; stop0(); }; } live.add(h);' },
 ];
 const CONTROLS = {
+  // a line asked for before the clip questions are answered is thrown away, as before 2026-12-26
+  lateProbe: [{ file: PLAYER, from: 'if (!all.length) all = bank.filter((l) => !known.has(urlOf(moment, l.id)) && l.id in SPOKEN_MS);', to: '' }],
   // his sounds are queued a frame late, after the win has already told him to be quiet (before 2026-12-24)
   lateHits: [{ file: LIVE, from: '      if (hushed()) return; // a win opened over him since the move began\n', to: '' }],
   // Home's Fitty keeps his waiting line when a win opens over him (before 2026-12-24)
@@ -319,7 +321,7 @@ const browser = await launch();
 await warmPage(browser, `${base}/vw-harness.html`);
 
 const RIG_UP = () => !!document.querySelector('[data-testid="fitty-live"] [data-rive-name] canvas');
-const openPage = async ({ mute = false, comebackClip = false, slowRig = 0 } = {}) => {
+const openPage = async ({ mute = false, comebackClip = false, slowRig = 0, slowProbe = 0 } = {}) => {
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await ctx.addInitScript(INSTRUMENTS);
@@ -332,6 +334,8 @@ const openPage = async ({ mute = false, comebackClip = false, slowRig = 0 } = {}
     await page.route('**/sounds/voice/comeback/**', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' }, body: r.request().method() === 'HEAD' ? '' : CLIP }));
   }
   if (slowRig) await page.route('**/fitty_live.riv*', async (r) => { await sleep(slowRig); await r.continue().catch(() => {}); });
+  // the question "does this clip exist" is answered late; the clip itself is not held up
+  if (slowProbe) await page.route('**/sounds/voice/meal/**', async (r) => { if (r.request().method() === 'HEAD') await sleep(slowProbe); await r.continue().catch(() => {}); });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await page.goto(`${base}/vw-harness.html${mute ? '?mute=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -516,7 +520,7 @@ const lineCheck = (d, name, moment, mark, expect, to = Infinity) => {
   const stalls = p ? (d.long || []).filter((l) => l.t + l.d > mark.t && l.t < p.t) : [];
   const why = p ? `; call at +${call ? r0(call.t - mark.t) : '-'} ms; stalls ${stalls.length ? `${r0(stalls.reduce((s, l) => s + l.d, 0))} ms (longest ${r0(Math.max(...stalls.map((l) => l.d)))} ms at +${r0(stalls.reduce((a, l) => (l.d > a.d ? l : a)).t - mark.t)})` : 'none'}` : '';
   check(name, !!p && !wrong && Math.abs(dt - expect) <= TOL_MS,
-    p ? `${p.src.split('/sounds/voice/')[1]} at +${r0(dt)} ms after ${mark.k}, expected +${expect} +-${TOL_MS}${why}${wrong ? `; another moment played first: ${wrong.src}` : ''}` : `no /sounds/voice/${moment}/ line after ${mark.k}`);
+    p ? `${p.src.split('/sounds/voice/')[1]} at +${r0(dt)} ms after ${mark.k}, expected +${expect} +-${TOL_MS}${why}${wrong ? `; another moment played first: ${wrong.src}` : ''}` : `no /sounds/voice/${moment}/ line after ${mark.k}; ${call ? `asked at +${r0(call.t - mark.t)} ms` : 'never asked'}`);
   return p;
 };
 /** A moment without clips yet: the call is made at its constant, and nothing plays for it. */
@@ -673,6 +677,18 @@ try {
   }
   control = null;
   if (process.env.VW_PART === 'early') throw new Error('stopped after the early part on request (VW_PART=early): not a full run');
+
+  section('A meal logged before his clips are looked up (answer held 30 s)');
+  for (const c of [null, 'lateProbe']) {
+    control = c;
+    const { ctx, page } = await openPage({ slowProbe: 30000 });
+    const d = await playDay(page, new Set(['meal']));
+    const nod = markAfter(d, 'C=poke', d.T.meal1, d.T.meal2);
+    if (!c) lineCheck(d, 'late lookup: the meal line still plays after the nod', 'meal', nod, d.K.POKE_HIT + d.K.VOICE_AFTER_HIT_MS, d.T.meal2);
+    else check('control lateProbe (the line is thrown away while the lookup is open) is caught', !!nod && d.says.some((s) => s.moment === 'meal') && !mealOk(d), `asked ${d.says.filter((s) => s.moment === 'meal').length}, lines ${d.plays.filter((p) => isLine(p, 'meal')).length}`);
+    await ctx.close();
+  }
+  control = null;
 
   section('Sound on: one day');
   {
