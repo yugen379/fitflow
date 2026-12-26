@@ -32,7 +32,7 @@
 // applied) or the condition itself re-created, which must make the check FAIL.
 //
 //   npm run proof:grandprize        PROOF_PORT (default 5400), its own Vite cache; GP_DEBUG=1 progress
-//   --only=main|integrity|pace|sheets|wide|controls|sfx    --sfx-rows=<json> reuses a proof:sfxsync dump
+//   --only=main|integrity|taps|pace|sheets|wide|controls|sfx    --sfx-rows=<json> reuses a proof:sfxsync dump
 //
 // Writes tmp/grandprize/*.png (contact sheets, a frame every 100 ms of each beat) and
 // tmp/grandprize/result.json. Needs zz-preview/ (the owner's phone demo, kept out of git).
@@ -501,7 +501,7 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
     }
   }
 
-  // ══ 1: mute, reload, Back, double taps ══
+  // ══ 1: mute, reload ══
   if (on('integrity')) {
     section('1) MUTE: the sound switched off before the day starts');
     {
@@ -558,6 +558,10 @@ check('2 choreography', 'the finale reaches the home in four presses, one per sc
       const j = judgeReload(x, 'CONTROL');
       check('1 integrity', 'CONTROL: with the fix taken out (the replay shows what the server answers a second time) the prize check FAILS', x.applied && !j.shown, `${x.applied ? 'applied' : 'NOT APPLIED'}; ${j.txt}`);
     }
+  }
+
+  // ══ 1: Back, double taps (its own --only part: with the reloads it runs over 10 minutes on a slow laptop) ══
+  if (on('taps')) {
     section('1) Android BACK mid-finale, and double / rapid taps');
     {
       const o = await open({});
