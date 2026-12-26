@@ -6,7 +6,7 @@ import {
   formatEnergy, energyValue, formatVolume, formatLargeVolume, parseWeight, parseHeight,
   loadUnit, loadStep, loadValue, formatLoad, formatLoadVolume, loadToKg,
   foodMassUnit, foodMassValue, formatFoodMass, foodMassToG, stepFoodMass,
-  volumeUnit, volumeValue, waterPresetsMl,
+  volumeUnit, volumeValue, volumeToMl, waterPresetsMl,
   formatEnergyNumber, energyInputValue, energyToKcal,
   formatWeightChange, weightRateParts, perBodyWeightUnit, perBodyWeightValue,
   formatShortLength, elevationParts, distanceParts, paceParts,
@@ -72,6 +72,7 @@ export const bindUnits = (prefs: UnitPrefs) => ({
   // Drinks (ml, or US fl oz on imperial).
   volumeUnit: volumeUnit(prefs),
   volumeValue: (ml: number | null | undefined) => volumeValue(ml, prefs),
+  volumeToMl: (input: unknown) => volumeToMl(input, prefs),
   waterPresetsMl: waterPresetsMl(prefs),
   // Energy numbers and typed energy.
   energyUnit: prefs.energy,

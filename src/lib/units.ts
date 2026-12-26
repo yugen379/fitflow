@@ -467,6 +467,18 @@ export const volumeValue = (ml: number | null | undefined, p: SystemPrefs): numb
   if (!ok(ml) || ml <= 0) return 0;
   return p.system === 'imperial' ? roundTo(mlToFlOz(ml), 1) : Math.round(ml);
 };
+/** A drink typed in the display unit (or with "ml" / "L" / "fl oz") to whole ml, or null for junk. */
+export const volumeToMl = (input: unknown, p: SystemPrefs): number | null => {
+  const r = leadNumber(input);
+  if (!r) return null;
+  let ml: number;
+  if (/^(?:ml|millilit(?:er|re)s?)$/.test(r.unit)) ml = r.v;
+  else if (/^(?:l|lit(?:er|re)s?)$/.test(r.unit)) ml = r.v * 1000;
+  else if (/^(?:fl\.? ?oz|oz)$/.test(r.unit)) ml = flOzToMl(r.v);
+  else if (r.unit === '') ml = p.system === 'imperial' ? flOzToMl(r.v) : r.v;
+  else return null;
+  return ok(ml) && ml > 0 ? Math.round(ml) : null;
+};
 /**
  * One-tap water amounts, as the ml that gets STORED. Imperial gets round cup
  * sizes (4, 8, 12, 16 fl oz) converted once to whole ml (water logs are whole

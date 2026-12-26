@@ -184,7 +184,7 @@ const harnessPlugin = {
   // No sign-in in this harness: the win screens run with no profile, as before the profile loads.
   resolveId(source, importer) {
     if (source === 'virtual:victory-harness') return '\0victory-harness';
-    if (/\/hooks\/useAuth(\.tsx)?$/.test(source) && importer && /components[\\/]fitty/.test(importer)) return '\0proof-auth';
+    if ((/\/hooks\/useAuth(\.tsx)?$/.test(source) && importer && /components[\\/]fitty/.test(importer)) || (source === './useAuth' && /hooks[\\/]useUnits\./.test(importer ?? ''))) return '\0proof-auth';
     return null;
   },
   load(id) {

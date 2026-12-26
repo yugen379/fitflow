@@ -119,6 +119,11 @@ const ALLOWLIST = [
   { file: 'src/pages/TrackActivity.tsx', match: /^\{u === 'metric' \? 'km' : 'mi'\}$/, why: 'km / mi quick-switch buttons: the labels ARE the two choices (they write the profile units)' },
   // Track: the metric branch of a units-aware label (drinks are weighed by volume in metric).
   { file: 'src/pages/Track.tsx', match: /t\('Amount \(oz\)'\) : t\('Amount \(g or ml\)'\)/, why: 'label picked by foodMassUnit; "g or ml" is the metric side of the branch' },
+  { file: 'src/pages/Track.tsx', match: /^name: scannedProduct\.unit === 'ml' \? /, why: 'meal name written to Firestore: stored text stays metric, like the Lab note' },
+  { file: 'src/pages/Track.tsx', match: /^unit: p\.unit === 'ml' \? 'ml' : 'g',$/, why: 'stored unit of the product data (ml or g), never shown as text' },
+  // Win screens: both sides of the kcal / kJ branch, picked by energyUnit.
+  { file: 'src/components/fitty/WinScreens.tsx', match: /value: energy, label: kj \? t\('(?:Meal kJ|kJ burned)'\) : t\('(?:Meal kcal|kcal burned)'\)/, why: 'label picked by the chosen energy unit; the value goes through energyValue' },
+  { file: 'src/pages/Privacy.tsx', match: /^'What OpenFreeMap receives:/, why: 'privacy policy prose: a rough tile size, not a reading of the user' },
   // NotificationCenter: buildNudges is exported pure for tests; this is its
   // DEFAULT energy formatter, overridden with units.formatEnergy on screen.
   { file: 'src/components/ui/NotificationCenter.tsx', match: /^formatEnergy = \(kcal: number\) => `\$\{kcal\.toLocaleString\(\)\} kcal`,$/, why: 'default formatter for the pure buildNudges(); the component passes units.formatEnergy' },

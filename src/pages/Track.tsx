@@ -125,7 +125,7 @@ export const Track: React.FC = () => {
   const tooBig = (kcal: number): boolean => {
     if (!(kcal > MAX_MEAL_KCAL)) return false;
     void haptic('error');
-    showToast(t('One meal can be at most {kcal} kcal. Check the number.', { kcal: MAX_MEAL_KCAL.toLocaleString() }), 'error');
+    showToast(t('One meal can be at most {energy}. Check the number.', { energy: units.formatEnergy(MAX_MEAL_KCAL) }), 'error');
     return true;
   };
   const saveEdit = async () => {
@@ -1400,17 +1400,16 @@ export const Track: React.FC = () => {
                   <div className="space-y-2">
                     {scannedProduct.unit === 'ml' ? (
                       <>
-                        {/* A drink: millilitres, typed as a plain number. */}
-                        <label className="text-xs text-text-dim font-medium" htmlFor="ff-portion">{t('Portion (ml)')}</label>
+                        {/* A drink: typed in ml or fl oz; kept in whole ml. */}
+                        <label className="text-xs text-text-dim font-medium" htmlFor="ff-portion">{t('Portion ({unit})', { unit: units.volumeUnit })}</label>
                         <div className="flex gap-2">
-                          <input
+                          <UnitInput
                             id="ff-portion"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            max={5000}
                             value={portionSize}
-                            onChange={e => setPortionSize(Math.max(0, Math.min(5000, Math.round(Number(e.target.value) || 0))))}
+                            unit={units.volumeUnit}
+                            toDisplay={units.volumeValue}
+                            fromDisplay={units.volumeToMl}
+                            onValue={ml => setPortionSize(Math.max(0, Math.min(5000, Math.round(ml))))}
                             className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
                           />
                           <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
@@ -1418,13 +1417,13 @@ export const Track: React.FC = () => {
                         <div className="flex gap-2">
                           {scannedProduct.serving && (
                             <button onClick={() => setPortionSize(scannedProduct.serving.amount)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">
-                              {t('One serving ({amount} ml)', { amount: scannedProduct.serving.amount })}
+                              {t('1 serving · {label}', { label: units.formatVolume(scannedProduct.serving.amount) })}
                             </button>
                           )}
-                          <button onClick={() => setPortionSize(100)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">{t('100 ml')}</button>
+                          <button onClick={() => setPortionSize(100)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">{units.formatVolume(100)}</button>
                         </div>
                         <p className="num text-xs text-text-dim">
-                          {t('= {energy} for {amount} ml', { energy: units.formatEnergy(Math.round(scannedProduct.calories100g * portionSize / 100)), amount: portionSize })}
+                          {t('= {energy} for {amount}', { energy: units.formatEnergy(Math.round(scannedProduct.calories100g * portionSize / 100)), amount: units.formatVolume(portionSize) })}
                         </p>
                       </>
                     ) : (

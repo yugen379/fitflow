@@ -4,6 +4,7 @@ import { Check, Snowflake } from 'lucide-react';
 import { BoltIcon, FlameIcon, MuscleIcon, PlateIcon, SneakerIcon, TargetCheckIcon } from './celebrate/AnimatedIcons';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
+import { useUnits } from '../../hooks/useUnits';
 import { taskCounts, type Mission } from '../../services/missionUtils';
 import type { WeekDay } from './winData';
 import type { WinStats } from './winStats';
@@ -95,13 +96,14 @@ export const StatsScreen: React.FC<{ title: string; line: string; stats: WinStat
     return () => { live = false; };
   }, [stats]);
 
+  const units = useUnits();
   const rows: Stat[] = [];
   if (stats.xp) rows.push({ label: t('XP earned'), value: xp, color: GOLD, prefix: '+' });
   if (stats.minutes !== undefined) rows.push({ label: t('Minutes'), value: stats.minutes, color: ACCENT });
   if (stats.sets) rows.push({ label: t('Sets'), value: stats.sets, color: ACCENT });
   if (stats.steps !== undefined) rows.push({ label: t('Steps'), value: stats.steps, color: ACCENT });
-  if (stats.km !== undefined) rows.push({ label: 'km', value: stats.km, color: WHITE, decimals: 1 });
-  if (stats.kcal !== undefined) rows.push({ label: 'kcal', value: stats.kcal, color: WHITE });
+  if (stats.km !== undefined) { const d = units.distanceParts(stats.km); rows.push({ label: d.unit, value: Number(d.value.replace(/,/g, '')) || 0, color: WHITE, decimals: 1 }); }
+  if (stats.kcal !== undefined) rows.push({ label: units.energyUnit, value: Math.round(units.energyValue(stats.kcal)), color: WHITE });
   const shown = rows.slice(0, 4);
   useBeats(calm ? [] : shown.map((_, i) => [450 + i * STAGGER * 1000, () => { sfxOr('cardPop', () => sfx.pop(i), i); void haptic('light'); }] as const));
   const [hero, ...rest] = shown;
@@ -1024,18 +1026,22 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
       ? t('Meal Logged!')
       : t('Step Goal Smashed!');
   const n = (v: number | undefined) => (v === undefined ? null : v);
+  // energy follows the unit chosen in Settings (stored in kcal)
+  const units = useUnits();
+  const energy = stats?.kcal === undefined ? null : Math.round(units.energyValue(stats.kcal));
+  const kj = units.energyUnit === 'kJ';
   const cards: Array<{ key: string; icon: (delay: number) => React.ReactNode; value: number | null; suffix?: string; prefix?: string; label: string; gold?: boolean }> = [
     // the server's award for this log, in the one reward currency: the Energy the chest screens count up
     { key: 'xp', icon: (d) => <BoltIcon size={22} color={GOLD} delay={d} />, value: xp, prefix: '+', label: t('Energy'), gold: true },
     ...(kind === 'workout' ? [
       { key: 'done', icon: (d) => <TargetCheckIcon size={22} color={ACCENT} delay={d} />, value: n(completion), suffix: '%', label: t('Completed') },
-      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: energy, label: kj ? t('kJ burned') : t('kcal burned') },
     ] : kind === 'meal' ? [
-      { key: 'kcal', icon: (d) => <PlateIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('Meal kcal') },
+      { key: 'kcal', icon: (d) => <PlateIcon size={22} color={ACCENT} delay={d} />, value: energy, label: kj ? t('Meal kJ') : t('Meal kcal') },
       { key: 'protein', icon: (d) => <MuscleIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.protein), suffix: 'g', label: t('Protein') },
     ] : [
       { key: 'steps', icon: (d) => <SneakerIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.steps), label: t('Steps') },
-      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: n(stats?.kcal), label: t('kcal burned') },
+      { key: 'kcal', icon: (d) => <FlameIcon size={22} color={ACCENT} delay={d} />, value: energy, label: kj ? t('kJ burned') : t('kcal burned') },
     ]),
   ];
   // Each card's pop sound and tap land on the frame it reaches its place: they are driven by the

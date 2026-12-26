@@ -300,6 +300,14 @@ const suite = (U) => {
   s('portion step, oz: 1 oz from 7 oz, floor of 0.5 oz', [U.foodMassValue(U.stepFoodMass(U.ozToG(7), 1, US), US), U.foodMassValue(U.stepFoodMass(U.ozToG(0.5), -1, US), US)], [8, 0.5]);
   s('typed "150 g" by an oz user stays 150 g', U.foodMassToG('150 g', US), 150);
   s('typed "2 oz" by a g user → 56.7 g', U.foodMassToG('2 oz', M), 56.7);
+  // drinks (portion of a scanned drink): typed in ml or fl oz, kept in whole ml
+  s('typed "250" ml → 250 ml', U.volumeToMl('250', M), 250);
+  s('typed "12" fl oz → 355 ml', U.volumeToMl('12', US), 355);
+  s('typed "330 ml" by a fl oz user stays 330 ml', U.volumeToMl('330 ml', US), 330);
+  s('typed "8 fl oz" by an ml user → 237 ml', U.volumeToMl('8 fl oz', M), 237);
+  s('typed "1.5 L" → 1500 ml', U.volumeToMl('1.5 L', M), 1500);
+  s('junk / zero / grams as a drink → null', [U.volumeToMl('x', M), U.volumeToMl('0', M), U.volumeToMl('5 g', M)], [null, null, null]);
+  s('fl oz read back as typed (0.5 to 40)', Array.from({ length: 80 }, (_, i) => (i + 1) / 2).filter((oz) => U.volumeValue(U.volumeToMl(String(oz), US), US) !== oz), []);
   s('junk / zero portion → null', [U.foodMassToG('x', M), U.foodMassToG('0', M), U.foodMassToG('99999', M)], [null, null, null]);
   let ozBad = null;
   for (let t = 1; t <= 500 && !ozBad; t++) {
@@ -424,6 +432,7 @@ const MUTANTS = [
   ['plate rounding to whole units instead of 0.5', "return roundTo((loadUnit(p) === 'lb' ? kgToLb(kg) : kg) * 2, 0) / 2;", "return roundTo((loadUnit(p) === 'lb' ? kgToLb(kg) : kg), 0);"],
   ['typed lb load stored as if it were kg', "else if (r.unit === '') kg = loadUnit(p) === 'lb' ? lbToKg(r.v) : r.v;", "else if (r.unit === '') kg = r.v;"],
   ['typed oz portion stored as grams', "else if (r.unit === '') g = p.system === 'imperial' ? ozToG(r.v) : r.v;", "else if (r.unit === '') g = r.v;"],
+  ['typed fl oz drink stored as ml', "else if (r.unit === '') ml = p.system === 'imperial' ? flOzToMl(r.v) : r.v;", "else if (r.unit === '') ml = r.v;"],
   ['typed kJ stored as kcal', "else if (r.unit === '') kcal = p.energy === 'kJ' ? kjToKcal(r.v) : r.v;", "else if (r.unit === '') kcal = r.v;"],
 ];
 const dir = mkdtempSync(join(tmpdir(), 'units-mutant-'));

@@ -12,6 +12,7 @@ import { FittyRigStill, warmRigStills } from './FittyRigLook';
 import { BurstClip } from './BurstClip';
 import type { FittyTaskKind } from './fittyVictory';
 import { useAuth } from '../../hooks/useAuth';
+import { useUnits } from '../../hooks/useUnits';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
@@ -323,6 +324,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
  */
 export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: leave }) => {
   const { profile } = useAuth();
+  const { energyUnit } = useUnits();
   const uid = profile?.uid ?? '';
   const today = dayKey(new Date());
   const cat = asCat(kind);
@@ -860,7 +862,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     sharing.current = true;
     void shareWinCard({
       kind: cardKindFor(kind, step), streak, energy: gained,
-      kcal: stats?.kcal, steps: stats?.steps, protein: stats?.protein, completion: stats?.completion,
+      kcal: stats?.kcal, energyUnit, steps: stats?.steps, protein: stats?.protein, completion: stats?.completion,
     }, shareText).catch(() => {}).finally(() => { sharing.current = false; });
   };
   // no button on a beat that plays by itself, nor on the chest until its Energy has landed

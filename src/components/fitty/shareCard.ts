@@ -17,6 +17,7 @@ import { Capacitor } from '@capacitor/core';
 import heroStill from '../../assets/fitty/rig/hero.webp';
 import heroStillKey from '../../assets/fitty/rig/hero-key.webp';
 import { t } from '../../i18n/i18n';
+import { energyValue } from '../../lib/units';
 import { rigLook } from './FittyRigLook';
 import { RIG_LENS_LIGHT, tierForStreak, tierRigFilterSteps, type FittyTier } from './fittyTier';
 import { TIER_EMBLEM, TIER_INK } from './tierArt';
@@ -42,6 +43,8 @@ export interface WinCardSpec {
   /** Energy this win awarded; 0 or less leaves the column out. */
   energy?: number;
   kcal?: number;
+  /** The energy unit chosen in Settings; kcal above stays kcal. */
+  energyUnit?: 'kcal' | 'kJ';
   steps?: number;
   protein?: number;
   /** A workout: share of the plan logged, 0-100 (100 is a Perfect Workout). */
@@ -261,14 +264,17 @@ const headlineFor = (spec: WinCardSpec): string => {
 const columnsFor = (spec: WinCardSpec, tier: FittyTier): Column[] => {
   const has = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
   const out: Column[] = [];
+  const kj = spec.energyUnit === 'kJ';
+  const burned = kj ? t('kJ burned') : t('kcal burned');
+  const energy = (kcal: number) => fmt(Math.round(energyValue(kcal, { energy: kj ? 'kJ' : 'kcal' })));
   if (has(spec.energy)) out.push({ value: `+${fmt(spec.energy)}`, label: t('Energy'), color: GOLD });
-  if (spec.kind === 'workout' && has(spec.kcal)) out.push({ value: fmt(spec.kcal), label: t('kcal burned'), color: LIME });
-  if (spec.kind === 'meal' && has(spec.kcal)) out.push({ value: fmt(spec.kcal), label: t('Meal kcal'), color: LIME });
+  if (spec.kind === 'workout' && has(spec.kcal)) out.push({ value: energy(spec.kcal), label: burned, color: LIME });
+  if (spec.kind === 'meal' && has(spec.kcal)) out.push({ value: energy(spec.kcal), label: kj ? t('Meal kJ') : t('Meal kcal'), color: LIME });
   if (spec.kind === 'steps' && has(spec.steps)) out.push({ value: fmt(spec.steps), label: t('Steps'), color: LIME });
   if (has(spec.streak)) out.push({ value: fmt(spec.streak), label: t('day streak'), color: TIER_INK[tier] });
   // room left (no Energy yet, say): the activity's second number
   if (out.length < 3 && spec.kind === 'meal' && has(spec.protein)) out.splice(out.length - (has(spec.streak) ? 1 : 0), 0, { value: `${fmt(spec.protein)}g`, label: t('Protein'), color: LIME });
-  if (out.length < 3 && spec.kind === 'steps' && has(spec.kcal)) out.splice(out.length - (has(spec.streak) ? 1 : 0), 0, { value: fmt(spec.kcal), label: t('kcal burned'), color: LIME });
+  if (out.length < 3 && spec.kind === 'steps' && has(spec.kcal)) out.splice(out.length - (has(spec.streak) ? 1 : 0), 0, { value: energy(spec.kcal), label: burned, color: LIME });
   return out.slice(0, 3);
 };
 
