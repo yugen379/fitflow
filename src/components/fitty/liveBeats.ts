@@ -18,7 +18,7 @@ export const LIVE_RIG_FILE = 'public/animations/fitty_live.riv';
 // contract OK (28 properties, 100 timelines, 0 page errors); X3 go/land beats measured within 0..1 frame (scripts/fitty-x3-beats-measure.mjs);
 // LIVE_PEAKS re-measured on this exact blob (scripts/fitty-peak-measure.mjs).
 // 2026-12-23: LIVE_PEAKS and the go / land beats measured on the file at LIVE_RIG_BLOB (its name and SHA256 are at LIVE_PEAKS).
-export const LIVE_RIG_BLOB = '2a69ab17a094ac3f69ae69b8174be0f262830baa';
+export const LIVE_RIG_BLOB = 'ca06d2d25afc33e79e7d870ffa099ccd2e275d27';
 
 /** land: feet back on the floor; stop: a limb or the body stops hard (a hit); go: a fast move starts (a whoosh);
  *  star: the star / aura burst appears; ui: the touch itself (played on the touch, not on a frame). */
@@ -64,7 +64,7 @@ const X3: Record<string, X3Story> = {
   rank: { hero: 3, heroAt: 136, nextAt: 172, star: 16, catch: [112, 'clang'], lift: [106, 131], held: false, burst: 170, accents: [50], extra: [{ f: 187, s: 'whoosh', lv: 0.7, kind: 'go' }, { f: 199, s: 'land', kind: 'land' }] },
 };
 /** The rig file the X3 table was measured on (its SHA256). */
-export const X3_MEASURED_ON = 'C9D0CC6B01C6177E412EE8160A19430030CB23679897DEC383FD4990BCBDB01D';
+export const X3_MEASURED_ON = '90EAC505FA7F2EC554606FB24C464CBB69742C6EB3281D4ED3FA9F8B4A419851';
 /** Whether the render holds this reaction's hero longer at a higher tier (measured, see above). */
 export const x3Held = (r: string): boolean => !!X3[r]?.held;
 /** act7 TIER.hold: the hero beat's extra frames per tier. */
@@ -152,6 +152,7 @@ export const starMs = (trigger: string): number | null => {
  *  top (the rig canvas is as tall as the box), by beats key. Measured on the rig at LIVE_RIG_BLOB (B15 ff1c52e) by
  *  scripts/fitty-peak-measure.mjs (every frame of the rig canvas read back). A move missing here never pulls back. */
 export const LIVE_PEAKS: Record<string, number> = {
+  // 2026-12-26, rig q_arm7 (blob ca06d2d2, SHA256 90EAC505...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. The workout close-up row says 0.105 and not the measured 0.143: at 0.143 he stood up to 5 px over the limit on Home (proof:homehero). Before it:
   // 2026-12-25, rig q_leg8 (blob 2a69ab17, SHA256 C9D0CC6B...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. Before it:
   // 2026-12-25, rig q_full7 (blob 0d9c65b1, SHA256 B93A215F...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. Before it:
   // 2026-12-25, rig q_full6 (blob 24b13c08, SHA256 75555CA3...): jumps, sounds, zoom times and heights read off this exact file (agents_1224/tables), every react row; hype and react-foryou carried over. Before it:
@@ -162,11 +163,11 @@ export const LIVE_PEAKS: Record<string, number> = {
   // file; hype and react-foryou carried over. X3 whooshes of workout and chest moved to the measured lift-off (107, 180). Before it, rig p5 (blob 04e46d4c, SHA256 349A3225...; leg9 with resting pupils and a longer close-up fade, same body keys): the react rows measured on this
   // exact file; hype and react-foryou carried over from leg9. The beat notes below are leg9 (blob 1d6e46d5): Its jumps (whoosh, land) were
   // measured too, all within 4 frames of the tables above (chest and poke landings read off the foot trace); the star and hit frames stay judged by eye (their detector fails its control).
-  'react-workout': 0.0887, 'react-workout2': 0.3618, 'react-workout3@0': 0.256, 'react-workout3@1': 0.2389, 'react-workout3@2': 0.2389, 'react-workout3@3': 0.2287,
+  'react-workout': 0.1433, 'react-workout2': 0.3549, 'react-workout3@0': 0.256, 'react-workout3@1': 0.2389, 'react-workout3@2': 0.2321, 'react-workout3@3': 0.2355,
   'react-streak': 0.1741, 'react-streak2': 0.1775, 'react-streak3@0': 0.2321, 'react-streak3@1': 0.2355, 'react-streak3@2': 0.2321, 'react-streak3@3': 0.2321,
   'react-rank': 0.1195, 'react-rank2': 0.1229, 'react-rank3@0': 0.1195, 'react-rank3@1': 0.1195, 'react-rank3@2': 0.1195, 'react-rank3@3': 0.1195,
   'react-badge': 0.1809, 'react-badge2': 0.1843, 'react-badge3@0': 0.1433, 'react-badge3@1': 0.1433, 'react-badge3@2': 0.1433, 'react-badge3@3': 0.1433,
-  'react-chest': 0.1229, 'react-chest2': 0.2218, 'react-chest3@0': 0.198, 'react-chest3@1': 0.198, 'react-chest3@2': 0.198, 'react-chest3@3': 0.198,
+  'react-chest': 0.1433, 'react-chest2': 0.2218, 'react-chest3@0': 0.198, 'react-chest3@1': 0.198, 'react-chest3@2': 0.198, 'react-chest3@3': 0.198,
   'react-poke': 0.3652,
   hype: 0.2901, 'react-foryou': 0.3003,
 };
@@ -178,8 +179,8 @@ export const LIVE_PEAKS: Record<string, number> = {
  *  the real Home card; chest is not played there, so it keeps its whole peak. A sixth number = the highest row INSIDE the zoom: the rig itself
  *  stops at twice his size there (agents_1224/zoom/zoom.cjs), so the camera no longer shrinks him while he grows. */
 export const LIVE_CLOSEUPS: Record<string, [number, number, number, number, number, number?, boolean?]> = {
-  'react-workout': [2750, 2933, 3983, 4217, 0.208, 0.0887, true], 'react-streak': [2600, 2800, 3833, 4200, 0.17, 0.313], 'react-rank': [1183, 1383, 2517, 3217, 0.115, 0.283],
-  'react-badge': [2700, 2900, 3900, 4217, 0.177, 0.303], 'react-chest': [1867, 2067, 3150, 3817, 0.1229, 0.119],
-  'react-workout3@0': [2450, 2650, 3583, 3850, 0.252, 0.354], 'react-workout3@1': [2450, 2650, 3583, 3850, 0.235, 0.354], 'react-workout3@2': [2450, 2650, 3583, 3850, 0.235, 0.355], 'react-workout3@3': [2450, 2650, 3583, 3850, 0.225, 0.355],
+  'react-workout': [2750, 2933, 3983, 4217, 0.218, 0.105, true], 'react-streak': [2600, 2800, 3833, 4200, 0.17, 0.313], 'react-rank': [1183, 1383, 2517, 3217, 0.115, 0.283],
+  'react-badge': [2700, 2900, 3900, 4217, 0.177, 0.303], 'react-chest': [1867, 2067, 3150, 3817, 0.1433, 0.139],
+  'react-workout3@0': [2450, 2650, 3583, 3850, 0.252, 0.354], 'react-workout3@1': [2450, 2650, 3583, 3850, 0.235, 0.354], 'react-workout3@2': [2450, 2650, 3583, 3850, 0.228, 0.355], 'react-workout3@3': [2450, 2650, 3583, 3850, 0.231, 0.355],
   'react-badge3@0': [2417, 2617, 3350, 3633, 0.139, 0.355], 'react-badge3@1': [2417, 2617, 3350, 3633, 0.139, 0.355], 'react-badge3@2': [2417, 2617, 3350, 3633, 0.139, 0.355], 'react-badge3@3': [2417, 2617, 3350, 3633, 0.139, 0.355],
 };
