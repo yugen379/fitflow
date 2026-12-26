@@ -618,7 +618,11 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
     await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 }).catch(() => {});
     await page.waitForTimeout(800);
   }
-  // The permissions prompt waits for Fitty's moments, so it opens once the celebration closes.
+  // The first-run permissions popup opens on its own clock and, on a slow machine, after the closing loop below
+  // had given up: it then swallowed the tap on the card. Marked as seen, as in the steps card check further down.
+  await page.evaluate((u) => localStorage.setItem('ff_perms_prompted_' + u, '1'), UID);
+  await page.goto(BASE + '/', { waitUntil: 'load', timeout: 45000 });
+  // Any other pop-up waits for Fitty's moments, so it can open once the celebration closes.
   await page.waitForTimeout(1500);
   // ...and so does the weekly recap: close each queued pop-up in turn.
   for (let i = 0; i < 4; i++) {
