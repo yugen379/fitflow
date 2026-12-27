@@ -90,9 +90,19 @@ const css = (t: ArrayLike<number>, at = 0): string =>
   `translate(${t[at]}px,${t[at + 1]}px) rotate(${t[at + 2]}rad) scale(${t[at + 3]},${t[at + 4]})`;
 const LAYER: CSSProperties = { position: 'absolute', left: 0, top: 0, width: 0, height: 0, transformOrigin: '0 0' };
 
+/**
+ * The chest only: a hidden leaf is drawn at 0.001, never 0: on black that is still nothing (a quarter of one
+ * colour step), but the browser paints no layer at opacity 0, so every hidden part of the open
+ * chest was painted for the first time on the frame its lid went up (perf, phone trace
+ * 2026-12-27: 99-144 ms lost there, 50 ms or less with this). Not the badge: it plays as soon as
+ * it mounts, so this only moves its painting onto its first frames (measured: worse there).
+ */
+const HIDDEN = 0.001;
+const seen = (rig: Rig, v: number): number => (v === 0 && rig.early ? HIDDEN : v);
+
 /** A leaf (SVG or image) whose opacity follows the animated layers above it. */
 interface Fade { el: HTMLElement | SVGElement | null; chain: number[]; base: number; shown: number }
-interface Rig { player: DrawnPlayer; els: (HTMLDivElement | null)[]; fades: Fade[]; fading: Set<number>; shown: Float64Array }
+interface Rig { player: DrawnPlayer; els: (HTMLDivElement | null)[]; fades: Fade[]; fading: Set<number>; shown: Float64Array; early: boolean }
 
 /**
  * The layer tree. Rendered once; after that only the player touches styles.
@@ -110,7 +120,7 @@ const Layers = memo(({ items, uid, images, rig, chain, base }: {
     // 'transform' too (perf, phone trace): a fading leaf is a layer of its own, and with the hint for
     // opacity alone the browser re-rasters it at every new scale of the layers moving it (the medal's
     // drop and squash re-rastered ~20 crest leaves every frame on the OPPO's GPU)
-    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: start, willChange: 'transform, opacity' };
+    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: seen(rig, start), willChange: 'transform, opacity' };
   };
   if (!isLayer(n)) {
     const f = fade(chain, base);
@@ -168,7 +178,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     const fading = new Set<number>();
     scene.objs.forEach((rest, o) => { if (rest[5] !== 1) fading.add(o); });
     Object.values(scene.anims).forEach((a) => a.tracks.forEach(([o, prop]) => { if (prop === 5) fading.add(o); }));
-    return { player, els: [], fades: [], fading, shown: Float64Array.from(player.store) } as Rig;
+    return { player, els: [], fades: [], fading, shown: Float64Array.from(player.store), early: name === 'reward_chest' } as Rig;
   });
   const { player, els, shown } = rig;
 
@@ -186,7 +196,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     for (const f of rig.fades) {
       let v = f.base;
       for (const o of f.chain) v *= s[o * PROPS + 5];
-      if (v !== f.shown && f.el) { f.shown = v; f.el.style.opacity = String(v); }
+      if (v !== f.shown && f.el) { f.shown = v; f.el.style.opacity = String(seen(rig, v)); }
     }
     shown.set(s);
     // dev only: the pose just written, for the sound-sync proof (a no-op unless it listens)
