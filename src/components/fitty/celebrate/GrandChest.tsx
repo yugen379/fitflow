@@ -305,6 +305,8 @@ export const GrandChest: React.FC<{
     if (!riveOn) return { x: w / 2, mouth: h * 0.58 - 60, ground: h * 0.58 + 96 };
     return { x: w / 2, mouth: h * 0.58 + (RIVE_MOUTH_Y - RIVE_BODY_Y) * riveBox.h, ground: h * 0.58 + (RIVE_GROUND_Y - RIVE_BODY_Y) * riveBox.h };
   };
+  // the lid and the lock are found, and given their own layers, while the chest waits to be painted: not during its drop
+  useEffect(() => (still ? undefined : stage.at(0, () => rig.prime())), [still, stage, rig]);
   const timers = useRef<Array<() => void>>([]);
   useEffect(() => () => { timers.current.forEach((off) => off()); }, []);
 
@@ -321,12 +323,10 @@ export const GrandChest: React.FC<{
       sfx.pop(2);
       setPhase('ready');
     });
-    // the lid and the lock are found (and given their own layers) before it lands
-    const prime = stage.at(60, () => rig.prime());
     // the low thump is heard THUMP_LEAD_MS into its slice: it starts that much before the touchdown (proof:sfxsync)
     const thump = stage.at(Math.max(0, landAt - THUMP_LEAD_MS), () => sfx.thump());
     const stop = buzz([[landAt, 'heavy']]);
-    return () => { land(); prime(); thump(); stop(); };
+    return () => { land(); thump(); stop(); };
     // phase is read only to stop a second drop: it leaves 'drop' inside this effect's own timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, started, rive, stage, rig]);

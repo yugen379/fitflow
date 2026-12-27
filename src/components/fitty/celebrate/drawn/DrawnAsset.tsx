@@ -100,6 +100,16 @@ const LAYER: CSSProperties = { position: 'absolute', left: 0, top: 0, width: 0, 
 const HIDDEN = 0.001;
 const seen = (rig: Rig, v: number): number => (v === 0 && rig.early ? HIDDEN : v);
 
+/**
+ * The Grand Chest only: it drops in on its first frame, and the phone painted its ~100 layers on that same
+ * frame, and the parts above the screen as they fell into it (2026-12-28, phone: 44-100 ms frames, two or
+ * three in every drop). So it is painted first, unseen, standing where it lands; its clock and `onPlaying`
+ * wait for this many quick frames in a row, or for the cap.
+ */
+const QUICK_FRAMES = 6;
+const QUICK_MS = 25;
+const PAINT_CAP_MS = 400;
+
 /** A leaf (SVG or image) whose opacity follows the animated layers above it. */
 interface Fade { el: HTMLElement | SVGElement | null; chain: number[]; base: number; shown: number }
 interface Rig { player: DrawnPlayer; els: (HTMLDivElement | null)[]; fades: Fade[]; fading: Set<number>; shown: Float64Array; early: boolean }
@@ -158,7 +168,7 @@ Layers.displayName = 'DrawnLayers';
 const NO_CHAIN: number[] = [];
 
 const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
-  { name, data, numbers, bools, className, style, ariaLabel, calm = false, manual = false, onPlaying }, ref,
+  { name, data, numbers, bools, className, style, ariaLabel, calm = false, manual = false, onPlaying, skin }, ref,
 ) => {
   const { scene, machine, images } = data;
   const uid = `d${useId().replace(/[^a-zA-Z0-9]/g, '')}_`;
@@ -183,8 +193,8 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
   const { player, els, shown } = rig;
 
   /** Writes the objects whose pose changed: transform and opacity only. */
-  const paint = () => {
-    const s = player.store;
+  const paint = (from: DrawnPlayer = player) => {
+    const s = from.store;
     for (let o = 0; o < els.length; o += 1) {
       const el = els[o];
       if (!el) continue;
@@ -199,6 +209,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
       if (v !== f.shown && f.el) { f.shown = v; f.el.style.opacity = String(seen(rig, v)); }
     }
     shown.set(s);
+    if (from !== player) return;
     // dev only: the pose just written, for the sound-sync proof (a no-op unless it listens)
     traceImpact('drawn', name, { id: uid, store: s, states: player.states });
     const st = player.states.join(' ');
@@ -252,18 +263,41 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
   const playingCb = useRef(onPlaying);
   playingCb.current = onPlaying;
   const [shownNow, setShownNow] = useState(() => Object.keys(images).length === 0);
+  const [painted, setPainted] = useState(() => skin !== 'grand' || calm || manual);
   useLayoutEffect(() => {
-    if (shownNow) { playingCb.current?.(); return; }
+    if (painted) return;
+    const landed = new DrawnPlayer(scene, machine);
+    Object.entries(numbers ?? {}).forEach(([k, v]) => landed.setNumber(k, v));
+    Object.entries(bools ?? {}).forEach(([k, v]) => landed.setBool(k, v));
+    landed.settle();
+    paint(landed);
+    let raf = 0;
+    let last = 0;
+    let quick = 0;
+    const from = performance.now();
+    const look = (now: number) => {
+      quick = last && now - last < QUICK_MS ? quick + 1 : 0;
+      last = now;
+      if (quick >= QUICK_FRAMES || now - from > PAINT_CAP_MS) { paint(); setPainted(true); }
+      else raf = requestAnimationFrame(look);
+    };
+    raf = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(raf);
+    // once per mount: the first inputs, and paint reads refs only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [painted]);
+  useLayoutEffect(() => {
+    if (shownNow) { if (painted) playingCb.current?.(); return; }
     let live = true;
     const imgs = Array.from(wrap.current?.querySelectorAll('img') ?? []);
     const done = () => { if (live) setShownNow(true); };
     const cap = window.setTimeout(done, 400);
     void Promise.all(imgs.map((im) => (im.complete && im.naturalWidth ? Promise.resolve() : im.decode().catch(() => {})))).then(done);
     return () => { live = false; window.clearTimeout(cap); };
-  }, [shownNow]);
+  }, [shownNow, painted]);
 
   useAnimationFrame(() => {
-    if (!running.current || !shownNow) { lastAt.current = 0; return; }
+    if (!running.current || !shownNow || !painted) { lastAt.current = 0; return; }
     const now = performance.now();
     // a long gap (a hidden tab) is one short step, not a jump through the whole animation
     const dt = lastAt.current ? Math.min(0.25, (now - lastAt.current) / 1000) : 0;
@@ -281,7 +315,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
   return (
     <div ref={wrap} className={className} role={ariaLabel ? 'img' : undefined} aria-label={ariaLabel} aria-hidden={ariaLabel ? undefined : true}
       data-drawn={shownNow ? 'playing' : 'loading'} data-drawn-name={name}
-      style={{ position: 'relative', overflow: 'hidden', contain: 'layout style', visibility: shownNow ? undefined : 'hidden', ...style }}>
+      style={{ position: 'relative', overflow: 'hidden', contain: 'layout style', visibility: shownNow ? undefined : 'hidden', opacity: painted ? undefined : HIDDEN, ...style }}>
       <div ref={board} style={{ position: 'absolute', left: '50%', top: '50%', width: scene.w, height: scene.h, transformOrigin: '50% 50%', transform: 'translate(-50%, -50%)' }}>
         {tree}
       </div>
