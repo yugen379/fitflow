@@ -53,8 +53,10 @@ const parseOnce = (buffer: ArrayBuffer): Promise<RiveFile | null> => {
         parsed.set(buffer, file);
         done(file);
       });
-      file.on(EventType.LoadError, () => done(null));
-      file.init().catch(() => done(null));
+      // a failed parse is not kept: the next mount tries again
+      const fail = () => { parsing.delete(buffer); done(null); };
+      file.on(EventType.LoadError, fail);
+      file.init().catch(fail);
     });
     parsing.set(buffer, p);
   }
@@ -185,14 +187,24 @@ const RivePlayerImpl = (
 
   const [ratio] = useState(dpr);
   const riveRef = useRef<Rive | null>(null);
-  // the file parsed at warm time, if it is in (no parse and no image decode on this mount); else the bytes
-  const [shared] = useState(() => parsed.get(buffer) ?? null);
+  // The one parsed file of the session. The first player parses it here; the warm and every later player reuse it. (Home gave the
+  // runtime the bytes instead, so the warm parsed all 14 MB a second time while he moved: a 0.4 s freeze about 4 s after opening the app.)
+  const [shared, setShared] = useState(() => parsed.get(buffer) ?? null);
+  useEffect(() => {
+    if (shared) return;
+    let gone = false;
+    void parseOnce(buffer).then((file) => {
+      if (gone) return;
+      if (file) setShared(file); else failRef.current('rive runtime could not load the file');
+    });
+    return () => { gone = true; };
+  }, [buffer, shared]);
   // The instance is made (and its first frame drawn, ~35 ms on the OPPO) in a task of its own, just after
   // the screen's mount: in the mount's own task the two made one 100 ms frame on the phone.
   const [go, setGo] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setGo(true), 0); return () => window.clearTimeout(id); }, []);
-  const { rive, canvas, RiveComponent } = useRive(!go ? null : {
-    ...(shared ? { riveFile: shared } : { buffer }),
+  const { rive, canvas, RiveComponent } = useRive(!go || !shared ? null : {
+    riveFile: shared,
     stateMachines: stateMachine,
     autoplay: true,
     autoBind: true,

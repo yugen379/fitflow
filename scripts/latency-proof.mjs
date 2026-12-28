@@ -286,10 +286,11 @@ for (const lap of [1, 2]) {
 // In-page actions on Home.
 await run('Home: open water picker', page.getByText('Tap to add').first(),
   () => [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Cancel'));
-const waterBefore = await page.evaluate(() => document.body.innerText.match(/(\d[\d,]*)\s*ml/)?.[1] || '');
-await run('Home: add 250 ml water', page.locator('button', { hasText: /^250\s*ml$/ }).first(),
+// the second glass size: 250 ml, or 8 fl oz where the browser's region uses US units (Settings > Units)
+const waterBefore = await page.evaluate(() => document.body.innerText.match(/(\d[\d,]*)\s*(?:ml|fl oz)/)?.[1] || '');
+await run('Home: add 250 ml water', page.locator('button[data-sfx="water"]').nth(1),
   (before) => {
-    const m = document.body.innerText.match(/(\d[\d,]*)\s*ml/);
+    const m = document.body.innerText.match(/(\d[\d,]*)\s*(?:ml|fl oz)/);
     return m && m[1] !== before;
   }, waterBefore);
 
