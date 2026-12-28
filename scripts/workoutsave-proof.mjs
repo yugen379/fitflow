@@ -6,6 +6,8 @@
 //   3. the next suggestion follows the weight really lifted (it used to start at 20 kg)
 //   4. a suggestion still loading when the tab is left arrives anyway
 //   5. the Lab's instant suggestion is the one that gets saved
+//   6. the app closed mid-workout: the session comes back, and is gone once saved
+//   7. Wi-Fi without internet (a write that never answers): the save lets go after 6 s, writes once, queues nothing
 // CONTROLS: each fix is taken out of the real source on its own server, and its check must fail.
 //   node scripts/workoutsave-proof.mjs     (PROOF_PORT, default 5481)
 import { createServer } from 'vite';
@@ -24,10 +26,21 @@ import '/src/index.css';
 import { Workout } from '/src/pages/Workout.tsx';
 import { configureStore } from '@reduxjs/toolkit';
 import { fitnessApi } from '/src/biomechanics/fitnessApi.ts';
+import { logWorkout as realLogWorkout } from '/src/services/dataService.ts';
 const h = React.createElement;
 const Shell = () => { const [hidden, set] = React.useState(false); window.__hide = set; return h(React.Activity, { mode: hidden ? 'hidden' : 'visible' }, h(Workout)); };
 const router = createMemoryRouter([{ path: '*', element: h(Shell) }]);
 window.__start = (exercises) => router.navigate('/workout', { state: { startPlan: { name: 'Proof', type: 'Strength', exercises } } });
+window.__save = async () => {
+  const S = globalThis.__S; S.added = 0; S.queue = 0; S.hang = true;
+  const t0 = performance.now();
+  const answer = await Promise.race([realLogWorkout('proof', { type: 'Strength', duration: 1 }), new Promise((r) => setTimeout(() => r('none after 12 s'), 12000))]);
+  const ms = Math.round(performance.now() - t0);
+  S.land?.(); await new Promise((r) => setTimeout(r, 500));
+  const out = { answer, ms, added: S.added, queued: S.queue };
+  S.hang = false; out.online = await realLogWorkout('proof', { type: 'Strength', duration: 1 });
+  return out;
+};
 window.__lab = async () => {
   const key = { userId: 'proof', exerciseId: 'lab' }, S = globalThis.__S;
   S.docs['users/proof/progression/lab'] = { suggestedWeight: 20, suggestedReps: 10, trend: 'stable', lastUpdated: 0 };
@@ -46,28 +59,37 @@ window.__ready = true;
 const HTML = '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head><body><div id="root"></div><script type="module" src="/@id/virtual:ws-harness"></script></body></html>';
 const S = 'const S = (globalThis.__S ??= { docs: {}, saved: [], online: true, waiting: [] });';
 const STUBS = {
-  store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); export const serverTimestamp = () => 0;
+  store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); const no = () => ({}); export { no as collection, no as query, no as where, no as orderBy, no as limit, no as increment, no as writeBatch };
+export const getDocs = async () => ({ docs: [], empty: true, size: 0, forEach: () => {} }); export const updateDoc = async () => {}; export const deleteDoc = async () => {};
+export const addDoc = () => { S.added = (S.added || 0) + 1; return S.hang ? new Promise((ok) => { S.land = () => ok({ id: 'late' }); }) : Promise.resolve({ id: 'now' }); }; export const serverTimestamp = () => 0;
 export const getDoc = async (r) => { if (S.delay) await new Promise((ok) => setTimeout(ok, S.delay)); return { exists: () => r.path in S.docs, data: () => S.docs[r.path] }; };
 export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
   db: 'export const db = {};',
+  fb: 'export const handleFirestoreError = () => {};',
+  catalog: 'export const saveToCatalog = () => {};',
+  queue: `${S} export const addToOfflineQueue = async () => { S.queue = (S.queue || 0) + 1; };`,
   auth: "const profile = { uid: 'proof', weight: 70, points: 0, streak: 1 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false });",
   data: `${S} export const logWorkout = async (_u, w) => { S.saved.push(w); return S.online ? 'w' + S.saved.length : 'offline-queued'; }; export const createPost = async () => null; export const getWorkouts = async () => [];`,
-  badges: 'export const checkAndAwardBadge = async () => null; export const checkWorkoutTimeBadge = async () => {}; export const checkCalorieBadge = async () => {};',
+  badges: 'export const checkAndAwardBadge = async () => null; export const checkWorkoutTimeBadge = async () => {}; export const checkCalorieBadge = async () => {}; export const checkMacroBadge = async () => {}; export const checkSocialBadge = async () => {}; export const checkWeeklyWorkoutBadge = async () => {};',
   gemini: 'export const generateWorkoutPlan = async () => null;',
-  xp: 'export const awardFor = async () => null; export const formCheckAwardFor = async () => null;',
+  xp: 'export const awardFor = async () => null; export const formCheckAwardFor = async () => null; export const awardXp = async () => {};',
   toast: 'export const useToast = () => ({ toast: () => {}, showToast: () => {} });',
   anatomy: 'export const AnatomyViewer = () => null;',
   slot: 'export const FittySlot = () => null;',
 };
-const MAP = [[/^firebase\/firestore$/, 'store'], [/lib\/firestore$/, 'db'], [/(hooks|\.)\/useAuth$/, "auth"], [/services\/dataService$/, 'data'], [/services\/badgeService$/, 'badges'],
-  [/services\/geminiService$/, 'gemini'], [/services\/xpService$/, 'xp'], [/(hooks|\.)\/useToast$/, 'toast'], [/3d\/AnatomyViewer$/, 'anatomy'], [/session\/FittySlot$/, 'slot']];
-const USERS = /src[\\/](pages[\\/]Workout|biomechanics[\\/]fitnessApi|services[\\/]progressionService|components[\\/]|hooks[\\/]useUnits)/;
+const MAP = [[/^firebase\/firestore$/, 'store'], [/lib\/firestore$/, 'db'], [/lib\/firebase$/, 'fb'], [/\/foodCatalogService$/, 'catalog'], [/\/offlineService$/, 'queue'], [/(hooks|\.)\/useAuth$/, "auth"], [/services\/dataService$/, 'data'], [/\/badgeService$/, 'badges'],
+  [/services\/geminiService$/, 'gemini'], [/\/xpService$/, 'xp'], [/(hooks|\.)\/useToast$/, 'toast'], [/3d\/AnatomyViewer$/, 'anatomy'], [/session\/FittySlot$/, 'slot']];
+const USERS = /src[\\/](pages[\\/]Workout|biomechanics[\\/]fitnessApi|services[\\/](progressionService|dataService)|components[\\/]|hooks[\\/]useUnits)/;
 // the fixes taken out (each must be found in the source)
 const OLD = [
   ['Workout.tsx', '    if (seededRef.current === seedKey) return;\n', ''],
   ['progressionService.ts', "setDoc(ref, next).catch((error) => console.error('Progression save failed:', error));", 'await setDoc(ref, next);'],
   ['progressionService.ts', 'performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20', 'current.suggestedWeight || 20'],
   ['fitnessApi.ts', 'Object.assign(draft, nextSuggestion(draft, { completed: true, difficulty, weight: weightKg, reps }));', 'draft.suggestedWeight += 7.5;'],
+  ['Workout.tsx', "      if (here()) { setStep('summary'); setIsSaving(false); }\n", ''],
+  ['Workout.tsx', '      if (here()) setPrs(newPRs);\n', "      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }\n"],
+  ['Workout.tsx', 'const d = readWorkoutDraft(profile.uid);', 'const d = null as any;'],
+  ['dataService.ts', 'SAVE_WAIT_MS = 6000', 'SAVE_WAIT_MS = 600000'],
 ];
 const serve = async (old, port) => {
   const cut = new Set();
@@ -129,6 +151,25 @@ const scenes = async (url) => {
   out.summary = await page.locator('[data-testid="summary-stats"]').waitFor({ timeout: 6000 }).then(() => Date.now() - t0, () => null);
   Object.assign(out, await page.evaluate(() => ({ saved: globalThis.__S.saved.map((w) => w.exerciseLogs?.[0]?.setLog?.length ?? 0), next: globalThis.__S.docs['users/proof/progression/squat'] ?? Object.values(globalThis.__S.docs)[0] ?? null })));
 
+  // the app closed in the middle of the second exercise, and opened again
+  await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }); await page.waitForTimeout(800);
+  out.afterSaved = await page.locator('[data-testid="session"]').count();
+  await page.evaluate(() => window.__start([{ id: 'squat', name: 'Squat', sets: 1, reps: 5, weight: 100 }, { id: 'row', name: 'Row', sets: 3, reps: 5, weight: 60 }]));
+  await page.locator('[data-testid="session"] [data-testid="set-table"]').waitFor({ timeout: 20000 }); await page.waitForTimeout(700);
+  await tick(1); await page.waitForTimeout(400); await page.locator('[data-testid="cta-advance"]').click(); await page.waitForTimeout(700);
+  if (await page.locator('[data-testid="rest-state"]').count()) await page.getByRole('button', { name: /skip rest/i }).click();
+  await page.waitForTimeout(700); await page.locator('[aria-label="Set 1 reps"]').fill('8'); await tick(1); await page.waitForTimeout(500);
+  await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 }); await page.waitForTimeout(1200);
+  out.resumed = { open: await page.locator('[data-testid="session"]').count(), ...(await page.locator('[aria-label="Set 1 reps"]').count() ? { ticked: await ticked(), reps: await reps(), row: /Row/.test(await page.locator('[data-testid="session"]').innerText()) } : {}) };
+  if (out.resumed.open) {
+    await page.locator('[data-testid="cta-skip-ahead"], [data-testid="cta-advance"]').first().click();
+    await page.locator('[data-testid="summary-stats"]').waitFor({ timeout: 6000 }).catch(() => {});
+    out.resumed.saved = await page.evaluate(() => globalThis.__S.saved.map((w) => (w.exerciseLogs || []).map((l) => l.name + ':' + l.setLog.length).join(',')));
+    out.resumed.left = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ff_workout_draft')).length);
+  }
+  out.save = await page.evaluate(() => window.__save());
+  await page.evaluate(() => localStorage.clear());
+
   // a slow read of the suggestion (80 kg), with the tab left while it loads
   await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
   await page.evaluate(() => { globalThis.__S.docs = { 'users/proof/progression/row': { suggestedWeight: 80, suggestedReps: 6 } }; globalThis.__S.delay = 2500; });
@@ -154,16 +195,23 @@ check('saved once, with the two sets done', a.saved.length === 1 && a.saved[0] =
 check('next time it suggests from the 100 kg lifted, not from 20', a.next?.suggestedWeight >= 97.5 && a.next?.suggestedWeight <= 102.5, JSON.stringify(a.next && { w: a.next.suggestedWeight, r: a.next.suggestedReps }));
 check('a suggestion still loading when the tab is left arrives anyway', a.slow.loading === '5' && a.slow.back === '6', JSON.stringify(a.slow));
 check('the Lab shows at once what gets saved (100 kg, easy: 102.5)', a.lab.before === 20 && a.lab.instant === 102.5 && a.lab.saved === 102.5, JSON.stringify(a.lab));
+check('closed after it was saved: no old session comes back', a.afterSaved === 0, `${a.afterSaved}`);
+check('the app closed mid-workout: same exercise, ticked set and typed reps come back', a.resumed.open === 1 && a.resumed.ticked === 1 && a.resumed.reps === '8' && a.resumed.row === true, JSON.stringify(a.resumed));
+check('...finishing it saves both exercises once and drops the draft', a.resumed.saved?.length === 1 && a.resumed.saved[0] === 'Squat:1,Row:1' && a.resumed.left === 0, JSON.stringify(a.resumed.saved));
+check('a save that never answers lets go after 6 s, written once, not queued as well', a.save.answer === 'queued' && a.save.ms < 7000 && a.save.added === 1 && a.save.queued === 0, JSON.stringify(a.save));
+check('a normal save still answers with its id', a.save.online === 'now', a.save.online);
 check('no page errors', a.errors.length === 0, a.errors.join(' | '));
 
 const before = await serve(true, PORT + 1);
 const b = await scenes(before.url); await before.vite.close();
 console.log('\nCONTROLS (the fixes taken out)');
-check('all four were found in the source', before.cut.size === OLD.length, `${before.cut.size}`);
+check('every fix was found in the source', before.cut.size === OLD.length, `${before.cut.size}`);
 check('CONTROL: another tab and back loses the ticked sets', b.before.ticked === 2 && b.after.ticked === 0, JSON.stringify([b.before, b.after]));
 check('CONTROL: finished offline, no summary after 6 s', b.summary === null, `${b.summary}`);
 check('CONTROL: the next suggestion is about 20 kg', b.next?.suggestedWeight < 30, JSON.stringify(b.next && b.next.suggestedWeight));
 check('CONTROL: the Lab shows one number and saves another', b.lab.instant !== b.lab.saved, JSON.stringify(b.lab));
+check('CONTROL: the app closed mid-workout, nothing comes back', b.resumed.open === 0, JSON.stringify(b.resumed));
+check('CONTROL: a save that never answers is still waiting after 12 s', b.save.answer !== 'queued', JSON.stringify(b.save));
 await browser.close();
 console.log(`\n${fail ? '\x1b[31m' : '\x1b[32m'}${pass}/${pass + fail} passed\x1b[0m`);
 process.exit(fail ? 1 : 0);

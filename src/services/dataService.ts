@@ -138,7 +138,29 @@ export const logMeal = async (
   }
 };
 
+/** How long a finished workout waits for the server before the app moves on. */
+const SAVE_WAIT_MS = 6000;
+
+/**
+ * Connected to Wi-Fi with no internet behind it, `navigator.onLine` is true and Firestore's promise stays open until a connection
+ * comes back, so the finished workout sat on "Saving…". Firestore already has the write on the phone by then (its persistent
+ * cache) and sends it by itself, so after a while this answers 'queued'. It is NOT put in our own queue as well: that would save it
+ * twice. The save goes on in the background: streak, XP and badges follow when it lands.
+ */
 export const logWorkout = async (
+  userId: string,
+  workout: Omit<WorkoutRecord, 'id' | 'timestamp' | 'userId'>,
+  options: WriteOptions = {},
+): Promise<string> => {
+  const saving = saveWorkout(userId, workout, options);
+  // The replay of the offline queue has to know how it really ended.
+  if (options.queueOnFailure === false) return saving;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<string>((resolve) => { timer = setTimeout(() => resolve('queued'), SAVE_WAIT_MS); });
+  try { return await Promise.race([saving, waited]); } finally { clearTimeout(timer); }
+};
+
+const saveWorkout = async (
   userId: string,
   workout: Omit<WorkoutRecord, 'id' | 'timestamp' | 'userId'>,
   { queueOnFailure = true }: WriteOptions = {},

@@ -27,6 +27,7 @@ import { useBackHandler } from '../lib/backButton';
 import { parseExercise, prettyLabel } from '../lib/exerciseParse';
 import { useUnits } from '../hooks/useUnits';
 import { SetTable, type SetTableHandle } from '../components/SetTable';
+import { clearWorkoutDraft, readWorkoutDraft, saveWorkoutDraft } from '../lib/workoutDraft';
 import { seedSets, setsToSave, summarizeSets, type SetEntry } from '../lib/setLog';
 import { groupAt, shouldRest, supersetLabel } from '../lib/superset';
 import { celebrateTask } from '../components/fitty/fittyVictory';
@@ -371,6 +372,36 @@ export const Workout: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
+  // The session is kept on the phone while it runs and comes back if the app was closed (lib/workoutDraft). After the plan effect
+  // on purpose: a plan started just now wins over an old draft.
+  const inSession = !!activeWorkout && step === 'active' && !isSaving;
+  const draftLive = useRef(false);
+  useEffect(() => {
+    if (!profile?.uid || sessionNo.current > 0) return;
+    const d = readWorkoutDraft(profile.uid);
+    if (!d) return;
+    startSession(d.type, d.stack, d.title);
+    seededRef.current = `${sessionNo.current}|${d.curIdx}`; // its rows are the draft's, not the plan's
+    setStack(d.stack); setCurIdx(d.curIdx); setTimer(d.timer); setExLogs(d.exLogs);
+    setRows(d.rows); setExtraRows(d.extraRows || {}); setDifficulty(d.difficulty); setFormChecks(d.formChecks || []);
+    workoutXpShown.current = d.exLogs.length > 0 || d.rows.some((r) => r.done);
+    showToast(t('Your workout is back where you left it'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid]);
+  const clockStep = Math.floor(timer / 10); // the clock alone is worth a write every 10 s
+  useEffect(() => {
+    if (!profile?.uid) return;
+    if (inSession) {
+      draftLive.current = true;
+      saveWorkoutDraft(profile.uid, { type: activeWorkout!, title: sessionTitle, stack, curIdx, timer, exLogs, rows, extraRows, difficulty, formChecks });
+    } else if (draftLive.current) {
+      // being saved, or discarded
+      draftLive.current = false;
+      clearWorkoutDraft(profile.uid);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid, inSession, activeWorkout, sessionTitle, stack, curIdx, clockStep, exLogs, rows, extraRows, difficulty, formChecks]);
+
   const nextExercise = () => {
     // A superset is saved as one step: every member's sets, then on to whatever follows it.
     const group = groupAt(stack, curIdx);
@@ -439,6 +470,8 @@ export const Workout: React.FC = () => {
         xp: awardFor(String(savedId)),
       });
       if (here() && savedId && savedId !== 'queued' && savedId !== 'offline-queued') setSavedId(String(savedId));
+      // The records below read the server too: the summary does not wait for them.
+      if (here()) { setStep('summary'); setIsSaving(false); }
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
         // Warm-ups only: nothing to progress from or to set a record with.
@@ -453,7 +486,7 @@ export const Workout: React.FC = () => {
         else if (pr.isWeightPR && 0 < log.weight) newPRs.push({ name: log.name, type: 'weight', value: log.weight });
         else if (pr.isRepsPR) newPRs.push({ name: log.name, type: 'reps', value: log.reps });
       }
-      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }
+      if (here()) setPrs(newPRs);
       if (newPRs.length > 0) {
         setTimeout(() => celebratePR(), 250);
         // Asked on the session summary, never mid-set (the Lab's per-set PRs
