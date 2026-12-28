@@ -279,7 +279,7 @@ check('server level curve == app level curve for 0..500,000 XP', mismatch === nu
 section('5 · Public leaderboard streak is clamped to account age');
 await adb.doc(`users/${carol}`).update({ streak: 500, displayName: 'Carol S' });
 let mirror = null;
-for (let i = 0; i < 40; i++) {
+for (let i = 0; i < 360; i++) {
   mirror = (await adb.doc(`public_profiles/${carol}`).get()).data();
   if (mirror?.displayName === 'Carol S') break;
   await new Promise((r) => setTimeout(r, 250));

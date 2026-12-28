@@ -180,6 +180,18 @@ const ready = async (page) => {
   await page.evaluate(() => Promise.race([document.fonts.load('800 96px "Bricolage Grotesque"'), new Promise((r) => setTimeout(r, 20000))]));
 };
 
+/** The win opens on a clip (its own Continue, no Share): press Continue, as a person does, until the Share button shows. */
+const toShare = async (page) => {
+  const btn = page.locator('[data-testid="fitty-victory-share"]');
+  const cta = page.locator('[data-testid="fitty-victory-cta"]');
+  for (let i = 0; i < 60 && !(await btn.isVisible()); i += 1) {
+    if (await cta.isVisible()) await cta.click({ timeout: 2000 }).catch(() => {});
+    await btn.waitFor({ state: 'visible', timeout: 1000 }).catch(() => {});
+  }
+  await btn.waitFor({ state: 'visible', timeout: 5000 });
+  return btn;
+};
+
 try {
   // ── 1. the cards ──
   section('1. the cards, every kind in every tier');
@@ -274,8 +286,7 @@ try {
     if (breakCanvas) await page.addInitScript(() => { HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; });
     await ready(page);
     await page.evaluate(([k, s]) => window.__stage(k, s), [kind, streak]);
-    const btn = page.locator('[data-testid="fitty-victory-share"]');
-    await btn.waitFor({ state: 'visible', timeout: 30000 });
+    const btn = await toShare(page);
     const dl = files ? null : page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
     const t0 = Date.now();
     await btn.click();
@@ -359,8 +370,8 @@ try {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     await page.evaluate(([k, s]) => window.__stage(k, s), [kind, streak]);
-    const btn = page.locator('[data-testid="fitty-victory-share"]');
-    await btn.waitFor({ state: 'visible', timeout: 60000 });
+    const btn = await toShare(page);
+    await page.evaluate(() => { window.__tap = null; }); // the taps on Continue are not the share's tap
     await btn.click();
     await page.waitForFunction(() => window.__sheet != null, null, { timeout: 20000 }).catch(() => {});
     const r = await page.evaluate(() => ({ tap: window.__tap, sheet: window.__sheet }));
