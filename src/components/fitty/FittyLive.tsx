@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
-import { FittyLensFilter, FittyRigStill, rigLook } from './FittyRigLook';
+import { FittyLensFilter, FittyStandStill, rigLook } from './FittyRigLook';
 import { sayMoment, warmVoice, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
 import { isVictoryOpen, useIntroOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
@@ -31,7 +31,7 @@ import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './l
  *    open to you; with his comeback line after a deep sleep. Under a sheet, a celebration or while you type he does none of this
  *  - Low Flow (charge low or exhausted): the sleepy pose, head down; never dead (CLAUDE.md s5)
  *  - the sparkle aura (FittyAura, owner-approved 2026-12-17) around him in his tier colour, with a burst on each reaction
- * Reduced motion shows the still (FittyRigStill); a rig that cannot load calls onFail (Home then shows the Fitty video).
+ * Reduced motion shows the still (FittyStandStill); a rig that cannot load calls onFail (Home then shows the Fitty video).
  * Sound follows the app's one sound switch and the Fitty SFX switch (Settings > Sounds).
  * Owner approval of the live touches and the sound: 2026-12-18 (item 4).
  */
@@ -706,7 +706,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
 
   const tap = () => { onTap?.(); play('poke', true); };
   const dim = (charge === 'exhausted' ? 0.7 : charge === 'low' ? 0.85 : 1) * sleepDim;
-  const still = <FittyRigStill tier={tier} testId="fitty-live-still" />;
+  const still = <FittyStandStill tier={tier} testId="fitty-live-still" />;
   return (
     <button ref={box} type="button" onClick={tap} aria-label={t('Tap Fitty')} data-testid="fitty-live" data-tier={tier} data-charge={charge} data-clip="idle" data-depth="awake"
       className={`relative block overflow-hidden p-0 border-0 ${className}`}
@@ -720,7 +720,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
             <>
               {look.keyed && <FittyLensFilter tier={tier} />}
               {/* while the rig loads, his still stands where he will (never an empty box: CLAUDE.md s5) */}
-              <RiveAsset ref={rig} name="fitty_live" fallback={still} placeholder={still} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
+              <RiveAsset ref={rig} name="fitty_live" fallback={still} placeholder={<FittyStandStill tier={tier} tinted testId="fitty-live-still" />} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
                 onPlaying={() => { art.props.onPlaying?.(); onRigPlaying(); }}
                 className="pointer-events-none absolute left-1/2"
                 style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />

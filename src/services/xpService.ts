@@ -150,6 +150,25 @@ const callable = async <I, O>(name: string, data: I): Promise<O> => {
   return (await httpsCallable<I, O>(getFunctions(app), name)(data)).data;
 };
 
+/** How long a claim waits for today's steps to be stored (offline, the write never answers). */
+const STEPS_UP_MS = 5000;
+/**
+ * Puts the steps this device counted today on the server before a claim that needs them. The normal sync writes at most
+ * every 90 s, so a goal just reached was often not there yet: the steps chest answered "not done" and the Grand Chest
+ * opened with +0, and neither asked again that day (review, 2026-12-28).
+ */
+const stepsUp = async (uid: string): Promise<void> => {
+  try {
+    const [{ pedometer }, { upsertStepDay }] = await Promise.all([import('../lib/pedometer'), import('./stepSyncService')]);
+    const s = pedometer.getSnapshot();
+    if (s.date !== localDay()) return;
+    const write = upsertStepDay(uid, { day: s.date, steps: s.steps, distanceKm: s.distanceKm, calories: s.calories, activeMs: s.activeMs, source: 'client' }, { force: true });
+    await Promise.race([write, new Promise((r) => setTimeout(r, STEPS_UP_MS))]);
+  } catch (err) {
+    reportSwallowed('xpService.stepsUp', err, { uid });
+  }
+};
+
 /**
  * A category's daily quest chest: workout 15, meal 20 (paid for the FIRST meal of
  * the day; later meals get none, owner 2026-12-13), steps 25 XP, once per
@@ -160,6 +179,7 @@ const callable = async <I, O>(name: string, data: I): Promise<O> => {
 export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awarded: number; points: number; duplicate?: boolean; notDone?: boolean } | null> => {
   if (!uid) return null;
   try {
+    if (kind === 'steps') await stepsUp(uid);
     const r = await callable<{ kind: CatKind }, QuestChestServer>('claimQuestChest', { kind });
     return { awarded: r.awarded, points: r.points, ...(r.duplicate ? { duplicate: true } : {}), ...(r.notDone ? { notDone: true } : {}) };
   } catch (err) {
@@ -181,13 +201,15 @@ const trifectaPaidToday = (uid: string): { chest: number; bonus: number } | null
 /**
  * All three missions done: the Grand Chest (+100) and the Trifecta bonus
  * (+100), once a day, plus the 2x XP boost (30 minutes, and tomorrow's first
- * award). chest/bonus are 0 when already paid today or the day is not complete
- * on the server; null when the call failed.
+ * award). chest/bonus are 0 when already paid today; null when the call failed or
+ * the server does not have the whole day yet (nothing paid: the screen offers "Try again").
  */
 export const claimTrifecta = async (uid: string): Promise<{ chest: number; bonus: number; points: number; boostUntil: number } | null> => {
   if (!uid) return null;
   try {
+    await stepsUp(uid);
     const r = await callable<Record<string, never>, TrifectaServer>('claimTrifecta', {});
+    if (r.missing?.length) return null;
     if (r.boostUntil > 0) { try { localStorage.setItem(BOOST_KEY(uid), String(r.boostUntil)); } catch { /* private mode */ } }
     if (r.chest > 0 || r.bonus > 0) { try { localStorage.setItem(TRIFECTA_PAID_KEY(uid), JSON.stringify({ day: localDay(), chest: r.chest, bonus: r.bonus })); } catch { /* private mode */ } }
     // already paid today (a finale reopened after a reload): the same prize is shown again, never paid twice (points already hold it)

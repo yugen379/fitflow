@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { FittyAura, type AuraHandle } from './FittyAura';
 import heroStill from '../../assets/fitty/rig/hero.webp';
 import heroStillKey from '../../assets/fitty/rig/hero-key.webp';
+import standStill from '../../assets/fitty/rig/stand.webp';
+import standStillKey from '../../assets/fitty/rig/stand-key.webp';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { RIG_LENS_LIGHT, TIER_VISUALS, tierRigFilterSteps, type FittyTier } from './fittyTier';
 
@@ -63,6 +65,22 @@ export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ 
       {look.keyed && <FittyLensFilter tier={tier} />}
       <img src={look.keyed ? heroStillKey : heroStill} alt="" data-testid={testId}
         style={{ position: 'absolute', left: '50%', bottom: '4.4%', height: '68.5%', transform: 'translateX(-50%)', filter: look.filter }} />
+    </>
+  );
+};
+
+/**
+ * Home's Fitty as a picture: the live file's own first standing frame on its own canvas (scripts/fitty-stand-still.mjs), so the live
+ * one starts where the picture stood. `tinted`: a parent already carries the tier's filter (RiveAsset's box, while the file loads).
+ * Tinted twice, the red tier came out blue for the 2-3 s after every start (phone, 2026-12-28).
+ */
+export const FittyStandStill: React.FC<{ tier: FittyTier; tinted?: boolean; testId?: string }> = ({ tier, tinted = false, testId }) => {
+  const look = rigLook(tier);
+  return (
+    <>
+      {look.keyed && !tinted && <FittyLensFilter tier={tier} />}
+      <img src={look.keyed ? standStillKey : standStill} alt="" data-testid={testId}
+        style={{ position: 'absolute', left: '50%', bottom: 0, height: '100%', aspectRatio: '480 / 780', maxWidth: 'none', transform: 'translateX(-50%)', filter: tinted ? undefined : look.filter }} />
     </>
   );
 };
