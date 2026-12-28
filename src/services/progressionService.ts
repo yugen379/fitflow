@@ -46,12 +46,16 @@ export const updateProgression = async (
   if (snap.exists()) current = snap.data() as ProgressionRecord;
 
   let next = { ...current };
+  // The suggestion follows what was really lifted. It used to start at 20 kg and only move by 2.5, so a 100 kg squat reopened at 20 kg.
+  const base = performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20;
+  next.suggestedWeight = base;
+  if (performance.reps && performance.reps > 0) next.suggestedReps = performance.reps;
 
   if (performance.difficulty <= 2 && performance.completed) {
-    next.suggestedWeight = (current.suggestedWeight || 20) + 2.5;
+    next.suggestedWeight = base + 2.5;
     next.trend = 'up';
   } else if (performance.difficulty >= 4) {
-    next.suggestedWeight = Math.max(0, (current.suggestedWeight || 20) - 2.5);
+    next.suggestedWeight = Math.max(0, base - 2.5);
     next.trend = 'down';
   } else {
     next.trend = 'stable';
@@ -89,6 +93,8 @@ export const updateProgression = async (
 
   next.lastUpdated = serverTimestamp();
 
-  await setDoc(ref, next);
+  // Not awaited: offline, Firestore keeps the write and sends it later, but its promise only settles then. Waiting for it held the
+  // finished workout on "Saving…" until the phone was back online.
+  setDoc(ref, next).catch((error) => console.error('Progression save failed:', error));
   return pr;
 };

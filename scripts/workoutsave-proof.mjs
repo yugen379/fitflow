@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// proof:workoutsave - the real Train screen (src/pages/Workout.tsx) and progressionService, in Chrome, on a stand-in Firestore whose writes
+// settle only when the phone is "online":
+//   1. a workout finished offline reaches its summary at once (it used to stay on "Saving..." until the phone was online again)
+//   2. another tab and back keeps the ticked sets (the kept-alive tab's effects run again and used to put the plan's rows back)
+//   3. the next suggestion follows the weight really lifted (it used to start at 20 kg)
+// CONTROLS: each fix is taken out of the real source on its own server, and its check must fail.
+//   node scripts/workoutsave-proof.mjs     (PROOF_PORT, default 5481)
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+import { harnessDeps, warmPage } from './vite-warm.mjs';
+
+let pass = 0, fail = 0;
+const check = (name, ok, detail = '') => { if (ok) pass += 1; else fail += 1; console.log(`  ${ok ? '\x1b[32mPASS' : '\x1b[31mFAIL'}\x1b[0m ${name}${detail ? ` \x1b[2m(${detail})\x1b[0m` : ''}`); };
+const PORT = Number(process.env.PROOF_PORT) || 5481;
+
+const HARNESS = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import '/src/index.css';
+import { Workout } from '/src/pages/Workout.tsx';
+const h = React.createElement;
+const Shell = () => { const [hidden, set] = React.useState(false); window.__hide = set; return h(React.Activity, { mode: hidden ? 'hidden' : 'visible' }, h(Workout)); };
+const router = createMemoryRouter([{ path: '*', element: h(Shell) }]);
+window.__start = (exercises) => router.navigate('/workout', { state: { startPlan: { name: 'Proof', type: 'Strength', exercises } } });
+createRoot(document.getElementById('root')).render(h(RouterProvider, { router }));
+window.__ready = true;
+`;
+const HTML = '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head><body><div id="root"></div><script type="module" src="/@id/virtual:ws-harness"></script></body></html>';
+const S = 'const S = (globalThis.__S ??= { docs: {}, saved: [], online: true, waiting: [] });';
+const STUBS = {
+  store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); export const serverTimestamp = () => 0;
+export const getDoc = async (r) => ({ exists: () => r.path in S.docs, data: () => S.docs[r.path] });
+export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
+  db: 'export const db = {};',
+  auth: "const profile = { uid: 'proof', weight: 70, points: 0, streak: 1 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false });",
+  data: `${S} export const logWorkout = async (_u, w) => { S.saved.push(w); return S.online ? 'w' + S.saved.length : 'offline-queued'; }; export const createPost = async () => null;`,
+  badges: 'export const checkAndAwardBadge = async () => null; export const checkWorkoutTimeBadge = async () => {}; export const checkCalorieBadge = async () => {};',
+  gemini: 'export const generateWorkoutPlan = async () => null;',
+  xp: 'export const awardFor = async () => null; export const formCheckAwardFor = async () => null;',
+  toast: 'export const useToast = () => ({ toast: () => {}, showToast: () => {} });',
+  anatomy: 'export const AnatomyViewer = () => null;',
+  slot: 'export const FittySlot = () => null;',
+};
+const MAP = [[/^firebase\/firestore$/, 'store'], [/lib\/firestore$/, 'db'], [/(hooks|\.)\/useAuth$/, "auth"], [/services\/dataService$/, 'data'], [/services\/badgeService$/, 'badges'],
+  [/services\/geminiService$/, 'gemini'], [/services\/xpService$/, 'xp'], [/(hooks|\.)\/useToast$/, 'toast'], [/3d\/AnatomyViewer$/, 'anatomy'], [/session\/FittySlot$/, 'slot']];
+const USERS = /src[\\/](pages[\\/]Workout|services[\\/]progressionService|components[\\/]|hooks[\\/]useUnits)/;
+// the fixes taken out (each must be found in the source)
+const OLD = [
+  ['Workout.tsx', '    if (seededRef.current === seedKey) return;\n', ''],
+  ['progressionService.ts', "setDoc(ref, next).catch((error) => console.error('Progression save failed:', error));", 'await setDoc(ref, next);'],
+  ['progressionService.ts', 'performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20', 'current.suggestedWeight || 20'],
+];
+const serve = async (old, port) => {
+  const cut = new Set();
+  const plugin = {
+    name: 'ws', enforce: 'pre',
+    resolveId(id, from) {
+      if (id === 'virtual:ws-harness') return '\0ws-harness';
+      if (from && USERS.test(from)) { const m = MAP.find(([re]) => re.test(id)); if (m) return `\0ws-stub-${m[1]}`; }
+      return undefined;
+    },
+    load(id) { if (id === '\0ws-harness') return HARNESS; if (id.startsWith('\0ws-stub-')) return STUBS[id.slice(9)]; return undefined; },
+    transform(code, id) {
+      if (!old) return undefined;
+      let out = code.split('\r\n').join('\n');
+      OLD.forEach(([file, a, b], i) => { if (id.split('?')[0].endsWith(file) && out.includes(a)) { out = out.replace(a, b); cut.add(i); } });
+      return out;
+    },
+    configureServer(s) { s.middlewares.use((req, res, next) => { if (!req.url?.startsWith('/ws-harness.html')) return next(); res.setHeader('Content-Type', 'text/html'); res.end(HTML); return undefined; }); },
+  };
+  const vite = await createServer({ cacheDir: `node_modules/.vite-workoutsave-${port}`, server: { port, host: '127.0.0.1', strictPort: true, hmr: false }, logLevel: 'silent', optimizeDeps: harnessDeps(HARNESS), plugins: [plugin] });
+  await vite.listen();
+  return { vite, cut, url: `http://127.0.0.1:${port}/ws-harness.html` };
+};
+
+const browser = await chromium.launch({ headless: true });
+const PLAN = [{ id: 'squat', name: 'Squat', sets: 3, reps: 5, weight: 100 }];
+/** One run of the three scenes; what the user would have seen. */
+const scenes = async (url) => {
+  await warmPage(browser, url);
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
+  await page.goto(url, { timeout: 120000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  const out = { errors };
+  const start = async () => { await page.evaluate((p) => window.__start(p), PLAN); await page.locator('[data-testid="session"] [data-testid="set-table"]').waitFor({ timeout: 20000 }); await page.waitForTimeout(700); };
+  const ticked = () => page.locator('[data-testid="set-table"] [aria-label^="Set "][aria-pressed="true"][aria-label*="done"]').count();
+  const reps = () => page.locator('[aria-label="Set 1 reps"]').inputValue();
+  // a rest follows each set: skipped, as a person in a hurry does
+  const tick = async (n) => {
+    await page.locator(`[aria-label="Mark set ${n} done"]`).click();
+    const rest = page.locator('[data-testid="rest-state"]');
+    if (await rest.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await page.waitForTimeout(700); await page.getByRole('button', { name: /skip rest/i }).click(); await rest.waitFor({ state: 'hidden', timeout: 5000 }); }
+  };
+
+  // tick two sets, change the reps, go to another tab, come back
+  await start();
+  await page.locator('[aria-label="Set 1 reps"]').fill('4');
+  await tick(1); await page.waitForTimeout(300); await tick(2); await page.waitForTimeout(300);
+  out.before = { ticked: await ticked(), reps: await reps() };
+  await page.evaluate(() => window.__hide(true)); await page.waitForTimeout(500);
+  await page.evaluate(() => window.__hide(false)); await page.waitForTimeout(900);
+  out.after = { ticked: await ticked(), reps: await reps() };
+
+  // finish it offline
+  await page.evaluate(() => { globalThis.__S.online = false; });
+  if (await page.locator('[data-testid="cta-skip-ahead"]').count()) await page.locator('[data-testid="cta-skip-ahead"]').click(); else await page.locator('[data-testid="cta-advance"]').click();
+  const t0 = Date.now();
+  out.summary = await page.locator('[data-testid="summary-stats"]').waitFor({ timeout: 6000 }).then(() => Date.now() - t0, () => null);
+  Object.assign(out, await page.evaluate(() => ({ saved: globalThis.__S.saved.map((w) => w.exerciseLogs?.[0]?.setLog?.length ?? 0), next: globalThis.__S.docs['users/proof/progression/squat'] ?? Object.values(globalThis.__S.docs)[0] ?? null })));
+  await page.context().close();
+  return out;
+};
+
+const fixed = await serve(false, PORT);
+const a = await scenes(fixed.url); await fixed.vite.close();
+console.log('\nthe app');
+check('the scene is real: two sets ticked and the reps typed', a.before.ticked === 2 && a.before.reps === '4', JSON.stringify(a.before));
+check('another tab and back: the ticked sets and typed reps are still there', a.after.ticked === 2 && a.after.reps === '4', JSON.stringify(a.after));
+check('finished offline: the summary is up within 3 s', a.summary !== null && a.summary < 3000, `${a.summary} ms`);
+check('saved once, with the two sets done', a.saved.length === 1 && a.saved[0] === 2, JSON.stringify(a.saved));
+check('next time it suggests from the 100 kg lifted, not from 20', a.next?.suggestedWeight >= 97.5 && a.next?.suggestedWeight <= 102.5, JSON.stringify(a.next && { w: a.next.suggestedWeight, r: a.next.suggestedReps }));
+check('no page errors', a.errors.length === 0, a.errors.join(' | '));
+
+const before = await serve(true, PORT + 1);
+const b = await scenes(before.url); await before.vite.close();
+console.log('\nCONTROLS (the fixes taken out)');
+check('all three were found in the source', before.cut.size === OLD.length, `${before.cut.size}`);
+check('CONTROL: another tab and back loses the ticked sets', b.before.ticked === 2 && b.after.ticked === 0, JSON.stringify([b.before, b.after]));
+check('CONTROL: finished offline, no summary after 6 s', b.summary === null, `${b.summary}`);
+check('CONTROL: the next suggestion is about 20 kg', b.next?.suggestedWeight < 30, JSON.stringify(b.next && b.next.suggestedWeight));
+await browser.close();
+console.log(`\n${fail ? '\x1b[31m' : '\x1b[32m'}${pass}/${pass + fail} passed\x1b[0m`);
+process.exit(fail ? 1 : 0);

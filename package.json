@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.27",
+  "version": "1.6.28",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -120,6 +120,7 @@
     "proof:sharecard": "node scripts/sharecard-proof.mjs",
     "proof:riveshared": "node scripts/riveshared-proof.mjs",
     "proof:stepclaim": "node scripts/stepclaim-proof.mjs",
+    "proof:workoutsave": "node scripts/workoutsave-proof.mjs",
     "proof:totals": "node scripts/totals-proof.mjs",
     "proof:grandprize": "node scripts/grandprize-proof.mjs",
     "proof:socialquest": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/social-quest-proof.mjs\""

@@ -259,9 +259,17 @@ export const Workout: React.FC = () => {
     return () => { clearInterval(tick); clockRef.current = { key, at: last }; };
   }, [activeWorkout, step, restRemaining]);
 
+  /** Which session is on screen (startSession counts up): a save that ends late must not touch the next one. */
+  const sessionNo = useRef(0);
+  // Seeded once per session and exercise. This effect runs again when the kept-alive tab is shown again (see the clock above),
+  // and it used to put the plan's rows back over the sets already ticked.
+  const seededRef = useRef('');
   useEffect(() => {
     const ex = stack[curIdx];
     if (!activeWorkout || !ex) return;
+    const seedKey = `${sessionNo.current}|${curIdx}`;
+    if (seededRef.current === seedKey) return;
+    seededRef.current = seedKey;
     // A saved plan carries the sets/reps/weight the user chose when they built
     // it. Seed the inputs from those first so a plan started with no training
     // history behind it still opens on its own prescription instead of the
@@ -325,6 +333,7 @@ export const Workout: React.FC = () => {
       (title && title.trim().slice(0, 80)) ||
       (s.length > 1 ? `${s[0].name} + ${s.length - 1} more` : prettyLabel(type) || type),
     );
+    sessionNo.current += 1; setIsSaving(false);
     setStack(s); setActiveWorkout(type); setStep('active'); setCurIdx(0); setTimer(0); setExLogs([]);
     setPrs([]); setShared(false); setRestRemaining(null); setFormChecks([]);
     setMenuOpen(false); setShowMuscles(false); setConfirmQuit(false); setSavedId(null); setXpLanded(null);
@@ -404,6 +413,8 @@ export const Workout: React.FC = () => {
     if (!profile?.uid || !activeWorkout) return;
     // Once per session: a double tap must not save two workouts or play two wins.
     if (!finishGuard.current.take()) return;
+    const session = sessionNo.current;
+    const here = () => sessionNo.current === session;
     setIsSaving(true);
     react('proud');
     try {
@@ -427,7 +438,7 @@ export const Workout: React.FC = () => {
         ...(stack.length ? { completion: Math.min(100, Math.round((new Set(finalLogs.map((l) => l.exerciseId)).size / stack.length) * 100)) } : {}),
         xp: awardFor(String(savedId)),
       });
-      if (savedId && savedId !== 'queued' && savedId !== 'offline-queued') setSavedId(String(savedId));
+      if (here() && savedId && savedId !== 'queued' && savedId !== 'offline-queued') setSavedId(String(savedId));
       const newPRs: typeof prs = [];
       for (const log of finalLogs) {
         // Warm-ups only: nothing to progress from or to set a record with.
@@ -442,7 +453,7 @@ export const Workout: React.FC = () => {
         else if (pr.isWeightPR && 0 < log.weight) newPRs.push({ name: log.name, type: 'weight', value: log.weight });
         else if (pr.isRepsPR) newPRs.push({ name: log.name, type: 'reps', value: log.reps });
       }
-      setPrs(newPRs);
+      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }
       if (newPRs.length > 0) {
         setTimeout(() => celebratePR(), 250);
         // Asked on the session summary, never mid-set (the Lab's per-set PRs
@@ -454,14 +465,13 @@ export const Workout: React.FC = () => {
       try { await checkAndAwardBadge(profile.uid, 'iron_will'); } catch {}
       try { await checkWorkoutTimeBadge(profile.uid); } catch {}
       try { await checkCalorieBadge(profile.uid, cals); } catch {}
-      setStep('summary');
     } catch (err) {
       // logWorkout already queues offline on failure, so the data is safe — just move
       // on to the summary screen instead of nagging the customer.
       console.warn('Workout finalize hiccup:', err);
-      setStep('summary');
+      if (here()) setStep('summary');
     }
-    finally { setIsSaving(false); }
+    finally { if (here()) setIsSaving(false); }
   };
 
   // What the server actually awarded, once it answers. A form-check award that
