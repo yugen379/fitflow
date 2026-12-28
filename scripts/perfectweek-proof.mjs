@@ -78,8 +78,9 @@ const plugin = {
   enforce: 'pre',
   resolveId(source, importer) {
     if (source === 'virtual:pw-harness') return '\0pw-harness';
+    // every reader of the sign-in, not only the win's own files: the units hook reads it too
+    if (importer && /(^|\/)useAuth(\.tsx?)?$/.test(source)) return '\0pw-auth';
     if (importer && /components[\\/]fitty/.test(importer)) {
-      if (/\/hooks\/useAuth(\.tsx?)?$/.test(source)) return '\0pw-auth';
       if (source === './winData') return '\0pw-windata';
       // owner spec 2026-12-13: the activity flow reads its own streak and pays a quest chest
       if (/categoryStreaks$/.test(source)) return '\0pw-cat';
