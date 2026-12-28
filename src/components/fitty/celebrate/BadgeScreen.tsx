@@ -53,6 +53,11 @@ const BOUNCE_MS = 400;
 /** The band of light crosses the face from this long after the clang. */
 const SHEEN_AFTER_MS = 40;
 const SHEEN_S = 0.42;
+/** D: the light behind the medal comes in after the medal's own first paint, the glow and then the rays (ms after the medal), not all in one frame. */
+const GLOW_IN_MS = 100;
+const RAYS_IN_MS = 180;
+/** H: the rising particles come in with the rays, not in the medal's first frame. */
+const BITS_WITH_RAYS = true;
 /** The beat has landed: turn + drop + bounce (1.28 s). */
 export const BADGE_LANDED_MS = CLANG_MS + BOUNCE_MS;
 /** badge_crest's categoryIndex: which icon the medal wears. */
@@ -70,7 +75,7 @@ export const badgeTitle = (kind: CatKind, unlocked: boolean): string => {
  * The medal's aura: a soft light that falls off to nothing (never a ring), plus thin rays
  * that sway slowly behind the crest. `alpha` is the aura's peak opacity from the palette.
  */
-const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: number }> = ({ color, alpha, calm, crest: CREST }) => {
+const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: number; /** The rays themselves are in (the glow comes first). */ fans: boolean }> = ({ color, alpha, calm, crest: CREST, fans }) => {
   const size = CREST * 1.9;
   const rays = 14;
   const fade = `badge-rays-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -79,11 +84,12 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
       <motion.span className="absolute inset-0 block rounded-full"
         // its own layer (perf): the breathing opacity and the scale-in (0.7 to 1, never above) move a
         // rastered texture instead of repainting the gradient every frame
-        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)` }}
+        // E: the hint for the scale too: without it the browser re-rasters the gradient at every step of the scale-in
+        style={{ background: `radial-gradient(circle, ${color} 0%, transparent 58%)`, willChange: 'transform, opacity' }}
         initial={{ opacity: 0, scale: calm ? 1 : 0.7 }}
         animate={calm ? { opacity: alpha } : { opacity: [0, alpha * 0.7, alpha, alpha * 0.7], scale: 1 }}
         transition={calm ? { duration: 0 } : { opacity: { duration: 3.2, repeat: Infinity, ease: SINE }, scale: SPRING }} />
-      <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
+      {fans && <motion.svg viewBox="-100 -100 200 200" width={size} height={size} className="absolute inset-0"
         // the sway rotates the rays and their (round, so unchanged) mask as one composited layer: drawn by
         // JS it was repainted every frame (laptop paint-count probe: 40-69 repaints per badge screen)
         // The fall-off is the rays' own fill (perf, phone trace): it was a CSS mask-image, which gave the
@@ -103,7 +109,7 @@ const Rays: React.FC<{ color: string; alpha: number; calm: boolean; crest: numbe
           <path key={i} d="M0 0 L-3.2 -100 L3.2 -100 Z" fill={`url(#${fade})`} opacity={i % 2 ? alpha * 0.45 : alpha * 0.8}
             transform={`rotate(${(360 / rays) * i})`} />
         ))}
-      </motion.svg>
+      </motion.svg>}
     </div>
   );
 };
@@ -207,7 +213,7 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
   // the medal's own motion (drop + flip, the hit, the turn on a medal day), on a wrapper around the crest
   const medal = useAnimationControls();
   const [sheen, setSheen] = useState(false);
-  const [raysReady, setRaysReady] = useState(false);
+  const [light, setLight] = useState(0); // 0 none, 1 the glow, 2 the rays too
   const landed = useRef(onLanded);
   landed.current = onLanded;
   // the medal the Rive crest wears from its first frame: yesterday's on a medal day
@@ -216,9 +222,10 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
   // Let the medal establish its layer before mounting the large rays and gradient layers.
   useEffect(() => {
     if (!started) return;
-    const frame = window.requestAnimationFrame(() => setRaysReady(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, [started]);
+    if (calm) { setLight(2); return; }
+    const ids = [window.setTimeout(() => setLight(1), GLOW_IN_MS), window.setTimeout(() => setLight(2), RAYS_IN_MS)];
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [started, calm]);
 
   const uid = profile?.uid;
   useEffect(() => { if (uid) markBadgeOwned(uid, kind); }, [uid, kind]);
@@ -297,8 +304,8 @@ const BadgeScreenImpl: React.FC<{ kind: CatKind; streak: number; unlocked: boole
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center" data-testid="badge-screen" data-kind={kind} data-milestone={milestone} data-phase={phase} data-medal={m.name} data-art={art.mode} data-art-kind={art.kind}>
       <div className="relative flex items-center justify-center" style={{ width: CREST * 1.5, height: CREST * 1.5 }}>
-        {started && raysReady && <Rays key={shown.name} color={shown.aura} alpha={shown.auraA} calm={settled} crest={CREST} />}
-        {started && !settled && phase === 'new' && <CrestBits kind={kind} colors={[m.aura, m.hi, ...(m.glints ?? [])]} alpha={m.bitsA} crest={CREST} />}
+        {started && light > 0 && <Rays key={shown.name} color={shown.aura} alpha={shown.auraA} calm={settled} crest={CREST} fans={light > 1} />}
+        {started && !settled && phase === 'new' && (!BITS_WITH_RAYS || light > 1) && <CrestBits kind={kind} colors={[m.aura, m.hi, ...(m.glints ?? [])]} alpha={m.bitsA} crest={CREST} />}
         {/* the crack bursts into one soft band of the new medal's light */}
         {phase === 'new' && milestone && !settled && (
           <motion.span className="pointer-events-none absolute left-1/2 top-1/2 rounded-full" aria-hidden="true"

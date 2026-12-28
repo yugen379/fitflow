@@ -3,7 +3,7 @@ import { useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { FittyLensFilter, FittyStandStill, rigLook } from './FittyRigLook';
-import { sayMoment, warmVoice, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
+import { sayMoment, warmVoiceInTurn, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
 import { isVictoryOpen, useIntroOpen } from './fittyVictory';
 import type { FittyChargeLevel } from './fittyCharge';
 import { TIER_VISUALS, type FittyTier } from './fittyTier';
@@ -558,7 +558,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   // Probe and preload his lines once Home has settled, so a reaction's line starts on its frame. The sound files are
   // decoded on mount (an idle moment), so the first reaction's beats are never silent.
   useEffect(() => {
-    const id = window.setTimeout(() => { void warmVoice(['workout', 'streak', 'levelup', 'chest', 'comeback']); }, 2500); // also preloads goodjob + champ
+    const id = window.setTimeout(() => { void warmVoiceInTurn(['workout', 'streak', 'levelup', 'chest', 'comeback'], undefined, { held: isVictoryOpen }); }, 2500); // also preloads goodjob + champ
     const ric = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     const sid = ric ? ric(warmLiveSfx, { timeout: 1500 }) : window.setTimeout(warmLiveSfx, 300);
     return () => { window.clearTimeout(id); if (!ric) window.clearTimeout(sid); };
@@ -720,7 +720,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
             <>
               {look.keyed && <FittyLensFilter tier={tier} />}
               {/* while the rig loads, his still stands where he will (never an empty box: CLAUDE.md s5) */}
-              <RiveAsset ref={rig} name="fitty_live" fallback={still} placeholder={<FittyStandStill tier={tier} tinted testId="fitty-live-still" />} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
+              <RiveAsset ref={rig} name="fitty_live" recolours fallback={still} placeholder={<FittyStandStill tier={tier} tinted testId="fitty-live-still" />} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
                 onPlaying={() => { art.props.onPlaying?.(); onRigPlaying(); }}
                 className="pointer-events-none absolute left-1/2"
                 style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />

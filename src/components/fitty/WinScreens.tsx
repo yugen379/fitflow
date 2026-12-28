@@ -24,7 +24,7 @@ import { earnPerfectHalo, isPerfectWeek, MERGE_MS, MERGE_STAGGER_MS, PerfectWeek
 import { ambient, physOut, popT, sfxOr, SPRING, springAt, STAGGER, useCalm, useSkip } from './celebrate/motionKit';
 import { tierSuitFilter } from './fittyTier';
 import { fireConfetti } from './celebrate/confettiWorker';
-import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { setFittyStreak, RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS, Odometer } from './celebrate/Odometer';
 import { LOOK_CAP_X, LOOK_CAP_Y } from './fittyLook';
 
@@ -859,6 +859,7 @@ const SummaryMascot: React.FC<{ kind: CatKind; streak: number; onLanded?: () => 
   }, [art.mode, calm, cue, kind, skipped]);
   // his hero pose is held: the aura dims to about 40% (judges' note, 2026-12-17)
   const [heroHold, setHeroHold] = useState(false);
+  setFittyStreak(streak);
   const tier = tierForStreak(streak);
   // the streak of the day arrives while this screen is up: on Day 7, 14 or 30 his colour changes under the celebration, which must not start over
   const tierNow = useRef(tier);

@@ -29,8 +29,9 @@ const run = async (from, to) => {
   await page.addInitScript(() => { window.__starts = []; document.addEventListener('DOMContentLoaded', () => new MutationObserver((l) => l.forEach((m) => window.__starts.push(m.target.dataset.celebrateAt)))
     .observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-celebrate-at'] })); });
   await page.goto(`http://127.0.0.1:${PORT}/zz-preview/qa/celebrate.html?screen=summary&kind=workout&streak=${from}&hold=1`, { waitUntil: 'load', timeout: 240000 });
+  // (read on his own thread, whose downloads this page does not list: the mark says it is in)
   // like the app: his file is in before the screen opens (else a stand-in plays, which has no celebration to count)
-  await page.waitForFunction(() => typeof window.__go === 'function' && performance.getEntriesByType('resource').some((r) => /fitty_[a-z]+\.riv/.test(r.name) && r.responseEnd > 0), null, { timeout: 120000 });
+  await page.waitForFunction(() => typeof window.__go === 'function' && performance.getEntriesByName('fitty-rive-warm').length > 0, null, { timeout: 120000 });
   await page.waitForTimeout(4000);
   await page.evaluate(() => window.__go());
   await page.waitForFunction(() => window.__starts.length > 0, null, { timeout: 60000 }).catch(async (e) => { throw new Error(`he never started: ${await page.evaluate(() => document.querySelector('[data-testid="win-summary-fitty"]')?.outerHTML.slice(0, 200) ?? document.body.innerText.slice(0, 200))} ${errors.join(' | ')}`, { cause: e }); });

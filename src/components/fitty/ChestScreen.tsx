@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'motion/react';
 import { ArrowUp } from 'lucide-react';
 import { buzz, haptic } from '../../lib/haptics';
@@ -70,6 +70,9 @@ const RIVE_LAND_MS = 267;
 export const QUEST_RATTLE_MS = 320;
 /** The `open` animation is 60 frames; after it the chest is held on its open pose, so the Energy and its flight get every frame. */
 const RIVE_OPEN_DONE_MS = 1600;
+/** G: a quest chest's back light is built this long after the chest (before its touchdown flares it), its wash and twinkles after the touchdown. */
+const QUEST_LIGHT_MS = 120;
+const QUEST_AIR_MS = 340;
 /** The drawn chest is asked to open a second time this long after the first (see the open effect). */
 const OPEN_AGAIN_MS = 120;
 /** After the chest is on screen (`onArt`), it settles this long before the rattle. */
@@ -227,7 +230,17 @@ const ChestScreenImpl: React.FC<{
   const rig = useRig(stageFx);
   const box = useRef<HTMLDivElement | null>(null);
   const artRoot = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { bindChestParts(rig, () => artRoot.current); }, [rig]);
+  useLayoutEffect(() => { bindChestParts(rig, () => artRoot.current); }, [rig]);
+  // F: the quest chest's lid and lock get their layers, and the scene's own confetti goes, before its first paint: done at 60 ms
+  // the confetti had been painted for nothing and the chest was cut into layers a second time in mid-drop
+  useLayoutEffect(() => { if (quest && riveArt.mode === 'rive') rig.secondary?.(0, 0); }, [quest, riveArt.mode, rig]);
+  const [air, setAir] = useState(quest ? 0 : 2); // 1: the back light is built, 2: the wash and the twinkles too
+  useEffect(() => {
+    if (!quest || riveArt.mode === 'wait') return;
+    const ids = [window.setTimeout(() => setAir((a) => Math.max(a, 1)), QUEST_LIGHT_MS), window.setTimeout(() => setAir(2), QUEST_AIR_MS)];
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [quest, riveArt.mode]);
+  const airy = air > 1 || open || still;
   // the lid and the lock are found (and given their own layers) as the art arrives, not in the frame it lands
   useEffect(() => { if (riveArt.mode !== 'wait') return stageFx.at(60, () => rig.prime()); }, [riveArt.mode, stageFx, rig]);
   const metal = tier ? METAL[tier] : INK[earned];
@@ -377,7 +390,7 @@ const ChestScreenImpl: React.FC<{
       {/* the whole screen takes the rarity's colour, spreading out from the chest */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true"
         style={{ zIndex: -1, background: '#000' }}>
-        {quest && <motion.span key={tier} className="absolute inset-0" aria-hidden="true"
+        {quest && airy && <motion.span key={tier} className="absolute inset-0" aria-hidden="true"
           style={{ background: `radial-gradient(ellipse at 50% 48%, ${QUEST_WASH[tier ?? 'bronze']} 0%, transparent 72%)` }}
           initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: still ? 0 : 0.3 }} />}
         {!reward && level >= 1 && (
@@ -424,7 +437,7 @@ const ChestScreenImpl: React.FC<{
               initial={{ x: 0, y: 0, opacity: 1, scale: 1 }} animate={{ x: Math.cos(i * Math.PI / 3) * 76, y: Math.sin(i * Math.PI / 3) * 76, opacity: 0, scale: 0 }} transition={{ duration: 0.32, ease: physOut }} />)}
           </>}
           {/* back: dark until the lid goes, then one flare of rays that falls back to nothing (the scene has its own resting glow) */}
-          <Rays stage={stageFx} color={RAY_LIGHT} size="128%" style={{ left: '50%', top: reward ? '68%' : '46%' }} />
+          {(air > 0 || airy) && <Rays stage={stageFx} color={RAY_LIGHT} size="128%" style={{ left: '50%', top: reward ? '68%' : '46%' }} />}
           <ParticleCanvas stage={stageFx} depth="back" bleed={STAGE_BLEED} />
           {riveOn && (
             // One canvas from the drop to the open idle: it is moved, never remounted. Its own
@@ -473,7 +486,7 @@ const ChestScreenImpl: React.FC<{
               </motion.div>
             </Hero>
           )}
-          {!open && !still && <ChestTwinkles level={level} color={accent} />}
+          {!open && !still && airy && <ChestTwinkles level={level} color={accent} />}
           {/* the open chest the energy bursts out of (the daily chest's own art); its mouth sits on `floor` */}
           {reward && !staticScene && !riveOn && (
             <div className="pointer-events-none absolute left-1/2 top-[74%] -translate-x-1/2 -translate-y-[52%]">

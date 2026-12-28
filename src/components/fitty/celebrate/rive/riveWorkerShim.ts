@@ -5,8 +5,55 @@
  * - `document.createElement('canvas')` for the runtime's hidden WebGL2 canvas (skinned meshes): an OffscreenCanvas.
  * Everything else is only looked at (`instanceof HTMLCanvasElement`, document.timeline).
  */
+import type { Tint } from './riveTint';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const g = globalThis as any;
+
+/** The colour of the file being read now (its pictures are decoded while it is), and of each canvas a tinted Fitty is drawn on. */
+let reading: Tint | null = null;
+export const readWith = (t: Tint | null): void => { reading = t; };
+const tintOf = new WeakMap<object, Tint>();
+export const tintCanvas = (canvas: object, t: Tint | null): void => { if (t) tintOf.set(canvas, t); };
+/**
+ * Soft (feathered) lines, such as the rims round his eyes, are drawn by the runtime's hidden WebGL2 canvas: their colours go there as
+ * numbers and never pass a canvas paint. Taken where the runtime makes that paint, while a renderer of a tinted canvas draws.
+ */
+export const takeSoftPaints = (runtime: any): void => {
+  if (runtime.__ffSoft) return;
+  const make = runtime.makeWebGL2Paint;
+  const proto = runtime.CanvasRenderer?.prototype;
+  const draw = proto?._drawPath;
+  if (typeof make !== 'function' || typeof draw !== 'function') throw new Error('this Rive version makes its soft paints another way (riveWorkerShim takeSoftPaints)');
+  runtime.__ffSoft = true;
+  let now: Tint | undefined;
+  const canvasOf = new WeakMap<object, object>();
+  proto._drawPath = function patched(this: any, ...a: unknown[]) {
+    let canvas = canvasOf.get(this);
+    if (!canvas) {
+      canvas = Object.values(this).find((v) => v instanceof OffscreenCanvas) as object | undefined;
+      if (canvas) canvasOf.set(this, canvas);
+    }
+    now = canvas && tintOf.get(canvas);
+    try { return draw.apply(this, a); } finally { now = undefined; }
+  };
+  runtime.makeWebGL2Paint = function patched(this: unknown, ...a: any[]) {
+    const t = now;
+    if (t) { a[1] = t.ink(a[1]); if (a[7]) a[7] = Uint32Array.from(a[7] as Uint32Array, t.ink); }
+    return make.apply(this, a);
+  };
+};
+const tintBitmap = (b: ImageBitmap, t: Tint): ImageBitmap => {
+  const c = new OffscreenCanvas(b.width, b.height);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (!x) return b;
+  x.drawImage(b, 0, 0);
+  const d = x.getImageData(0, 0, b.width, b.height);
+  t.pixels(d.data);
+  x.putImageData(d, 0, 0);
+  b.close();
+  return c.transferToImageBitmap();
+};
 
 /** The blobs behind the URLs the runtime makes for its pictures. */
 const blobs = new Map<string, Blob>();
@@ -19,7 +66,8 @@ class WorkerImage {
   onerror: ((e: unknown) => void) | null = null;
   set src(url: string) {
     const mine = blobs.get(url);
-    (mine ? Promise.resolve(mine) : fetch(url).then((r) => r.blob())).then((b) => createImageBitmap(b)).then((bitmap) => {
+    const t = reading;
+    (mine ? Promise.resolve(mine) : fetch(url).then((r) => r.blob())).then((b) => createImageBitmap(b)).then((b) => (t ? tintBitmap(b, t) : b)).then((bitmap) => {
       this.bitmap = bitmap;
       this.width = bitmap.width;
       this.height = bitmap.height;
@@ -35,7 +83,32 @@ const takeBitmaps = (proto: any, names: string[]): void => {
   }
 };
 
+/** Every paint the runtime sets on a tinted canvas, tinted: plain colours and the stops of its gradients. */
+const takePaints = (proto: any): void => {
+  for (const n of ['fillStyle', 'strokeStyle']) {
+    const real = proto && Object.getOwnPropertyDescriptor(proto, n);
+    if (!real?.set) continue;
+    Object.defineProperty(proto, n, { ...real, set(this: any, v: unknown) {
+      const t = typeof v === 'string' ? tintOf.get(this.canvas) : undefined;
+      real.set!.call(this, t ? t.paint(v as string) : v);
+    } });
+  }
+  for (const n of ['createLinearGradient', 'createRadialGradient']) {
+    const real = proto?.[n];
+    if (typeof real === 'function') proto[n] = function patched(this: any, ...a: unknown[]) {
+      const made = real.apply(this, a);
+      const t = tintOf.get(this.canvas);
+      if (t) tintOf.set(made, t);
+      return made;
+    };
+  }
+  const grad = g.CanvasGradient?.prototype;
+  const add = grad?.addColorStop;
+  if (typeof add === 'function') grad.addColorStop = function patched(this: any, at: number, color: string) { add.call(this, at, tintOf.get(this)?.paint(color) ?? color); };
+};
+
 if (!g.document) {
+  takePaints(g.OffscreenCanvasRenderingContext2D?.prototype);
   takeBitmaps(g.OffscreenCanvasRenderingContext2D?.prototype, ['drawImage', 'createPattern']);
   takeBitmaps(g.WebGL2RenderingContext?.prototype, ['texImage2D', 'texSubImage2D']);
   g.URL.createObjectURL = (b: Blob): string => { const url = `rive-picture:${blobs.size}`; blobs.set(url, b); return url; };

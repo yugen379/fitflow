@@ -21,6 +21,7 @@ import { speakThrough, takeVoice } from '../voiceChannel';
 import { SPOKEN_MS } from './spokenMs';
 import { PHRASE_MS } from './phraseMs';
 import { VOICE_LINES, voiceClipPath, type VoiceMoment } from './voiceLines';
+import { nextTurn, type QueueRules } from '../../../lib/idleQueue';
 import goodJobVoice from '../../../assets/fitty/voice/goodjob.mp3';
 import champVoice from '../../../assets/fitty/voice/champ.mp3';
 
@@ -86,6 +87,9 @@ const element = (src: string): HTMLAudioElement => {
   return el;
 };
 
+/** One line: is its file there, and if so buffer it. */
+const warmLine = (url: string): Promise<void> => probe(url).then((ok) => { if (!ok) return undefined; element(url); return ready.get(url); });
+
 /**
  * Probes the recorded lines of these moments and preloads the ones that exist, plus each moment's
  * fallback clip. Call it when a screen that will speak mounts, so the first line starts on time.
@@ -95,14 +99,40 @@ export const warmVoice = (moments: VoiceMoment[] = Object.keys(VOICE_LINES) as V
   if (!soundWanted() || typeof window === 'undefined') return Promise.resolve();
   const jobs: Promise<unknown>[] = [];
   for (const moment of moments) {
-    for (const line of VOICE_LINES[moment] ?? []) {
-      const url = urlOf(moment, line.id);
-      jobs.push(probe(url).then((ok) => { if (!ok) return undefined; element(url); return ready.get(url); }));
-    }
+    for (const line of VOICE_LINES[moment] ?? []) jobs.push(warmLine(urlOf(moment, line.id)));
     const fb = fallback === undefined ? FALLBACK[moment] : fallback;
     if (fb) { const src = FALLBACK_SRC[fb]; element(src); jobs.push(ready.get(src)!); }
   }
   return Promise.all(jobs).then(noop, noop);
+};
+
+/** Lines probed and buffered per spare moment by warmVoiceInTurn. */
+const LINES_A_TURN = 3;
+/** One such warm-up at a time: Home's and the wins' share the queue, and a line already asked for is skipped. */
+let inTurn: Promise<void> = Promise.resolve();
+/**
+ * warmVoice for a warm-up nobody waits for yet (2026-12-29): the same probes and clips, a few per spare moment instead of
+ * a hundred requests and dozens of <audio> elements from one timer. A line that is needed now (sayMoment, a win's own
+ * warmVoice) does not wait for this queue.
+ */
+export const warmVoiceInTurn = (moments: VoiceMoment[], fallback?: VoiceFallback, rules: QueueRules = {}): Promise<void> => {
+  const run = async (): Promise<void> => {
+    const jobs: Array<() => Promise<void> | undefined> = [];
+    for (const moment of moments) {
+      const fb = fallback === undefined ? FALLBACK[moment] : fallback;
+      if (fb && !elements.has(FALLBACK_SRC[fb])) jobs.push(() => { element(FALLBACK_SRC[fb]); return ready.get(FALLBACK_SRC[fb]); });
+      for (const line of VOICE_LINES[moment] ?? []) {
+        const url = urlOf(moment, line.id);
+        if (!probing.has(url)) jobs.push(() => warmLine(url));
+      }
+    }
+    for (let i = 0; i < jobs.length; i += LINES_A_TURN) {
+      if (!(await nextTurn(rules)) || !soundWanted()) return;
+      await Promise.all(jobs.slice(i, i + LINES_A_TURN).map((job) => job())).catch(noop);
+    }
+  };
+  inTurn = inTurn.then(run).catch(noop);
+  return inTurn;
 };
 
 /** A recorded line of `moment` whose file exists, never the id played last time; null when none exists (yet). */

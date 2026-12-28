@@ -6,10 +6,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSP
 import type { RiveAssetHandle } from './RiveAsset';
 import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProtocol';
 import { traceImpact } from '../impactTrace';
+import type { FittyTier } from '../../fittyTier';
 
 export interface WorkerPlayerProps {
   src: string;
   stateMachine: string;
+  /** The streak colour he is drawn in (riveTint.ts); null, his own. */
+  tint?: FittyTier | null;
   numbers?: Record<string, number>;
   bools?: Record<string, boolean>;
   className?: string;
@@ -27,6 +30,9 @@ const abs = (src: string): string => new URL(src, window.location.href).href;
 /** Files the thread has in, and who waits for one. A player answers (its ref is set) from then on, as RivePlayer does: a call
  *  made before is dropped, a call made while he is still being drawn for the first time waits for him. */
 const filesIn = new Set<string>();
+const fileKey = (src: string, tint: FittyTier | null): string => `${src}#${tint ?? ''}`;
+/** Whether his file has been read in this colour. */
+export const workerFileIn = (src: string, tint: FittyTier | null): boolean => filesIn.has(fileKey(abs(src), tint));
 const fileWaits = new Set<() => void>();
 type Listener = (m: FromWorker) => void;
 const listeners = new Map<number, Listener>();
@@ -45,7 +51,7 @@ const thread = (): Worker | null => {
     worker = new Worker(new URL('./riveWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<FromWorker>) => { 
       const m = e.data;
-      if (m.type === 'file') { if (m.ok) { filesIn.add(m.src); [...fileWaits].forEach((tell) => tell()); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); } else listeners.get(m.id)?.(m);
+      if (m.type === 'file') { if (m.ok) { filesIn.add(fileKey(m.src, m.tint)); [...fileWaits].forEach((tell) => tell()); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); } else listeners.get(m.id)?.(m);
     };
     // the thread itself could not run: every Fitty on screen falls back, and later ones do not try again
     worker.onerror = (e) => {
@@ -74,7 +80,14 @@ const rehearsal = (stateMachine: string): Rehearsal => {
   return { width: Math.max(1, Math.round((height * 480) / 780)), height, blocks: blocksFor(window.innerHeight * dpr()), stateMachine };
 };
 /** Starts the thread, has it read the file and play the win's move once, unseen: later Fittys only have to be drawn. */
-export const warmRiveWorker = (src: string, stateMachine: string): void => send({ type: 'warm', wasm: wasm(), src: abs(src), rehearsal: rehearsal(stateMachine) });
+export const warmRiveWorker = (src: string, stateMachine: string): void => send({ type: 'warm', wasm: wasm(), src: abs(src), tint: lastTint(), rehearsal: rehearsal(stateMachine) });
+/** The colour he wore last, so a start reads his file in it: the streak is not known yet then. */
+const TINT_KEY = 'ff_fitty_tint';
+const TINTS: readonly string[] = ['blaze', 'frost', 'legend'];
+const lastTint = (): FittyTier | null => {
+  try { const v = localStorage.getItem(TINT_KEY); return v && TINTS.includes(v) ? (v as FittyTier) : null; } catch { return null; }
+};
+export const rememberTint = (t: FittyTier | null): void => { try { if ((t ?? '') !== (localStorage.getItem(TINT_KEY) ?? '')) localStorage.setItem(TINT_KEY, t ?? ''); } catch { /* private mode */ } };
 export const holdWorkerRoom = (on: boolean): void => {
   roomHeld = on;
   window.clearTimeout(roomTimer);
@@ -104,7 +117,7 @@ const endLive = (l: Live): void => {
 const sweep = (): void => { [...asleep].forEach((l) => { if (!l.host.isConnected) endLive(l); }); };
 
 const WorkerPlayerImpl = (
-  { src, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: WorkerPlayerProps,
+  { src, stateMachine, tint = null, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: WorkerPlayerProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const box = useRef<HTMLDivElement | null>(null);
@@ -113,13 +126,13 @@ const WorkerPlayerImpl = (
   const values = useRef({ numbers: numbers ?? {}, bools: bools ?? {} });
   values.current = { numbers: numbers ?? {}, bools: bools ?? {} };
   const live = useRef<Live | null>(null);
-  const [fileIn, setFileIn] = useState(() => filesIn.has(abs(src)));
+  const [fileIn, setFileIn] = useState(() => workerFileIn(src, tint));
   useEffect(() => {
-    const look = () => setFileIn(filesIn.has(abs(src)));
+    const look = () => setFileIn(workerFileIn(src, tint));
     look();
     fileWaits.add(look);
     return () => { fileWaits.delete(look); };
-  }, [src]);
+  }, [src, tint]);
   /** Calls made before there is a player: sent to the first one, in order. */
   const early = useRef<PlayerOp[]>([]);
   const heightRef = useRef<() => number>(() => 0);
@@ -134,7 +147,7 @@ const WorkerPlayerImpl = (
     const host = box.current;
     if (!host) return undefined;
     sweep();
-    const k0 = `${src}|${stateMachine}|${!!alignBottom}`;
+    const k0 = `${src}|${stateMachine}|${!!alignBottom}|${tint ?? ''}`;
     const size = (): { width: number; height: number } => {
       const k = dpr();
       return { width: Math.max(1, Math.round(host.clientWidth * k)), height: Math.max(1, Math.round(host.clientHeight * k)) };
@@ -186,7 +199,7 @@ const WorkerPlayerImpl = (
     });
     try {
       const off = canvas.transferControlToOffscreen();
-      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), stateMachine, alignBottom: !!alignBottom, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
+      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), tint, stateMachine, alignBottom: !!alignBottom, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
       if (broken) throw new Error('no worker');
     } catch (e) {
       window.clearTimeout(timer);
@@ -199,7 +212,7 @@ const WorkerPlayerImpl = (
       window.clearTimeout(timer);
       leave(mine, ro);
     };
-  }, [src, stateMachine, alignBottom]);
+  }, [src, stateMachine, alignBottom, tint]);
 
   const key = JSON.stringify([numbers ?? {}, bools ?? {}]);
   useEffect(() => { if (live.current) opRef.current({ op: 'apply', ...values.current }); }, [key]);

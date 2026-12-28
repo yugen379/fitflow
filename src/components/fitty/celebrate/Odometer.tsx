@@ -22,6 +22,8 @@ const fmt = (v: number, decimals: number): string => {
   if (!f) { f = new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); FORMATS.set(decimals, f); }
   return f.format(v);
 };
+/** Makes the whole-number formatter before the first count. */
+export const warmNumbers = (): void => { fmt(0, 0); };
 
 /** Ballistic ease-out: fast at first, slows onto the final value. */
 const ease = (u: number): number => 1 - (1 - u) ** 3;

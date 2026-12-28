@@ -4,8 +4,10 @@
  * file is read once and every Fitty on screen is drawn on an OffscreenCanvas. The page only sends short messages (WorkerPlayer.tsx).
  * The player's rules are RivePlayer's: calls wait for the first artwork frame, zoom / pose are layout bounds, play() is a clock.
  */
-import './riveWorkerShim';
+import { readWith, takeSoftPaints, tintCanvas } from './riveWorkerShim';
 import { Alignment, EventType, Fit, Layout, Rive, RiveFile, RuntimeLoader, type ViewModelInstance } from '@rive-app/canvas';
+import type { FittyTier } from '../../fittyTier';
+import { makeTint, type Tint } from './riveTint';
 import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProtocol';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,25 +25,41 @@ const useWasm = (url: string): void => {
   RuntimeLoader.setWasmFallbackUrl(null);
 };
 
+const tints = new Map<FittyTier, Tint | null>();
+const tintFor = (tier: FittyTier | null): Tint | null => {
+  if (!tier) return null;
+  if (!tints.has(tier)) tints.set(tier, makeTint(tier));
+  return tints.get(tier) ?? null;
+};
+
+/** A file is read once per colour: its pictures carry it. */
+const keyOf = (src: string, tint: FittyTier | null): string => `${src}#${tint ?? ''}`;
 const files = new Map<string, Promise<RiveFile | null>>();
+/** One read at a time: the pictures of a file are decoded in the colour of the read that is on. */
+let turn: Promise<unknown> = Promise.resolve();
 /** Fetched, checked ("RIVE": Hosting answers a missing file with index.html) and parsed once per file. */
-const fileOf = (src: string): Promise<RiveFile | null> => {
-  let p = files.get(src);
+const fileOf = (src: string, tint: FittyTier | null): Promise<RiveFile | null> => {
+  const key = keyOf(src, tint);
+  let p = files.get(key);
   if (!p) {
     p = fetch(src).then((r) => (r.ok ? r.arrayBuffer() : null)).then((buffer) => {
       if (!buffer || buffer.byteLength < 4 || new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== 'RIVE') return null;
       performance.mark('fetched');
-      return new Promise<RiveFile | null>((done) => {
+      const read = (): Promise<RiveFile | null> => new Promise<RiveFile | null>((done) => {
+        readWith(tintFor(tint));
         scope.__ffParses = (scope.__ffParses ?? 0) + 1; // read by scripts/riveshared-proof.mjs
         const file = new RiveFile({ buffer });
         file.on(EventType.Load, () => { file.getInstance(); performance.mark('parsed'); done(file); });
         file.on(EventType.LoadError, () => done(null));
         file.init().catch(() => done(null));
       });
+      const mine = turn.then(() => RuntimeLoader.awaitInstance()).then(takeSoftPaints).then(read);
+      turn = mine.catch(() => null);
+      return mine;
     }).catch(() => null);
     // a failed read may be a flaky network: a later mount tries again
-    void p.then((f) => { if (!f) files.delete(src); say({ type: 'file', src, ok: !!f }); });
-    files.set(src, p);
+    void p.then((f) => { if (!f) files.delete(key); say({ type: 'file', src, tint, ok: !!f }); });
+    files.set(key, p);
   }
   return p;
 };
@@ -68,8 +86,9 @@ const rehearsed = new Map<string, Promise<void>>();
  * The one-time costs of a file (the WebGL2 renderer, its shaders, the pictures' first upload, each pose's first draw) are paid
  * here, on a canvas nobody sees, before the first Fitty shows: his still picture covers it. Once per file.
  */
-const rehearse = (src: string, riveFile: RiveFile, at: Rehearsal): Promise<void> => {
-  let p = rehearsed.get(src);
+const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: Rehearsal): Promise<void> => {
+  const key = keyOf(src, tint);
+  let p = rehearsed.get(key);
   if (!p) {
     p = new Promise<void>((done) => {
       const room = scope.__ffRoom | 0;
@@ -103,7 +122,7 @@ const rehearse = (src: string, riveFile: RiveFile, at: Rehearsal): Promise<void>
         });
       } catch { end(); }
     });
-    rehearsed.set(src, p);
+    rehearsed.set(key, p);
   }
   return p;
 };
@@ -120,16 +139,16 @@ class Player {
   private clocked = false;
   private asleep = false;
 
-  constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean) {}
+  constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean, tint: FittyTier | null) { tintCanvas(canvas, tintFor(tint)); }
 
   private fail(reason: string): void { if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
 
   async start(m: Extract<ToWorker, { type: 'mount' }>): Promise<void> {
     performance.mark(`mount ${this.id}`);
-    const riveFile = await fileOf(m.src);
+    const riveFile = await fileOf(m.src, m.tint);
     if (this.gone) return;
     if (!riveFile) { this.fail(`missing or not a .riv: ${m.src}`); return; }
-    await rehearse(m.src, riveFile, m.rehearsal);
+    await rehearse(m.src, m.tint, riveFile, m.rehearsal);
     if (this.gone) return;
     const r = new Rive({
       riveFile, canvas: this.canvas as unknown as HTMLCanvasElement, stateMachines: m.stateMachine, autoplay: true, autoBind: true,
@@ -262,10 +281,10 @@ const players = new Map<number, Player>();
 scope.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   if (m.type === 'room') { scope.__ffRoom = m.blocks; return; }
-  if (m.type === 'warm') { useWasm(m.wasm); void fileOf(m.src).then(async (f) => { if (f) await rehearse(m.src, f, m.rehearsal); say({ type: 'warm', src: m.src, ok: !!f }); }); return; }
+  if (m.type === 'warm') { useWasm(m.wasm); void fileOf(m.src, m.tint).then(async (f) => { if (f) await rehearse(m.src, m.tint, f, m.rehearsal); say({ type: 'warm', src: m.src, ok: !!f }); }); return; }
   if (m.type === 'mount') {
     useWasm(m.wasm);
-    const p = new Player(m.id, m.canvas, m.alignBottom);
+    const p = new Player(m.id, m.canvas, m.alignBottom, m.tint);
     players.set(m.id, p);
     p.start(m).catch((err) => say({ type: 'fail', id: m.id, reason: String(err) }));
     return;

@@ -131,6 +131,12 @@ const boot = async () => {
   try {
     setSplashProgress(0);
 
+    // Fitty's thread, the sound engine and the confetti's worker: started here, while the page waits for the sign-in and the
+    // data layer, not after them, where they met Home's first render and the route chunks (2026-12-29). Same rule as the
+    // routes below: signed in, and speculative work is welcome.
+    const speculative = hasPersistedAuthSession() && prefetchAllowed();
+    const motion = speculative ? import('./lib/bootWarm').then((m) => m.warmMotion()).catch(() => {}) : null;
+
     await runPreload(
       buildCriticalPlan(),
       ({ percent }) => setSplashProgress(percent * CRITICAL_SHARE),
@@ -145,9 +151,7 @@ const boot = async () => {
     // statically imports `lib/firestore`, so preloading routes for a signed-out
     // visitor would pull Firestore onto a boot that only needs to draw a
     // sign-in button. See planIds().
-    if (hasPersistedAuthSession() && prefetchAllowed()) {
-      // Fitty's thread, the sound engine and the confetti's worker: started here, behind the splash, not under the first scroll
-      const motion = import('./lib/bootWarm').then((m) => m.warmMotion());
+    if (motion) {
       const routes = preloadAllRoutes();
       await runPreload(
         [{ id: 'routes', weight: 3, run: () => routes }, { id: 'motion', weight: 1, run: () => motion }],

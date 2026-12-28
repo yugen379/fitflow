@@ -1,3 +1,5 @@
+import type { FittyTier } from '../../fittyTier';
+
 /** Messages between WorkerPlayer (the page) and riveWorker (Fitty's own thread). */
 export type PlayerOp =
   | { op: 'fire'; name: string }
@@ -19,14 +21,15 @@ export type PlayerOp =
 export interface Rehearsal { width: number; height: number; blocks: number; stateMachine: string }
 
 export type ToWorker =
-  | { type: 'warm'; wasm: string; src: string; rehearsal: Rehearsal }
+  /** `tint`: the streak colour put into his pictures and paints (riveTint.ts); null, his own lime. */
+  | { type: 'warm'; wasm: string; src: string; tint: FittyTier | null; rehearsal: Rehearsal }
   | { type: 'room'; blocks: number }
-  | { type: 'mount'; id: number; canvas: OffscreenCanvas; wasm: string; src: string; stateMachine: string; alignBottom: boolean; numbers: Record<string, number>; bools: Record<string, boolean>; rehearsal: Rehearsal }
+  | { type: 'mount'; id: number; canvas: OffscreenCanvas; wasm: string; src: string; tint: FittyTier | null; stateMachine: string; alignBottom: boolean; numbers: Record<string, number>; bools: Record<string, boolean>; rehearsal: Rehearsal }
   | { type: 'op'; id: number; op: PlayerOp };
 
 export type FromWorker =
   /** The file is in (fetched and read), or not; `src` as it was asked for. */
-  | { type: 'file'; src: string; ok: boolean }
+  | { type: 'file'; src: string; tint: FittyTier | null; ok: boolean }
   /** ... and rehearsed. */
   | { type: 'warm'; src: string; ok: boolean }
   /** Bound: the names it answers to, for fire()'s and setNumber()'s yes or no. */

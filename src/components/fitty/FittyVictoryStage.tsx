@@ -1,6 +1,6 @@
 import { Share2, Volume2, VolumeX } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
@@ -17,12 +17,12 @@ import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
 import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
-import { holdRiveWarm, warmRive } from './celebrate/rive/RiveAsset';
-import { COUNT_HOLD_MS, COUNT_MS } from './celebrate/Odometer';
+import { holdRiveWarm, setFittyStreak, warmRive } from './celebrate/rive/RiveAsset';
+import { COUNT_HOLD_MS, COUNT_MS, warmNumbers } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
 import { questClaim } from './winPrefetch';
 import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
-import { CategoryStreakScreen } from './celebrate/CategoryStreakScreen';
+import { CategoryStreakScreen, warmWeekdays } from './celebrate/CategoryStreakScreen';
 import { BadgeScreen } from './celebrate/BadgeScreen';
 import { QuestStrip, SummaryScreen } from './WinScreens';
 import type { ChestTier } from './ChestScreen';
@@ -96,6 +96,14 @@ const LIVE_SKIP: ReadonlySet<Step> = new Set<Step>(['summary', 'badge', 'quest',
 // Duolingo". No beat moves on by itself any more: every screen waits for its CONTINUE (shown CTA_AT_MS in).
 // The 2026-12-13 self-playing set was ['summary', 'catStreak', 'badge'].
 const AUTO_BEATS: ReadonlySet<Step> = new Set<Step>([]);
+/**
+ * Screens built ahead, unseen, while the one before them is up (2026-12-29, phone trace on the OPPO: a tap on CONTINUE
+ * built the whole next screen inside the tap, one 44-178 ms freeze per change). React builds them in small slices of
+ * spare time, and nothing in them runs until they are shown: every clock, sound and entrance starts from an effect, and
+ * a hidden Activity has none. Not here: 'streak' starts a clock
+ * as it is built, and the quest chest, whose landing was heard 60 ms before it was seen (proof:sfxsync) with nothing gained on the phone.
+ */
+const BUILT_AHEAD: ReadonlySet<Step> = new Set<Step>(['summary', 'catStreak', 'badge']);
 /**
  * After a beat has landed it moves on this soon (review 2026-12-13: no multi-second unchanged
  * hold; first button at 6-8 s). Its words were in from the start of the beat, and it keeps
@@ -172,11 +180,15 @@ const cardKindFor = (kind: FittyTaskKind, step: Step): WinCardKind => (step === 
 // before the video's first frame and the jump never opens on a black box.
 if (typeof Image !== 'undefined') new Image().src = victoryPoster;
 
+/** The number and weekday formatters: making one costs a frame or two, once (2026-12-29: it was paid inside the summary and the streak). */
+const warmFormats = (): void => { warmNumbers(); warmWeekdays(); };
+
 /** Warms Rive on every platform and fetches the clip ahead of the first web win. */
 export const warmVictoryMedia = (): void => {
   // Rive's first WebGL frame costs ~260 ms on the OPPO. Warm it before the flow on
   // native too; the celebration itself holds GPU warm-ups so they cannot stall Fitty.
   warmRive();
+  warmFormats();
   warmRigStills(); // the phone app too (2026-12-28: it returned below before it got here)
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
@@ -322,7 +334,8 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
  * when the whole mission is done, a chest. Each screen only appears when there
  * is something true to show on it.
  */
-export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: leave }) => {
+const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: leave }) => {
+  setFittyStreak(streak);
   const { profile } = useAuth();
   const { energyUnit } = useUnits();
   const uid = profile?.uid ?? '';
@@ -453,6 +466,7 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
   const remaining = steps.filter((s) => !passed.includes(s));
   const step = remaining[0] ?? steps[steps.length - 1];
   const last = remaining.length <= 1;
+  const following = remaining[1];
   // Leaving with the whole mission done opens the Grand Finale, once a day.
   // Closes once. Android Back (or Escape) pressed again before React has taken the screen
   // away must not also close the next win waiting behind it (phone review, 2026-12-13).
@@ -521,6 +535,8 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
     return () => window.clearTimeout(id);
   }, [step, still, eager, catRoutine]);
   const ctaDue = ctaStep === step;
+  // once this screen's own entrance is over (its button is due); the quick jump is too short to wait for that
+  const ahead = cat && following && BUILT_AHEAD.has(following) && (ctaDue || (step === 'clip' && quick)) ? following : null;
   const land = useCallback((s: Step) => {
     setBeat((b) => (b && b.step === s ? b : { step: s, due: Date.now() + (still ? BEAT_HOLD_CALM_MS : BEAT_HOLD_MS[s] ?? 200) }));
   }, [still]);
@@ -925,11 +941,17 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           the screen slides in on the spring. A skip remounts it in its settled pose, at once. */}
       <div className="relative w-full flex-1 min-h-0">
       <AnimatePresence custom={still || skipped ? 'instant' : wasClip.current ? 'clip' : 'beat'}>
-      <BeatLayer key={skipped && !LIVE_SKIP.has(step) ? `${step}:skipped` : step} className="absolute inset-0 flex flex-col items-center justify-center" data-testid="win-beat-layer"
+      {(ahead ? [step, ahead] : [step]).map((shown) => {
+      const up = shown === step;
+      const settled = up && skipped;
+      return (
+      // the same key and place hidden and shown, so showing it keeps what was built
+      <Activity key={settled && !LIVE_SKIP.has(shown) ? `${shown}:skipped` : shown} mode={up ? 'visible' : 'hidden'}>
+      <BeatLayer className="absolute inset-0 flex flex-col items-center justify-center" data-testid="win-beat-layer"
         variants={BEAT_LAYER} exit="exit"
-        initial={still || skipped ? false : arrival === 'auto' ? { opacity: 0, scale: 0.96 } : { x: 28 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={SPRING}>
-      <SkipContext.Provider value={skipped}>
-      {step === 'clip' && (
+        initial={still || settled ? false : up && arrival === 'auto' ? { opacity: 0, scale: 0.96 } : { x: 28 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={SPRING}>
+      <SkipContext.Provider value={settled}>
+      {shown === 'clip' && (
         <>
           <div className="relative -mx-6 flex-1 min-h-0 self-stretch flex justify-center" data-quick={quick}>
             <VictoryClip streak={streak} sound={sound} still={still || quick} onFail={showStill} onEnded={() => setEnded(true)} onVoiced={() => setClipVoiced(true)} />
@@ -944,12 +966,12 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springAt(0.24)}>{line}</motion.p>
         </>
       )}
-      {step === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} settle={summarySettle} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
-      {step === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
-      {step === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} masterStreak={streak} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
-      {step === 'quest' && cat && (
+      {shown === 'summary' && cat && <SummaryScreen kind={cat} stats={stats} streak={streak} mission={data?.mission ?? null} cheer={!!cat && sound && !clipVoiced} settle={summarySettle} onLanded={onMascotLanded} onCounted={onSummaryCounted} />}
+      {shown === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
+      {shown === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} masterStreak={streak} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
+      {shown === 'quest' && cat && (
         <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat} data-fly={fly} data-flown={flown}>
-          <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || skipped} />
+          <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || settled} />
           <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={CHEST_TAP_UPGRADE ? questUpgradeTaps : questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
             streak={streak} earned={0} combo={1}
             reward={questReward ?? 0} tier={CHEST_TAP_UPGRADE ? questTier : QUEST_TIER[cat]} upgradeTaps={CHEST_TAP_UPGRADE ? questUpgradeTaps : 3} onUpgradeTap={CHEST_TAP_UPGRADE ? tapQuestUpgrade : undefined}
@@ -957,14 +979,17 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
             flyNow={fly} onFlown={onQuestFlown} rush={rush} />
         </div>
       )}
-      {step === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced}
+      {shown === 'stats' && stats && <StatsScreen title={title} line={line} stats={stats} streak={streak} cheer={kind === 'workout' && sound && !clipVoiced}
         reaction={kind === 'workout' || kind === 'steps' ? 'workout' : kind === 'streak' ? 'streak' : kind === 'evolve' ? 'rank' : 'badge'} />}
-      {step === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
-      {step === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
-      {step === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
-      {step === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
+      {shown === 'charge' && <XpCharge gained={gained} total={profile?.points ?? gained} streak={streak} onDone={chargeDone} />}
+      {shown === 'streak' && (data ? <StreakScreen streak={streak} week={data.week} revived={revived} reward={rewardAhead} /> : <div className="flex-1" />)}
+      {shown === 'quests' && data?.mission && <QuestScreen mission={data.mission} before={seen.quests} />}
+      {shown === 'chest' && <ChestScreen xpToday={xpToday} total={profile?.points ?? xpToday} taps={taps} open={chestOpen} onTap={press} streak={streak} earned={Math.max(0, chestLevel) as ChestLevel} combo={combo} />}
       </SkipContext.Provider>
       </BeatLayer>
+      </Activity>
+      );
+      })}
       </AnimatePresence>
       </div>
       {/* Pinned to the bottom so the success toast sits above it, not on it. */}
@@ -991,6 +1016,36 @@ export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = ({ kind, stre
           </motion.button>
         </motion.div>
       </div>
+    </div>
+  );
+};
+
+/** How long the build behind the backdrop may take before the win starts anyway (then the rest is built at once, as it was). */
+const BUILD_CAP_MS = 400;
+/**
+ * The meal win opens straight on its summary, and that was one 115 ms task on the OPPO the moment a meal was saved
+ * (2026-12-29, phone trace). So its black backdrop fades in first, React builds the flow behind it in small slices of
+ * spare time (a hidden Activity: no effect, clock or sound of it runs), and then it starts, whole. The other wins open on
+ * Fitty's clip, whose video must not start unseen.
+ */
+export const FittyVictoryStage: React.FC<FittyVictoryStageProps> = (props) => {
+  const [up, setUp] = useState(props.kind !== 'meal');
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (up) return undefined;
+    const from = performance.now();
+    let id = 0;
+    const look = () => {
+      if (box.current?.querySelector('[data-testid="fitty-victory"]') || performance.now() - from > BUILD_CAP_MS) setUp(true);
+      else id = requestAnimationFrame(look);
+    };
+    id = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(id);
+  }, [up]);
+  return (
+    <div ref={box}>
+      {!up && <div className="fixed inset-0 z-[160] touch-none fitty-victory-in" style={{ background: '#000' }} aria-hidden="true" />}
+      <Activity mode={up ? 'visible' : 'hidden'}><VictoryFlow {...props} /></Activity>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FITTY_REACT_EVENT, FITTY_VICTORY_EVENT, isVictoryOpen, useVictoryOpen, type FittyTaskKind } from './fittyVictory';
-import { sayMoment, warmVoice, type VoiceMoment } from './voice/voicePlayer';
+import { setFittyStreak } from './celebrate/rive/RiveAsset';
+import { sayMoment, warmVoiceInTurn, type VoiceMoment } from './voice/voicePlayer';
 import { VOICE_AFTER_HIT_MS, takeMealVoice, tapMaySpeak, tapSpoke } from './voice/voiceCues';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../hooks/useTheme';
@@ -59,6 +60,7 @@ export interface FittyHomeCardProps {
  */
 export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '', perfectDay = false, activeToday = true }) => {
   const days = Math.max(0, Math.floor(Number.isFinite(streak) ? streak : 0));
+  setFittyStreak(days);
   // the streak rose while Home was open: pop the flame once, with a buzz
   const seenDays = useRef(days);
   const popDay = days > seenDays.current;
@@ -142,7 +144,7 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
   }, []);
   useEffect(() => {
     // his lines are probed and buffered once Home has settled, so a line starts on its frame
-    const warm = window.setTimeout(() => { void warmVoice(['meal', 'tap'], false); }, 2500);
+    const warm = window.setTimeout(() => { void warmVoiceInTurn(['meal', 'tap'], false, { held: isVictoryOpen }); }, 2500);
     return () => { window.clearTimeout(warm); window.clearTimeout(lineTimer.current); stopLine.current?.(); };
   }, []);
   useEffect(() => {

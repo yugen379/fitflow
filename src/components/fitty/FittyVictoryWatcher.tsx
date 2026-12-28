@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { FITTY_VICTORY_EVENT, isFittyTaskKind, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
+import { FITTY_VICTORY_EVENT, isFittyTaskKind, isVictoryOpen, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
 import { showSticker } from './stickerBus';
 import { tierForStreak } from './fittyTier';
@@ -7,8 +7,9 @@ import { dayKey } from '../../services/retentionUtils';
 import { useAuth } from '../../hooks/useAuth';
 import { prefetchWin, warmWins } from './winPrefetch';
 import { warmSfx } from './winSfx';
-import { warmVoice } from './voice/voicePlayer';
+import { warmVoiceInTurn } from './voice/voicePlayer';
 import { warmConfetti } from './celebrate/confettiWorker';
+import { runInTurn } from '../../lib/idleQueue';
 
 const loadStage = () => import('./FittyVictoryStage');
 const FittyVictoryStage = lazy(() => loadStage().then((m) => ({ default: m.FittyVictoryStage })));
@@ -67,21 +68,27 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     };
     window.addEventListener(FITTY_VICTORY_EVENT, onWin);
     takeEarlyWins().forEach(push);
-    // Warm the art up so the first jump does not start with missing limbs.
+    // Warm the art up so the first jump does not start with missing limbs. One thing at a time, a drawn frame and a spare
+    // moment between them (lib/idleQueue.ts); a win on screen holds the rest until it has gone.
+    let gone = false;
+    const rules = { held: isVictoryOpen, stopped: () => gone };
     const warm = window.setTimeout(() => {
-      void loadStage().then((m) => m.warmVictoryMedia()).catch(() => {});
-      // the audio engine and the past-days streak cache, so no win pays for them mid-animation
-      warmSfx();
-      // the confetti worker too: its first shot otherwise stalls a frame mid-celebration (Codex r9 frame gaps)
-      warmConfetti();
-      const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-      if (ric) ric(() => warmWins(profileRef.current), { timeout: 8000 }); else warmWins(profileRef.current);
-      // his lines for the wins (probed and buffered once a session), so the stage's own warm-up on mount finds
-      // them ready and no win's first footage or beat pays for them
-      const voice = () => { void warmVoice(['workout', 'meal', 'steps', 'streak', 'chest'], false); };
-      if (ric) ric(voice, { timeout: 8000 }); else voice();
+      void runInTurn([
+        loadStage,
+        () => loadStage().then((m) => m.warmVictoryMedia()),
+        // the audio engine, so no win pays for it mid-animation (made at launch already for whoever was signed in: bootWarm)
+        warmSfx,
+        // the confetti worker too: its first shot otherwise stalls a frame mid-celebration (Codex r9 frame gaps)
+        warmConfetti,
+        // the past-days streak cache
+        () => warmWins(profileRef.current),
+        // his lines for the wins (probed and buffered once a session), so the stage's own warm-up on mount finds
+        // them ready and no win's first footage or beat pays for them
+        () => warmVoiceInTurn(['workout', 'meal', 'steps', 'streak', 'chest'], false, rules),
+      ], rules);
     }, 3000);
     return () => {
+      gone = true;
       window.removeEventListener(FITTY_VICTORY_EVENT, onWin);
       stopWatching();
       window.clearTimeout(warm);

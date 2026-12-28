@@ -44,8 +44,8 @@ const plugin = {
   load: (id) => (id === '\0rs-harness' ? HARNESS : null),
   transform(code, id) {
     if (threadControl && /rive[\\/]riveWorker\.ts$/.test(id.split('?')[0])) {
-      const src = code.replace(/\r\n/g, '\n').replace('files.set(src, p);', '');
-      threadHit = !src.includes('files.set(src, p);');
+      const src = code.replace(/\r\n/g, '\n').replace('files.set(key, p);', '');
+      threadHit = !src.includes('files.set(key, p);');
       return src;
     }
     if (!control || !/rive[\\/]RivePlayer\.tsx$/.test(id.split('?')[0])) return null;

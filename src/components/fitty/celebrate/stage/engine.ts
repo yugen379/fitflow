@@ -501,6 +501,8 @@ export class StageEngine {
   constructor(calm: boolean) { this.calm = calm; }
 
   rig(): HeroRig { const r = new HeroRig(); this.rigs.add(r); return r; }
+  /** The screen is up: its clock starts now (it may have been built, unseen, seconds before). */
+  wake(): void { this.wall = performance.now(); }
   /** Seconds on this stage's clock. */
   now(): number { return this.t + (performance.now() - this.wall) / 1000; }
 

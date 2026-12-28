@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { CELEBRATION_RIG, FittyLensFilter, lensFilterId } from '../FittyRigLook';
 import { tierForStreak, tierRigFilterSteps } from '../fittyTier';
 import { LOOK_CAP_X, LOOK_CAP_Y } from '../fittyLook';
-import { RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
+import { setFittyStreak, RIVE_SCREENS, RiveAsset, useRiveArt, type RiveAssetHandle } from './rive/RiveAsset';
 import { SPRING, useCalm } from './motionKit';
 
 // avoid-ai-design-ignore: M1 M4 (spring pops are the owner's brief)
@@ -30,6 +30,7 @@ export const PeekFitty: React.FC<{ streak: number; beat: PeekBeat; cheer?: strin
   const [h, setH] = useState(0);
   const [mood, setMood] = useState(0);
   const art = useRiveArt(!RIVE_SCREENS.summary, false);
+  setFittyStreak(streak);
   const tier = tierForStreak(streak);
   const keyed = tierRigFilterSteps(tier).length > 0;
   const numbers = useRef({ mood: 0, lens: keyed ? 1 : 0, ribbon: 0, fx: 0 });
@@ -80,8 +81,8 @@ export const PeekFitty: React.FC<{ streak: number; beat: PeekBeat; cheer?: strin
         <motion.div className="absolute bottom-0 left-1/2 overflow-hidden" style={{ width: '100vw', x: '-50%', height: shownH }}
           initial={calm ? false : { y: shownH * 0.35, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={calm ? { duration: 0 } : { ...SPRING, opacity: { duration: 0.12 } }}>
           {keyed && <FittyLensFilter tier={tier} />}
-          <div className="absolute left-1/2" style={{ width: (canvas * 480) / 780, height: canvas, marginLeft: (-canvas * 480) / 780 / 2, top: -canvas * (HEAD_TOP - FIST_ROOM), filter: keyed ? `url(#${lensFilterId(tier)})` : undefined }}>
-            <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={null} placeholder={null} {...art.props} numbers={nums} alignBottom style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+          <div className="absolute left-1/2" style={{ width: (canvas * 480) / 780, height: canvas, marginLeft: (-canvas * 480) / 780 / 2, top: -canvas * (HEAD_TOP - FIST_ROOM) }}>
+            <RiveAsset ref={rig} name={CELEBRATION_RIG} fallback={null} placeholder={null} {...art.props} numbers={nums} alignBottom style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', filter: keyed ? `url(#${lensFilterId(tier)})` : undefined }} />
           </div>
           <div className="absolute inset-x-0 bottom-0" style={{ height: '26%', background: 'linear-gradient(to top, #000 8%, rgba(0,0,0,0))' }} />
         </motion.div>

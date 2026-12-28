@@ -44,7 +44,8 @@ import {
 } from 'react';
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
-import WorkerPlayer, { holdWorkerRoom, riveWorkerOk, warmRiveWorker } from './WorkerPlayer';
+import { tierMayChange, type FittyTier } from '../../fittyTier';
+import WorkerPlayer, { holdWorkerRoom, rememberTint, riveWorkerOk, warmRiveWorker, workerFileIn } from './WorkerPlayer';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
@@ -130,6 +131,8 @@ export interface RiveAssetProps {
   drawn?: boolean;
   /** With `drawn`: reduced motion, the settled pose with no clock. */
   calm?: boolean;
+  /** Fitty stays up for long (Home): a new streak colour is put into his pictures once no win is open. */
+  recolours?: boolean;
   /** Not playing this long after mount: give up and show `fallback` (onFail is called). */
   timeoutMs?: number;
   /** The file is loaded and its canvas shows (a free-plan file plays Rive's splash first). */
@@ -369,8 +372,18 @@ export const useRiveArt = (off = false, drawn = true): { mode: RiveArtMode; kind
 
 type Status = 'loading' | 'splash' | 'playing' | 'failed';
 
+/**
+ * On the days around a new colour (day 6-7, 13-14, 29-30) it changes while he is in the air (proof:daychange), and colour that is in
+ * his pictures cannot: those days he keeps the filter. Set by the parents that know the streak, before he renders.
+ */
+let colourMoves = false;
+export const setFittyStreak = (streak: number): void => { colourMoves = tierMayChange(streak); };
+
+/** The streak colour asked for as the lens filter (FittyRigLook lensFilterId): on his own thread it goes into his pictures instead. */
+const tintIn = (style?: CSSProperties): FittyTier | null => (/^url\(#fitty-lens-(blaze|frost|legend)\)$/.exec(String(style?.filter ?? ''))?.[1] ?? null) as FittyTier | null;
+
 const RiveAssetImpl = (
-  { name, skin, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
+  { name, skin, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, recolours = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const url = src ?? urlOf(name);
@@ -380,6 +393,20 @@ const RiveAssetImpl = (
   const [Player] = useState(() => playerNow ?? RivePlayer);
   // his own thread; a failure there falls back to the player on this thread
   const [threaded, setThreaded] = useState(() => !disabled && !drawn && onThread(name, src));
+  // The colour in his pictures (null: none, the filter does it), chosen as he appears: the one asked for, or what is already read,
+  // so a win never waits for his file. Only `recolours` (Home) takes another one later, and never under a win.
+  const tier = tintIn(style);
+  const wanted = colourMoves ? null : tier;
+  const [tint, setTint] = useState<FittyTier | null>(() => (recolours ? wanted : [wanted, tier, null].find((t) => workerFileIn(url, t)) ?? wanted));
+  // what the next start reads ahead: the colour asked for, whatever he wears now
+  useEffect(() => { if (threaded) rememberTint(wanted); }, [threaded, wanted]);
+  useEffect(() => {
+    if (!recolours || wanted === tint) return undefined;
+    let id = 0;
+    const go = () => { if (isVictoryOpen()) id = window.setTimeout(go, 500); else { setStatus('loading'); setTint(wanted); } };
+    go();
+    return () => window.clearTimeout(id);
+  }, [recolours, wanted, tint]);
   const failCb = useRef(onFail);
   failCb.current = onFail;
 
@@ -424,9 +451,11 @@ const RiveAssetImpl = (
 
   // One wrapper for loading and playing: the box is reserved, so nothing shifts when the canvas appears.
   const waiting = placeholder === undefined ? fallback : placeholder;
+  // his own canvas comes in the colour already; the picture that waits for him still takes the filter
+  const plain = threaded && tint ? { ...style, filter: undefined } : style;
   const box = (child: ReactNode) => (
-    <div className={className} style={{ position: 'relative', ...style }} data-rive={status} data-rive-name={name}>
-      {status === 'loading' && waiting != null && <div style={{ position: 'absolute', inset: 0 }}>{waiting}</div>}
+    <div className={className} style={{ position: 'relative', ...plain }} data-rive={status} data-rive-name={name}>
+      {status === 'loading' && waiting != null && <div style={{ position: 'absolute', inset: 0, filter: threaded && tint ? style?.filter : undefined }}>{waiting}</div>}
       {child}
     </div>
   );
@@ -435,6 +464,7 @@ const RiveAssetImpl = (
       <WorkerPlayer
         ref={ref}
         src={url}
+        tint={tint}
         stateMachine={stateMachine ?? RIVE_STATE_MACHINE[name]}
         numbers={numbers}
         bools={bools}

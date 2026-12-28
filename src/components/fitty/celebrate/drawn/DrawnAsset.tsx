@@ -98,7 +98,33 @@ const LAYER: CSSProperties = { position: 'absolute', left: 0, top: 0, width: 0, 
  * it mounts, so this only moves its painting onto its first frames (measured: worse there).
  */
 const HIDDEN = 0.001;
-const seen = (rig: Rig, v: number): number => (v === 0 && rig.early ? HIDDEN : v);
+const seen = (rig: Rig, f: Fade, v: number): number => (v === 0 && !f.steady && (f.late || rig.early) ? HIDDEN : v);
+
+// Three switches for the badge and the quest chest's first frames (perf), each on its own so each can be measured alone.
+// The Grand Chest and the mascot are never touched by them.
+/**
+ * A: a leaf whose opacity no animation ever moves (the medal's colour, its metal, its icon; the quest chest's gold dress)
+ * is not a layer of its own: it is painted into the moving layer above it, and at opacity 0 it is not painted at all.
+ */
+const STEADY_LEAVES = true;
+/**
+ * B: a leaf that starts unseen and is only shown by a trigger (the medal's burst, the open chest's light) is not built
+ * with the first frame: it is brought in a few at a time once the entrance is over, at HIDDEN, so it is painted
+ * before its trigger. A trigger that comes sooner brings in all that is left.
+ */
+const LATE_LEAVES = true;
+/** ms after the art is on screen: the medal is in its turn (its evolve fires at 650), the chest has touched down (267). */
+const LATE_FROM_MS = { badge_crest: 300, reward_chest: 420, mascot_celebrate: 0 } as const;
+/** This many leaves, every second frame. */
+const LATE_BATCH = 3;
+/**
+ * C: the medal is laid out at the size it is shown (CSS zoom), not at 400 px and scaled down: a layer with the
+ * transform hint is never rastered below its own layout size, so at a fit of 0.56 it was painted over three times too big.
+ * SHARP_ROOM is how much bigger than shown it is painted, for the swell of its burst.
+ */
+const SHARP_FIT = true;
+const SHARP_ROOM = 1.15;
+const canZoom = (): boolean => typeof CSS !== 'undefined' && !!CSS.supports?.('zoom', '1');
 
 /**
  * The Grand Chest only: it drops in on its first frame, and the phone painted its ~100 layers on that same
@@ -111,8 +137,17 @@ const QUICK_MS = 25;
 const PAINT_CAP_MS = 400;
 
 /** A leaf (SVG or image) whose opacity follows the animated layers above it. */
-interface Fade { el: HTMLElement | SVGElement | null; chain: number[]; base: number; shown: number }
-interface Rig { player: DrawnPlayer; els: (HTMLDivElement | null)[]; fades: Fade[]; fading: Set<number>; shown: Float64Array; early: boolean }
+interface Fade { el: HTMLElement | SVGElement | null; chain: number[]; base: number; shown: number; steady: boolean; late: boolean; out: boolean }
+interface Rig {
+  player: DrawnPlayer; els: (HTMLDivElement | null)[]; fades: Fade[]; fading: Set<number>; shown: Float64Array; early: boolean;
+  /** Objects whose opacity no animation moves, and those of them that no animation moves at all (switch A). */
+  steady: Set<number>; fixed: Set<number>;
+  /** Switch B is on for this art. */
+  stagger: boolean;
+}
+
+/** Brings a late leaf in (switch B): still unseen, but painted from now on. */
+const bringIn = (f: Fade): void => { if (f.out && f.el) { f.out = false; f.el.style.display = ''; } };
 
 /**
  * The layer tree. Rendered once; after that only the player touches styles.
@@ -124,19 +159,21 @@ const Layers = memo(({ items, uid, images, rig, chain, base }: {
 }): ReactNode => items.map((n, i) => {
   const fade = (c: number[], b: number) => {
     const start = c.reduce((a, o) => a * rig.player.store[o * PROPS + 5], b);
-    if (!c.length) return { ref: undefined, opacity: start === 1 ? undefined : start, willChange: undefined };
-    const f: Fade = { el: null, chain: c, base: b, shown: start };
+    if (!c.length) return { ref: undefined, opacity: start === 1 ? undefined : start, willChange: undefined, display: undefined };
+    const steady = c.every((o) => rig.steady.has(o));
+    const late = rig.stagger && !steady && start === 0;
+    const f: Fade = { el: null, chain: c, base: b, shown: start, steady, late, out: late };
     rig.fades.push(f);
     // 'transform' too (perf, phone trace): a fading leaf is a layer of its own, and with the hint for
     // opacity alone the browser re-rasters it at every new scale of the layers moving it (the medal's
     // drop and squash re-rastered ~20 crest leaves every frame on the OPPO's GPU)
-    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: seen(rig, start), willChange: 'transform, opacity' };
+    return { ref: (el: HTMLElement | SVGElement | null) => { f.el = el; }, opacity: seen(rig, f, start), willChange: steady ? undefined : 'transform, opacity', display: late ? 'none' : undefined };
   };
   if (!isLayer(n)) {
     const f = fade(chain, base);
     return (
       <svg key={i} ref={f.ref} width={n.b[2]} height={n.b[3]} viewBox={n.b.join(' ')} aria-hidden="true" focusable="false"
-        style={{ position: 'absolute', left: n.b[0], top: n.b[1], overflow: 'visible', maxWidth: 'none', opacity: f.opacity, willChange: f.willChange }}
+        style={{ position: 'absolute', left: n.b[0], top: n.b[1], overflow: 'visible', maxWidth: 'none', opacity: f.opacity, willChange: f.willChange, display: f.display }}
         dangerouslySetInnerHTML={{ __html: n.s.replaceAll('ID_', uid) }} />
     );
   }
@@ -153,7 +190,7 @@ const Layers = memo(({ items, uid, images, rig, chain, base }: {
       style={{
         ...LAYER,
         transform: still ? undefined : css(pose, at),
-        willChange: moved ? 'transform' : undefined,
+        willChange: moved && !rig.fixed.has(n.o!) ? 'transform' : undefined,
         clipPath: n.clip ? `path('${n.clip}')` : undefined,
         mixBlendMode: n.blend as CSSProperties['mixBlendMode'],
       }}>
@@ -188,7 +225,21 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     const fading = new Set<number>();
     scene.objs.forEach((rest, o) => { if (rest[5] !== 1) fading.add(o); });
     Object.values(scene.anims).forEach((a) => a.tracks.forEach(([o, prop]) => { if (prop === 5) fading.add(o); }));
-    return { player, els: [], fades: [], fading, shown: Float64Array.from(player.store), early: name === 'reward_chest' } as Rig;
+    // the badge and the quest chest only: the Grand Chest is painted ahead as it is, and the mascot is left alone
+    const ours = name === 'badge_crest' || (name === 'reward_chest' && skin !== 'grand' && !bools?.isLegendary);
+    const steady = new Set<number>();
+    const fixed = new Set<number>();
+    if (STEADY_LEAVES && ours) {
+      const tracks = Object.values(scene.anims).flatMap((a) => a.tracks);
+      fading.forEach((o) => {
+        const own = tracks.filter((tr) => tr[0] === o);
+        if (own.some(([, prop, keys]) => prop === 5 && keys.some((key) => key[1] !== keys[0][1]))) return;
+        steady.add(o);
+        if (own.every(([, prop]) => prop === 5)) fixed.add(o);
+      });
+    }
+    const stagger = LATE_LEAVES && ours && !calm && !manual;
+    return { player, els: [], fades: [], fading, shown: Float64Array.from(player.store), early: name === 'reward_chest', steady, fixed, stagger } as Rig;
   });
   const { player, els, shown } = rig;
 
@@ -206,7 +257,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     for (const f of rig.fades) {
       let v = f.base;
       for (const o of f.chain) v *= s[o * PROPS + 5];
-      if (v !== f.shown && f.el) { f.shown = v; f.el.style.opacity = String(seen(rig, v)); }
+      if (v !== f.shown && f.el) { f.shown = v; if (v !== 0) bringIn(f); f.el.style.opacity = String(seen(rig, f, v)); }
     }
     shown.set(s);
     if (from !== player) return;
@@ -221,7 +272,7 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
   };
 
   useImperativeHandle(ref, () => ({
-    fire(trigger) { const ok = player.fire(trigger); if (ok) changed(); return ok; },
+    fire(trigger) { const ok = player.fire(trigger); if (ok) { rig.fades.forEach(bringIn); changed(); } return ok; },
     setNumber(path, value) { const ok = player.setNumber(path, value); if (ok) changed(); return ok; },
     setBool(path, value) { const ok = player.setBool(path, value); if (ok) changed(); return ok; },
     hold() { running.current = false; },
@@ -251,13 +302,17 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     if (!box || !art) return;
     const fit = () => {
       const k = Math.min(box.clientWidth / scene.w, box.clientHeight / scene.h);
-      if (k > 0) art.style.transform = `translate(-50%, -50%) scale(${k})`;
+      if (!(k > 0)) return;
+      if (SHARP_FIT && name === 'badge_crest' && canZoom()) {
+        art.style.setProperty('zoom', String(k * SHARP_ROOM));
+        art.style.transform = `translate(-50%, -50%) scale(${1 / SHARP_ROOM})`;
+      } else art.style.transform = `translate(-50%, -50%) scale(${k})`;
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [scene]);
+  }, [scene, name]);
 
   // On screen: tell the screen once (after Fitty's layers are decoded, so he is never in pieces).
   const playingCb = useRef(onPlaying);
@@ -295,6 +350,20 @@ const Stage = forwardRef<DrawnHandle, DrawnAssetProps & { data: Loaded }>((
     void Promise.all(imgs.map((im) => (im.complete && im.naturalWidth ? Promise.resolve() : im.decode().catch(() => {})))).then(done);
     return () => { live = false; window.clearTimeout(cap); };
   }, [shownNow, painted]);
+
+  // Switch B: the late leaves, a few every second frame, once the entrance is over.
+  useEffect(() => {
+    if (!rig.stagger || !shownNow || !painted) return;
+    let raf = 0;
+    let n = 0;
+    const step = () => {
+      n += 1;
+      if (n % 2) rig.fades.filter((f) => f.out && f.el).slice(0, LATE_BATCH).forEach(bringIn);
+      if (rig.fades.some((f) => f.out && f.el)) raf = requestAnimationFrame(step);
+    };
+    const id = window.setTimeout(() => { raf = requestAnimationFrame(step); }, LATE_FROM_MS[name]);
+    return () => { window.clearTimeout(id); cancelAnimationFrame(raf); };
+  }, [rig, shownNow, painted, name]);
 
   useAnimationFrame(() => {
     if (!running.current || !shownNow || !painted) { lastAt.current = 0; return; }

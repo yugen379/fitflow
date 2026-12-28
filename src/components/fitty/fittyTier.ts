@@ -78,6 +78,10 @@ export const tierForStreak = (streakDays: number): FittyTier => {
   return 'spark';
 };
 
+/** The days around a new colour (the last of one tier and the first of the next): it can change while he is on screen. */
+export const tierMayChange = (streakDays: number): boolean => tierForStreak(streakDays) !== tierForStreak(streakDays + 1)
+  || (streakDays >= 1 && tierForStreak(streakDays) !== tierForStreak(streakDays - 1));
+
 /** Days until the next evolution, or null at the top tier. */
 export const nextEvolution = (
   streakDays: number,

@@ -8,6 +8,7 @@ import { getMealCaloriesSince, getWeightHistory } from '../services/dataService'
 import { computeDailyTargets } from '../lib/nutritionTargets';
 import { adaptiveTarget, adaptiveMessage, dailyIntake, localDate, WINDOW_DAYS, type AdaptiveResult } from '../lib/adaptiveTarget';
 import { useUnits } from '../hooks/useUnits';
+import { whenSettled } from '../lib/whenSettled';
 import { t } from '../i18n/i18n';
 
 /**
@@ -38,7 +39,7 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
     const key = `${profile.uid}:${current}:${profile.goal ?? ''}`;
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) { setResult(hit.result); setLoading(false); return; }
-    (async () => {
+    const run = () => void (async () => {
       setLoading(true);
       const [meals, weights] = await Promise.all([
         getMealCaloriesSince(profile.uid, WINDOW_DAYS + 1),
@@ -54,9 +55,11 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
       setResult(r);
       setLoading(false);
     })().catch(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    // On Fuel (compact) the card shows nothing while it works, so the month of meals is read after the tab has opened.
+    const cancel = compact ? whenSettled(run) : run();
+    return () => { alive = false; cancel?.(); };
     // Recompute when the target itself changes (after Apply).
-  }, [profile?.uid, current, profile?.goal]);
+  }, [profile?.uid, current, profile?.goal, compact]);
 
   const apply = async () => {
     if (!profile?.uid || result?.status !== 'ready') return;

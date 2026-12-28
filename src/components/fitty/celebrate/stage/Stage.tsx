@@ -26,6 +26,7 @@ export const useStage = (still: boolean, clear: ReadonlyArray<React.RefObject<El
   const [engine] = useState(() => new StageEngine(still || reducedMotion()));
   const refs = useRef(clear);
   refs.current = clear;
+  useLayoutEffect(() => engine.wake(), [engine]);
   useLayoutEffect(() => {
     engine.particles.clear = () => [
       ...refs.current.map((r) => r.current),

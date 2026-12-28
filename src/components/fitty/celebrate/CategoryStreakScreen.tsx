@@ -43,6 +43,12 @@ export const STREAK_LANDED_MS = IGNITE_MS + FLAME_IGNITE_MS + FLAME_SETTLE_MS;
 const LANDED_MS = STREAK_LANDED_MS;
 
 
+// one formatter for the week (toLocaleDateString makes a new one for every letter). Same output.
+let weekdays: Intl.DateTimeFormat | null = null;
+const weekday = (d: Date): string => (weekdays ??= new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })).format(d);
+/** Makes the formatter before the first streak screen. */
+export const warmWeekdays = (): void => { weekday(new Date()); };
+
 export const catStreakLine = (kind: CatKind, n: number): string => (
   kind === 'workout' ? t("You're on a {n}-day workout streak!", { n })
     : kind === 'meal' ? t('{n} days of healthy tracking!', { n })
@@ -104,7 +110,7 @@ const CategoryStreakScreenImpl: React.FC<{ data: CatStreak; masterIgnite?: boole
     sfx.pop(3); void haptic('medium');
   }, [master]);
 
-  const letter = (d: Date): string => d.toLocaleDateString(undefined, { weekday: 'narrow' });
+  const letter = weekday;
 
   return (
     <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center pt-[7dvh]" data-testid="cat-streak" data-kind={data.kind} data-lit={lit}>

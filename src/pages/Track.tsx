@@ -873,8 +873,9 @@ export const Track: React.FC = () => {
 
   // Recent distinct meals for one-tap re-log — the fastest possible logging path.
   // Pulls the last ~40 logged meals, dedupes by name, keeps the 8 most recent.
+  // Waits for today's meals: it used to read once at 0 meals and again when they landed.
   useEffect(() => {
-    if (!profile?.uid) return;
+    if (!profile?.uid || loading) return;
     let cancelled = false;
     (async () => {
       try {
@@ -898,7 +899,7 @@ export const Track: React.FC = () => {
       } catch { if (!cancelled) setRecentLogs([]); }
     })();
     return () => { cancelled = true; };
-  }, [profile?.uid, meals.length]);
+  }, [profile?.uid, meals.length, loading]);
 
   const reLogBusy = useRef(false);
   const reLog = async (m: any) => {
