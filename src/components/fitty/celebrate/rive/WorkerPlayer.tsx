@@ -1,0 +1,240 @@
+/**
+ * The page's side of Fitty's own thread (riveWorker.ts): the same handle as RivePlayer, with nothing of Rive on this thread.
+ * Used for files without the free-plan splash wherever a worker can draw (`riveWorkerOk`); RivePlayer stays the fallback.
+ */
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
+import type { RiveAssetHandle } from './RiveAsset';
+import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProtocol';
+import { traceImpact } from '../impactTrace';
+
+export interface WorkerPlayerProps {
+  src: string;
+  stateMachine: string;
+  numbers?: Record<string, number>;
+  bools?: Record<string, boolean>;
+  className?: string;
+  style?: CSSProperties;
+  ariaLabel?: string;
+  alignBottom?: boolean;
+  onReady: () => void;
+  onPlaying: () => void;
+  onFail: (reason: string) => void;
+}
+
+const wasm = (): string => new URL(`${import.meta.env.BASE_URL}rive/rive.wasm`, window.location.href).href;
+const abs = (src: string): string => new URL(src, window.location.href).href;
+
+/** Files the thread has in, and who waits for one. A player answers (its ref is set) from then on, as RivePlayer does: a call
+ *  made before is dropped, a call made while he is still being drawn for the first time waits for him. */
+const filesIn = new Set<string>();
+const fileWaits = new Set<() => void>();
+type Listener = (m: FromWorker) => void;
+const listeners = new Map<number, Listener>();
+let worker: Worker | null = null;
+let broken = false;
+let nextId = 0;
+
+/** Whether this device can draw him on his own thread (and it has not failed before in this session). */
+export const riveWorkerOk = (): boolean => !broken && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+  && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function' && typeof createImageBitmap === 'function';
+
+const send = (m: ToWorker, move: Transferable[] = []): void => { thread()?.postMessage(m, move); };
+const thread = (): Worker | null => {
+  if (worker || broken) return worker;
+  try {
+    worker = new Worker(new URL('./riveWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<FromWorker>) => { 
+      const m = e.data;
+      if (m.type === 'file') { if (m.ok) { filesIn.add(m.src); [...fileWaits].forEach((tell) => tell()); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); } else listeners.get(m.id)?.(m);
+    };
+    // the thread itself could not run: every Fitty on screen falls back, and later ones do not try again
+    worker.onerror = (e) => {
+      broken = true;
+      worker?.terminate();
+      worker = null;
+      [...listeners].forEach(([id, tell]) => tell({ type: 'fail', id, reason: `worker: ${e.message || 'could not start'}` }));
+    };
+  } catch { broken = true; }
+  return worker;
+};
+
+const dpr = (): number => Math.min(2, window.devicePixelRatio || 1);
+
+// The runtime's hidden canvas keeps room for the big camera moves (RivePlayer holdRoom / roomFor, vite.config.ts riveRoom).
+const MOVE_MS = 4100;
+const ROOM = 2.05;
+let roomTimer = 0;
+let roomHeld = false;
+let room = 0;
+const setRoom = (blocks: number): void => { if (blocks !== room && worker) { room = blocks; send({ type: 'room', blocks }); } };
+const blocksFor = (h: number): number => Math.min(8, Math.ceil((h * ROOM) / 256));
+/** The win summary's canvas (bottom-aligned 480 x 780 artboard, its box min(the screen's height, 160vw)): RiveAsset scheduleGpuWarm. */
+const rehearsal = (stateMachine: string): Rehearsal => {
+  const height = Math.max(1, Math.round(Math.min(window.innerHeight, window.innerWidth * 1.6) * dpr()));
+  return { width: Math.max(1, Math.round((height * 480) / 780)), height, blocks: blocksFor(window.innerHeight * dpr()), stateMachine };
+};
+/** Starts the thread, has it read the file and play the win's move once, unseen: later Fittys only have to be drawn. */
+export const warmRiveWorker = (src: string, stateMachine: string): void => send({ type: 'warm', wasm: wasm(), src: abs(src), rehearsal: rehearsal(stateMachine) });
+export const holdWorkerRoom = (on: boolean): void => {
+  roomHeld = on;
+  window.clearTimeout(roomTimer);
+  setRoom(on ? blocksFor(window.innerHeight * dpr()) : 0);
+};
+const roomFor = (height: number): void => {
+  setRoom(Math.max(room, blocksFor(height)));
+  window.clearTimeout(roomTimer);
+  if (!roomHeld) roomTimer = window.setTimeout(() => setRoom(0), MOVE_MS);
+};
+
+const LOAD_TIMEOUT_MS = 8000;
+
+/** One Fitty on the thread: its canvas, and (once bound) the names it answers to. */
+interface Live { id: number; key: string; host: HTMLElement; canvas: HTMLCanvasElement; names: { fire: Set<string>; number: Set<string>; bool: Set<string> } | null }
+/** Fittys in a hidden dock tab: asleep, kept with their canvas, so the tab shows him at once. One whose tab has gone for good is ended. */
+const asleep = new Set<Live>();
+const endLive = (l: Live): void => {
+  asleep.delete(l);
+  listeners.delete(l.id);
+  send({ type: 'op', id: l.id, op: { op: 'end' } });
+  l.canvas.remove();
+};
+const sweep = (): void => { [...asleep].forEach((l) => { if (!l.host.isConnected) endLive(l); }); };
+
+const WorkerPlayerImpl = (
+  { src, stateMachine, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: WorkerPlayerProps,
+  ref: React.ForwardedRef<RiveAssetHandle>,
+) => {
+  const box = useRef<HTMLDivElement | null>(null);
+  const cb = useRef({ onReady, onPlaying, onFail });
+  cb.current = { onReady, onPlaying, onFail };
+  const values = useRef({ numbers: numbers ?? {}, bools: bools ?? {} });
+  values.current = { numbers: numbers ?? {}, bools: bools ?? {} };
+  const live = useRef<Live | null>(null);
+  const [fileIn, setFileIn] = useState(() => filesIn.has(abs(src)));
+  useEffect(() => {
+    const look = () => setFileIn(filesIn.has(abs(src)));
+    look();
+    fileWaits.add(look);
+    return () => { fileWaits.delete(look); };
+  }, [src]);
+  /** Calls made before there is a player: sent to the first one, in order. */
+  const early = useRef<PlayerOp[]>([]);
+  const heightRef = useRef<() => number>(() => 0);
+  const op = (o: PlayerOp): void => {
+    if (live.current) send({ type: 'op', id: live.current.id, op: o });
+    else early.current.push(o);
+  };
+  const opRef = useRef(op);
+  opRef.current = op;
+
+  useEffect(() => {
+    const host = box.current;
+    if (!host) return undefined;
+    sweep();
+    const k0 = `${src}|${stateMachine}|${!!alignBottom}`;
+    const size = (): { width: number; height: number } => {
+      const k = dpr();
+      return { width: Math.max(1, Math.round(host.clientWidth * k)), height: Math.max(1, Math.round(host.clientHeight * k)) };
+    };
+    let height = 0;
+    heightRef.current = () => height;
+    const follow = (): ResizeObserver => {
+      const ro = new ResizeObserver(() => { if (host.clientWidth > 0) { const s = size(); height = s.height; opRef.current({ op: 'size', ...s }); } });
+      ro.observe(host);
+      return ro;
+    };
+    /** Effects end when the tab is hidden (the box stays in the page) and when he is really gone (it does not). */
+    const leave = (l: Live, ro: ResizeObserver): void => {
+      ro.disconnect();
+      if (!host.isConnected) { endLive(l); if (live.current === l) live.current = null; return; }
+      asleep.add(l);
+      send({ type: 'op', id: l.id, op: { op: 'sleep' } });
+    };
+    const kept = live.current;
+    if (kept && asleep.has(kept)) {
+      if (kept.key === k0) {
+        asleep.delete(kept);
+        send({ type: 'op', id: kept.id, op: { op: 'wake' } });
+        const ro = follow();
+        return () => leave(kept, ro);
+      }
+      endLive(kept);
+      live.current = null;
+    }
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%' });
+    const first = size();
+    height = first.height;
+    canvas.width = first.width;
+    canvas.height = first.height;
+    host.appendChild(canvas);
+    nextId += 1;
+    const id = nextId;
+    const timer = window.setTimeout(() => cb.current.onFail('rive load timed out'), LOAD_TIMEOUT_MS);
+    const mine: Live = { id, key: k0, host, canvas, names: null };
+    listeners.set(id, (m) => {
+      if (m.type === 'ready') {
+        window.clearTimeout(timer);
+        mine.names = { fire: new Set(m.triggers), number: new Set(m.numbers), bool: new Set(m.bools) };
+        cb.current.onReady();
+      } else if (m.type === 'playing') cb.current.onPlaying();
+      else if (m.type === 'fired') traceImpact('rive-fire', stateMachine, m.name);
+      else if (m.type === 'fail') { window.clearTimeout(timer); cb.current.onFail(m.reason); }
+    });
+    try {
+      const off = canvas.transferControlToOffscreen();
+      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), stateMachine, alignBottom: !!alignBottom, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
+      if (broken) throw new Error('no worker');
+    } catch (e) {
+      window.clearTimeout(timer);
+      queueMicrotask(() => cb.current.onFail(String(e)));
+    }
+    live.current = mine;
+    early.current.splice(0).forEach((o) => opRef.current(o));
+    const ro = follow();
+    return () => {
+      window.clearTimeout(timer);
+      leave(mine, ro);
+    };
+  }, [src, stateMachine, alignBottom]);
+
+  const key = JSON.stringify([numbers ?? {}, bools ?? {}]);
+  useEffect(() => { if (live.current) opRef.current({ op: 'apply', ...values.current }); }, [key]);
+
+  useImperativeHandle<RiveAssetHandle | null, RiveAssetHandle | null>(ref, () => (!fileIn ? null : {
+    fire(trigger) {
+      const n = live.current?.names;
+      if (n && !n.fire.has(trigger)) return false;
+      if (/^react-(?!poke)/.test(trigger)) roomFor(heightRef.current());
+      opRef.current({ op: 'fire', name: trigger });
+      return true;
+    },
+    setNumber(path, value) {
+      const n = live.current?.names;
+      if (n && !n.number.has(path)) return false;
+      opRef.current({ op: 'number', name: path, value });
+      return true;
+    },
+    setBool(path, value) {
+      const n = live.current?.names;
+      if (n && !n.bool.has(path)) return false;
+      opRef.current({ op: 'bool', name: path, value });
+      return true;
+    },
+    hold() { opRef.current({ op: 'hold' }); },
+    zoom(scale, anchor) {
+      opRef.current({ op: 'zoom', scale, anchor });
+      // RivePlayer applyZoom: what a close-up draws under its own fade must not lie over the row below him
+      const c = live.current?.canvas;
+      const cut = scale < 0.999 && anchor < 1 ? `inset(0 0 ${((1 - anchor) * 70).toFixed(2)}% 0)` : '';
+      if (c && c.style.clipPath !== cut) c.style.clipPath = cut;
+    },
+    pose(sx, sy) { opRef.current({ op: 'pose', sx, sy }); },
+    play(rate, stopAfter = Infinity) { if (!live.current?.names) return false; opRef.current({ op: 'play', rate, stopAfter }); return true; },
+  }), [fileIn]);
+
+  return <div ref={box} className={className} style={style} role={ariaLabel ? 'img' : undefined} aria-label={ariaLabel} aria-hidden={ariaLabel ? undefined : true} data-rive-thread="worker" />;
+};
+
+const WorkerPlayer = forwardRef<RiveAssetHandle, WorkerPlayerProps>(WorkerPlayerImpl);
+export default WorkerPlayer;

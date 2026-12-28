@@ -320,7 +320,7 @@ const launch = async () => {
 const browser = await launch();
 await warmPage(browser, `${base}/vw-harness.html`);
 
-const RIG_UP = () => !!document.querySelector('[data-testid="fitty-live"] [data-rive-name] canvas');
+const RIG_UP = () => !!document.querySelector('[data-testid="fitty-live"] [data-rive-name][data-rive="playing"] canvas');
 const openPage = async ({ mute = false, comebackClip = false, slowRig = 0, slowProbe = 0 } = {}) => {
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

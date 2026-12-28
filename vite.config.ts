@@ -64,6 +64,8 @@ const riveRoom = () => ({
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
+    // Fitty's own thread (riveWorker.ts) bundles its own copy of the runtime
+    worker: { format: 'es' as const, plugins: () => [riveRoom()] },
     plugins: [
       riveRoom(),
       react(), 

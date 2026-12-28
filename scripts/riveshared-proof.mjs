@@ -3,7 +3,8 @@
  *   1. Home's Fitty and then the warm parse the file ONCE (it is 14 MB: each parse froze the phone for 0.4-0.7 s).
  *   2. Two Fittys on the one file are still two: a move, and a lens number, on one never reach the other.
  *   3. One leaving the page does not take the file from the other.
- * CONTROL: the old player (the bytes handed to the runtime) must fail 1.   node scripts/riveshared-proof.mjs
+ * Run twice: on his own thread (riveWorker.ts, what phones use) and with the fallback player on the page (no OffscreenCanvas).
+ * CONTROLS: a thread that does not keep the file, and the old player (the bytes handed to the runtime), must each fail 1.   node scripts/riveshared-proof.mjs
  */
 import { createServer as createViteServer } from 'vite';
 import { chromium } from 'playwright';
@@ -35,12 +36,18 @@ window.__ready = true;
 const HTML = `<!DOCTYPE html><html data-theme="dark"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head><body style="background:#000;margin:0"><script type="module" src="/@id/virtual:rs-harness"></script></body></html>`;
 
 let control = false; let controlHit = false;
+let threadControl = false; let threadHit = false;
 const plugin = {
   name: 'riveshared-proof',
   enforce: 'pre',
   resolveId: (id) => (id === 'virtual:rs-harness' ? '\0rs-harness' : null),
   load: (id) => (id === '\0rs-harness' ? HARNESS : null),
   transform(code, id) {
+    if (threadControl && /rive[\\/]riveWorker\.ts$/.test(id.split('?')[0])) {
+      const src = code.replace(/\r\n/g, '\n').replace('files.set(src, p);', '');
+      threadHit = !src.includes('files.set(src, p);');
+      return src;
+    }
     if (!control || !/rive[\\/]RivePlayer\.tsx$/.test(id.split('?')[0])) return null;
     const src = code.replace(/\r\n/g, '\n').replace('useRive(!go || !shared ? null : {\n    riveFile: shared,', 'useRive(!go ? null : {\n    buffer,').replace('void parseOnce(buffer).then((file) => {\n      if (gone)', 'void Promise.resolve(null as RiveFile | null).then((file) => {\n      if (gone || !file)');
     controlHit = src.includes('useRive(!go ? null : {\n    buffer,') && src.includes('gone || !file');
@@ -60,8 +67,9 @@ const url = `http://127.0.0.1:${PORT}/rs-harness.html`;
 const browser = await chromium.launch({ headless: true });
 await warmPage(browser, url);
 
-const open = async () => {
+const open = async (thread) => {
   const page = await (await browser.newContext({ viewport: { width: 700, height: 520 }, deviceScaleFactor: 1 })).newPage();
+  if (!thread) await page.addInitScript(() => { delete window.OffscreenCanvas; });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url, { waitUntil: 'commit' });
@@ -87,16 +95,20 @@ const topOver = (page, ms) => page.evaluate(async (t) => {
   return min;
 }, ms);
 
+const parsesOf = (page, thread) => (thread ? page.workers()[0].evaluate(() => self.__ffParses) : page.evaluate(() => window.__parses));
 try {
-  {
-    const { page, errors } = await open();
+  for (const thread of [true, false]) {
+    console.log(thread ? '\nhis own thread' : '\nthe fallback on the page');
+    const { page, errors } = await open(thread);
     await add(page, 'a');
+    const where = await page.evaluate(() => [document.querySelectorAll('[data-rive-thread="worker"] canvas').length, window.__parses]);
+    check(thread ? 'he is drawn on his own thread, the page parses nothing' : 'he is drawn on the page', thread ? where[0] === 1 && where[1] === 0 : where[0] === 0 && where[1] === 1, `worker canvases ${where[0]}, page parses ${where[1]}`);
     await page.evaluate(() => window.__warm());
     await page.waitForFunction(() => performance.getEntriesByName('fitty-rive-warm').length > 0, null, { timeout: 60000 });
-    const n = await page.evaluate(() => window.__parses);
+    const n = await parsesOf(page, thread);
     check('Home\'s Fitty, then the warm: the file is parsed once', n === 1, `${n} parse(s)`);
     await add(page, 'b');
-    const n2 = await page.evaluate(() => window.__parses);
+    const n2 = await parsesOf(page, thread);
     check('a win screen\'s Fitty beside Home\'s: still one parse', n2 === 1, `${n2} parse(s)`);
 
     const still = await topOver(page, 1500);
@@ -127,13 +139,23 @@ try {
     const after = await topOver(page, 3500);
     check('the win\'s Fitty gone, Home\'s still moves', calm.a - after.a >= 4, `top row ${calm.a} -> ${after.a}`);
     await add(page, 'b');
-    check('a later one opens on the same file', (await page.evaluate(() => window.__parses)) === 1);
+    check('a later one opens on the same file', (await parsesOf(page, thread)) === 1);
     check('no page errors', errors.length === 0, errors.join(' | '));
     await page.context().close();
   }
-  control = true; vite.moduleGraph.invalidateAll();
+  threadControl = true; vite.moduleGraph.invalidateAll();
   {
-    const { page } = await open();
+    const { page } = await open(true);
+    await add(page, 'a');
+    await page.evaluate(() => window.__warm());
+    await page.waitForFunction(() => performance.getEntriesByName('fitty-rive-warm').length > 0, null, { timeout: 60000 });
+    const n = await parsesOf(page, true);
+    check('CONTROL: a thread that does not keep the file parses it twice', threadHit && n === 2, threadHit ? `${n} parse(s)` : 'control did not apply');
+    await page.context().close();
+  }
+  threadControl = false; control = true; vite.moduleGraph.invalidateAll();
+  {
+    const { page } = await open(false);
     await add(page, 'a');
     await page.evaluate(() => window.__warm());
     await page.waitForFunction(() => performance.getEntriesByName('fitty-rive-warm').length > 0, null, { timeout: 60000 });

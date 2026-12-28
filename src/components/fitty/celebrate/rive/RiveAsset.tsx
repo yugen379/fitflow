@@ -44,6 +44,7 @@ import {
 } from 'react';
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
+import WorkerPlayer, { holdWorkerRoom, riveWorkerOk, warmRiveWorker } from './WorkerPlayer';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
@@ -154,6 +155,9 @@ export interface RivePlayerProps {
   onPlaying: () => void;
   onFail: (reason: string) => void;
 }
+
+/** Files drawn on Fitty's own thread (riveWorker.ts), where the device can: only those whose first frame is artwork. */
+const onThread = (name: RiveAssetName, custom?: string): boolean => custom === undefined && !RIVE_SPLASH[name] && riveWorkerOk();
 
 // Once the player chunk is in (warmRive), a mount renders it directly: React.lazy would
 // still suspend once and hold the canvas back ~300 ms behind its Suspense fallback.
@@ -277,10 +281,11 @@ export const holdRiveWarm = (): (() => void) => {
   // a warm already playing (in the page, at 1% opacity) ends now: it never shares frames with a celebration
   playerMod?.stopGpuWarm();
   playerMod?.holdRoom(true);
+  holdWorkerRoom(true);
   return () => {
     warmHolds = Math.max(0, warmHolds - 1);
     // the celebration has gone: a later warm plays its whole move again
-    if (warmHolds === 0) { playerMod?.resumeGpuWarm(); playerMod?.holdRoom(false); }
+    if (warmHolds === 0) { playerMod?.resumeGpuWarm(); playerMod?.holdRoom(false); holdWorkerRoom(false); }
     scheduleGpuWarm();
   };
 };
@@ -300,6 +305,10 @@ export const warmRive = ({ gpu = true }: { gpu?: boolean } = {}): void => {
   warmDrawn();
   // no screen uses Rive: download nothing (no wasm, no files)
   if (!Object.values(RIVE_SCREENS).some(Boolean)) return;
+  // on his own thread there is nothing left to pay on this one: the thread starts and reads the file, and that is all
+  const files = (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).filter((k) => RIVE_SCREENS[k]).map((k) => SCREEN_FILE[k]);
+  files.filter((n) => onThread(n)).forEach((n) => warmRiveWorker(urlOf(n), RIVE_STATE_MACHINE[n]));
+  if (files.every((n) => onThread(n))) return;
   (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).forEach((k) => { if (RIVE_SCREENS[k]) void loadRiv(urlOf(SCREEN_FILE[k])); });
   void loadPlayer().then((m) => m.warmRuntime()).catch(() => {});
   // reduced motion never plays Rive
@@ -366,6 +375,8 @@ const RiveAssetImpl = (
   const [status, setStatus] = useState<Status>('loading');
   // chosen once per mount: swapping the component type later would remount the canvas
   const [Player] = useState(() => playerNow ?? RivePlayer);
+  // his own thread; a failure there falls back to the player on this thread
+  const [threaded, setThreaded] = useState(() => !disabled && !drawn && onThread(name, src));
   const failCb = useRef(onFail);
   failCb.current = onFail;
 
@@ -377,7 +388,7 @@ const RiveAssetImpl = (
   }, [disabled, drawn, timeoutMs, status, url]);
 
   useEffect(() => {
-    if (disabled || drawn) return;
+    if (disabled || drawn || threaded) return;
     let alive = true;
     setStatus('loading');
     setBuffer(null);
@@ -395,7 +406,7 @@ const RiveAssetImpl = (
     };
     // onFail is a notification only; re-running the fetch for a new callback identity is wasteful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, disabled, drawn]);
+  }, [url, disabled, drawn, threaded]);
 
   const fail = (reason: string) => {
     setStatus('failed');
@@ -416,6 +427,26 @@ const RiveAssetImpl = (
       {child}
     </div>
   );
+  if (threaded) {
+    return box(
+      <WorkerPlayer
+        ref={ref}
+        src={url}
+        stateMachine={stateMachine ?? RIVE_STATE_MACHINE[name]}
+        numbers={numbers}
+        bools={bools}
+        ariaLabel={ariaLabel}
+        alignBottom={alignBottom}
+        style={{ width: '100%', height: '100%', opacity: status === 'playing' ? 1 : 0 }}
+        onReady={() => onReady?.()}
+        onPlaying={() => {
+          setStatus('playing');
+          onPlaying?.();
+        }}
+        onFail={(reason) => { console.warn('Fitty on this thread instead:', reason); setStatus('loading'); setThreaded(false); }}
+      />,
+    );
+  }
   if (!buffer) return box(null);
 
   return (

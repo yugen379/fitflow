@@ -177,11 +177,11 @@ export const warmVictoryMedia = (): void => {
   // Rive's first WebGL frame costs ~260 ms on the OPPO. Warm it before the flow on
   // native too; the celebration itself holds GPU warm-ups so they cannot stall Fitty.
   warmRive();
+  warmRigStills(); // the phone app too (2026-12-28: it returned below before it got here)
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
   void fetch(victoryPoster).catch(() => {});
-  warmRigStills();
   void warmVoice(['workout'], 'champ');
 };
 

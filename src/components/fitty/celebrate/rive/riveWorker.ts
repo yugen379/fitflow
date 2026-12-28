@@ -1,0 +1,269 @@
+/**
+ * Fitty's own thread (2026-12-28). His file is 13.7 MB of keyframes: read, posed and drawn on the page's thread he took about half
+ * of its work in the first 11 s after a start (phone profile), and every tap, scroll and screen change waited behind him. Here the
+ * file is read once and every Fitty on screen is drawn on an OffscreenCanvas. The page only sends short messages (WorkerPlayer.tsx).
+ * The player's rules are RivePlayer's: calls wait for the first artwork frame, zoom / pose are layout bounds, play() is a clock.
+ */
+import './riveWorkerShim';
+import { Alignment, EventType, Fit, Layout, Rive, RiveFile, RuntimeLoader, type ViewModelInstance } from '@rive-app/canvas';
+import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProtocol';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const scope = globalThis as any;
+const say = (m: FromWorker): void => scope.postMessage(m);
+
+/** The soles in a bottom-aligned Fitty box (RivePlayer SOLES_AT). */
+const SOLES_AT = 1 - 0.037;
+
+let wasmSet = false;
+const useWasm = (url: string): void => {
+  if (wasmSet) return;
+  wasmSet = true;
+  RuntimeLoader.setWasmUrl(url);
+  RuntimeLoader.setWasmFallbackUrl(null);
+};
+
+const files = new Map<string, Promise<RiveFile | null>>();
+/** Fetched, checked ("RIVE": Hosting answers a missing file with index.html) and parsed once per file. */
+const fileOf = (src: string): Promise<RiveFile | null> => {
+  let p = files.get(src);
+  if (!p) {
+    p = fetch(src).then((r) => (r.ok ? r.arrayBuffer() : null)).then((buffer) => {
+      if (!buffer || buffer.byteLength < 4 || new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== 'RIVE') return null;
+      return new Promise<RiveFile | null>((done) => {
+        scope.__ffParses = (scope.__ffParses ?? 0) + 1; // read by scripts/riveshared-proof.mjs
+        const file = new RiveFile({ buffer });
+        file.on(EventType.Load, () => { file.getInstance(); done(file); });
+        file.on(EventType.LoadError, () => done(null));
+        file.init().catch(() => done(null));
+      });
+    }).catch(() => null);
+    // a failed read may be a flaky network: a later mount tries again
+    void p.then((f) => { if (!f) files.delete(src); say({ type: 'file', src, ok: !!f }); });
+    files.set(src, p);
+  }
+  return p;
+};
+
+/** The rig's own clock (RivePlayer takeClock): every step passes through `step`, which returns the time to move on by and whether there is more. */
+const patchClock = (r: Rive, step: (dt: number, real: (dt: number) => boolean) => boolean): boolean => {
+  const inner = r as unknown as { advanceAndReportChanges?: (dt: number, frameTime?: number | null) => boolean; _needsRedraw?: boolean };
+  const real = inner.advanceAndReportChanges;
+  if (typeof real !== 'function') return false;
+  inner.advanceAndReportChanges = (dt, frameTime) => step(dt, (d) => {
+    const more = real.call(r, d, frameTime);
+    if (d !== dt) inner._needsRedraw = true;
+    return more;
+  });
+  return true;
+};
+
+/** The rehearsal: the whole `celebrate` move (2.7 s) at 8 times its speed, and the longest it may keep the first Fitty waiting. */
+const REHEARSE_RATE = 8;
+const REHEARSE_MS = 2700 / REHEARSE_RATE;
+const REHEARSE_CAP_MS = 1500;
+const rehearsed = new Map<string, Promise<void>>();
+/**
+ * The one-time costs of a file (the WebGL2 renderer, its shaders, the pictures' first upload, each pose's first draw) are paid
+ * here, on a canvas nobody sees, before the first Fitty shows: his still picture covers it. Once per file.
+ */
+const rehearse = (src: string, riveFile: RiveFile, at: Rehearsal): Promise<void> => {
+  let p = rehearsed.get(src);
+  if (!p) {
+    p = new Promise<void>((done) => {
+      const room = scope.__ffRoom | 0;
+      scope.__ffRoom = Math.max(room, at.blocks);
+      let r: Rive | null = null;
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        clearTimeout(cap);
+        try { r?.cleanup(); } catch { /* already gone */ }
+        if (scope.__ffRoom === at.blocks) scope.__ffRoom = room;
+        done();
+      };
+      const cap = setTimeout(end, REHEARSE_CAP_MS);
+      try {
+        r = new Rive({
+          riveFile, canvas: new OffscreenCanvas(at.width, at.height) as unknown as HTMLCanvasElement, stateMachines: at.stateMachine, autoplay: true, autoBind: true,
+          layout: new Layout({ fit: Fit.Contain, alignment: Alignment.BottomCenter }), shouldDisableRiveListeners: true,
+          onLoad: () => {
+            if (!r || over) return;
+            patchClock(r, (dt, real) => real(dt * REHEARSE_RATE));
+            r.viewModelInstance?.trigger('celebrate')?.trigger();
+            const t0 = performance.now();
+            const tick = () => { if (performance.now() - t0 >= REHEARSE_MS) end(); else requestAnimationFrame(tick); };
+            requestAnimationFrame(tick);
+          },
+          onLoadError: end,
+        });
+      } catch { end(); }
+    });
+    rehearsed.set(src, p);
+  }
+  return p;
+};
+
+class Player {
+  private rive: Rive | null = null;
+  private vm: ViewModelInstance | null = null;
+  private playing = false;
+  private gone = false;
+  private queued: PlayerOp[] = [];
+  private zoom = { scale: 1, anchor: 1 };
+  private pose = { sx: 1, sy: 1 };
+  private clock = { rate: 1, left: Infinity, resumed: false };
+  private clocked = false;
+  private asleep = false;
+
+  constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean) {}
+
+  private fail(reason: string): void { if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
+
+  async start(m: Extract<ToWorker, { type: 'mount' }>): Promise<void> {
+    const riveFile = await fileOf(m.src);
+    if (this.gone) return;
+    if (!riveFile) { this.fail(`missing or not a .riv: ${m.src}`); return; }
+    await rehearse(m.src, riveFile, m.rehearsal);
+    if (this.gone) return;
+    const r = new Rive({
+      riveFile, canvas: this.canvas as unknown as HTMLCanvasElement, stateMachines: m.stateMachine, autoplay: true, autoBind: true,
+      layout: this.base(), shouldDisableRiveListeners: true,
+      onLoad: () => {
+        if (this.gone) return;
+        this.rive = r;
+        const vm = r.viewModelInstance;
+        if (!vm) { this.fail(`no view model bound for ${m.stateMachine}`); return; }
+        this.vm = vm;
+        this.apply(m.numbers, m.bools);
+        const of = (type: string) => vm.properties.filter((p) => String(p.type) === type).map((p) => p.name);
+        say({ type: 'ready', id: this.id, triggers: of('trigger'), numbers: of('number'), bools: of('boolean') });
+        this.layOut();
+        if (this.asleep) r.stopRendering();
+        // two frames on, the first artwork frame is on the page's canvas
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (this.gone) return;
+          this.playing = true;
+          const q = this.queued;
+          this.queued = [];
+          q.forEach((op) => this.run(op));
+          say({ type: 'playing', id: this.id });
+        }));
+      },
+      onLoadError: () => this.fail('rive runtime could not load the file'),
+    });
+  }
+
+  private base(): Layout {
+    return new Layout({ fit: Fit.Contain, alignment: this.alignBottom ? Alignment.BottomCenter : Alignment.Center });
+  }
+
+  private apply(numbers: Record<string, number>, bools: Record<string, boolean>): void {
+    if (!this.vm) return;
+    for (const [k, v] of Object.entries(numbers)) { const p = this.vm.number(k); if (p) p.value = v; }
+    for (const [k, v] of Object.entries(bools)) { const p = this.vm.boolean(k); if (p) p.value = v; }
+  }
+
+  /** The artboard in the drawing surface: camera (zoom) and squash (pose) are layout bounds only. RivePlayer applyZoom, same sums. */
+  private layOut(): void {
+    const { rive, canvas } = this;
+    if (!rive || !canvas.width || !canvas.height) return;
+    const W = canvas.width, H = canvas.height;
+    const { scale, anchor } = this.zoom;
+    const { sx, sy } = this.pose;
+    if (sx !== 1 || sy !== 1) {
+      const b = rive.bounds, floor = anchor * H;
+      const aw = b ? b.maxX - b.minX : W, ah = b ? b.maxY - b.minY : H, fitTo = Math.min(W / aw, H / ah);
+      const w = aw * fitTo * scale * sx, h0 = ah * fitTo, top = this.alignBottom ? H - h0 : (H - h0) / 2, k = scale * sy;
+      rive.layout = new Layout({ fit: Fit.Fill, alignment: Alignment.Center, minX: (W - w) / 2, maxX: (W + w) / 2, minY: floor - (floor - top) * k, maxY: floor + (top + h0 - floor) * k });
+      return;
+    }
+    if (scale >= 0.999) { rive.layout = this.base().copyWith({ minX: 0, minY: 0, maxX: W, maxY: H }); return; }
+    const maxY = anchor * H + (1 - anchor) * H * scale;
+    const minX = (W * (1 - scale)) / 2;
+    rive.layout = this.base().copyWith({ minX, maxX: W - minX, minY: maxY - H * scale, maxY });
+  }
+
+  /** The rig's own clock (RivePlayer takeClock): put in on the first play() only. */
+  private takeClock(r: Rive): boolean {
+    if (this.clocked) return true;
+    this.clocked = patchClock(r, (dt, real) => {
+      const c = this.clock;
+      if (c.resumed && dt > 0) { c.resumed = false; dt = Math.min(dt, 1 / 60); }
+      if (c.rate === 1 && c.left === Infinity) return real(dt);
+      const step = Math.min(c.left, dt * c.rate);
+      if (c.left !== Infinity) c.left -= step;
+      const more = real(step);
+      if (c.left <= 0) queueMicrotask(() => { if (this.clock.left <= 0 && !this.gone) r.stopRendering(); });
+      return more || c.left > 0;
+    });
+    return this.clocked;
+  }
+
+  run(op: PlayerOp): void {
+    const r = this.rive;
+    switch (op.op) {
+      case 'fire': case 'number': case 'bool':
+        if (!this.playing || !this.vm) { this.queued.push(op); return; }
+        if (op.op === 'fire') { this.vm.trigger(op.name)?.trigger(); say({ type: 'fired', id: this.id, name: op.name }); }
+        else if (op.op === 'number') { const p = this.vm.number(op.name); if (p) p.value = op.value; }
+        else { const p = this.vm.boolean(op.name); if (p) p.value = op.value; }
+        return;
+      case 'apply': this.apply(op.numbers, op.bools); return;
+      case 'hold': if (this.playing) r?.pause(); return;
+      case 'zoom': this.zoom = { scale: op.scale, anchor: op.anchor }; this.layOut(); return;
+      case 'pose': {
+        const held = this.clock.left <= 0;
+        if (!held && this.pose.sx === op.sx && this.pose.sy === op.sy) return;
+        this.pose = { sx: op.sx, sy: op.sy };
+        if (this.zoom.anchor === 1) this.zoom = { ...this.zoom, anchor: SOLES_AT };
+        this.layOut();
+        if (held) r?.drawFrame();
+        return;
+      }
+      case 'play': {
+        if (!r || !this.takeClock(r)) return;
+        const held = this.clock.left <= 0;
+        this.clock = { rate: op.rate, left: op.stopAfter, resumed: held || this.clock.resumed };
+        if (held && !this.asleep) r.startRendering();
+        return;
+      }
+      case 'sleep': this.asleep = true; r?.stopRendering(); return;
+      case 'wake':
+        if (!this.asleep) return;
+        this.asleep = false;
+        if (r && this.clock.left > 0) { if (this.takeClock(r)) this.clock.resumed = true; r.startRendering(); }
+        return;
+      case 'size':
+        if (this.canvas.width === op.width && this.canvas.height === op.height) return;
+        this.canvas.width = op.width;
+        this.canvas.height = op.height;
+        this.layOut();
+        r?.drawFrame();
+        return;
+      case 'end':
+        this.gone = true;
+        players.delete(this.id);
+        try { r?.cleanup(); } catch { /* already gone */ }
+        return;
+      default:
+    }
+  }
+}
+
+const players = new Map<number, Player>();
+
+scope.onmessage = (e: MessageEvent<ToWorker>) => {
+  const m = e.data;
+  if (m.type === 'room') { scope.__ffRoom = m.blocks; return; }
+  if (m.type === 'warm') { useWasm(m.wasm); void fileOf(m.src).then(async (f) => { if (f) await rehearse(m.src, f, m.rehearsal); say({ type: 'warm', src: m.src, ok: !!f }); }); return; }
+  if (m.type === 'mount') {
+    useWasm(m.wasm);
+    const p = new Player(m.id, m.canvas, m.alignBottom);
+    players.set(m.id, p);
+    p.start(m).catch((err) => say({ type: 'fail', id: m.id, reason: String(err) }));
+    return;
+  }
+  players.get(m.id)?.run(m.op);
+};
