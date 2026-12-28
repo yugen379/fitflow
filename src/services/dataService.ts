@@ -76,11 +76,38 @@ export const deleteMeal = async (mealId: string) => {
   await deleteDoc(doc(db, 'meals', mealId));
 };
 
-export const logMeal = async (
+type NewMeal = Omit<MealRecord, 'id' | 'timestamp' | 'userId'>;
+
+/** Log one food. The screen may close as soon as this answers: badges and other bookkeeping follow in the background. */
+export const logMeal = async (userId: string, meal: NewMeal, options: WriteOptions = {}): Promise<string> => {
+  const saving = saveMeal(userId, meal, options);
+  // The replay of the offline queue has to know how it really ended.
+  return options.queueOnFailure === false ? saving : withinSaveWait(saving);
+};
+
+/**
+ * Log a plate of several foods as one meal: the first food marks the day (streak, which XP is worked out from), then the others go
+ * together. One after the other, a plate of three was about fifteen trips to the server before the win screen could start (2026-12-28).
+ */
+export const logMeals = async (userId: string, meals: NewMeal[]): Promise<string> => {
+  if (!meals.length) return '';
+  const sum = (k: 'calories' | 'protein') => Math.round(meals.reduce((n, m) => n + (Number(m[k]) || 0), 0));
+  // the win card is about the plate, not about its last row
+  const plate = { kcal: sum('calories'), protein: sum('protein') };
+  return withinSaveWait((async () => {
+    const id = await saveMeal(userId, meals[0], {}, plate);
+    await Promise.all(meals.slice(1).map((m) => saveMeal(userId, m, {}, plate, false)));
+    return id;
+  })());
+};
+
+const saveMeal = async (
   userId: string,
-  meal: Omit<MealRecord, 'id' | 'timestamp' | 'userId'>,
+  meal: NewMeal,
   { queueOnFailure = true }: WriteOptions = {},
-) => {
+  win = { kcal: Math.round(Number(meal.calories) || 0), protein: Math.round(Number(meal.protein) || 0) },
+  marksDay = true,
+): Promise<string> => {
   if (!navigator.onLine && queueOnFailure) {
     try {
       await addToOfflineQueue({ type: 'logMeal', payload: meal, userId });
@@ -99,11 +126,11 @@ export const logMeal = async (
       userId,
       timestamp: serverTimestamp(),
     });
-    try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ }
+    if (marksDay) { try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ } }
     // XP only on the confirmed write — the offline-queued path earns it on replay.
     // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
     // The meal summary card reads these (dependency-free hand-off; the XP joins it later).
-    setWinStats('meal', { kcal: Math.round(Number((meal as any).calories) || 0), protein: Math.round(Number((meal as any).protein) || 0) });
+    setWinStats('meal', win);
     void awardXp(userId, 'meal', docRef.id);
     // Grow the shared food catalog (#3) — best-effort, never blocks the log.
     saveToCatalog({
@@ -115,11 +142,11 @@ export const logMeal = async (
     });
     // Denormalize lastMealAt for the server-side meal-time nudge (engagementUtils):
     // the function suppresses a nudge once anything's been logged today. Best-effort.
-    try { await updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }); } catch { /* best-effort */ }
+    if (marksDay) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });
     // "Macro Master" — 7 consecutive days of macro logging. This is the only
     // meal path in the app, so it is the only place the run can be detected.
     // Fire-and-forget: a badge lookup must never delay the log returning.
-    void checkMacroBadge(userId);
+    if (marksDay) void checkMacroBadge(userId);
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, 'create', 'meals');
@@ -138,7 +165,7 @@ export const logMeal = async (
   }
 };
 
-/** How long a finished workout waits for the server before the app moves on. */
+/** How long a finished workout or a logged meal waits for the server before the app moves on. */
 const SAVE_WAIT_MS = 6000;
 
 /**
@@ -147,6 +174,12 @@ const SAVE_WAIT_MS = 6000;
  * cache) and sends it by itself, so after a while this answers 'queued'. It is NOT put in our own queue as well: that would save it
  * twice. The save goes on in the background: streak, XP and badges follow when it lands.
  */
+const withinSaveWait = async (saving: Promise<string>): Promise<string> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<string>((resolve) => { timer = setTimeout(() => resolve('queued'), SAVE_WAIT_MS); });
+  try { return await Promise.race([saving, waited]); } finally { clearTimeout(timer); }
+};
+
 export const logWorkout = async (
   userId: string,
   workout: Omit<WorkoutRecord, 'id' | 'timestamp' | 'userId'>,
@@ -154,10 +187,7 @@ export const logWorkout = async (
 ): Promise<string> => {
   const saving = saveWorkout(userId, workout, options);
   // The replay of the offline queue has to know how it really ended.
-  if (options.queueOnFailure === false) return saving;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const waited = new Promise<string>((resolve) => { timer = setTimeout(() => resolve('queued'), SAVE_WAIT_MS); });
-  try { return await Promise.race([saving, waited]); } finally { clearTimeout(timer); }
+  return options.queueOnFailure === false ? saving : withinSaveWait(saving);
 };
 
 const saveWorkout = async (

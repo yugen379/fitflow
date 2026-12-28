@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { PanInfo } from 'motion/react';
 import { ChevronUp, Dumbbell, Home, Sparkles, User, Utensils } from 'lucide-react';
@@ -26,6 +26,7 @@ import { cn } from '../../lib/utils';
 import { haptic } from '../../lib/haptics';
 import { prefetchPathHandlers } from '../../lib/prefetch';
 import { SPRING } from '../../lib/motion';
+import { swapNow } from '../../lib/AppRouter';
 import { spawnRipple } from '../ui/WaterRipple';
 import { msg, t, tDyn } from '../../i18n/i18n';
 
@@ -49,9 +50,15 @@ const navItems = [
  */
 const DockNav: React.FC = () => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // The tab just tapped. The highlight moves to it in the very next frame and the screen is swapped right after that frame, so a
+  // tap answers at once however heavy the tab being opened is.
+  const [tapped, setTapped] = useState<string | null>(null);
+  useEffect(() => { setTapped(null); }, [pathname]);
+  const shown = tapped ?? pathname;
   // Same matching as NavLink: Home only on exactly "/", the rest by prefix.
   const activeIndex = navItems.findIndex((item) =>
-    item.path === '/' ? pathname === '/' : pathname === item.path || pathname.startsWith(`${item.path}/`));
+    item.path === '/' ? shown === '/' : shown === item.path || shown.startsWith(`${item.path}/`));
   return (
     <nav
       id="bottom-nav"
@@ -85,11 +92,12 @@ const DockNav: React.FC = () => {
           />
         </div>
       </div>
-      {navItems.map((item) => {
+      {navItems.map((item, index) => {
         // Both the ripple and the prefetcher want onPointerDown, and a
         // spread would silently win over an inline handler declared
         // above it. Compose explicitly so a tap does both.
         const prefetch = prefetchPathHandlers(item.path);
+        const isActive = index === activeIndex;
         return (
         <NavLink
           key={item.id}
@@ -102,9 +110,16 @@ const DockNav: React.FC = () => {
             spawnRipple(event.currentTarget, event.clientX, event.clientY, 'lime');
             prefetch.onPointerDown();
           }}
+          onClick={(event) => {
+            // a plain tap only: open-in-new-tab and the like stay the link's own business
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (pathname === item.path) { navigate(item.path, { replace: true }); return; } // what the link itself did
+            setTapped(item.path);
+            requestAnimationFrame(() => window.setTimeout(() => swapNow(() => navigate(item.path)), 0));
+          }}
           className="flex-1 min-w-0 relative overflow-hidden rounded-2xl isolate"
         >
-          {({ isActive }) => (
             <div className="relative flex flex-col items-center justify-center py-2 min-h-[3.25rem]">
               <div
                 className={cn(
@@ -116,7 +131,6 @@ const DockNav: React.FC = () => {
                 <span className="text-[11px] font-semibold tracking-tight leading-none">{tDyn(item.label)}</span>
               </div>
             </div>
-          )}
         </NavLink>
         );
       })}

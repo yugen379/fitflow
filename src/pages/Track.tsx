@@ -7,7 +7,7 @@ import { MacroVessel } from '../components/MacroVessel';
 import { SwipeRow } from '../components/SwipeRow';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
-import { logMeal, updateMeal, deleteMeal } from '../services/dataService';
+import { logMeal, logMeals, updateMeal, deleteMeal } from '../services/dataService';
 import { analyzeNutritionLabel } from '../services/geminiService';
 import { analyzeMealText, analyzeMealPhoto, analyzeSingleItem, type MealAnalysis } from '../services/mealPipeline';
 import {
@@ -632,8 +632,10 @@ export const Track: React.FC = () => {
       fats: Math.round(scannedProduct.fats100g * r),
       mealType: 'snack',
     });
-    try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
-    try { await checkAndAwardBadge(profile.uid, 'scanner_pro'); } catch {}
+    void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
+    void checkAndAwardBadge(profile.uid, 'scanner_pro').catch(() => {});
+    celebrateTask('meal');
+    setScanOpen(false); setScannedProduct(null); setLabelFor(null);
     // A label read for a barcode nobody had: share it (per 100 g) with everyone.
     let shared = false;
     if (scannedProduct.barcode && (scannedProduct.source === 'LABEL' || scannedProduct.source === 'AI')) {
@@ -644,8 +646,6 @@ export const Track: React.FC = () => {
       });
     }
     showToast(shared ? t('Logged, and saved so the next scan of this product is instant') : t('Logged'), 'success');
-    celebrateTask('meal');
-    setScanOpen(false); setScannedProduct(null); setLabelFor(null);
   };
 
   // Natural-language quick-add: "2 eggs, toast and a banana" → multiple logged
@@ -769,14 +769,12 @@ export const Track: React.FC = () => {
     if (oilG > 0) {
       rows.push({ name: `Cooking oil (${oilLevel}, ${oilG} g)`, ...oilMacros(oilLevel, oilBaseGrams(aiReview)) });
     }
-    for (const r of rows) {
-      await logMeal(profile.uid, {
-        name: r.name, calories: r.calories,
-        protein: Math.round(r.protein), carbs: Math.round(r.carbs), fats: Math.round(r.fats),
-        mealType,
-      });
-    }
-    try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
+    await logMeals(profile.uid, rows.map((r) => ({
+      name: r.name, calories: r.calories,
+      protein: Math.round(r.protein), carbs: Math.round(r.carbs), fats: Math.round(r.fats),
+      mealType,
+    })));
+    void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
     showToast(rows.length === 1 ? t('Logged') : t('Logged {n} items', { n: rows.length }), 'success');
     celebrateTask('meal');
     setAiReview(null); setAiOpen(false); setAiInput(''); setAskHint(false); setOilLevel('none');
@@ -826,7 +824,7 @@ export const Track: React.FC = () => {
       fats: Math.round(macros.fats),
       mealType: 'snack',
     });
-    try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
+    void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
     showToast(t('Logged'), 'success');
     celebrateTask('meal');
     setManualOpen(false);
@@ -915,7 +913,7 @@ export const Track: React.FC = () => {
       fats: Math.round(m.fats || 0),
       mealType: 'snack',
     });
-    try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
+    void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
     showToast(t('Re-logged {name}', { name: m.name }), 'success');
     celebrateTask('meal');
   };
@@ -955,7 +953,7 @@ export const Track: React.FC = () => {
       fats: Math.round(s.fats),
       mealType: 'snack',
     });
-    try { await checkAndAwardBadge(profile.uid, 'nutrition_master'); } catch {}
+    void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
     showToast(t('Logged'), 'success');
     celebrateTask('meal');
     setSearch('');

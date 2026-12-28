@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { initializeApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
   getAuth,
   GoogleAuthProvider,
   FacebookAuthProvider,
@@ -59,6 +60,8 @@ export const auth = getAuth(app);
  * ProtectedRoute, so nothing could test a signed-in page.
  */
 if (import.meta.env.VITE_USE_EMULATORS === 'true') {
+  // before anything else: a remembered sign-in talks to the server as soon as it can, and after that Firebase refuses the emulator
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   void import('./devEmulators').then((m) => m.connectEmulators(auth));
 }
 // `db` now lives in ./firestore so that importing auth does not drag ~80 kB of

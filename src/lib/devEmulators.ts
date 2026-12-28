@@ -20,8 +20,8 @@
 import type { Auth } from 'firebase/auth';
 
 export const connectEmulators = async (auth: Auth): Promise<void> => {
-  const { connectAuthEmulator, signInWithEmailAndPassword } = await import('firebase/auth');
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  // auth itself is pointed at the emulator in lib/firebase.ts, before anything can use it
+  const { signInWithEmailAndPassword } = await import('firebase/auth');
 
   const { connectFirestoreEmulator } = await import('firebase/firestore');
   const { db } = await import('./firestore');

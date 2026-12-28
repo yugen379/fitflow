@@ -134,7 +134,7 @@ const MIME = {
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
-  '.webp': 'image/webp',
+  '.webp': 'image/webp', '.wasm': 'application/wasm',
 };
 
 const server = createServer((req, res) => {
