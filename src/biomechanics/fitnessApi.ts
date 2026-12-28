@@ -16,7 +16,7 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 
 import { getWorkouts, logWorkout } from '../services/dataService';
-import { analyzeProgression, updateProgression } from '../services/progressionService';
+import { analyzeProgression, nextSuggestion, updateProgression } from '../services/progressionService';
 import type { ProgressionLog, WorkoutRecord } from '../types';
 import { EXERCISE_TO_CLIP, MOTION_CLIPS, peakActivation, recruitedMuscles } from './motions';
 import type { EquipmentId, MotionClip, MuscleId, SetEntry } from './types';
@@ -315,22 +315,13 @@ export const fitnessApi = createApi({
           return { error: error instanceof Error ? error.message : 'Could not record the set' };
         }
       },
-      async onQueryStarted({ userId, exerciseId, rpe }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ userId, exerciseId, reps, weightKg, rpe }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
           fitnessApi.util.updateQueryData('getProgression', { userId, exerciseId }, (draft) => {
-            // Mirrors progressionService's rule: easy sets add load, hard ones
-            // shed it. Keeping the two in step avoids a visible snap-back when
-            // the server response lands.
+            // The same rule progressionService saves with, so nothing snaps
+            // back when the server response lands.
             const difficulty = Math.max(1, Math.min(5, Math.round(rpe / 2)));
-            if (difficulty <= 2) {
-              draft.suggestedWeight += 2.5;
-              draft.trend = 'up';
-            } else if (difficulty >= 4) {
-              draft.suggestedWeight = Math.max(0, draft.suggestedWeight - 2.5);
-              draft.trend = 'down';
-            } else {
-              draft.trend = 'stable';
-            }
+            Object.assign(draft, nextSuggestion(draft, { completed: true, difficulty, weight: weightKg, reps }));
           }),
         );
         try {

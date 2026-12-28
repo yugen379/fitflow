@@ -30,6 +30,21 @@ export interface PRInfo {
   previousBest?: { weight: number; reps: number; oneRM: number };
 }
 
+/**
+ * What to suggest next time. It follows what was really lifted: it used to start at 20 kg and only move by 2.5, so a 100 kg squat
+ * reopened at 20 kg. Shared with the Lab's cached suggestion (fitnessApi recordSet), so the two cannot drift apart.
+ */
+export const nextSuggestion = (
+  current: { suggestedWeight: number; suggestedReps: number },
+  performance: { completed: boolean; difficulty: number; weight?: number; reps?: number },
+): { suggestedWeight: number; suggestedReps: number; trend: ProgressionLog['trend'] } => {
+  const base = performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20;
+  const suggestedReps = performance.reps && performance.reps > 0 ? performance.reps : current.suggestedReps;
+  if (performance.difficulty <= 2 && performance.completed) return { suggestedWeight: base + 2.5, suggestedReps, trend: 'up' };
+  if (performance.difficulty >= 4) return { suggestedWeight: Math.max(0, base - 2.5), suggestedReps, trend: 'down' };
+  return { suggestedWeight: base, suggestedReps, trend: 'stable' };
+};
+
 export const updateProgression = async (
   userId: string,
   exerciseId: string,
@@ -45,21 +60,7 @@ export const updateProgression = async (
   };
   if (snap.exists()) current = snap.data() as ProgressionRecord;
 
-  let next = { ...current };
-  // The suggestion follows what was really lifted. It used to start at 20 kg and only move by 2.5, so a 100 kg squat reopened at 20 kg.
-  const base = performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20;
-  next.suggestedWeight = base;
-  if (performance.reps && performance.reps > 0) next.suggestedReps = performance.reps;
-
-  if (performance.difficulty <= 2 && performance.completed) {
-    next.suggestedWeight = base + 2.5;
-    next.trend = 'up';
-  } else if (performance.difficulty >= 4) {
-    next.suggestedWeight = Math.max(0, base - 2.5);
-    next.trend = 'down';
-  } else {
-    next.trend = 'stable';
-  }
+  const next: ProgressionRecord = { ...current, ...nextSuggestion(current, performance) };
 
   const pr: PRInfo = { isWeightPR: false, isRepsPR: false, isOneRMPR: false };
 

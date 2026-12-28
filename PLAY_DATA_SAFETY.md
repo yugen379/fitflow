@@ -77,13 +77,12 @@ and answer "Is this data required or can users choose?" as marked.
 
 *Why:* Meal photos uploaded for AI nutrition analysis, and single camera **frames** captured during AI form check (sent to Gemini as JPEG stills). **Videos are NOT collected** — form check grabs still frames only (`audio: false`).
 
-### 🎤 Audio — **DECLARE NOTHING**
-The app does **not** collect audio. AI form check runs with `audio: false`; the mic
+### 🎤 Audio — **OWNER TO DECIDE** (corrected 2026-12-28)
+The release manifest **does** contain `RECORD_AUDIO`: voice typing in Coach (`src/lib/voiceInput.ts`) uses the phone's own speech
+recogniser. FitFlow receives only the recognised text and never records, stores or sends audio itself; the phone's speech service may
+process the voice online. Read Google's definition of "collected" for Voice or sound recordings before answering. AI form check runs with `audio: false`; the mic
 `getUserMedia({audio:true})` calls in Onboarding/Settings are permission-priming probes
 that never record, store, or transmit audio.
-> ⚠️ **Pre-submit fix (recommended):** `RECORD_AUDIO` is still declared in
-> `AndroidManifest.xml` but unused. Leaving it can trigger a sensitive-permission review
-> flag and a scary mic prompt. See "Pre-submission fixes" below.
 
 ### 📊 App activity
 | Data type | Collected | Optional/Required | Purposes |
@@ -175,10 +174,7 @@ dialog instead, you must add that permission AND file the declaration.
 
 ## Pre-submission fixes (do these before uploading the AAB)
 
-1. **Remove the unused `RECORD_AUDIO` permission** from `android/app/src/main/AndroidManifest.xml`
-   (line 48). Audio is never recorded. This avoids a sensitive-permission flag and keeps the
-   Data Safety "Audio = none" answer clean. *(If you ever add voice features, re-add it and
-   update the form.)* — **Needs your OK; it's a one-line code change.**
+1. **Keep `RECORD_AUDIO`:** voice typing in Coach uses it. Check the Audio answer above before you submit the form.
 2. **Privacy policy must be at a public URL.** The form requires a hosted link. The policy
    already exists in-app (`src/pages/Privacy.tsx`, also reachable at your web app
    `/privacy` route). Use that public URL, e.g. `https://<your-web-domain>/privacy`.

@@ -50,7 +50,8 @@ Use **`PLAY_DATA_SAFETY.md`** — it's code-accurate. Gate answers:
 - Data types to declare (all Collected=Yes, Shared=No): Location (precise/approx, optional),
   Name/Email/User IDs, Purchase history (optional), Health & fitness info, Photos,
   App interactions, Other UGC, Crash logs, Diagnostics, Device/other IDs.
-- **Audio → declare NOTHING** (RECORD_AUDIO was removed; app never records audio).
+- **Audio → check this answer yourself.** RECORD_AUDIO IS in the app (corrected 2026-12-28): voice typing in Coach. The phone's speech
+  service hears the voice; FitFlow gets only text and stores no audio. See the Audio section of PLAY_DATA_SAFETY.md.
 - Full per-field table + purposes are in PLAY_DATA_SAFETY.md.
 
 ## 7) Government apps

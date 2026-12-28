@@ -4,6 +4,8 @@
 //   1. a workout finished offline reaches its summary at once (it used to stay on "Saving..." until the phone was online again)
 //   2. another tab and back keeps the ticked sets (the kept-alive tab's effects run again and used to put the plan's rows back)
 //   3. the next suggestion follows the weight really lifted (it used to start at 20 kg)
+//   4. a suggestion still loading when the tab is left arrives anyway
+//   5. the Lab's instant suggestion is the one that gets saved
 // CONTROLS: each fix is taken out of the real source on its own server, and its check must fail.
 //   node scripts/workoutsave-proof.mjs     (PROOF_PORT, default 5481)
 import { createServer } from 'vite';
@@ -20,10 +22,24 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import '/src/index.css';
 import { Workout } from '/src/pages/Workout.tsx';
+import { configureStore } from '@reduxjs/toolkit';
+import { fitnessApi } from '/src/biomechanics/fitnessApi.ts';
 const h = React.createElement;
 const Shell = () => { const [hidden, set] = React.useState(false); window.__hide = set; return h(React.Activity, { mode: hidden ? 'hidden' : 'visible' }, h(Workout)); };
 const router = createMemoryRouter([{ path: '*', element: h(Shell) }]);
 window.__start = (exercises) => router.navigate('/workout', { state: { startPlan: { name: 'Proof', type: 'Strength', exercises } } });
+window.__lab = async () => {
+  const key = { userId: 'proof', exerciseId: 'lab' }, S = globalThis.__S;
+  S.docs['users/proof/progression/lab'] = { suggestedWeight: 20, suggestedReps: 10, trend: 'stable', lastUpdated: 0 };
+  const store = configureStore({ reducer: { [fitnessApi.reducerPath]: fitnessApi.reducer }, middleware: (g) => g({ serializableCheck: false }).concat(fitnessApi.middleware) });
+  const read = () => fitnessApi.endpoints.getProgression.select(key)(store.getState()).data;
+  await store.dispatch(fitnessApi.endpoints.getProgression.initiate(key));
+  const before = read()?.suggestedWeight;
+  const done = store.dispatch(fitnessApi.endpoints.recordSet.initiate({ ...key, reps: 5, weightKg: 100, rpe: 4 }));
+  const instant = read()?.suggestedWeight;
+  await done;
+  return { before, instant, saved: S.docs['users/proof/progression/lab'].suggestedWeight };
+};
 createRoot(document.getElementById('root')).render(h(RouterProvider, { router }));
 window.__ready = true;
 `;
@@ -31,11 +47,11 @@ const HTML = '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta chars
 const S = 'const S = (globalThis.__S ??= { docs: {}, saved: [], online: true, waiting: [] });';
 const STUBS = {
   store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); export const serverTimestamp = () => 0;
-export const getDoc = async (r) => ({ exists: () => r.path in S.docs, data: () => S.docs[r.path] });
+export const getDoc = async (r) => { if (S.delay) await new Promise((ok) => setTimeout(ok, S.delay)); return { exists: () => r.path in S.docs, data: () => S.docs[r.path] }; };
 export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
   db: 'export const db = {};',
   auth: "const profile = { uid: 'proof', weight: 70, points: 0, streak: 1 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false });",
-  data: `${S} export const logWorkout = async (_u, w) => { S.saved.push(w); return S.online ? 'w' + S.saved.length : 'offline-queued'; }; export const createPost = async () => null;`,
+  data: `${S} export const logWorkout = async (_u, w) => { S.saved.push(w); return S.online ? 'w' + S.saved.length : 'offline-queued'; }; export const createPost = async () => null; export const getWorkouts = async () => [];`,
   badges: 'export const checkAndAwardBadge = async () => null; export const checkWorkoutTimeBadge = async () => {}; export const checkCalorieBadge = async () => {};',
   gemini: 'export const generateWorkoutPlan = async () => null;',
   xp: 'export const awardFor = async () => null; export const formCheckAwardFor = async () => null;',
@@ -45,12 +61,13 @@ export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? P
 };
 const MAP = [[/^firebase\/firestore$/, 'store'], [/lib\/firestore$/, 'db'], [/(hooks|\.)\/useAuth$/, "auth"], [/services\/dataService$/, 'data'], [/services\/badgeService$/, 'badges'],
   [/services\/geminiService$/, 'gemini'], [/services\/xpService$/, 'xp'], [/(hooks|\.)\/useToast$/, 'toast'], [/3d\/AnatomyViewer$/, 'anatomy'], [/session\/FittySlot$/, 'slot']];
-const USERS = /src[\\/](pages[\\/]Workout|services[\\/]progressionService|components[\\/]|hooks[\\/]useUnits)/;
+const USERS = /src[\\/](pages[\\/]Workout|biomechanics[\\/]fitnessApi|services[\\/]progressionService|components[\\/]|hooks[\\/]useUnits)/;
 // the fixes taken out (each must be found in the source)
 const OLD = [
   ['Workout.tsx', '    if (seededRef.current === seedKey) return;\n', ''],
   ['progressionService.ts', "setDoc(ref, next).catch((error) => console.error('Progression save failed:', error));", 'await setDoc(ref, next);'],
   ['progressionService.ts', 'performance.weight && performance.weight > 0 ? performance.weight : current.suggestedWeight || 20', 'current.suggestedWeight || 20'],
+  ['fitnessApi.ts', 'Object.assign(draft, nextSuggestion(draft, { completed: true, difficulty, weight: weightKg, reps }));', 'draft.suggestedWeight += 7.5;'],
 ];
 const serve = async (old, port) => {
   const cut = new Set();
@@ -111,6 +128,18 @@ const scenes = async (url) => {
   const t0 = Date.now();
   out.summary = await page.locator('[data-testid="summary-stats"]').waitFor({ timeout: 6000 }).then(() => Date.now() - t0, () => null);
   Object.assign(out, await page.evaluate(() => ({ saved: globalThis.__S.saved.map((w) => w.exerciseLogs?.[0]?.setLog?.length ?? 0), next: globalThis.__S.docs['users/proof/progression/squat'] ?? Object.values(globalThis.__S.docs)[0] ?? null })));
+
+  // a slow read of the suggestion (80 kg), with the tab left while it loads
+  await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  await page.evaluate(() => { globalThis.__S.docs = { 'users/proof/progression/row': { suggestedWeight: 80, suggestedReps: 6 } }; globalThis.__S.delay = 2500; });
+  await page.evaluate(() => window.__start([{ id: 'row', name: 'Row', sets: 3, reps: 5, weight: 60 }]));
+  await page.locator('[data-testid="session"] [data-testid="set-table"]').waitFor({ timeout: 20000 });
+  out.slow = { loading: await reps() };
+  await page.evaluate(() => window.__hide(true)); await page.waitForTimeout(3200);
+  await page.evaluate(() => window.__hide(false)); await page.waitForTimeout(700);
+  out.slow.back = await reps();
+  await page.evaluate(() => { globalThis.__S.delay = 0; });
+  out.lab = await page.evaluate(() => window.__lab());
   await page.context().close();
   return out;
 };
@@ -123,15 +152,18 @@ check('another tab and back: the ticked sets and typed reps are still there', a.
 check('finished offline: the summary is up within 3 s', a.summary !== null && a.summary < 3000, `${a.summary} ms`);
 check('saved once, with the two sets done', a.saved.length === 1 && a.saved[0] === 2, JSON.stringify(a.saved));
 check('next time it suggests from the 100 kg lifted, not from 20', a.next?.suggestedWeight >= 97.5 && a.next?.suggestedWeight <= 102.5, JSON.stringify(a.next && { w: a.next.suggestedWeight, r: a.next.suggestedReps }));
+check('a suggestion still loading when the tab is left arrives anyway', a.slow.loading === '5' && a.slow.back === '6', JSON.stringify(a.slow));
+check('the Lab shows at once what gets saved (100 kg, easy: 102.5)', a.lab.before === 20 && a.lab.instant === 102.5 && a.lab.saved === 102.5, JSON.stringify(a.lab));
 check('no page errors', a.errors.length === 0, a.errors.join(' | '));
 
 const before = await serve(true, PORT + 1);
 const b = await scenes(before.url); await before.vite.close();
 console.log('\nCONTROLS (the fixes taken out)');
-check('all three were found in the source', before.cut.size === OLD.length, `${before.cut.size}`);
+check('all four were found in the source', before.cut.size === OLD.length, `${before.cut.size}`);
 check('CONTROL: another tab and back loses the ticked sets', b.before.ticked === 2 && b.after.ticked === 0, JSON.stringify([b.before, b.after]));
 check('CONTROL: finished offline, no summary after 6 s', b.summary === null, `${b.summary}`);
 check('CONTROL: the next suggestion is about 20 kg', b.next?.suggestedWeight < 30, JSON.stringify(b.next && b.next.suggestedWeight));
+check('CONTROL: the Lab shows one number and saves another', b.lab.instant !== b.lab.saved, JSON.stringify(b.lab));
 await browser.close();
 console.log(`\n${fail ? '\x1b[31m' : '\x1b[32m'}${pass}/${pass + fail} passed\x1b[0m`);
 process.exit(fail ? 1 : 0);

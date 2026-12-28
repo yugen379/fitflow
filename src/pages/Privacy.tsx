@@ -10,7 +10,7 @@ import { openExternal } from '../lib/openExternal';
 const COMPANY = LEGAL.name;
 const PRIVACY_EMAIL = LEGAL.privacyEmail;
 const DPO_EMAIL = LEGAL.dataProtectionEmail;
-const LAST_UPDATED = LEGAL.lastUpdated;
+const LAST_UPDATED = '2026-12-28'; // the voice typing line; the Terms keep LEGAL.lastUpdated
 
 export const Privacy: React.FC = () => {
   const navigate = useNavigate();
@@ -40,6 +40,7 @@ export const Privacy: React.FC = () => {
             'Profile: age, height, weight, goal weight, training goal, dietary preferences, health conditions.',
             'Activity: workouts, meals, water, sleep, mood, weight history, GPS routes, posts and comments.',
             'Photos: meal images you upload for AI nutrition analysis; camera frames captured during AI form check.',
+            'Voice typing (optional): when you tap the microphone in Coach, your phone or browser\'s own speech service turns what you say into text. FitFlow receives only the text and does not record or store audio. That text is sent to the coach like a typed message when you press send.',
             'Billing: if you subscribe to Pro, payment is handled by Stripe (web) or Google Play Billing via RevenueCat (Android app) — we never see your card details.',
           ]} />
 
