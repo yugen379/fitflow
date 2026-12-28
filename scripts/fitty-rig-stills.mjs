@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stills of the ONE Fitty (the rig, public/animations/fitty_rig.riv, built from the owner's part sheet), for the places
+// Stills of the ONE Fitty (public/animations/fitty_live.riv, the file the app plays; run this again when it changes), for the places
 // that show a picture instead of the live rig (the first-win screen under reduced motion and on a later win of the day).
 //
 // The rig plays in headless Chrome on Rive's own web runtime, on a stepped clock, and the canvas is read back with its
@@ -16,14 +16,14 @@ import sharp from 'sharp';
 const OUT = resolve('src/assets/fitty/rig');
 /** The poses: the window after `celebrate` fires to look for it in (ms), and the eye mood held (fitty_rig `mood`). */
 const POSES = [
-  { name: 'hero', after: 1500, until: 2700, mood: 8 },
+  { name: 'hero', after: 2050, until: 2500, mood: 0 },
 ];
-const W = 480, H = 720, SCALE = 2;
+const W = 480, H = 780, SCALE = 2;
 
 const files = {
   '/rive.js': [readFileSync(resolve('node_modules/@rive-app/canvas/rive.js')), 'text/javascript'],
   '/rive.wasm': [readFileSync(resolve('public/rive/rive.wasm')), 'application/wasm'],
-  '/fitty.riv': [readFileSync(resolve('public/animations/fitty_rig.riv')), 'application/octet-stream'],
+  '/fitty.riv': [readFileSync(resolve('public/animations/fitty_live.riv')), 'application/octet-stream'],
   '/': [Buffer.from(`<!DOCTYPE html><html><body style="margin:0;background:transparent">
 <canvas id="c" width="${W * SCALE}" height="${H * SCALE}" style="width:${W}px;height:${H}px"></canvas>
 <script src="/rive.js"></script>
@@ -75,6 +75,9 @@ for (const pose of POSES) {
     await sharp(trimmed.data).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .webp({ quality: 90, alphaQuality: 100 }).toFile(file);
     const meta = await sharp(file).metadata();
+    // for FittyRigStill's layout, as shares of the canvas height
+    const top = -trimmed.info.trimOffsetTop, full = H * SCALE;
+    console.log(`layout: height ${((trimmed.info.height + 2 * pad) / full * 100).toFixed(1)}%  bottom ${((full - top - trimmed.info.height - pad) / full * 100).toFixed(1)}%  centre x ${((-trimmed.info.trimOffsetLeft + trimmed.info.width / 2) / (W * SCALE) * 100).toFixed(1)}%`);
     await page.close();
     console.log(`${file}  ${meta.width} x ${meta.height}`);
   }

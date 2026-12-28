@@ -56,7 +56,7 @@ export const FittyLensFilter: React.FC<{ tier: FittyTier }> = ({ tier }) => {
 /**
  * The ONE Fitty as a picture: his hero pose rendered from the rig (scripts/fitty-rig-stills.mjs), in the tier's look.
  * Laid out in a box shaped like the rig's canvas (aspect 480 / 780, bottom-aligned), where the live rig stands: the
- * still is 534 of the canvas's 780 units high and his soles are 34 units up.
+ * still is 487 of the canvas's 780 units high, 10 units up (the script prints both).
  */
 export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ tier, testId = 'fitty-rig-still' }) => {
   const look = rigLook(tier);
@@ -64,7 +64,7 @@ export const FittyRigStill: React.FC<{ tier: FittyTier; testId?: string }> = ({ 
     <>
       {look.keyed && <FittyLensFilter tier={tier} />}
       <img src={look.keyed ? heroStillKey : heroStill} alt="" data-testid={testId}
-        style={{ position: 'absolute', left: '50%', bottom: '4.4%', height: '68.5%', transform: 'translateX(-50%)', filter: look.filter }} />
+        style={{ position: 'absolute', left: '50%', bottom: '1.3%', height: '62.5%', transform: 'translateX(-50%)', filter: look.filter }} />
     </>
   );
 };
