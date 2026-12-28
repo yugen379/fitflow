@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, completeRedirectSignIn, friendlyAuthError } from '../lib/firebase';
+import { forgetLooks } from '../lib/drawAhead';
 import { consumePendingDisplayName } from '../lib/authSession';
 import { UserProfile } from '../types';
 import { identify } from '../lib/telemetry';
@@ -158,6 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (!user) forgetLooks();
       try { if (user) localStorage.setItem(SESSION_HINT_KEY, '1'); else localStorage.removeItem(SESSION_HINT_KEY); } catch { /* storage blocked */ }
       setUser(user);
       const myGeneration = ++generation;

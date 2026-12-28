@@ -491,6 +491,8 @@ console.log(`\n${C.b}Progress chart per exercise (Library)${C.x}`);
   await page.getByPlaceholder('Search exercises…').fill('Bench Press').catch((e) => errors.push('search: ' + e.message));
   const card = page.getByRole('button', { name: 'Bench Press', exact: true }).first();
   check('the exercise card is a labelled button', await card.waitFor({ state: 'attached', timeout: 15000 }).then(() => true, () => false));
+  // the splash stays until the first screen has drawn itself (lib/firstScreen.tsx): a forced click before that lands on the splash
+  await page.locator('#ff-splash').waitFor({ state: 'detached', timeout: 15000 }).catch((e) => errors.push('splash: ' + e.message));
   await card.click({ force: true }).catch((e) => errors.push('open: ' + e.message));
   const prog = page.locator('[data-testid="exercise-progress"]');
   const shown = await page.locator('[data-testid="progress-best"]').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);

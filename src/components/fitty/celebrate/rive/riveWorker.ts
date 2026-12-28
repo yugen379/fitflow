@@ -4,7 +4,7 @@
  * file is read once and every Fitty on screen is drawn on an OffscreenCanvas. The page only sends short messages (WorkerPlayer.tsx).
  * The player's rules are RivePlayer's: calls wait for the first artwork frame, zoom / pose are layout bounds, play() is a clock.
  */
-import { readWith, takeSoftPaints, tintCanvas } from './riveWorkerShim';
+import { drawInParts, readWith, stopParts, takeSoftPaints, tintCanvas } from './riveWorkerShim';
 import { Alignment, EventType, Fit, Layout, Rive, RiveFile, RuntimeLoader, type ViewModelInstance } from '@rive-app/canvas';
 import type { FittyTier } from '../../fittyTier';
 import { makeTint, type Tint } from './riveTint';
@@ -80,7 +80,34 @@ const patchClock = (r: Rive, step: (dt: number, real: (dt: number) => boolean) =
 /** The rehearsal: the whole `celebrate` move (2.7 s) at 8 times its speed, and the longest it may keep the first Fitty waiting. */
 const REHEARSE_RATE = 8;
 const REHEARSE_MS = 2700 / REHEARSE_RATE;
-const REHEARSE_CAP_MS = 1500;
+const REHEARSE_CAP_MS = 4000;
+/** Its first frames draw him in this many parts, so the one-time work is spread over as many frames (riveWorkerShim drawInParts). */
+const REHEARSE_PARTS = 48;
+/** The same for the first Fitty's own canvas: its size and place ask for some 18 programs more. His still picture covers him until then. */
+const FIRST_PARTS = 16;
+/** The next part waits for a frame this quick (the graphics chip has kept up), but at most this many frames. */
+const QUICK_MS = 25;
+const PART_FRAMES = 3;
+/** Steps through the parts, one per quick frame. Returns, frame by frame, whether all of him is drawn now. */
+const partsInTurn = (nextPart: (next: boolean) => boolean): (() => boolean) => {
+  let whole = false;
+  let last = performance.now();
+  let held = 0;
+  return () => {
+    const now = performance.now();
+    held += 1;
+    if (!whole) {
+      const next = now - last < QUICK_MS || held >= PART_FRAMES;
+      whole = nextPart(next);
+      if (next) held = 0;
+    }
+    last = now;
+    return whole;
+  };
+};
+let firstMount = true;
+/** Only right after the app's start: a first Fitty later than this may be in a celebration, and is drawn at once. */
+const AT_START_MS = 12000;
 const rehearsed = new Map<string, Promise<void>>();
 /**
  * The one-time costs of a file (the WebGL2 renderer, its shaders, the pictures' first upload, each pose's first draw) are paid
@@ -95,11 +122,16 @@ const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: R
       scope.__ffRoom = Math.max(room, at.blocks);
       let r: Rive | null = null;
       let over = false;
+      const canvas = new OffscreenCanvas(at.width, at.height);
+      const nextPart = drawInParts(canvas, REHEARSE_PARTS);
+      let whole = false;
+      const step = partsInTurn(nextPart);
       const end = () => {
         if (over) return;
         over = true;
         performance.mark('rehearsed');
         clearTimeout(cap);
+        stopParts(canvas);
         try { r?.cleanup(); } catch { /* already gone */ }
         if (scope.__ffRoom === at.blocks) scope.__ffRoom = room;
         done();
@@ -107,7 +139,7 @@ const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: R
       const cap = setTimeout(end, REHEARSE_CAP_MS);
       try {
         r = new Rive({
-          riveFile, canvas: new OffscreenCanvas(at.width, at.height) as unknown as HTMLCanvasElement, stateMachines: at.stateMachine, autoplay: true, autoBind: true,
+          riveFile, canvas: canvas as unknown as HTMLCanvasElement, stateMachines: at.stateMachine, autoplay: true, autoBind: true,
           layout: new Layout({ fit: Fit.Contain, alignment: Alignment.BottomCenter }), shouldDisableRiveListeners: true,
           onLoad: () => {
             performance.mark('rehearsal loaded');
@@ -115,7 +147,12 @@ const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: R
             patchClock(r, (dt, real) => real(dt * REHEARSE_RATE));
             r.viewModelInstance?.trigger('celebrate')?.trigger();
             const t0 = performance.now();
-            const tick = () => { if (performance.now() - t0 >= REHEARSE_MS) end(); else requestAnimationFrame(tick); };
+            let full = 0;
+            const tick = () => {
+              if (whole) full += 1; else whole = step();
+              // at least two frames of all of him, once every part has been drawn
+              if (full >= 2 && performance.now() - t0 >= REHEARSE_MS) end(); else requestAnimationFrame(tick);
+            };
             requestAnimationFrame(tick);
           },
           onLoadError: end,
@@ -150,6 +187,8 @@ class Player {
     if (!riveFile) { this.fail(`missing or not a .riv: ${m.src}`); return; }
     await rehearse(m.src, m.tint, riveFile, m.rehearsal);
     if (this.gone) return;
+    const step = firstMount && performance.now() < AT_START_MS ? partsInTurn(drawInParts(this.canvas, FIRST_PARTS)) : null;
+    firstMount = false;
     const r = new Rive({
       riveFile, canvas: this.canvas as unknown as HTMLCanvasElement, stateMachines: m.stateMachine, autoplay: true, autoBind: true,
       layout: this.base(), shouldDisableRiveListeners: true,
@@ -165,15 +204,16 @@ class Player {
         say({ type: 'ready', id: this.id, triggers: of('trigger'), numbers: of('number'), bools: of('boolean') });
         this.layOut();
         if (this.asleep) r.stopRendering();
-        // two frames on, the first artwork frame is on the page's canvas
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        // two frames on, the first artwork frame is on the page's canvas (the first Fitty: once every part of him is drawn)
+        const drawn = (then: () => void): void => { if (step && !this.gone && !step()) requestAnimationFrame(() => drawn(then)); else requestAnimationFrame(() => requestAnimationFrame(then)); };
+        drawn(() => {
           if (this.gone) return;
           this.playing = true;
           const q = this.queued;
           this.queued = [];
           q.forEach((op) => this.run(op));
           say({ type: 'playing', id: this.id });
-        }));
+        });
       },
       onLoadError: () => this.fail('rive runtime could not load the file'),
     });

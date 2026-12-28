@@ -3,6 +3,9 @@ import { initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator,
   getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserSessionPersistence,
   GoogleAuthProvider,
   FacebookAuthProvider,
   OAuthProvider,
@@ -44,7 +47,14 @@ export { firebaseConfig };
 // App Check ("Google protect") — must init right after the app, before other
 // services. Inert until a reCAPTCHA site key is configured (see lib/appCheck.ts).
 initAppCheck(app);
-export const auth = getAuth(app);
+/**
+ * getAuth() brings the pop-up/redirect helper with it, and on a phone the SDK loads that helper's page (Google's api.js and an iframe) BEFORE it
+ * restores a remembered sign-in: about 0.6 s of every start (phone trace 2026-12-29). The installed app never opens a pop-up or a redirect,
+ * all its providers sign in natively, so there it is left out. Same places to remember the sign-in, in getAuth()'s order.
+ */
+export const auth = Capacitor.isNativePlatform()
+  ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] })
+  : getAuth(app);
 
 /**
  * Local emulator wiring for the UI proof harness (npm run proof:ui).
@@ -424,6 +434,8 @@ export const GOOGLE_OAUTH_CLIENT_ID =
 
 // Call once on app mount to finish the redirect-based sign-in
 export const completeRedirectSignIn = async () => {
+  // no redirect in the installed app, and no helper to ask (see `auth`)
+  if (Capacitor.isNativePlatform()) return null;
   try {
     const result = await getRedirectResult(auth);
     return result?.user ?? null;

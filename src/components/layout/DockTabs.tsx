@@ -16,9 +16,11 @@
  * Tabs are mounted on first visit (or when prefetch warms them), never all up
  * front, so first launch does no extra work.
  */
-import React, { Activity, Suspense, createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Activity, Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorBoundary } from '../ErrorBoundary';
+import { keepLook } from '../../lib/drawAhead';
+import { FirstScreenUp } from '../../lib/firstScreen';
 import { LiquidSkeleton } from './SpatialPageTransition';
 
 // Why <Activity> and not `content-visibility: hidden` (which keeps a hidden
@@ -105,6 +107,7 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
   const pages = useMemo(() => new Map(tabs.map(({ path, Page }) => [path, (
     <ErrorBoundary>
       <Suspense fallback={<LiquidSkeleton />}>
+        <FirstScreenUp />
         <Page />
       </Suspense>
     </ErrorBoundary>
@@ -115,7 +118,7 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
       {tabs.filter((t) => visited.includes(t.path)).map(({ path }) => {
         return (
           <Activity key={path} mode={path === pathname ? 'visible' : 'hidden'}>
-            <TabPane active={path === pathname}>{pages.get(path)}</TabPane>
+            <TabPane path={path} active={path === pathname}>{pages.get(path)}</TabPane>
           </Activity>
         );
       })}
@@ -129,7 +132,10 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
  * sheet inside the page (see SpatialPageTransition), and it runs on the
  * compositor, so it costs the main thread nothing.
  */
-const TabPane: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => {
+/** A screen open this long has its data and is at rest. */
+const AT_REST_MS = 6000;
+
+const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNode }> = ({ path, active, children }) => {
   const ref = useRef<HTMLElement>(null);
   const [generation, setGeneration] = useState(0);
   const [wasActive, setWasActive] = useState(active);
@@ -140,6 +146,16 @@ const TabPane: React.FC<{ active: boolean; children: React.ReactNode }> = ({ act
   useLayoutEffect(() => {
     if (active) ref.current?.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
   }, [active]);
+  // Its look is kept once per app version, for the next start (lib/drawAhead.ts).
+  useEffect(() => {
+    if (!active) return;
+    let idle = 0;
+    const timer = window.setTimeout(() => {
+      const run = () => keepLook(path, [ref.current, document.querySelector('nav')]);
+      if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(run, { timeout: 2000 }); else run();
+    }, AT_REST_MS);
+    return () => { window.clearTimeout(timer); if (idle) window.cancelIdleCallback(idle); };
+  }, [active, path]);
   return (
     <TabVisibleContext.Provider value={active}>
       <CanvasGenerationContext.Provider value={generation}>

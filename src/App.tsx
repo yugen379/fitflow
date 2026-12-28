@@ -20,6 +20,7 @@ import { LoadingBar } from './components/LoadingBar';
 import { initTelemetry, identify } from './lib/telemetry';
 import { warmLikelyRoutes } from './lib/prefetch';
 import { lazyPage } from './lib/lazyPage';
+import { FirstScreenUp } from './lib/firstScreen';
 import { LiquidSkeleton, SpatialPageTransition } from './components/layout/SpatialPageTransition';
 import { DockTabs, type DockTab } from './components/layout/DockTabs';
 import { t } from './i18n/i18n';
@@ -184,7 +185,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
   }
   
   if (!user) {
-    return <LoginView />;
+    return <><FirstScreenUp /><LoginView /></>;
   }
 
   // Signed in, but the profile never arrived.
@@ -196,6 +197,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
   if (profileUnreachable && !profile) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-bg px-8 text-center gap-4">
+        <FirstScreenUp />
         <div className="w-12 h-12 rounded-2xl bg-accent-2/12 border border-accent-2/25 flex items-center justify-center text-accent-2">
           <WifiOff size={22} />
         </div>
@@ -240,6 +242,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
   if (isProfileIncomplete && window.location.pathname !== '/onboarding') {
     return (
       <Suspense fallback={<LiquidSkeleton />}>
+        <FirstScreenUp />
         <Onboarding />
       </Suspense>
     );
@@ -378,7 +381,7 @@ const lazyRoute = (el: React.ReactNode) => (
   <ErrorBoundary>
     {/* A flowing shimmer shaped like the page, so the swap to real content
         reads as a fill rather than a second flash of blank. */}
-    <Suspense fallback={<LiquidSkeleton />}>{el}</Suspense>
+    <Suspense fallback={<LiquidSkeleton />}><FirstScreenUp />{el}</Suspense>
   </ErrorBoundary>
 );
 

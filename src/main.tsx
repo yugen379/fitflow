@@ -6,6 +6,8 @@ import { warmGoogleIdentity } from './lib/gsi';
 import { warmDataLayer, preloadAllRoutes, prefetchAllowed } from './lib/prefetch';
 import { hasPersistedAuthSession } from './lib/authSession';
 import { runPreload, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
+import { drawAhead } from './lib/drawAhead';
+import { firstScreenDrawn, firstScreenIsUp } from './lib/firstScreen';
 import type { PreloadTask } from './lib/preload';
 import { startReviewSignals } from './lib/reviewPrompt';
 import { installUiSfx } from './lib/uiSfx';
@@ -124,8 +126,11 @@ const buildCriticalPlan = (): PreloadTask[] => {
   return tasks;
 };
 
-/** Critical work owns the first 60% of the bar, route chunks the last 40%. */
-const CRITICAL_SHARE = 0.6;
+/** Critical work owns the first 50% of the bar, route chunks the next 30%, the first screen's own drawing the rest. */
+const CRITICAL_SHARE = 0.5;
+const ROUTES_SHARE = 0.3;
+/** The longest the splash waits for the first screen once everything is loaded. After that the app's own loading screens take over. */
+const FIRST_SCREEN_MS = 3000;
 
 const boot = async () => {
   try {
@@ -134,8 +139,13 @@ const boot = async () => {
     // Fitty's thread, the sound engine and the confetti's worker: started here, while the page waits for the sign-in and the
     // data layer, not after them, where they met Home's first render and the route chunks (2026-12-29). Same rule as the
     // routes below: signed in, and speculative work is welcome.
-    const speculative = hasPersistedAuthSession() && prefetchAllowed();
+    // Asked once, here: Firebase moves its session out of localStorage while it starts, and the same question later says no.
+    const signedIn = hasPersistedAuthSession();
+    const speculative = signedIn && prefetchAllowed();
     const motion = speculative ? import('./lib/bootWarm').then((m) => m.warmMotion()).catch(() => {}) : null;
+
+    // The dock screens' shapes, drawn once behind the splash while the sign-in is on its way (lib/drawAhead.ts).
+    if (signedIn) void drawAhead(window.location.pathname, firstScreenIsUp).catch(() => {});
 
     await runPreload(
       buildCriticalPlan(),
@@ -155,9 +165,16 @@ const boot = async () => {
       const routes = preloadAllRoutes();
       await runPreload(
         [{ id: 'routes', weight: 3, run: () => routes }, { id: 'motion', weight: 1, run: () => motion }],
-        ({ percent }) => setSplashProgress(CRITICAL_SHARE * 100 + percent * (1 - CRITICAL_SHARE)),
+        ({ percent }) => setSplashProgress(CRITICAL_SHARE * 100 + percent * ROUTES_SHARE),
         ROUTES_GRACE_MS,
       );
+    }
+
+    // Signed in: one splash until Home (or the page that was opened) has drawn itself, not a splash, a loading bar and grey boxes.
+    if (signedIn) {
+      let at = (CRITICAL_SHARE + ROUTES_SHARE) * 100;
+      const creep = window.setInterval(() => { at = Math.min(97, at + 1); setSplashProgress(at); }, 120);
+      try { await runPreload([{ id: 'first-screen', weight: 1, run: firstScreenDrawn }], () => {}, FIRST_SCREEN_MS); } finally { window.clearInterval(creep); }
     }
   } catch {
     // Preload is an optimisation. It must never be the reason the app does not

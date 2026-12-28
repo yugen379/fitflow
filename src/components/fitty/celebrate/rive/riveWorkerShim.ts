@@ -75,6 +75,44 @@ class WorkerImage {
     }).catch((e) => this.onerror?.(e));
   }
 }
+/**
+ * A canvas that shows more of its drawing step by step, from the back to the front: nothing, then 1/parts of it, up to all. The first drawing of each kind
+ * makes the graphics driver prepare a program (about 9 ms each on the owner's phone); his first frame needs 37, and all at once they
+ * stopped the whole screen for 330-390 ms, about 5 s into every start (2026-12-29). From the back on and not a slice at a time: the driver
+ * draws neighbours together, and slices left some 25 programs for the first whole frame. Call it once per frame, with whether to go on to
+ * the next part; it returns whether all is drawn.
+ */
+const parted = new WeakMap<object, { at: number; i: number; upTo: number }>();
+let partedNow = 0;
+export const drawInParts = (canvas: object, parts: number): ((next: boolean) => boolean) => {
+  const s = { at: 0, i: 0, upTo: 0 };
+  parted.set(canvas, s);
+  partedNow += 1;
+  let most = 0;
+  return (next) => {
+    // the drawings of the frame before, let through or not: how many there are to share out
+    most = Math.max(most, s.i);
+    s.i = 0;
+    if (next && most && s.at < parts) {
+      s.at += 1;
+      if (s.at === parts) { parted.delete(canvas); partedNow -= 1; }
+    }
+    s.upTo = (most * s.at) / parts;
+    return s.at >= parts;
+  };
+};
+/** Lets everything through again. */
+export const stopParts = (canvas: object): void => { if (parted.delete(canvas)) partedNow -= 1; };
+const takeParts = (proto: any): void => {
+  for (const n of ['fill', 'stroke', 'drawImage']) {
+    const real = proto?.[n];
+    if (typeof real === 'function') proto[n] = function patched(this: any, ...a: unknown[]) {
+      const s = partedNow ? parted.get(this.canvas) : undefined;
+      if (s) { s.i += 1; if (s.i > s.upTo) return undefined; }
+      return real.apply(this, a);
+    };
+  }
+};
 const unwrap = (a: unknown): unknown => (a instanceof WorkerImage ? a.bitmap : a);
 const takeBitmaps = (proto: any, names: string[]): void => {
   for (const n of names) {
@@ -110,6 +148,7 @@ const takePaints = (proto: any): void => {
 if (!g.document) {
   takePaints(g.OffscreenCanvasRenderingContext2D?.prototype);
   takeBitmaps(g.OffscreenCanvasRenderingContext2D?.prototype, ['drawImage', 'createPattern']);
+  takeParts(g.OffscreenCanvasRenderingContext2D?.prototype);
   takeBitmaps(g.WebGL2RenderingContext?.prototype, ['texImage2D', 'texSubImage2D']);
   g.URL.createObjectURL = (b: Blob): string => { const url = `rive-picture:${blobs.size}`; blobs.set(url, b); return url; };
   g.URL.revokeObjectURL = (url: string): void => { blobs.set(url, new Blob()); };
