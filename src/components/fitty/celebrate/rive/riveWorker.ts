@@ -80,14 +80,14 @@ const patchClock = (r: Rive, step: (dt: number, real: (dt: number) => boolean) =
 /** The rehearsal: the whole `celebrate` move (2.7 s) at 8 times its speed, and the longest it may keep the first Fitty waiting. */
 const REHEARSE_RATE = 8;
 const REHEARSE_MS = 2700 / REHEARSE_RATE;
-const REHEARSE_CAP_MS = 4000;
+const REHEARSE_CAP_MS = 1200;
 /** Its first frames draw him in this many parts, so the one-time work is spread over as many frames (riveWorkerShim drawInParts). */
-const REHEARSE_PARTS = 48;
+const REHEARSE_PARTS = 8;
 /** The same for the first Fitty's own canvas: its size and place ask for some 18 programs more. His still picture covers him until then. */
-const FIRST_PARTS = 16;
+const FIRST_PARTS = 3;
 /** The next part waits for a frame this quick (the graphics chip has kept up), but at most this many frames. */
 const QUICK_MS = 25;
-const PART_FRAMES = 3;
+const PART_FRAMES = 1;
 /** Steps through the parts, one per quick frame. Returns, frame by frame, whether all of him is drawn now. */
 const partsInTurn = (nextPart: (next: boolean) => boolean): (() => boolean) => {
   let whole = false;
@@ -209,6 +209,7 @@ class Player {
         drawn(() => {
           if (this.gone) return;
           this.playing = true;
+          performance.mark(`playing ${this.id}`);
           const q = this.queued;
           this.queued = [];
           q.forEach((op) => this.run(op));
