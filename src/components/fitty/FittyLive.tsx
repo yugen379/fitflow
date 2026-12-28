@@ -392,11 +392,11 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     rig.current.play?.(1);
     rig.current.setNumber('handPose', OPEN_HAND);
     rig.current.fire('react-poke');
-    pullBack('react-poke', 900, FAST_CAMERA_IN_MS);
-    showMove('poke', 900);
-    busyUntil.current = Date.now() + 900;
+    pullBack('react-poke', 1333, FAST_CAMERA_IN_MS);
+    showMove('poke', 1333);
+    busyUntil.current = Date.now() + 1333;
     setMood(MOOD_HAPPY);
-    restIn(1050);
+    restIn(1483);
     kick();
     return true;
   };

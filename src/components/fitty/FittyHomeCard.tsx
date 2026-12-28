@@ -28,7 +28,7 @@ const RIG_ASPECT = 480 / 780;
  *  65% of the screen and pushed the streak row under the nav): REST_ROOM above his resting head (his idle bob, his look up and
  *  his poke hop, 5-8 px), SOLE_ROOM under his soles. Shares of the box height. His bigger moves stay inside it because
  *  FittyLive's camera pulls back for them (the ceiling below). */
-const REST_ROOM = 0.03, SOLE_ROOM = 0.012;
+const REST_ROOM = 0.024, SOLE_ROOM = 0.012;
 /** The camera pull-back's ceiling: he must stay fully visible (owner), so no move reaches above the top of Home's header. In
  *  dark mode he plays in front of the header and the level bar (variant A). Until 2026-12-24 the ceiling was 12 px under the
  *  level bar, which shrank him to 70-86% in every move. BAR_GAP: a close-up keeps that older limit (full size cost it its

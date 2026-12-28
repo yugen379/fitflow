@@ -76,6 +76,8 @@ const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><meta
 <body style="margin:0"><div id="root"></div><script type="module" src="/@id/virtual:hero-harness"></script></body></html>`;
 /** The pull-back lines taken out (each must be there, or the control would run the good build). */
 const noPull = (code) => ['    pullBack(beats, REACT_MS);', "    pullBack('hype', FLEX_MS, FAST_CAMERA_IN_MS);"].reduce((c, l) => { if (!c.includes(l)) throw new Error(`nopull: not in FittyLive: ${l}`); return c.replace(l, ''); }, code);
+// the rig before q_hyb10: it rises higher, so without a pull-back it does leave the top of Home (q_hyb10 fits by itself in dark mode)
+const OLD_RIG = execFileSync('git', ['cat-file', 'blob', '5756ac71d97a9d77e9e63d2c59bad3c06a869e3f'], { maxBuffer: 64 * 1024 * 1024 });
 let mode = 'new';
 const norm = (id) => id.split('?')[0].replace(/\\/g, '/');
 const plugin = {
@@ -90,7 +92,7 @@ const plugin = {
   transform(code, id) {
     const p = norm(id);
     // no camera pull-back: the moves play at full size
-    if (mode === 'nopull') return p.endsWith('/components/fitty/FittyLive.tsx') ? noPull(code) : null;
+    if (mode === 'nopull' || mode === 'nopulloldrig') return p.endsWith('/components/fitty/FittyLive.tsx') ? noPull(code) : null;
     if (mode !== 'tappable') return null;
     if (p.endsWith('/components/fitty/FittyHomeTouches.tsx')) return code.replace("pointerEvents: hitTop ? 'none' : undefined", "pointerEvents: 'auto'");
     if (p.endsWith('/components/fitty/FittyLive.tsx')) return code.replace("pointerEvents: hitTop != null ? 'none' : undefined", "pointerEvents: 'auto'");
@@ -98,6 +100,7 @@ const plugin = {
   },
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
+      if (mode === 'nopulloldrig' && /\/animations\/fitty_live\.riv(\?|$)/.test(req.url || '')) { res.setHeader('Content-Type', 'application/octet-stream'); res.end(OLD_RIG); return; }
       if (!req.url?.startsWith('/hero.html')) return next();
       res.setHeader('Content-Type', 'text/html');
       res.end(await server.transformIndexHtml(req.url, HTML));
@@ -362,8 +365,8 @@ for (const vp of VIEWPORTS) for (const theme of ['dark', 'light']) {
   control('every move stays inside his stage (no pull-back)', !inside(per), fmt(per));
   // dark: the same moves without the pull-back leave the top of Home. (His answer to a tap barely rises, so since the ceiling
   // moved up to the header, 2026-12-24, it fits without a pull-back in both themes and cannot be a control.)
-  const dark = await scanMoves('nopull', VIEWPORTS[1], 'dark', { kinds: ['workout', 'evolve'], picks: [0.1], poke: false });
-  control('every move stays under the top of the header (no pull-back)', !inside(dark), fmt(dark));
+  const dark = await scanMoves('nopulloldrig', VIEWPORTS[1], 'dark', { kinds: ['workout', 'evolve'], picks: [0.1], poke: false });
+  control('every move stays under the top of the header (no pull-back, the rig before q_hyb10)', !inside(dark), fmt(dark));
 }
 
 await browser.close();
