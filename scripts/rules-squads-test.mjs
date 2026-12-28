@@ -57,7 +57,8 @@ const mondayOf = (d) => {
 const WK = mondayOf(new Date());
 const OLD_WK = mondayOf(new Date(Date.now() - 35 * 86400000));
 const NEXT_MONTH_WK = mondayOf(new Date(Date.now() + 35 * 86400000));
-const NOT_MONDAY = (() => { const [y, m, d] = WK.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 2)).toISOString().slice(0, 10); })();
+// Tuesday, not Wednesday: on a Monday a Wednesday is refused by the "not in the future" rule first, so the mutant check fails.
+const NOT_MONDAY = (() => { const [y, m, d] = WK.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); })();
 
 const testEnv = await initializeTestEnvironment({
   projectId: 'fitflow-rules-test',
