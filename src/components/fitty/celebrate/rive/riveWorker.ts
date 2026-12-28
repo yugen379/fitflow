@@ -30,10 +30,11 @@ const fileOf = (src: string): Promise<RiveFile | null> => {
   if (!p) {
     p = fetch(src).then((r) => (r.ok ? r.arrayBuffer() : null)).then((buffer) => {
       if (!buffer || buffer.byteLength < 4 || new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== 'RIVE') return null;
+      performance.mark('fetched');
       return new Promise<RiveFile | null>((done) => {
         scope.__ffParses = (scope.__ffParses ?? 0) + 1; // read by scripts/riveshared-proof.mjs
         const file = new RiveFile({ buffer });
-        file.on(EventType.Load, () => { file.getInstance(); done(file); });
+        file.on(EventType.Load, () => { file.getInstance(); performance.mark('parsed'); done(file); });
         file.on(EventType.LoadError, () => done(null));
         file.init().catch(() => done(null));
       });
@@ -78,6 +79,7 @@ const rehearse = (src: string, riveFile: RiveFile, at: Rehearsal): Promise<void>
       const end = () => {
         if (over) return;
         over = true;
+        performance.mark('rehearsed');
         clearTimeout(cap);
         try { r?.cleanup(); } catch { /* already gone */ }
         if (scope.__ffRoom === at.blocks) scope.__ffRoom = room;
@@ -89,6 +91,7 @@ const rehearse = (src: string, riveFile: RiveFile, at: Rehearsal): Promise<void>
           riveFile, canvas: new OffscreenCanvas(at.width, at.height) as unknown as HTMLCanvasElement, stateMachines: at.stateMachine, autoplay: true, autoBind: true,
           layout: new Layout({ fit: Fit.Contain, alignment: Alignment.BottomCenter }), shouldDisableRiveListeners: true,
           onLoad: () => {
+            performance.mark('rehearsal loaded');
             if (!r || over) return;
             patchClock(r, (dt, real) => real(dt * REHEARSE_RATE));
             r.viewModelInstance?.trigger('celebrate')?.trigger();
@@ -122,6 +125,7 @@ class Player {
   private fail(reason: string): void { if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
 
   async start(m: Extract<ToWorker, { type: 'mount' }>): Promise<void> {
+    performance.mark(`mount ${this.id}`);
     const riveFile = await fileOf(m.src);
     if (this.gone) return;
     if (!riveFile) { this.fail(`missing or not a .riv: ${m.src}`); return; }
@@ -131,6 +135,7 @@ class Player {
       riveFile, canvas: this.canvas as unknown as HTMLCanvasElement, stateMachines: m.stateMachine, autoplay: true, autoBind: true,
       layout: this.base(), shouldDisableRiveListeners: true,
       onLoad: () => {
+        performance.mark(`loaded ${this.id}`);
         if (this.gone) return;
         this.rive = r;
         const vm = r.viewModelInstance;

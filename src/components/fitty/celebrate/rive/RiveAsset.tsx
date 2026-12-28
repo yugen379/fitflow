@@ -271,6 +271,9 @@ const scheduleGpuWarm = (): void => {
   });
 };
 
+/** Starts his own thread and has it read his file, at launch (lib/bootWarm.ts). Nothing where he is drawn on the page. */
+export const warmLiveFitty = (): void => { if (onThread('fitty_live')) warmRiveWorker(urlOf('fitty_live'), RIVE_STATE_MACHINE.fitty_live); };
+
 /**
  * While a celebration is mounted the one-time GPU warm never runs (it would stall a frame
  * of the celebration). Returns the release, for a useEffect cleanup.

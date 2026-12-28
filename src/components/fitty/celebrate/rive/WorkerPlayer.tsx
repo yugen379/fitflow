@@ -86,7 +86,10 @@ const roomFor = (height: number): void => {
   if (!roomHeld) roomTimer = window.setTimeout(() => setRoom(0), MOVE_MS);
 };
 
-const LOAD_TIMEOUT_MS = 8000;
+/** A thread that says nothing for this long is given up. Long on purpose: a busy phone reads his file slowly, his still picture is up
+ *  meanwhile (RiveAsset's own timeoutMs looks after a win screen), and giving up reads all of it again on the page's thread. At 8 s
+ *  that is what happened on a loaded laptop (2026-12-28). A real failure is reported at once, not waited for. */
+const LOAD_TIMEOUT_MS = 45_000;
 
 /** One Fitty on the thread: its canvas, and (once bound) the names it answers to. */
 interface Live { id: number; key: string; host: HTMLElement; canvas: HTMLCanvasElement; names: { fire: Set<string>; number: Set<string>; bool: Set<string> } | null }

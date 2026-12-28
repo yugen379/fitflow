@@ -1,11 +1,15 @@
 /**
  * What the Rive runtime expects of a page and a web worker does not have. Imported before the runtime in riveWorker.ts.
- * - `new Image()` for the pictures inside a .riv: decoded with createImageBitmap, handed to the canvas calls as the bitmap.
+ * - `new Image()` for the pictures inside a .riv: decoded with createImageBitmap, handed to the canvas calls as the bitmap. The
+ *   runtime gives each one a blob: URL; the blob itself is kept, so no picture is fetched back through the browser.
  * - `document.createElement('canvas')` for the runtime's hidden WebGL2 canvas (skinned meshes): an OffscreenCanvas.
  * Everything else is only looked at (`instanceof HTMLCanvasElement`, document.timeline).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const g = globalThis as any;
+
+/** The blobs behind the URLs the runtime makes for its pictures. */
+const blobs = new Map<string, Blob>();
 
 class WorkerImage {
   width = 0;
@@ -14,7 +18,8 @@ class WorkerImage {
   onload: (() => void) | null = null;
   onerror: ((e: unknown) => void) | null = null;
   set src(url: string) {
-    fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bitmap) => {
+    const mine = blobs.get(url);
+    (mine ? Promise.resolve(mine) : fetch(url).then((r) => r.blob())).then((b) => createImageBitmap(b)).then((bitmap) => {
       this.bitmap = bitmap;
       this.width = bitmap.width;
       this.height = bitmap.height;
@@ -33,6 +38,8 @@ const takeBitmaps = (proto: any, names: string[]): void => {
 if (!g.document) {
   takeBitmaps(g.OffscreenCanvasRenderingContext2D?.prototype, ['drawImage', 'createPattern']);
   takeBitmaps(g.WebGL2RenderingContext?.prototype, ['texImage2D', 'texSubImage2D']);
+  g.URL.createObjectURL = (b: Blob): string => { const url = `rive-picture:${blobs.size}`; blobs.set(url, b); return url; };
+  g.URL.revokeObjectURL = (url: string): void => { blobs.set(url, new Blob()); };
   g.window = g;
   g.Image = WorkerImage;
   g.HTMLCanvasElement = class HTMLCanvasElement {};

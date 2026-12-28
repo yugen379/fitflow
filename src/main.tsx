@@ -146,9 +146,11 @@ const boot = async () => {
     // visitor would pull Firestore onto a boot that only needs to draw a
     // sign-in button. See planIds().
     if (hasPersistedAuthSession() && prefetchAllowed()) {
+      // Fitty's thread, the sound engine and the confetti's worker: started here, behind the splash, not under the first scroll
+      const motion = import('./lib/bootWarm').then((m) => m.warmMotion());
       const routes = preloadAllRoutes();
       await runPreload(
-        [{ id: 'routes', weight: 1, run: () => routes }],
+        [{ id: 'routes', weight: 3, run: () => routes }, { id: 'motion', weight: 1, run: () => motion }],
         ({ percent }) => setSplashProgress(CRITICAL_SHARE * 100 + percent * (1 - CRITICAL_SHARE)),
         ROUTES_GRACE_MS,
       );
