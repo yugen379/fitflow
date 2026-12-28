@@ -301,7 +301,7 @@ const drawColumns = (ctx: CanvasRenderingContext2D, cols: Column[], top: number)
   });
 };
 
-/** Draws the card. Resolves with the canvas (the PNG is toBlob'd by renderWinCard). */
+/** Draws the card. Resolves with the canvas (renderWinCard makes the PNG). */
 export const drawWinCard = async (spec: WinCardSpec): Promise<HTMLCanvasElement> => {
   const tier = tierForStreak(spec.streak);
   const streakCard = spec.kind === 'streak';
@@ -358,9 +358,14 @@ export const drawWinCard = async (spec: WinCardSpec): Promise<HTMLCanvasElement>
 
 export const renderWinCard = async (spec: WinCardSpec): Promise<Blob> => {
   const canvas = await drawWinCard(spec);
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('share card: toBlob gave nothing'))), 'image/png');
-  });
+  // Encoded here and now, not with toBlob: Chrome encodes toBlob in idle time, and behind a moving Fitty there is none,
+  // so the share sheet waited 1.6-2.6 s for it on a real phone. This blocks for about 50 ms there, once, on the tap.
+  const [head, body] = canvas.toDataURL('image/png').split(',');
+  if (head !== 'data:image/png;base64' || !body) throw new Error('share card: the canvas gave no PNG');
+  const bin = atob(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/png' });
 };
 
 // ── sharing ──

@@ -283,7 +283,7 @@ try {
   const shareRun = async (kind, streak, { files = true, breakCanvas = false } = {}) => {
     const { ctx, page } = await open();
     await page.addInitScript(MOCK, { files });
-    if (breakCanvas) await page.addInitScript(() => { HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; });
+    if (breakCanvas) await page.addInitScript(() => { HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; HTMLCanvasElement.prototype.toDataURL = () => 'data:,'; });
     await ready(page);
     await page.evaluate(([k, s]) => window.__stage(k, s), [kind, streak]);
     const btn = await toShare(page);
