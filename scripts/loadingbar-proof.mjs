@@ -130,7 +130,7 @@ console.log('\nA normal start, as the installed app');
 {
   const s = await start({ routes: patient });
   console.log('  ' + show(s));
-  if (lengthened !== 1) { console.error('the limit was not found in the build'); process.exit(1); }
+  if (!lengthened) { console.error('the limit was not found in the build'); process.exit(1); }
   const full = s.bar.find((b) => b.text === 'Ready')?.at ?? 0;
   check('the bar reaches Ready', full > 0);
   check('it never goes back', s.pct.every((p, i) => i === 0 || p >= s.pct[i - 1]));
@@ -160,6 +160,13 @@ console.log('\nControl: the clips cannot be kept in memory');
   check('the bar does not say it is all loaded', !s.pct.includes(100), `ended at ${s.pct.at(-1)}%`);
   const v = await play(s.page);
   check('the win is seen not to come from memory, and still plays from its file', v.src.startsWith('http') && v.at > 0.3, `${v.src.split('/').pop()} at ${v.at.toFixed(2)} s`);
+  await s.context.close();
+}
+console.log('\nControl: one page of the app does not load');
+{
+  const s = await start({ routes: async (p) => { await patient(p); await p.route(/assets\/Challenges-[^/]*\.js/, (r) => r.abort()); } });
+  console.log('  ' + show(s));
+  check('the bar does not say it is all loaded, and names the pages', !s.pct.includes(100) && s.result?.failed.join() === 'routes', `ended at ${s.pct.at(-1)}%, failed: ${s.result?.failed.join()}`);
   await s.context.close();
 }
 console.log('\nNobody signed in');

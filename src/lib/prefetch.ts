@@ -248,7 +248,7 @@ export const prefetchedRoutes = (): RouteKey[] => [...started];
  * connection it is simply the thing that does not finish.
  */
 export const preloadAllRoutes = async (part: (fraction: number) => void = () => {}): Promise<void> => {
-  let settled = 0;
+  let inMemory = 0;
   const order: RouteKey[] = [
     ...SPECULATIVE,
     'community', 'wellness', 'explore', 'library', 'analytics',
@@ -257,18 +257,19 @@ export const preloadAllRoutes = async (part: (fraction: number) => void = () => 
   ];
   await Promise.all(
     order.map(async (route) => {
-      if (!started.has(route)) {
-        started.add(route);
-        try {
-          await loadRoute(route); // records it, so lazyPage opens it with no skeleton
-        } catch {
-          started.delete(route);
-        }
+      started.add(route);
+      try {
+        // Also for one asked for before: it may still be on its way, and import() gives back the same load.
+        await loadRoute(route); // records it, so lazyPage opens it with no skeleton
+        inMemory += 1;
+        part(inMemory / order.length);
+      } catch {
+        started.delete(route);
       }
-      settled += 1;
-      part(settled / order.length);
     }),
   );
+  // for the loading bar: all of them, or not done
+  if (inMemory < order.length) throw new Error(`${order.length - inMemory} pages did not load`);
 };
 
 /** True once every route chunk has been pulled — the preload success signal. */
