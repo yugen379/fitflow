@@ -62,7 +62,7 @@ const SAMPLE: Record<SampleName, { gain: number; offset: number; max: number }> 
   perfect_day: { gain: 0.6, offset: 0, max: 1.8 },
 };
 const buffers: Partial<Record<SampleName, AudioBuffer>> = {};
-let loading = false;
+let loading: Promise<void> | null = null;
 
 // ── Variation (owner, 2026-12-17: "2-3 versions of every sound, picked at random with slight pitch
 // changes so they never sound robotic") ─────────────────────────────────────────────────────────
@@ -115,16 +115,16 @@ const pickVariant = (name: SampleName): number => {
 
 const loadSamples = (): void => {
   if (loading || !ctx) return;
-  loading = true;
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
-  (Object.keys(SAMPLE) as SampleName[]).forEach((name) => {
+  loading = Promise.all((Object.keys(SAMPLE) as SampleName[]).map((name) =>
     fetch(`${base}sounds/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((data) => ctx!.decodeAudioData(data))
       .then((buf) => { hitAt[name] = findHit(name, buf); buffers[name] = buf; })
-      .catch(() => { /* this one keeps its synth fallback */ });
-  });
+      .catch(() => { /* this one keeps its synth fallback */ }))).then(() => {});
 };
+/** When every sound file is decoded, or has given up (its synth plays). At once when muted or not started. */
+export const sfxReady = (): Promise<void> => loading ?? Promise.resolve();
 
 /** Plays a decoded file now (cut at `cut` s when given). False when it is not ready, so the caller plays its synth. */
 /**

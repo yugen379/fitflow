@@ -7,6 +7,7 @@ import { t } from '../../i18n/i18n';
 import { tierForStreak, tierSuitFilter, tierVars } from './fittyTier';
 // The first win shows the owner's video Fitty, picture and sound (owner decision 2026-12-14).
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
+import { useClip } from '../../lib/clipStore';
 import victoryPoster from '../../assets/fitty/video/fitty-victory-v3-poster.webp';
 import { FittyRigStill, warmRigStills } from './FittyRigLook';
 import { BurstClip } from './BurstClip';
@@ -222,6 +223,7 @@ const copyFor = (kind: FittyTaskKind, streak: number): { title: string; line: st
 const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolean; onFail: () => void; sound: boolean; onVoiced: () => void }> = ({ streak, onEnded, still, onFail, sound, onVoiced }) => {
   const tier = tierForStreak(streak);
   const video = useRef<HTMLVideoElement | null>(null);
+  const clip = useClip(victorySrc);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -232,7 +234,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // A cleanup that ran before (React's dev double-run) unloaded the element: put the clip back.
     if (!v.getAttribute('src')) {
       v.muted = !soundOn.current;
-      v.src = victorySrc;
+      v.src = clip;
     }
     // Always the real speed: the owner's video, frame for frame and word for word.
     v.defaultPlaybackRate = 1;
@@ -250,7 +252,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
     // Leaving the clip silences it at once: a WebView can keep a removed video's
     // sound going, which was heard as an echo under the next screen's shout.
     return () => { detach(); v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); };
-  }, [onFail, still]);
+  }, [onFail, still, clip]);
   // Follow the footage frame by frame, so each buzz lands with the picture: on the frame presented at its
   // time (requestVideoFrameCallback's mediaTime). The media clock (currentTime) runs ahead of the presented
   // frame by the decode and composite delay, which put the taps up to 55 ms early on a busy machine
@@ -320,7 +322,7 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   // while it loads; the clip's black ground melts into the black screen (no crop, no border).
   return (
     <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-clip">
-      <video ref={video} src={victorySrc} poster={victoryPoster} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
+      <video ref={video} src={clip} poster={victoryPoster} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
         onEnded={onEnded} onError={onFail}
         style={{ width: '100%', height: '100%', objectFit: 'cover', filter: tierSuitFilter(tier, 'full', 'dark') }} data-testid="fitty-victory-video" />
       {/* melts the footage's edges into the black screen */}

@@ -3,6 +3,7 @@
 // that use it already play their own sounds.
 import React, { useEffect, useRef, useState } from 'react';
 import burstSrc from '../../assets/fitty/video/win-burst.mp4';
+import { useClip } from '../../lib/clipStore';
 
 const FADE = 'radial-gradient(closest-side, #000 66%, transparent)';
 
@@ -11,6 +12,7 @@ const FADE = 'radial-gradient(closest-side, #000 66%, transparent)';
 // `onShow`: called on the frame the burst is first shown (it is bright from its first frame), for the cue that lands on it.
 export const BurstClip: React.FC<{ left: number | string; top: number | string; size: number | string; play?: boolean; filter?: string; dim?: number; onShow?: () => void }> = ({ left, top, size, play = true, filter, dim = 1, onShow }) => {
   const [gone, setGone] = useState(false);
+  const clip = useClip(burstSrc);
   const video = useRef<HTMLVideoElement | null>(null);
   const shown = useRef(onShow);
   shown.current = onShow;
@@ -44,7 +46,7 @@ export const BurstClip: React.FC<{ left: number | string; top: number | string; 
   }, [play]);
   if (gone) return null;
   return (
-    <video ref={setVideo} src={burstSrc} muted playsInline preload="auto" disablePictureInPicture aria-hidden="true"
+    <video ref={setVideo} src={clip} muted playsInline preload="auto" disablePictureInPicture aria-hidden="true"
       data-testid="win-burst" onEnded={() => setGone(true)} onError={() => setGone(true)}
       className="pointer-events-none absolute max-w-none -translate-x-1/2 -translate-y-1/2"
       style={{ left, top, opacity: play ? dim : 0, width: size, aspectRatio: '1 / 1', mixBlendMode: 'screen', filter, maskImage: FADE, WebkitMaskImage: FADE }} />

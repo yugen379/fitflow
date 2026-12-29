@@ -5,7 +5,7 @@ import './index.css';
 import { warmGoogleIdentity } from './lib/gsi';
 import { warmDataLayer, preloadAllRoutes, prefetchAllowed } from './lib/prefetch';
 import { hasPersistedAuthSession } from './lib/authSession';
-import { runPreload, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
+import { runPreload, INSTALLED_DEADLINE_MS, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
 import { drawAhead } from './lib/drawAhead';
 import { firstScreenDrawn, firstScreenIsUp, firstScreenShown } from './lib/firstScreen';
 import type { PreloadTask } from './lib/preload';
@@ -96,6 +96,11 @@ installUiSfx();
  *     scripts/perf-proof.mjs fails the build if they do.
  *   • `routes` only when the connection welcomes speculative work — Save-Data
  *     and 2g get the shell and nothing more.
+ *   • the clips and Fitty's preparation only in the installed app, where they are files on the phone: on the website
+ *     they are megabytes, so there they load behind the open app as before.
+ *
+ * The bar counts what is in, and nothing else (owner, 2026-12-30). It used to creep from 80 to 97 on a timer and jump to 100 when a
+ * limit ran out. Now a limit that runs out opens the app with the bar where it really was.
  */
 const buildCriticalPlan = (): PreloadTask[] => {
   const tasks: PreloadTask[] = [
@@ -126,11 +131,14 @@ const buildCriticalPlan = (): PreloadTask[] => {
   return tasks;
 };
 
-/** Critical work owns the first 50% of the bar, route chunks the next 30%, the first screen's own drawing the rest. */
-const CRITICAL_SHARE = 0.5;
-const ROUTES_SHARE = 0.3;
-/** The longest the splash waits for the first screen once everything is loaded. After that the app's own loading screens take over. */
+/** The website's limit: what the three separate waits before 2026-12-30 added up to. */
 const FIRST_SCREEN_MS = 3000;
+const WEB_DEADLINE_MS = PRELOAD_DEADLINE_MS + ROUTES_GRACE_MS + FIRST_SCREEN_MS;
+/** On the website the splash waits this long for the routes, no longer; what is missing then is not counted, and carries on loading. */
+const within = (work: Promise<unknown>, ms: number): Promise<unknown> =>
+  Promise.race([work, new Promise((_, late) => { setTimeout(() => late(new Error('still loading')), ms); })]);
+const installedApp = (): boolean =>
+  (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
 
 const boot = async () => {
   try {
@@ -142,48 +150,35 @@ const boot = async () => {
     // Asked once, here: Firebase moves its session out of localStorage while it starts, and the same question later says no.
     const signedIn = hasPersistedAuthSession();
     const speculative = signedIn && prefetchAllowed();
-    const warm = speculative ? import('./lib/bootWarm') : null;
-    const motion = warm ? warm.then((m) => m.warmMotion()).catch(() => {}) : null;
-    // The two that stop the page (the sound engine, the confetti's worker) once Home is there, while it draws itself behind the splash.
-    const celebrations = warm ? firstScreenShown().then(() => warm).then((m) => m.warmCelebrations()).catch(() => {}) : null;
+    const installed = installedApp();
+    const plan = buildCriticalPlan();
+    if (speculative) {
+      const warm = import('./lib/bootWarm');
+      const data = import('./lib/firestore').catch(() => {});
+      // Every app page statically imports `lib/firestore`, so a signed-out visitor never gets here. After the data layer, as before.
+      plan.push({ id: 'routes', weight: 4, run: (part) => data.then(() => (installed ? preloadAllRoutes(part) : within(preloadAllRoutes(part), ROUTES_GRACE_MS))) });
+      // The two that stop the page (the sound engine, the confetti's worker) once Home is there, while it draws itself behind the splash.
+      plan.push({ id: 'celebrations', weight: 2, run: () => firstScreenShown().then(() => warm).then((m) => m.warmCelebrations()) });
+      if (installed) {
+        plan.push({ id: 'motion', weight: 6, run: (part) => warm.then((m) => m.warmMotion(part)) });
+        plan.push({ id: 'clips', weight: 4, run: (part) => warm.then((m) => m.warmClips(part)) });
+        plan.push({ id: 'win-screens', weight: 1, run: () => data.then(() => warm).then((m) => m.warmWinScreens()) });
+      } else {
+        void warm.then((m) => m.warmMotion()).catch(() => {});
+      }
+    }
+    // Signed in: one splash until Home (or the page that was opened) has drawn itself, not a splash, a loading bar and grey boxes.
+    if (signedIn) plan.push({ id: 'first-screen', weight: 3, run: firstScreenDrawn });
 
     // The dock screens' shapes, drawn once behind the splash while the sign-in is on its way (lib/drawAhead.ts).
     if (signedIn) void drawAhead(window.location.pathname, firstScreenIsUp).catch(() => {});
 
-    await runPreload(
-      buildCriticalPlan(),
-      ({ percent }) => setSplashProgress(percent * CRITICAL_SHARE),
-      PRELOAD_DEADLINE_MS,
-    );
-
-    // Started ONCE, and deliberately not awaited directly: if the grace window
-    // expires this promise carries on downloading in the background while the
-    // user is already using the app.
-    //
-    // Gated on a persisted session as well as the connection: every app page
-    // statically imports `lib/firestore`, so preloading routes for a signed-out
-    // visitor would pull Firestore onto a boot that only needs to draw a
-    // sign-in button. See planIds().
-    if (motion) {
-      const routes = preloadAllRoutes();
-      await runPreload(
-        [{ id: 'routes', weight: 3, run: () => routes }, { id: 'motion', weight: 1, run: () => motion }],
-        ({ percent }) => setSplashProgress(CRITICAL_SHARE * 100 + percent * ROUTES_SHARE),
-        ROUTES_GRACE_MS,
-      );
-    }
-
-    // Signed in: one splash until Home (or the page that was opened) has drawn itself, not a splash, a loading bar and grey boxes.
-    if (signedIn) {
-      let at = (CRITICAL_SHARE + ROUTES_SHARE) * 100;
-      const creep = window.setInterval(() => { at = Math.min(97, at + 1); setSplashProgress(at); }, 120);
-      try { await runPreload([{ id: 'first-screen', weight: 1, run: firstScreenDrawn }, ...(celebrations ? [{ id: 'celebrations', weight: 1, run: () => celebrations }] : [])], () => {}, FIRST_SCREEN_MS); } finally { window.clearInterval(creep); }
-    }
+    const result = await runPreload(plan, ({ percent }) => setSplashProgress(percent), installed ? INSTALLED_DEADLINE_MS : WEB_DEADLINE_MS);
+    performance.mark('ff-preload', { detail: result });
   } catch {
     // Preload is an optimisation. It must never be the reason the app does not
     // start, so any failure falls through to dismissing the splash.
   } finally {
-    setSplashProgress(100);
     dismissSplash();
   }
 };

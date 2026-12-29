@@ -247,7 +247,8 @@ export const prefetchedRoutes = (): RouteKey[] => [...started];
  * It is last in the list and the preloader is deadline-bounded, so on a slow
  * connection it is simply the thing that does not finish.
  */
-export const preloadAllRoutes = async (): Promise<void> => {
+export const preloadAllRoutes = async (part: (fraction: number) => void = () => {}): Promise<void> => {
+  let settled = 0;
   const order: RouteKey[] = [
     ...SPECULATIVE,
     'community', 'wellness', 'explore', 'library', 'analytics',
@@ -256,13 +257,16 @@ export const preloadAllRoutes = async (): Promise<void> => {
   ];
   await Promise.all(
     order.map(async (route) => {
-      if (started.has(route)) return;
-      started.add(route);
-      try {
-        await loadRoute(route); // records it, so lazyPage opens it with no skeleton
-      } catch {
-        started.delete(route);
+      if (!started.has(route)) {
+        started.add(route);
+        try {
+          await loadRoute(route); // records it, so lazyPage opens it with no skeleton
+        } catch {
+          started.delete(route);
+        }
       }
+      settled += 1;
+      part(settled / order.length);
     }),
   );
 };

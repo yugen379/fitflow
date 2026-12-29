@@ -4,6 +4,7 @@ import pointSrc from '../../assets/fitty/video/fitty-point.mp4';
 import punchSrc from '../../assets/fitty/video/fitty-punch.mp4';
 import restSrc from '../../assets/fitty/video/fitty-rest.mp4';
 import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
+import { useClip } from '../../lib/clipStore';
 import posterSrc from '../../assets/fitty/video/fitty-idle-poster.webp';
 import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 import { tierSuitFilter, type FittyTier } from './fittyTier';
@@ -91,6 +92,8 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
   const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const frame = useRef<HTMLButtonElement | null>(null);
   const rig = useRef<HTMLDivElement | null>(null);
+  const idleClip = useClip(idleSrc);
+  const moveClips: Record<Move, string> = { point: useClip(pointSrc), punch: useClip(punchSrc), rest: useClip(restSrc), power: useClip(powerSrc) };
   const idle = useRef<HTMLVideoElement | null>(null);
   const point = useRef<HTMLVideoElement | null>(null);
   const punch = useRef<HTMLVideoElement | null>(null);
@@ -366,7 +369,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
         <div className={reduced ? undefined : 'ff-breathe'} style={{ position: 'absolute', inset: 0, transformOrigin: '50% 90%' }}>
         <video
           ref={idle}
-          src={idleSrc}
+          src={idleClip}
           poster={posterSrc}
           muted
           playsInline
@@ -380,7 +383,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
           <video
             key={m}
             ref={refOf(m)}
-            src={MOVE_SRC[m]}
+            src={moveClips[m]}
             muted
             playsInline
             // the two rare big clips (rest, power) load only when first needed

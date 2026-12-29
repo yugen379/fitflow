@@ -56,6 +56,7 @@
     "proof:unitscoverage": "node scripts/units-coverage-proof.mjs",
     "proof:scanner": "node scripts/gen-barcode-y4m.mjs && python scripts/scanner_cam_test.py",
     "proof:preload": "tsx scripts/preload-proof.mjs",
+    "proof:loadingbar": "vite build --mode e2e --outDir dist-e2e --emptyOutDir && firebase emulators:exec --only auth,firestore \"node scripts/loadingbar-proof.mjs\"",
     "proof:offline": "tsx scripts/offline-proof.mjs",
     "proof:privacy": "node scripts/privacy-proof.mjs",
     "promo": "firebase emulators:exec --only auth,firestore \"node scripts/make-promo.mjs\"",

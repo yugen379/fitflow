@@ -4,7 +4,7 @@
 //
 // Covers the two things a preloader can get catastrophically wrong:
 //   Part A — PROGRESS: the bar is monotonic, clamped, weighted by real work,
-//            and always finishes at exactly 100.
+//            and says 100 only when everything is really in (owner, 2026-12-30).
 //   Part B — NEVER TRAPS THE USER: a task that rejects, hangs, or throws
 //            synchronously cannot stall boot; the deadline always fires.
 //   Part C — PLAN SHAPE: a signed-out visitor is never handed a Firestore task,
@@ -13,7 +13,7 @@
 // Firebase-free and DOM-free, like the other harnesses — which is exactly why
 // `runPreload` takes its tasks as an argument instead of building them itself.
 
-const { runPreload, planIds, PRELOAD_DEADLINE_MS } = await import('../src/lib/preload.ts');
+const { runPreload, planIds, PRELOAD_DEADLINE_MS, INSTALLED_DEADLINE_MS } = await import('../src/lib/preload.ts');
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', c: '\x1b[36m', x: '\x1b[0m' };
 const PASS = `${C.g}PASS${C.x}`;
@@ -86,7 +86,7 @@ console.log(`\n${C.b}${C.c}Part B — never traps the user behind the splash${C.
     task('rejects', 1, () => Promise.reject(new Error('network down'))),
     task('ok2', 1),
   ]);
-  check('a rejecting task does not stall the run', seen[seen.length - 1] === 100);
+  check('a rejecting task does not stall the run, and is not counted as loaded', seen[seen.length - 1] === 66 && result.percent === 66, `${seen[seen.length - 1]}`);
   check('the rejection is recorded, not swallowed silently',
     result.failed.includes('rejects'), result.failed.join(','));
   check('the other tasks still count as completed', result.completed.length === 2);
@@ -97,7 +97,7 @@ console.log(`\n${C.b}${C.c}Part B — never traps the user behind the splash${C.
     task('throws', 1, () => { throw new Error('synchronous boom'); }),
     task('fine', 1),
   ]);
-  check('a task that throws SYNCHRONOUSLY is contained', seen[seen.length - 1] === 100);
+  check('a task that throws SYNCHRONOUSLY is contained, and is not counted as loaded', seen[seen.length - 1] === 50, `${seen[seen.length - 1]}`);
   check('the throwing task is marked failed', result.failed.includes('throws'));
 }
 
@@ -112,7 +112,7 @@ console.log(`\n${C.b}${C.c}Part B — never traps the user behind the splash${C.
 
   check('a hanging task cannot hold boot open', elapsed < 1200, `${elapsed}ms`);
   check('the deadline is reported honestly', result.timedOut === true);
-  check('the bar is still driven to 100 on timeout', seen[seen.length - 1] === 100);
+  check('a limit that runs out leaves the bar where it really is', seen[seen.length - 1] === 50 && result.percent === 50, `${seen[seen.length - 1]}`);
   check('work that DID finish before the deadline is kept',
     result.completed.includes('quick'), result.completed.join(','));
 }
@@ -124,6 +124,18 @@ console.log(`\n${C.b}${C.c}Part B — never traps the user behind the splash${C.
 }
 
 {
+  // a task made of many files moves the bar as they come in, never back, and a late report after the limit changes nothing
+  let late;
+  const { seen } = await capture([
+    task('files', 4, async (part) => { part(0.25); part(0.75); part(0.5); part(NaN); part(7); await delay(5); }),
+    task('hangs', 1, (part) => { late = part; return new Promise(() => {}); }),
+  ], 60);
+  late(0.9);
+  check('parts of a task move the bar, never back and never past the task', seen.join() === '20,60,80,80,80', seen.join());
+}
+
+{
+  check('the installed app\'s limit is bounded too', INSTALLED_DEADLINE_MS > 1000 && INSTALLED_DEADLINE_MS <= 10000, `${INSTALLED_DEADLINE_MS}ms`);
   check('the shipped deadline is bounded and sane',
     PRELOAD_DEADLINE_MS > 1000 && PRELOAD_DEADLINE_MS <= 10000, `${PRELOAD_DEADLINE_MS}ms`);
 }
@@ -177,7 +189,8 @@ console.log(`\n${C.b}${C.c}Part D — fuzz${C.x}\n`);
     try {
       const seen = [];
       const result = await runPreload(tasks, (p) => seen.push(p.percent), 200);
-      if (seen[seen.length - 1] !== 100) { bad++; continue; }
+      // 100 exactly when every task is in
+      if ((seen[seen.length - 1] === 100) !== (result.completed.length === count)) { bad++; continue; }
       if (seen.some((p) => p < 0 || p > 100 || !Number.isFinite(p))) { bad++; continue; }
       if (seen.some((p, k) => k > 0 && p < seen[k - 1])) { bad++; continue; }
       if (!Number.isFinite(result.durationMs)) { bad++; }
@@ -187,7 +200,7 @@ console.log(`\n${C.b}${C.c}Part D — fuzz${C.x}\n`);
     }
   }
   check('200 hostile plans: zero throws', throws === 0, `${throws}`);
-  check('200 hostile plans: always monotonic, clamped, and finished at 100',
+  check('200 hostile plans: always monotonic, clamped, and 100 exactly when all is in',
     bad === 0, `${bad} violations`);
 }
 

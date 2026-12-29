@@ -30,11 +30,12 @@ export interface PreloadTask {
   id: string;
   /** Relative cost. The bar advances by weight/total as each task settles. */
   weight: number;
-  run: () => Promise<unknown>;
+  /** `part` (0..1): how much of this task is in so far, for one made of many files. */
+  run: (part: (fraction: number) => void) => Promise<unknown>;
 }
 
 export interface PreloadProgress {
-  /** 0..100, monotonic — it can never go backwards or exceed 100. */
+  /** 0..100, monotonic. Only what really loaded counts: 100 means every task is in (2026-12-30). */
   percent: number;
   /** The task that just finished, or null before anything has. */
   lastCompleted: string | null;
@@ -56,6 +57,13 @@ export interface PreloadResult {
 export const PRELOAD_DEADLINE_MS = 4000;
 
 /**
+ * In the installed app the splash waits for everything, the clips and Fitty's own preparation too (owner, 2026-12-30: "preload
+ * everything", and a bar that shows what is really loaded). His preparation was still running when Home had already opened.
+ * At this limit the app opens anyway, with the bar where it really is, and the rest carries on behind it.
+ */
+export const INSTALLED_DEADLINE_MS = 8000;
+
+/**
  * Extra time the splash will wait for SPECULATIVE work (all route chunks) once
  * the critical work is done.
  *
@@ -72,9 +80,9 @@ export const PRELOAD_DEADLINE_MS = 4000;
  */
 export const ROUTES_GRACE_MS = 1500;
 
-const settle = async (task: PreloadTask): Promise<boolean> => {
+const settle = async (task: PreloadTask, part: (fraction: number) => void): Promise<boolean> => {
   try {
-    await task.run();
+    await task.run(part);
     return true;
   } catch {
     // A failed preload is a non-event: the real import retries on navigation.
@@ -104,23 +112,30 @@ export const runPreload = async (
   const total = tasks.reduce((sum, t) => sum + Math.max(0, t.weight), 0) || 1;
   const completed: string[] = [];
   const failed: string[] = [];
-  let earned = 0;
+  /** By task: how much of it is in, 0..1. A failed one keeps what it had. */
+  const got = tasks.map(() => 0);
   let reported = 0;
   let finished = false;
 
   const report = (lastCompleted: string | null, done: boolean) => {
     // Monotonic and clamped: a bar that jumps backwards reads as a bug even
     // when the underlying work is fine.
-    const next = Math.min(100, Math.max(reported, Math.round((earned / total) * 100)));
+    // Rounded down, and 100 only when every task is in: a limit that ran out or a file that failed leaves the bar where it is.
+    const earned = tasks.reduce((sum, t, i) => sum + Math.max(0, t.weight) * got[i], 0);
+    const next = completed.length === tasks.length ? 100 : Math.min(99, Math.max(reported, Math.floor((earned / total) * 100)));
     reported = next;
-    onProgress({ percent: done ? 100 : next, lastCompleted, done });
+    onProgress({ percent: next, lastCompleted, done });
   };
 
   const all = Promise.all(
-    tasks.map(async (task) => {
-      const ok = await settle(task);
+    tasks.map(async (task, i) => {
+      const ok = await settle(task, (fraction) => {
+        if (finished || !(fraction > got[i])) return;
+        got[i] = Math.min(1, fraction);
+        report(null, false);
+      });
       if (finished) return;
-      earned += Math.max(0, task.weight);
+      if (ok) got[i] = 1;
       (ok ? completed : failed).push(task.id);
       report(task.id, false);
     }),
@@ -141,7 +156,7 @@ export const runPreload = async (
   report(null, true);
 
   return {
-    percent: 100,
+    percent: reported,
     completed,
     failed,
     timedOut,

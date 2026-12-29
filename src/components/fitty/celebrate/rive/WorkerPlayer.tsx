@@ -34,6 +34,8 @@ const fileKey = (src: string, tint: FittyTier | null): string => `${src}#${tint 
 /** Whether his file has been read in this colour. */
 export const workerFileIn = (src: string, tint: FittyTier | null): boolean => filesIn.has(fileKey(abs(src), tint));
 const fileWaits = new Set<() => void>();
+/** Who waits for his preparation (warmRiveWorker): `null` when the file is in, then whether the rehearsal went well. */
+const warmWaits = new Set<(src: string, ok: boolean | null) => void>();
 type Listener = (m: FromWorker) => void;
 const listeners = new Map<number, Listener>();
 let worker: Worker | null = null;
@@ -51,7 +53,7 @@ const thread = (): Worker | null => {
     worker = new Worker(new URL('./riveWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<FromWorker>) => { 
       const m = e.data;
-      if (m.type === 'file') { if (m.ok) { filesIn.add(fileKey(m.src, m.tint)); [...fileWaits].forEach((tell) => tell()); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); } else listeners.get(m.id)?.(m);
+      if (m.type === 'file') { if (m.ok) { filesIn.add(fileKey(m.src, m.tint)); [...fileWaits].forEach((tell) => tell()); [...warmWaits].forEach((tell) => tell(m.src, null)); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); [...warmWaits].forEach((tell) => tell(m.src, m.ok)); } else listeners.get(m.id)?.(m);
     };
     // the thread itself could not run: every Fitty on screen falls back, and later ones do not try again
     worker.onerror = (e) => {
@@ -59,6 +61,7 @@ const thread = (): Worker | null => {
       worker?.terminate();
       worker = null;
       [...listeners].forEach(([id, tell]) => tell({ type: 'fail', id, reason: `worker: ${e.message || 'could not start'}` }));
+      [...warmWaits].forEach((tell) => tell('', false));
     };
   } catch { broken = true; }
   return worker;
@@ -81,6 +84,19 @@ const rehearsal = (stateMachine: string): Rehearsal => {
 };
 /** Starts the thread, has it read the file and play the win's move once, unseen: later Fittys only have to be drawn. */
 export const warmRiveWorker = (src: string, stateMachine: string): void => send({ type: 'warm', wasm: wasm(), src: abs(src), tint: lastTint(), rehearsal: rehearsal(stateMachine) });
+/** The same, and settles when he is really ready (the loading bar). `onFile`: his file is in, the rehearsal is still to come. */
+export const riveWorkerReady = (src: string, stateMachine: string, onFile: () => void): Promise<void> => new Promise((done, fail) => {
+  const url = abs(src);
+  const tell = (which: string, ok: boolean | null): void => {
+    if (which !== '' && which !== url) return;
+    if (ok === null) { onFile(); return; }
+    warmWaits.delete(tell);
+    if (ok) done(); else fail(new Error('Fitty could not be prepared'));
+  };
+  warmWaits.add(tell);
+  warmRiveWorker(src, stateMachine);
+  if (broken) tell('', false);
+});
 /** The colour he wore last, so a start reads his file in it: the streak is not known yet then. */
 const TINT_KEY = 'ff_fitty_tint';
 const TINTS: readonly string[] = ['blaze', 'frost', 'legend'];

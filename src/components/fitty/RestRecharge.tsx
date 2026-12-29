@@ -29,6 +29,7 @@ import { STICKERS } from './stickerMeta';
 import { setVictoryOpen } from './fittyVictory';
 import { warmSfx } from './winSfx';
 import burstSrc from '../../assets/fitty/video/win-burst.mp4';
+import { clipUrl } from '../../lib/clipStore';
 
 export const RECHARGE_XP = 10;
 const doneKey = (uid: string) => `ff_recharge_${uid}`;
@@ -103,7 +104,7 @@ export const RestRecharge: React.FC<{ uid: string; streak: number; points: numbe
       clip = document.createElement('video');
       clip.muted = true;
       clip.preload = 'auto';
-      clip.src = burstSrc;
+      clip.src = clipUrl(burstSrc);
       try { clip.load(); } catch { /* no media support: the burst skips itself */ }
     }, RECHARGE_FADE_MS + 40);
     return () => { window.clearTimeout(id); clip?.removeAttribute('src'); };
