@@ -7,6 +7,7 @@
 //   4. a suggestion still loading when the tab is left arrives anyway
 //   5. the Lab's instant suggestion is the one that gets saved
 //   6. the app closed mid-workout: the session comes back, and is gone once saved
+//   8. a ride saves no kilograms (a hidden 20 kg start used to be saved); 9. a double tap on Done set in a superset ticks one set
 //   7. Wi-Fi without internet (a write that never answers): the save lets go after 6 s, writes once, queues nothing
 // CONTROLS: each fix is taken out of the real source on its own server, and its check must fail.
 //   node scripts/workoutsave-proof.mjs     (PROOF_PORT, default 5481)
@@ -30,7 +31,7 @@ import { logWorkout as realLogWorkout } from '/src/services/dataService.ts';
 const h = React.createElement;
 const Shell = () => { const [hidden, set] = React.useState(false); window.__hide = set; return h(React.Activity, { mode: hidden ? 'hidden' : 'visible' }, h(Workout)); };
 const router = createMemoryRouter([{ path: '*', element: h(Shell) }]);
-window.__start = (exercises) => router.navigate('/workout', { state: { startPlan: { name: 'Proof', type: 'Strength', exercises } } });
+window.__start = (exercises, type = 'Strength') => router.navigate('/workout', { state: { startPlan: { name: 'Proof', type, exercises } } });
 window.__save = async () => {
   const S = globalThis.__S; S.added = 0; S.queue = 0; S.hang = true;
   const t0 = performance.now();
@@ -90,6 +91,8 @@ const OLD = [
   ['Workout.tsx', '      if (here()) setPrs(newPRs);\n', "      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }\n"],
   ['Workout.tsx', 'const d = readWorkoutDraft(profile.uid);', 'const d = null as any;'],
   ['dataService.ts', 'SAVE_WAIT_MS = 6000', 'SAVE_WAIT_MS = 600000'],
+  ['Workout.tsx', 'const startKg = noLoad ? 0 : 20;', 'const startKg = 20;'],
+  ['Workout.tsx', 'const tapSlot = group.length > 1 ? targetIdx : -1;', 'const tapSlot = -1;'],
 ];
 const serve = async (old, port) => {
   const cut = new Set();
@@ -181,6 +184,30 @@ const scenes = async (url) => {
   out.slow.back = await reps();
   await page.evaluate(() => { globalThis.__S.delay = 0; });
   out.lab = await page.evaluate(() => window.__lab());
+
+  // a ride with no numbers in its plan, and a strength exercise with none (which keeps its 20 kg start)
+  const quick = async (type) => {
+    await page.evaluate(() => { localStorage.clear(); globalThis.__S.docs = {}; globalThis.__S.online = true; });
+    await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+    await page.evaluate((t) => { globalThis.__S.saved = []; window.__start([{ id: 'one', name: 'Easy block' }], t); }, type);
+    await page.locator('[data-testid="session"] [data-testid="set-table"]').waitFor({ timeout: 20000 }); await page.waitForTimeout(700);
+    await tick(1); await page.waitForTimeout(500);
+    await page.locator('[data-testid="cta-skip-ahead"], [data-testid="cta-advance"]').first().click();
+    await page.locator('[data-testid="summary-stats"]').waitFor({ timeout: 8000 }).catch(() => {});
+    return page.evaluate(() => globalThis.__S.saved.map((w) => w.exerciseLogs?.[0]?.setLog?.map((r) => r.weight)).flat());
+  };
+  out.ride = await quick('Cycling'); out.lift = await quick('Strength');
+
+  // a superset: two quick taps on the big button, then one more after a moment
+  await page.evaluate(() => localStorage.clear());
+  await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+  await page.evaluate(() => window.__start([{ id: 'a', name: 'Press', sets: 2, reps: 5, weight: 40, superset: 's1' }, { id: 'b', name: 'Row', sets: 2, reps: 5, weight: 40, superset: 's1' }]));
+  await page.locator('[data-testid="cta-done-set"]').waitFor({ timeout: 20000 }); await page.waitForTimeout(900);
+  const done = () => page.locator('[aria-label^="Set "][aria-pressed="true"][aria-label*="done"]').count();
+  await page.locator('[data-testid="cta-done-set"]').dblclick({ delay: 20 }); await page.waitForTimeout(700);
+  out.pair = { double: await done() };
+  if (await page.locator('[data-testid="cta-done-set"]').count()) { await page.locator('[data-testid="cta-done-set"]').click(); await page.waitForTimeout(500); }
+  out.pair.next = await done();
   await page.context().close();
   return out;
 };
@@ -200,6 +227,8 @@ check('the app closed mid-workout: same exercise, ticked set and typed reps come
 check('...finishing it saves both exercises once and drops the draft', a.resumed.saved?.length === 1 && a.resumed.saved[0] === 'Squat:1,Row:1' && a.resumed.left === 0, JSON.stringify(a.resumed.saved));
 check('a save that never answers lets go after 6 s, written once, not queued as well', a.save.answer === 'queued' && a.save.ms < 7000 && a.save.added === 1 && a.save.queued === 0, JSON.stringify(a.save));
 check('a normal save still answers with its id', a.save.online === 'now', a.save.online);
+check('a ride saves no kilograms; a strength exercise keeps its 20 kg start', a.ride.length > 0 && a.ride.every((w) => w === 0) && a.lift.length > 0 && a.lift.every((w) => w === 20), JSON.stringify([a.ride, a.lift]));
+check('superset: a double tap ticks one set, the next tap the other', a.pair.double === 1 && a.pair.next === 2, JSON.stringify(a.pair));
 check('no page errors', a.errors.length === 0, a.errors.join(' | '));
 
 const before = await serve(true, PORT + 1);
@@ -212,6 +241,8 @@ check('CONTROL: the next suggestion is about 20 kg', b.next?.suggestedWeight < 3
 check('CONTROL: the Lab shows one number and saves another', b.lab.instant !== b.lab.saved, JSON.stringify(b.lab));
 check('CONTROL: the app closed mid-workout, nothing comes back', b.resumed.open === 0, JSON.stringify(b.resumed));
 check('CONTROL: a save that never answers is still waiting after 12 s', b.save.answer !== 'queued', JSON.stringify(b.save));
+check('CONTROL: a ride is saved with 20 kg', b.ride.includes(20), JSON.stringify(b.ride));
+check('CONTROL: a double tap in a superset ticks two sets', b.pair.double === 2, JSON.stringify(b.pair));
 await browser.close();
 console.log(`\n${fail ? '\x1b[31m' : '\x1b[32m'}${pass}/${pass + fail} passed\x1b[0m`);
 process.exit(fail ? 1 : 0);

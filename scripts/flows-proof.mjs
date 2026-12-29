@@ -385,6 +385,19 @@ await page.route('**/world.openfoodfacts.org/api/v2/product/**', (route) => {
   servingLookups++;
   return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ product: { serving_size: '1 portion (15 g)', serving_quantity: 15 } }) });
 });
+// The emulator's first search can take 11 s or more on a busy laptop (the function and its Firestore client start up) and the app
+// lets go after 6 s, by design. So it is woken first, with other seeded answers; the checks below are the same and still need the callable.
+let wakeTries = 0, awake = false;
+while (!awake && wakeTries < 12) {
+  wakeTries++;
+  await db.doc(`food_search_cache/zzwake-try${wakeTries}`).set({
+    q: `zzwake-try${wakeTries}`, at: Date.now(),
+    foods: [{ name: `ZZWake Try${wakeTries} (100g)`, calories: 100, protein: 1, carbs: 1, fats: 1, brand: 'ZZWake', code: '1234567890000', source: 'OFF' }],
+  });
+  await search.fill(`zzwake try${wakeTries}`);
+  awake = await rows.filter({ hasText: `ZZWake Try${wakeTries}` }).first().waitFor({ timeout: 9000 }).then(() => true, () => false);
+}
+console.log(`  (food search awake: ${awake}, after ${wakeTries} tries)`);
 await search.fill('zzbrand spread');
 const brandedRow = rows.filter({ hasText: 'ZZBrand Hazelnut Spread' });
 await brandedRow.first().waitFor({ timeout: 25000 }).catch(() => {});

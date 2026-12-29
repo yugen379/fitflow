@@ -144,14 +144,17 @@ export const PRIMARY_SETTLE_MS = 400;
  * action, `allow()` on every tap. Taps within `ms` of an in-session change are
  * ignored. The first primary, and a new session opening after the summary
  * ('close' -> 'doneSet'), stamp nothing: the session's first tap is never eaten.
+ * `slot` is what the same button acts on (the superset's exercise): when it moves on, that is a change as well.
  */
 export const createTapGuard = (ms: number = PRIMARY_SETTLE_MS, now: () => number = () => Date.now()) => {
   let changedAt = -Infinity;
   let last: PrimaryAction | undefined;
+  let lastSlot = -1;
   return {
-    seen: (p: PrimaryAction, at: number = now()): void => {
-      if (last !== undefined && p !== last && last !== 'close' && p !== 'close') changedAt = at;
+    seen: (p: PrimaryAction, at: number = now(), slot = -1): void => {
+      if (last !== undefined && (p !== last || slot !== lastSlot) && last !== 'close' && p !== 'close') changedAt = at;
       last = p;
+      lastSlot = slot;
     },
     allow: (at: number = now()): boolean => at - changedAt >= ms,
   };

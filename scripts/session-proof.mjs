@@ -280,8 +280,15 @@ section('B2 · a double tap never carries into the next state\'s primary');
 
   // Wiring in the real screen.
   const src = read('src/pages/Workout.tsx');
-  check('the screen reports every change of `primary` to the guard (useLayoutEffect on [primary])',
-    /useLayoutEffect\(\(\) => \{ tapGuard\.current\.seen\(primary\); \}, \[primary\]\);/.test(src));
+  const reports = (x) => x.includes('useLayoutEffect(() => { tapGuard.current.seen(primary, undefined, tapSlot); }, [primary, tapSlot]);') && x.includes('const tapSlot = group.length > 1 ? targetIdx : -1;');
+  check('the screen reports every change of the button, and of the superset exercise it is for, to the guard', reports(src));
+  check('CONTROL: reporting only the button is caught', !reports(src.replace('seen(primary, undefined, tapSlot); }, [primary, tapSlot]', 'seen(primary); }, [primary]')));
+  const pairGuard = flow.createTapGuard(ms, () => 0);
+  pairGuard.seen('doneSet', 0, 0); pairGuard.seen('doneSet', 1000, 1);
+  check('superset A1 -> B1: the same button ignores the second tap, then works again', !pairGuard.allow(1000 + ms - 1) && pairGuard.allow(1000 + ms));
+  const plainGuard = flow.createTapGuard(ms, () => 0);
+  plainGuard.seen('doneSet', 0); plainGuard.seen('doneSet', 1000);
+  check('CONTROL: without the exercise, the second tap goes through', plainGuard.allow(1001));
   check('`settled` only runs the action when the guard allows it', /const settled = \(fn: \(\) => void\) => \(\) => \{ if \(tapGuard\.current\.allow\(\)\) fn\(\); \};/.test(src));
   const wired = (s) => s.includes('onClick={settled(doneSet)}') && (s.match(/onClick=\{settled\(nextExercise\)\}/g) || []).length === 2 &&
     s.includes('onSkip={settled(skipRest)}') && !/onClick=\{doneSet\}|onClick=\{nextExercise\}|onSkip=\{skipRest\}/.test(s);

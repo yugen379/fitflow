@@ -21,7 +21,7 @@ import { prefetchHandlers } from '../lib/prefetch';
 import { AnatomyViewer } from '../components/3d/AnatomyViewer';
 import { hasClipFor } from '../biomechanics/motions';
 import { exerciseMotionNote } from '../biomechanics/exerciseMotions';
-import { coachCueFor, modalityOf } from '../lib/coachCue';
+import { coachCueFor, isEndurance, modalityOf } from '../lib/coachCue';
 import { msg, t, tDyn } from '../i18n/i18n';
 import { useBackHandler } from '../lib/backButton';
 import { parseExercise, prettyLabel } from '../lib/exerciseParse';
@@ -278,7 +278,10 @@ export const Workout: React.FC = () => {
     // a measured recommendation beats a remembered one.
     const n = typeof ex.sets === 'number' && ex.sets > 0 ? ex.sets : 3;
     const r = typeof ex.reps === 'number' && ex.reps > 0 ? ex.reps : 10;
-    const w = ex.bodyweight ? 0 : typeof ex.weight === 'number' && ex.weight > 0 ? ex.weight : 20;
+    // A ride, a swim or cardio lifts nothing: the 20 kg start was hidden on screen there, but saved and counted as lifted volume.
+    const noLoad = isEndurance(modalityOf(activeWorkout));
+    const startKg = noLoad ? 0 : 20;
+    const w = ex.bodyweight ? 0 : typeof ex.weight === 'number' && ex.weight > 0 ? ex.weight : startKg;
     setRows(seedSets(n, w, r));
     // The other exercises of a superset start from their own prescription too.
     const others = groupAt(stack, curIdx).slice(1);
@@ -286,7 +289,7 @@ export const Workout: React.FC = () => {
       const o = stack[idx];
       const on = typeof o.sets === 'number' && o.sets > 0 ? o.sets : 3;
       const or = typeof o.reps === 'number' && o.reps > 0 ? o.reps : 10;
-      const ow = o.bodyweight ? 0 : typeof o.weight === 'number' && o.weight > 0 ? o.weight : 20;
+      const ow = o.bodyweight ? 0 : typeof o.weight === 'number' && o.weight > 0 ? o.weight : startKg;
       return [idx, seedSets(on, ow, or)];
     })));
     if (profile?.uid) {
@@ -295,7 +298,7 @@ export const Workout: React.FC = () => {
         analyzeProgression(profile.uid, o.id).then((p) => {
           if (!p) return;
           setExtraRows((prev) => prev[idx] ? { ...prev, [idx]: prev[idx].map((row) => row.done || row.warmup ? row : {
-            ...row, reps: p.suggestedReps, weight: o.bodyweight ? row.weight : p.suggestedWeight,
+            ...row, reps: p.suggestedReps, weight: o.bodyweight || noLoad ? row.weight : p.suggestedWeight,
           }) } : prev);
         });
       }
@@ -306,7 +309,7 @@ export const Workout: React.FC = () => {
       setProgression(p);
       // Only rows not yet lifted take the suggestion; a ticked set is history.
       setRows(prev => prev.map(row => row.done || row.warmup ? row : {
-        ...row, reps: p.suggestedReps, weight: ex.bodyweight ? row.weight : p.suggestedWeight,
+        ...row, reps: p.suggestedReps, weight: ex.bodyweight || noLoad ? row.weight : p.suggestedWeight,
       }));
     });
   }, [curIdx, activeWorkout]);
@@ -532,12 +535,14 @@ export const Workout: React.FC = () => {
   // Skip rest / Finish session, Skip rest -> Done set): taps in the CTA slot
   // and on Skip rest are ignored for PRIMARY_SETTLE_MS after it changes.
   const tapGuard = useRef(createTapGuard());
-  useLayoutEffect(() => { tapGuard.current.seen(primary); }, [primary]);
   const settled = (fn: () => void) => () => { if (tapGuard.current.allow()) fn(); };
   const fill =trackFill(stack.length, group, groupRows, step === 'summary' || isSaving);
   const prog = setProgress(groupRows);
   const target = nextTick(groupRows);
   const targetIdx = target ? group[target.member] : curIdx;
+  // In a superset the button stays "Done set" from A1 to B1: the exercise it is for counts as a change too.
+  const tapSlot = group.length > 1 ? targetIdx : -1;
+  useLayoutEffect(() => { tapGuard.current.seen(primary, undefined, tapSlot); }, [primary, tapSlot]);
   const targetRow = target ? groupRows[target.member][target.row] : null;
   const anySetDone = exLogs.some((l) => (l.setLog?.length ?? 0) > 0) || groupRows.some((g) => g.some((r) => r.done));
   const formXp = sessionFormXp(formChecks);
@@ -1141,7 +1146,7 @@ export const Workout: React.FC = () => {
                       <li key={i} className="flex justify-between items-center border-b border-white/[0.08] py-3">
                         <div>
                           <p className="text-white font-medium text-sm">{log.name}</p>
-                          <p className="num text-xs text-text-dim mt-0.5">{log.sets} × {log.reps} @ {units.formatLoad(log.weight)}</p>
+                          <p className="num text-xs text-text-dim mt-0.5">{log.sets} × {log.reps}{log.weight > 0 ? ` @ ${units.formatLoad(log.weight)}` : ''}</p>
                         </div>
                         <Check className="text-accent" size={18} strokeWidth={3} />
                       </li>
