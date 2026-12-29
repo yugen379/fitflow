@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.34",
+  "version": "1.6.35",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -68,6 +68,7 @@
     "proof:session": "tsx scripts/session-proof.mjs",
     "proof:regressions": "tsx scripts/regressions-proof.mjs",
     "proof:auth": "firebase emulators:exec --only auth \"tsx scripts/auth-proof.mjs\"",
+    "proof:quickrestore": "firebase emulators:exec --only auth \"node scripts/quickrestore-proof.mjs\"",
     "proof:backend": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-fitflow \"tsx scripts/backend-proof.mjs\"",
     "proof:latency": "vite build --mode e2e --outDir dist-e2e --emptyOutDir && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions \"node scripts/latency-proof.mjs\"",
     "proof:backhandlers": "node scripts/backhandlers-proof.mjs",

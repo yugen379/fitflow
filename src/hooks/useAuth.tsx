@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, completeRedirectSignIn, friendlyAuthError } from '../lib/firebase';
 import { forgetLooks } from '../lib/drawAhead';
+import { ACCOUNT_CHANGED } from '../lib/quickRestore';
 import { consumePendingDisplayName } from '../lib/authSession';
 import { UserProfile } from '../types';
 import { identify } from '../lib/telemetry';
@@ -137,6 +138,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     completeRedirectSignIn().catch((e: any) => {
       setAuthError(friendlyAuthError(e?.code));
     });
+  }, []);
+
+  // The server's word on a remembered account can come after the profile did (lib/quickRestore.ts): the creator unlock keys on the verified email.
+  useEffect(() => {
+    const refresh = () => {
+      const u = auth.currentUser;
+      if (u) setProfile((p) => (p && p.uid === u.uid ? { ...p, authEmail: u.emailVerified ? (u.email || undefined) : undefined } as UserProfile : p));
+    };
+    window.addEventListener(ACCOUNT_CHANGED, refresh);
+    return () => window.removeEventListener(ACCOUNT_CHANGED, refresh);
   }, []);
 
   useEffect(() => {

@@ -25,6 +25,7 @@ import {
 } from 'firebase/auth';
 import { friendlyAuthError, normalizeEmail } from './authErrors';
 import { rememberPendingDisplayName } from './authSession';
+import { quickRestore } from './quickRestore';
 import type { Messaging } from 'firebase/messaging';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Capacitor } from '@capacitor/core';
@@ -55,6 +56,8 @@ initAppCheck(app);
 export const auth = Capacitor.isNativePlatform()
   ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] })
   : getAuth(app);
+// The remembered user at once, the server's word on it a moment later (lib/quickRestore.ts).
+if (Capacitor.isNativePlatform()) quickRestore(auth);
 
 /**
  * Local emulator wiring for the UI proof harness (npm run proof:ui).
