@@ -20,7 +20,7 @@ export const FirstScreenUp: React.FC = () => {
 const SMOOTH_MS = 40;
 const SMOOTH_FRAMES = 5;
 const DRAW_MIN_MS = 250;
-const DRAW_CAP_MS = 600;
+const DRAW_CAP_MS = 400;
 
 /** After the first screen is there and its drawing has calmed down. The caller holds the overall limit. */
 export const firstScreenDrawn = async (): Promise<void> => {
