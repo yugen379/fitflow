@@ -33,7 +33,7 @@ const load = async (cuts) => {
         for (const [x, y] of cuts) if (t.includes(x)) { t = t.replace(x, y); hit += 1; }
         return { contents: t, loader: 'ts' };
       });
-      b.onResolve({ filter: /.*/ }, (a) => (a.kind === 'entry-point' ? undefined : { path: a.path, namespace: 'stand-in' }));
+      b.onResolve({ filter: /.*/ }, (a) => (a.kind === 'entry-point' || a.path.endsWith('/loggedAt') ? undefined : { path: a.path, namespace: 'stand-in' }));
       b.onLoad({ filter: /.*/, namespace: 'stand-in' }, (a) => ({ contents: a.path === 'firebase/firestore' ? STUB.store : STUB[a.path.split('/').pop()] ?? any, loader: 'js' }));
     } }],
   });
@@ -64,7 +64,7 @@ check('the offline replay hears about a failure', await r.api.logMeal('u', PLATE
 
 console.log('controls (each must be caught)');
 const TOGETHER = ["await Promise.all(meals.slice(1).map((m) => saveMeal(userId, m, {}, plate, false)));", 'for (const m of meals.slice(1)) await saveMeal(userId, m, {}, plate, false);'];
-const NUDGE = ["    if (marksDay) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });", "    try { await updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }); } catch { /* old */ }"];
+const NUDGE = ["    if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });", "    try { await updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }); } catch { /* old */ }"];
 const c1 = await plate([TOGETHER, NUDGE]); check('one food after the other, bookkeeping waited for', c1.ms > LIMIT, `${c1.ms} ms`);
 const c2 = await plate([["    setWinStats('meal', win);", "    setWinStats('meal', { kcal: Number(meal.calories), protein: Number(meal.protein) });"]]); check('the last row on the win card', c2.S.saved.length === 3 && c2.S.win?.kcal === 90, JSON.stringify(c2.S.win));
 const c3 = await plate([['    if (marksDay) { try { await checkAndUpdateStreak(userId); }', '    if (marksDay) { try { void checkAndUpdateStreak(userId); }']]); check('XP asked for before the streak', c3.S.log.includes('xp') && !c3.streakFirst);

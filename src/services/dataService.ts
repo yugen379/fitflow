@@ -1,4 +1,5 @@
 import { collection, addDoc, query, where, getDocs, orderBy, limit, serverTimestamp, doc, updateDoc, increment, deleteDoc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
+import { loggedAt } from '../lib/loggedAt';
 import { handleFirestoreError } from '../lib/firebase';
 import { db } from '../lib/firestore';
 import { MealRecord, WorkoutRecord, Post, UserProfile } from '../types';
@@ -51,7 +52,11 @@ const cleanObject = (obj: any) => {
  * re-queued the very item it was retrying, and then the caller overwrote the
  * stored queue with its own list — silently deleting the record.
  */
-export interface WriteOptions { queueOnFailure?: boolean }
+export interface WriteOptions {
+  queueOnFailure?: boolean;
+  /** Epoch ms it was really done, for a log that waited in the offline queue (lib/loggedAt.ts). */
+  at?: number;
+}
 
 /** Edit a logged meal. Rules allow only name + the four nutrition fields to change. */
 export const updateMeal = async (
@@ -104,7 +109,7 @@ export const logMeals = async (userId: string, meals: NewMeal[]): Promise<string
 const saveMeal = async (
   userId: string,
   meal: NewMeal,
-  { queueOnFailure = true }: WriteOptions = {},
+  { queueOnFailure = true, at }: WriteOptions = {},
   win = { kcal: Math.round(Number(meal.calories) || 0), protein: Math.round(Number(meal.protein) || 0) },
   marksDay = true,
 ): Promise<string> => {
@@ -124,7 +129,7 @@ const saveMeal = async (
     const docRef = await addDoc(collection(db, 'meals'), {
       ...cleanObject(meal),
       userId,
-      timestamp: serverTimestamp(),
+      timestamp: loggedAt(at) ?? serverTimestamp(),
     });
     if (marksDay) { try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ } }
     // XP only on the confirmed write — the offline-queued path earns it on replay.
@@ -142,7 +147,9 @@ const saveMeal = async (
     });
     // Denormalize lastMealAt for the server-side meal-time nudge (engagementUtils):
     // the function suppresses a nudge once anything's been logged today. Best-effort.
-    if (marksDay) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });
+    // Not for yesterday's meal sent today: nothing has been logged today then.
+    const eaten = loggedAt(at);
+    if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });
     // "Macro Master" — 7 consecutive days of macro logging. This is the only
     // meal path in the app, so it is the only place the run can be detected.
     // Fire-and-forget: a badge lookup must never delay the log returning.
@@ -193,7 +200,7 @@ export const logWorkout = async (
 const saveWorkout = async (
   userId: string,
   workout: Omit<WorkoutRecord, 'id' | 'timestamp' | 'userId'>,
-  { queueOnFailure = true }: WriteOptions = {},
+  { queueOnFailure = true, at }: WriteOptions = {},
 ) => {
   if (!navigator.onLine && queueOnFailure) {
     try {
@@ -211,7 +218,7 @@ const saveWorkout = async (
     const docRef = await addDoc(collection(db, 'workouts'), {
       ...cleanObject(workout),
       userId,
-      timestamp: serverTimestamp(),
+      timestamp: loggedAt(at) ?? serverTimestamp(),
     });
     try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ }
     // XP only on the confirmed write — the offline-queued path earns it on replay.

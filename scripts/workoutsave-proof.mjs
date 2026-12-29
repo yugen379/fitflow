@@ -40,6 +40,9 @@ window.__save = async () => {
   S.land?.(); await new Promise((r) => setTimeout(r, 500));
   const out = { answer, ms, added: S.added, queued: S.queue };
   S.hang = false; out.online = await realLogWorkout('proof', { type: 'Strength', duration: 1 });
+  out.liveDate = S.last.timestamp;
+  const at = Date.now() - 86400000; await realLogWorkout('proof', { type: 'Strength', duration: 1 }, { queueOnFailure: false, at });
+  out.oldDate = S.last.timestamp instanceof Date && S.last.timestamp.getTime() === at;
   return out;
 };
 window.__lab = async () => {
@@ -62,7 +65,7 @@ const S = 'const S = (globalThis.__S ??= { docs: {}, saved: [], online: true, wa
 const STUBS = {
   store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); const no = () => ({}); export { no as collection, no as query, no as where, no as orderBy, no as limit, no as increment, no as writeBatch };
 export const getDocs = async () => ({ docs: [], empty: true, size: 0, forEach: () => {} }); export const updateDoc = async () => {}; export const deleteDoc = async () => {};
-export const addDoc = () => { S.added = (S.added || 0) + 1; return S.hang ? new Promise((ok) => { S.land = () => ok({ id: 'late' }); }) : Promise.resolve({ id: 'now' }); }; export const serverTimestamp = () => 0;
+export const addDoc = (_c, d) => { S.last = d; S.added = (S.added || 0) + 1; return S.hang ? new Promise((ok) => { S.land = () => ok({ id: 'late' }); }) : Promise.resolve({ id: 'now' }); }; export const serverTimestamp = () => 0;
 export const getDoc = async (r) => { if (S.delay) await new Promise((ok) => setTimeout(ok, S.delay)); return { exists: () => r.path in S.docs, data: () => S.docs[r.path] }; };
 export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
   db: 'export const db = {};',
@@ -91,6 +94,7 @@ const OLD = [
   ['Workout.tsx', '      if (here()) setPrs(newPRs);\n', "      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }\n"],
   ['Workout.tsx', 'const d = readWorkoutDraft(profile.uid);', 'const d = null as any;'],
   ['dataService.ts', 'SAVE_WAIT_MS = 6000', 'SAVE_WAIT_MS = 600000'],
+  ['dataService.ts', "...cleanObject(workout),\n      userId,\n      timestamp: loggedAt(at) ?? serverTimestamp(),", "...cleanObject(workout),\n      userId,\n      timestamp: serverTimestamp(),"],
   ['Workout.tsx', 'const startKg = noLoad ? 0 : 20;', 'const startKg = 20;'],
   ['Workout.tsx', 'const tapSlot = group.length > 1 ? targetIdx : -1;', 'const tapSlot = -1;'],
 ];
@@ -229,6 +233,7 @@ check('a save that never answers lets go after 6 s, written once, not queued as 
 check('a normal save still answers with its id', a.save.online === 'now', a.save.online);
 check('a ride saves no kilograms; a strength exercise keeps its 20 kg start', a.ride.length > 0 && a.ride.every((w) => w === 0) && a.lift.length > 0 && a.lift.every((w) => w === 20), JSON.stringify([a.ride, a.lift]));
 check('superset: a double tap ticks one set, the next tap the other', a.pair.double === 1 && a.pair.next === 2, JSON.stringify(a.pair));
+check('a workout from the offline queue keeps its own date; a live one takes the server time', a.save.oldDate === true && a.save.liveDate === 0, JSON.stringify([a.save.oldDate, a.save.liveDate]));
 check('no page errors', a.errors.length === 0, a.errors.join(' | '));
 
 const before = await serve(true, PORT + 1);
@@ -241,6 +246,7 @@ check('CONTROL: the next suggestion is about 20 kg', b.next?.suggestedWeight < 3
 check('CONTROL: the Lab shows one number and saves another', b.lab.instant !== b.lab.saved, JSON.stringify(b.lab));
 check('CONTROL: the app closed mid-workout, nothing comes back', b.resumed.open === 0, JSON.stringify(b.resumed));
 check('CONTROL: a save that never answers is still waiting after 12 s', b.save.answer !== 'queued', JSON.stringify(b.save));
+check('CONTROL: the offline workout gets the date it was sent', b.save.oldDate === false, JSON.stringify(b.save.oldDate));
 check('CONTROL: a ride is saved with 20 kg', b.ride.includes(20), JSON.stringify(b.ride));
 check('CONTROL: a double tap in a superset ticks two sets', b.pair.double === 2, JSON.stringify(b.pair));
 await browser.close();

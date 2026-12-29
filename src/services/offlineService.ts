@@ -129,9 +129,9 @@ export const syncOfflineQueue = async (): Promise<{ sent: number; failed: number
         if (action.type === 'logMeal') {
           // Queued before the per-meal limit: the server will never take it, so let it go.
           if (Number(action.payload?.calories) > MAX_MEAL_KCAL) continue;
-          await logMeal(action.userId, action.payload, { queueOnFailure: false });
+          await logMeal(action.userId, action.payload, { queueOnFailure: false, at: action.queuedAt });
         } else if (action.type === 'logWorkout') {
-          await logWorkout(action.userId, action.payload, { queueOnFailure: false });
+          await logWorkout(action.userId, action.payload, { queueOnFailure: false, at: action.queuedAt });
         }
         sent += 1;
       } catch (error) {

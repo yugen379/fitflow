@@ -32,13 +32,13 @@ export async function load(url, ctx, next) {
     export const calls = [];
     export let mode = 'ok';
     export const setMode = (m) => { mode = m; };
-    const rec = async (type, userId, payload) => {
-      calls.push({ type, userId, payload });
+    const rec = async (type, userId, payload, options) => {
+      calls.push({ type, userId, payload, options });
       if (mode === 'fail') throw new Error('write rejected');
       return 'ok';
     };
-    export const logMeal = (u, p) => rec('logMeal', u, p);
-    export const logWorkout = (u, p) => rec('logWorkout', u, p);
+    export const logMeal = (u, p, o) => rec('logMeal', u, p, o);
+    export const logWorkout = (u, p, o) => rec('logWorkout', u, p, o);
   \` };
   return next(url, ctx);
 }`;
@@ -120,6 +120,21 @@ r = await q.syncOfflineQueue();
 check('nothing is attempted while offline', r.sent === 0 && data.calls.length === 0);
 check('the item is still queued', (await q.pendingOfflineCount()) === 1);
 setOnline(true);
+
+console.log(`\n${C.b}The day it was done${C.x}`);
+{
+  const { loggedAt, BACKDATE_MAX_MS } = await import('../src/lib/loggedAt.ts');
+  reset();
+  const yesterday = Date.now() - 86_400_000;
+  await q.addToOfflineQueue({ type: 'logWorkout', payload: { name: 'squat' }, userId: 'u1', queuedAt: yesterday });
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'roti' }, userId: 'u1', queuedAt: yesterday });
+  data.setMode('fail'); await q.syncOfflineQueue(); data.setMode('ok'); data.calls.length = 0;
+  await q.syncOfflineQueue();
+  check('a workout and a meal from yesterday are sent with their own time, after a failed try too', data.calls.length === 2 && data.calls.every((c) => c.options?.at === yesterday && c.options.queueOnFailure === false));
+  const now = Date.now();
+  check('that time becomes the date of the record', loggedAt(yesterday, now)?.getTime() === yesterday);
+  check('CONTROL: a clock in the future, more than 30 days back, or no time at all is not believed', [now + 1000, now - BACKDATE_MAX_MS - 1, NaN, undefined].every((v) => loggedAt(v, now) === null));
+}
 
 const total = pass + fail;
 console.log(`\n${C.b}Result: ${fail === 0 ? C.g : C.r}${pass}/${total}${C.x}${C.b} checks passed${C.x}`);
