@@ -1072,7 +1072,8 @@ const quiet2 = await noRewardOnScreen(4500);
 check('meal 2 of 3: no reward screen and no chest', quiet2.length === 0, quiet2.join(', ') || 'quiet');
 for (let i = 0; i < 12 && (await stepNow()) !== 'home'; i += 1) { await page.locator('[data-testid="log-chest"] button').last().click({ timeout: 1500 }).catch(() => {}); await sleep(600); }
 await page.evaluate(() => window.__do.meal(3));
-check('meal 3 of 3: the meal flow starts', !!(await page.$('[data-testid="fitty-victory"][data-kind="meal"]')), await stepNow());
+check('meal 3 of 3: the meal flow starts', // a logged meal hands the screen back first and the win opens right after it (1.6.30)
+  await page.waitForSelector('[data-testid="fitty-victory"][data-kind="meal"]', { timeout: 1000 }).then(() => true, () => false), await stepNow());
 const m = await runFlow('meal', { skipOn: 'quest' });
 reportFlow(m, 'meal');
 check('tap-anywhere-to-hurry (quest chest): the chest opens within 300 ms of the tap', m.skip?.openMs !== null && m.skip?.openMs <= 300, `${m.skip?.openMs} ms`);
