@@ -4,6 +4,8 @@
  * the confetti's worker 166 ms. The later warm-ups (FittyVictoryWatcher, GrandFinaleHost) stay: each part is made only once.
  * 2026-12-29: started with the first render (main.tsx), while the page waits for the sign-in, and a drawn frame between the parts:
  * back to back they were one long freeze. Each is a single browser call, so it cannot be made shorter from here.
+ * Later that day: the sound engine and the confetti's worker wait until Home is there. Before it they stood 400 ms in the way of the sign-in;
+ * after it the splash stays for Home's first drawing anyway, which is the graphics chip's work, not the page's.
  */
 import { warmConfetti } from '../components/fitty/celebrate/confettiWorker';
 import { warmLiveFitty } from '../components/fitty/celebrate/rive/RiveAsset';
@@ -19,6 +21,10 @@ const step = async (run: () => void): Promise<void> => {
 /** Fitty's own thread first: it reads his file while the app is still being built. */
 export const warmMotion = async (): Promise<void> => {
   await step(warmLiveFitty);
+};
+
+/** Once the first screen is there, still behind the splash. */
+export const warmCelebrations = async (): Promise<void> => {
   await step(warmSfx);
   await step(warmConfetti);
   performance.mark('ff-boot-warm');

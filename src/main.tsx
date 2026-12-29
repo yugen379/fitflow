@@ -7,7 +7,7 @@ import { warmDataLayer, preloadAllRoutes, prefetchAllowed } from './lib/prefetch
 import { hasPersistedAuthSession } from './lib/authSession';
 import { runPreload, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
 import { drawAhead } from './lib/drawAhead';
-import { firstScreenDrawn, firstScreenIsUp } from './lib/firstScreen';
+import { firstScreenDrawn, firstScreenIsUp, firstScreenShown } from './lib/firstScreen';
 import type { PreloadTask } from './lib/preload';
 import { startReviewSignals } from './lib/reviewPrompt';
 import { installUiSfx } from './lib/uiSfx';
@@ -136,13 +136,16 @@ const boot = async () => {
   try {
     setSplashProgress(0);
 
-    // Fitty's thread, the sound engine and the confetti's worker: started here, while the page waits for the sign-in and the
+    // Fitty's thread: started here, while the page waits for the sign-in and the
     // data layer, not after them, where they met Home's first render and the route chunks (2026-12-29). Same rule as the
     // routes below: signed in, and speculative work is welcome.
     // Asked once, here: Firebase moves its session out of localStorage while it starts, and the same question later says no.
     const signedIn = hasPersistedAuthSession();
     const speculative = signedIn && prefetchAllowed();
-    const motion = speculative ? import('./lib/bootWarm').then((m) => m.warmMotion()).catch(() => {}) : null;
+    const warm = speculative ? import('./lib/bootWarm') : null;
+    const motion = warm ? warm.then((m) => m.warmMotion()).catch(() => {}) : null;
+    // The two that stop the page (the sound engine, the confetti's worker) once Home is there, while it draws itself behind the splash.
+    const celebrations = warm ? firstScreenShown().then(() => warm).then((m) => m.warmCelebrations()).catch(() => {}) : null;
 
     // The dock screens' shapes, drawn once behind the splash while the sign-in is on its way (lib/drawAhead.ts).
     if (signedIn) void drawAhead(window.location.pathname, firstScreenIsUp).catch(() => {});
@@ -174,7 +177,7 @@ const boot = async () => {
     if (signedIn) {
       let at = (CRITICAL_SHARE + ROUTES_SHARE) * 100;
       const creep = window.setInterval(() => { at = Math.min(97, at + 1); setSplashProgress(at); }, 120);
-      try { await runPreload([{ id: 'first-screen', weight: 1, run: firstScreenDrawn }], () => {}, FIRST_SCREEN_MS); } finally { window.clearInterval(creep); }
+      try { await runPreload([{ id: 'first-screen', weight: 1, run: firstScreenDrawn }, ...(celebrations ? [{ id: 'celebrations', weight: 1, run: () => celebrations }] : [])], () => {}, FIRST_SCREEN_MS); } finally { window.clearInterval(creep); }
     }
   } catch {
     // Preload is an optimisation. It must never be the reason the app does not

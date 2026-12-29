@@ -9,6 +9,7 @@ let isUp = false;
 let up: () => void = () => {};
 const shown = new Promise<void>((done) => { up = () => { if (!isUp) performance.mark('ff-first-screen'); isUp = true; done(); }; });
 export const firstScreenIsUp = (): boolean => isUp;
+export const firstScreenShown = (): Promise<void> => shown;
 
 /** Put beside a page (inside its Suspense): says the page itself is there, not its placeholder. */
 export const FirstScreenUp: React.FC = () => {
