@@ -313,9 +313,11 @@ export const Coach: React.FC = () => {
 
       {/* The bottom padding clears the floating dock (fixed, bottom-4, ~92px
           tall with its grab handle). Without it the textarea and Send button
-          sat entirely underneath the dock — you could not type to the coach. */}
+          sat entirely underneath the dock — you could not type to the coach.
+          Plain colour, no backdrop blur: the chat never runs behind this bar, so
+          the blur showed nothing, yet it froze the first opening for 122 ms. */}
       <div
-        className="px-3 pt-2 relative z-10 border-t border-white/[0.05] bg-bg/70 backdrop-blur-xl"
+        className="px-3 pt-2 relative z-10 border-t border-white/[0.05] bg-bg"
         style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
         {/* Gate the composer, not the page: the header, the back button and
