@@ -69,9 +69,13 @@ export const getStreakState = async (uid: string): Promise<StreakState> => {
  * more than 24h apart (logging at 08:00 then 08:01 the next day broke it). There
  * is now exactly one streak in the app, and it is this proof-tested one.
  */
-export const recordActiveDay = async (uid: string, visit = false): Promise<void> => {
+export const recordActiveDay = async (uid: string, visit = false, doneAt?: Date): Promise<void> => {
   if (!uid) return;
   const day = dayKey(new Date());
+  // Done on an earlier day, sent now (offline queue): that day is marked and the streak worked out again.
+  // Today is not earned by it.
+  const doneDay = doneAt && !visit ? dayKey(doneAt) : day;
+  if (doneDay < day) return recordEarlierDay(uid, doneDay, day);
   // A visit never needs repeating; an action still counts after a visit.
   if (recordedFor && recordedFor.uid === uid && recordedFor.day === day && (visit || !recordedFor.visit)) return;
   try {
@@ -138,6 +142,30 @@ export const recordActiveDay = async (uid: string, visit = false): Promise<void>
     // the streak the whole UI shows, the server-side nudge engine, and the
     // streak + comeback badges. Failing here is silent and total.
     reportSwallowed('analytics.recordActiveDay.denormalize', err, { uid, day });
+  }
+};
+
+const recordEarlierDay = async (uid: string, doneDay: string, today: string): Promise<void> => {
+  try {
+    await setDoc(
+      doc(db, 'activity_days', `${uid}_${doneDay}`),
+      { userId: uid, day: doneDay, timestamp: serverTimestamp(), acted: true },
+      { merge: true },
+    );
+  } catch (err) {
+    reportSwallowed('analytics.recordActiveDay.marker', err, { uid, day: doneDay });
+  }
+  try {
+    const [snap, freezeDays] = await Promise.all([
+      getDocs(query(collection(db, 'activity_days'), where('userId', '==', uid))),
+      getFreezeDays(uid),
+    ]);
+    const earned = [...new Set([...streakDaysOf(snap.docs.map((d) => d.data())), doneDay])];
+    const currentStreak = streakWithFreezes(earned, freezeDays, today);
+    await updateDoc(doc(db, 'users', uid), { currentStreak, streak: currentStreak, updatedAt: serverTimestamp() });
+    await checkStreakBadge(uid, currentStreak);
+  } catch (err) {
+    reportSwallowed('analytics.recordActiveDay.denormalize', err, { uid, day: doneDay });
   }
 };
 

@@ -75,7 +75,7 @@ const TOGETHER = ['const stored = await Promise.all(meals.map((m) => storeMeal(u
 const NUDGE = ["  if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });", "  try { await updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }); } catch { /* old */ }"];
 const c1 = await plate([TOGETHER, NUDGE]); check('one food after the other, bookkeeping waited for', c1.ms > LIMIT, `${c1.ms} ms`);
 const c2 = await plate([["  setWinStats('meal', win);", "  setWinStats('meal', { kcal: Number(meal.calories), protein: Number(meal.protein) });"]]); check('the last row on the win card', c2.S.saved.length === 3 && c2.S.win?.kcal === 90, JSON.stringify(c2.S.win));
-const c3 = await plate([['  if (marksDay) { try { await checkAndUpdateStreak(userId); }', '  if (marksDay) { try { void checkAndUpdateStreak(userId); }']]); check('XP asked for before the streak', c3.S.log.includes('xp') && !c3.streakFirst);
+const c3 = await plate([['  if (marksDay) { try { await checkAndUpdateStreak(userId, at); }', '  if (marksDay) { try { void checkAndUpdateStreak(userId, at); }']]); check('XP asked for before the streak', c3.S.log.includes('xp') && !c3.streakFirst);
 const c4 = await hang([['SAVE_WAIT_MS = 6000', 'SAVE_WAIT_MS = 600000']]); check('no limit on the wait', c4.a === 'still waiting', c4.a);
 const c5 = await offline([['userId, id, queuedAt });', 'userId, queuedAt });']]); check('the queue not told the id: the resend is a second record', c5.again?.id !== c5.first.id, JSON.stringify([c5.first, c5.again]));
 const c6 = await dead([TOGETHER]); check('one food after the other: only the first is handed over', c6 === 1, String(c6));

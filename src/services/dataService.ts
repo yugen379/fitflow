@@ -31,9 +31,10 @@ import { checkMacroBadge, checkSocialBadge, checkWeeklyWorkoutBadge } from './ba
  * built on per-day activity markers. This now delegates to it, so there is one
  * streak instead of two that disagree.
  */
-export const checkAndUpdateStreak = async (userId: string) => {
+export const checkAndUpdateStreak = async (userId: string, at?: number) => {
   const { recordActiveDay } = await import('./analyticsService');
-  await recordActiveDay(userId);
+  // A log that waited in the offline queue counts for the day it was done, like the record itself.
+  await recordActiveDay(userId, false, loggedAt(at) ?? undefined);
 };
 
 const cleanObject = (obj: any) => {
@@ -176,7 +177,7 @@ const storeMeal = async (userId: string, meal: NewMeal, { queueOnFailure = true,
 
 /** Step two, only for a record the server has: streak, XP, badges. */
 const finishMeal = async (userId: string, meal: NewMeal, id: string, at: number | undefined, win: { kcal: number; protein: number }, marksDay: boolean): Promise<void> => {
-  if (marksDay) { try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ } }
+  if (marksDay) { try { await checkAndUpdateStreak(userId, at); } catch { /* streak is best-effort */ } }
   // XP only on the confirmed write — the offline-queued path earns it on replay.
   // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
   // The meal summary card reads these (dependency-free hand-off; the XP joins it later).
@@ -255,7 +256,7 @@ const saveWorkout = async (
   }
   try {
     await put('workouts', userId, id, workout, at);
-    try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ }
+    try { await checkAndUpdateStreak(userId, at); } catch { /* streak is best-effort */ }
     // XP only on the confirmed write — the offline-queued path earns it on replay.
     // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
     void awardXp(userId, 'workout', id);
