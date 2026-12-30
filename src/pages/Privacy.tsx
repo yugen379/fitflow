@@ -38,13 +38,13 @@ export const Privacy: React.FC = () => {
         <Section title="1. Information we collect">
           <SubHead>1.1 Information you provide</SubHead>
           <List items={[
-            ios ? 'Account: name, email, and a profile photo if you add one.' : 'Account: name, email, profile photo from Google Sign-In.',
+            ios ? 'Account: name, email and profile photo. With Sign in with Apple you can hide your email.' : 'Account: name, email, profile photo from Google Sign-In.',
             'Profile: age, height, weight, goal weight, training goal, dietary preferences, health conditions.',
             'Activity: workouts, meals, water, sleep, mood, weight history, GPS routes, posts and comments.',
             'Photos: meal images you upload for AI nutrition analysis; camera frames captured during AI form check.',
             'Voice typing (optional): when you tap the microphone in Coach, your phone or browser\'s own speech service turns what you say into text. FitFlow receives only the text and does not record or store audio. That text is sent to the coach like a typed message when you press send.',
             ios
-              ? 'Billing: every feature of the iPhone app is free. Nothing is sold in it.'
+              ? 'Billing: if you subscribe to Pro, Apple takes the payment. We never see your card. RevenueCat tells us whether your subscription is active.'
               : 'Billing: if you subscribe to Pro, payment is handled by Stripe (web) or Google Play Billing via RevenueCat (Android app) — we never see your card details.',
           ]} />
 
@@ -111,7 +111,7 @@ export const Privacy: React.FC = () => {
           <List items={[
             'Google Firebase — authentication, Firestore database, FCM push messaging, Cloud Functions.',
             'Google Gemini API — AI content generation. It receives what you type or photograph for an AI feature (meals, coach messages, form-check photos) and the profile details needed for the answer, such as goal, age, weight, food preferences, and the meals, water, sleep and workouts you logged. Per Google\'s terms, prompts are not used to train public models. In the iPhone app nothing is sent until you allow it.',
-            ...(ios ? [] : [
+            ...(ios ? ['Apple and RevenueCat — subscription billing in the iPhone app.'] : [
               'Stripe — subscription billing on the web (we never store your card details).',
               'Google Play Billing / RevenueCat — subscription billing in the Android app.',
             ]),

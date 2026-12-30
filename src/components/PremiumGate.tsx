@@ -4,6 +4,7 @@ import { Lock, Sparkles, X, Check, Crown } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { isProUnlocked, TRIAL_DAYS } from '../lib/billing';
+import { isIosApp } from '../lib/platform';
 import { PRO_FEATURES, type Feature } from '../lib/features';
 import { purchaseUiAllowed } from '../services/playBillingService';
 import { msg, t, tDyn } from '../i18n/i18n';
@@ -35,10 +36,11 @@ const metaFor = (feature: string) =>
 // Connect sync, all of which are FREE, plus data export, which the app does
 // not have. Selling a subscription on things the user already has, and one
 // thing that does not exist, is the kind of copy that produces refunds.
+const RECAP_PERK = msg('The AI weekly recap, every week');
 const PERKS = [
   msg('Unlimited AI Coach chat (free: 3 a day)'),
   msg('Your full history, not just the last 7 days'),
-  msg('The AI weekly recap, every week'),
+  RECAP_PERK,
   msg('The 3D Biomechanics Lab'),
   msg('Unlimited streak freezes + Pro challenges'),
 ];
@@ -114,7 +116,8 @@ export const PremiumGate: React.FC<PremiumGateProps> = ({ feature, children, cla
               </div>
 
               <ul className="space-y-2.5 relative">
-                {PERKS.map((p, i) => (
+                {/* Not sold on iPhone: it arrives by push, which that app does not have yet. */}
+                {PERKS.filter((p) => !(isIosApp() && p === RECAP_PERK)).map((p, i) => (
                   <li key={i} className="flex items-start gap-3">
                     <Check className="text-accent shrink-0 mt-0.5" size={14} />
                     <span className="text-white/85 text-sm leading-relaxed">{tDyn(p)}</span>
@@ -123,7 +126,8 @@ export const PremiumGate: React.FC<PremiumGateProps> = ({ feature, children, cla
               </ul>
 
               <div className="space-y-3 relative">
-                {purchaseUiAllowed() && (
+                {/* iPhone: only Apple's own price may be shown, and that is on the Pro page. */}
+                {purchaseUiAllowed() && !isIosApp() && (
                   <div className="flex items-baseline justify-center gap-1">
                     <span className="num font-display text-4xl font-bold text-white">$4.99</span>
                     <span className="text-text-dim text-sm">{t('/ month · cancel anytime')}</span>
@@ -134,7 +138,7 @@ export const PremiumGate: React.FC<PremiumGateProps> = ({ feature, children, cla
                   {purchaseUiAllowed() ? t('See plans & subscribe') : t("See what's included")}
                 </button>
                 <p className="w-full text-center text-xs text-text-mute">
-                  {t('New accounts get a {TRIAL_DAYS}-day free trial — no card needed.', { TRIAL_DAYS })}
+                  {isIosApp() ? (purchaseUiAllowed() ? t('New subscribers get 2 weeks free.') : null) : t('New accounts get a {TRIAL_DAYS}-day free trial — no card needed.', { TRIAL_DAYS })}
                 </p>
               </div>
             </motion.div>

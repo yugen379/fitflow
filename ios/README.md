@@ -7,14 +7,14 @@ CocoaPods, so there is no `Podfile` and no macOS-only step in generating it.
 No Mac is needed. `.github/workflows/ios.yml` builds on a GitHub Mac when a branch named
 `ios/**` is pushed: it sets the version from `package.json`, adds the privacy file and the
 Firebase file to the app, opens the app on a simulated iPhone twice and fails if it stops,
-and uploads to TestFlight once the four App Store secrets exist.
+and uploads to TestFlight once the five App Store and RevenueCat secrets exist.
 
 - What the owner has to do: `docs/store/ios/OWNER_STEPS.md`
 - Page text, reviewer notes, privacy and age answers: `docs/store/ios/LISTING.md`
 - Tests: `npm run proof:ios` (rules and wording) and `npm run proof:iosscreens` (every page, in WebKit)
 
-Version 1 on purpose: email sign-in only (Google sign-in needs Sign in with Apple beside it,
-rule 4.8), everything free (no in-app purchase yet, rule 3.1.1), no notifications, steps and
+Version 1 on purpose: sign-in with email, Apple and Google (Google needs Apple beside it, rule 4.8),
+Pro sold only through Apple with 2 weeks free (rules 3.1.1, 3.1.2), no notifications, steps and
 GPS only while the app is open, no HealthKit, iPhone only.
 
 ## Optional: HealthKit

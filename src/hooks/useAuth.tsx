@@ -1,3 +1,4 @@
+import { isIosApp } from '../lib/platform';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, completeRedirectSignIn, friendlyAuthError } from '../lib/firebase';
@@ -295,11 +296,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               displayName: user.displayName || typedName || 'Guest',
               photoURL: user.photoURL || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.uid,
               subscriptionType: 'free',
-              // Cardless trial (TRIAL_DAYS) starts the instant the account is created.
+              // iPhone: the free time is Apple's 2-week offer on the subscription, so no
+              // second trial starts here.
+              // Elsewhere: cardless trial (TRIAL_DAYS) starts the instant the account is created.
               // trialStartedAt == serverTimestamp() == rules' request.time, which
               // makes it tamper-proof (the user can never reset or extend it).
-              trialStartedAt: serverTimestamp(),
-              subscriptionStatus: 'trialing',
+              ...(isIosApp() ? { subscriptionStatus: 'free' as const } : { trialStartedAt: serverTimestamp(), subscriptionStatus: 'trialing' as const }),
               streak: 0,
               points: 0,
               level: 1,

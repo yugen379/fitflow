@@ -287,6 +287,9 @@ export const signInWithAppleNative = async () => {
   const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
   const result = await FirebaseAuthentication.signInWithApple();
   const idToken = result.credential?.idToken;
+  // Apple gives the name once, beside the token and not in it: without this the profile says "Guest".
+  const name = result.user?.displayName?.trim();
+  if (name) rememberPendingDisplayName(name);
   if (!idToken) {
     throw Object.assign(new Error('Native Apple sign-in returned no ID token'), {
       code: 'auth/native-no-id-token',

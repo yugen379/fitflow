@@ -107,7 +107,7 @@ export const Terms: React.FC = () => {
 
         <Section title="7. Subscriptions and refunds">
           <List items={[
-            ...(isIosApp() ? ['In the iPhone app every feature is free and nothing is sold. The points below apply to subscriptions bought elsewhere.'] : []),
+            ...(isIosApp() ? ['In the iPhone app FitFlow Pro is sold by Apple. New subscribers get 2 weeks free. Then Apple charges the price shown in the app, every month or every year, until you cancel. Cancel in your Apple account settings at least one day before it renews. Apple handles refunds: reportaproblem.apple.com. The points below about prices, free trials and refunds apply to subscriptions bought elsewhere.'] : []),
             'FitFlow Pro is a recurring subscription billed monthly ($4.99) or yearly ($60.10) via Stripe (web) or the platform store (mobile).',
             `New accounts include a ${TRIAL_DAYS}-day free trial that requires no credit card and never auto-charges. During the trial every feature is unlocked. When it ends, your account reverts to the free tier — you keep step tracking, meal and workout logging, barcode scanning, AI meal plans, AI form check, challenges and achievements for free, and the Pro features stop until you choose to subscribe.`,
             'Cancel at any time in Settings or your platform store; cancellation takes effect at the end of the current paid billing period.',

@@ -163,7 +163,7 @@ const applyTransfer = async (event: Record<string, any>, at: number, now: number
       tx.update(d.ref, {
         subscriptionType: "premium", subscriptionStatus: s.subscriptionStatus ?? "active", plan: s.plan ?? null,
         currentPeriodEnd: s.currentPeriodEnd ?? null, cancelAtPeriodEnd: !!s.cancelAtPeriodEnd,
-        graceUntil: s.graceUntil ?? null, billingSource: "play", rcEventType: "TRANSFER", rcEventAt: at,
+        graceUntil: s.graceUntil ?? null, billingSource: "play", ...(s.rcStore ? { rcStore: s.rcStore } : {}), rcEventType: "TRANSFER", rcEventAt: at,
         subscriptionUpdatedAt: FieldValue.serverTimestamp(),
       });
     }
@@ -195,6 +195,8 @@ export const applyRevenueCatEvent = async (event: Record<string, any> | undefine
     billingSource: "play",
     rcEventType: type,
     rcEventAt: at,
+    // "PLAY_STORE" or "APP_STORE": the app opens that store to manage or cancel.
+    ...(typeof event.store === "string" ? { rcStore: event.store } : {}),
     subscriptionUpdatedAt: FieldValue.serverTimestamp(),
   };
   if (type === "EXPIRATION" || (expirationMs !== null && expirationMs < now && type !== "BILLING_ISSUE")) {

@@ -965,7 +965,7 @@ input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], ti
   0%, 55% { transform: translateX(-120%); }
   100% { transform: translateX(120%); }
 }
-@keyframes ff-rise {
+@keyframes ff-stagger-rise {
   from { opacity: 0; translate: 0 14px; }
   to { opacity: 1; translate: 0 0; }
 }
@@ -985,7 +985,7 @@ input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], ti
     background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%);
     animation: ff-sheen 4.2s ease-in-out infinite;
   }
-  .stagger-in > * { animation: ff-rise 0.5s var(--ease-out-expo) both; }
+  .stagger-in > * { animation: ff-stagger-rise 0.5s var(--ease-out-expo) both; }
   .stagger-in > :nth-child(1) { animation-delay: 0ms; }
   .stagger-in > :nth-child(2) { animation-delay: 40ms; }
   .stagger-in > :nth-child(3) { animation-delay: 80ms; }
@@ -1074,3 +1074,30 @@ body:has([data-testid="fitty-victory"]) .ff-toasts { top: 0.75rem; bottom: auto;
   .ff-touch-glow { animation: none !important; transition: none; }
   .ff-touch-fx, .ff-touch-flash { display: none; }
 }
+
+/* Apple-style glass, for the iPhone AI question only (owner, 2026-12-31). The tint is
+   strong enough that text stays readable over a white page and over black Fitty, and
+   nearly solid at the bottom, where small print lies over the tab bar. */
+.glass-apple {
+  --ga-ink: #ffffff; --ga-soft: rgba(255, 255, 255, 0.82); --ga-line: rgba(255, 255, 255, 0.16);
+  --ga-solid: #14181f; --ga-quiet: rgba(255, 255, 255, 0.14); --ga-edge: rgba(255, 255, 255, 0.38);
+  color: var(--ga-ink);
+  border-radius: 34px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02) 42%), linear-gradient(180deg, rgba(20, 24, 31, 0.6) 45%, rgba(20, 24, 31, 0.97) 86%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--ga-edge), inset 0 0 0 0.5px var(--ga-line), 0 18px 44px -18px rgba(0, 0, 0, 0.55);
+}
+html[data-theme="light"] .glass-apple {
+  --ga-ink: #0b1220; --ga-soft: rgba(11, 18, 32, 0.78); --ga-line: rgba(11, 18, 32, 0.14);
+  --ga-solid: #f6f8fb; --ga-quiet: rgba(11, 18, 32, 0.08); --ga-edge: rgba(255, 255, 255, 0.95);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1) 42%), linear-gradient(180deg, rgba(246, 248, 251, 0.72) 45%, rgba(246, 248, 251, 0.97) 86%);
+}
+.glass-apple-soft { color: var(--ga-soft); }
+.glass-apple-row + .glass-apple-row { border-top: 1px solid var(--ga-line); }
+.glass-apple-go { background: #ccff00; color: #04060a; }
+.glass-apple-quiet { background: var(--ga-quiet); color: var(--ga-ink); box-shadow: inset 0 0 0 0.5px var(--ga-line); }
+.glass-apple button:focus-visible, .glass-apple a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* iPhone Settings > Accessibility > Reduce Transparency, and browsers without blur. */
+@media (prefers-reduced-transparency: reduce) { .glass-apple { background: var(--ga-solid) !important; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-apple { background: var(--ga-solid) !important; } }

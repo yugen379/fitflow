@@ -12,6 +12,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { isPlayStoreBuild } from '../lib/billing';
+import { freeTrialDays } from '../lib/storeTrial';
 import type { Plan } from './stripeService';
 
 const RC_ANDROID_KEY = (import.meta as any).env?.VITE_REVENUECAT_ANDROID_KEY as string | undefined;
@@ -89,6 +90,8 @@ export interface StorePlanPrice {
   currency: string;
   /** For yearly plans: the localized per-month equivalent (price / 12). */
   perMonthString?: string;
+  /** iPhone: free days before the first charge, 0 when this person already had them. */
+  trialDays?: number;
 }
 
 /**
@@ -111,6 +114,16 @@ export const getPlayPlanPrices = async (
       offering.availablePackages.find((p) => p.packageType === type) ||
       offering.availablePackages.find((p) => re.test(p.identifier));
 
+    const monthlyPkg = pick(PACKAGE_TYPE.MONTHLY, /month/i);
+    const yearlyPkg = pick(PACKAGE_TYPE.ANNUAL, /annual|year/i);
+
+    // Apple gives the free weeks once per person, so ask before promising them.
+    let eligible: Record<string, { status: number }> = {};
+    if (platform() === 'ios') {
+      const ids = [monthlyPkg, yearlyPkg].map((p) => p?.product?.identifier).filter((x): x is string => !!x);
+      eligible = await Purchases.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: ids }).catch(() => ({})) as any;
+    }
+
     const toPrice = (pkg: any, perMonthDivisor = 1): StorePlanPrice | undefined => {
       const prod = pkg?.product;
       if (!prod?.priceString) return undefined;
@@ -118,6 +131,7 @@ export const getPlayPlanPrices = async (
         priceString: prod.priceString,
         price: Number(prod.price) || 0,
         currency: prod.currencyCode || '',
+        trialDays: freeTrialDays(prod.introPrice, eligible[prod.identifier]?.status === 2), // 2 = ELIGIBLE
       };
       if (perMonthDivisor > 1 && out.price > 0 && out.currency) {
         try {
@@ -130,8 +144,8 @@ export const getPlayPlanPrices = async (
     };
 
     return {
-      monthly: toPrice(pick(PACKAGE_TYPE.MONTHLY, /month/i)),
-      yearly: toPrice(pick(PACKAGE_TYPE.ANNUAL, /annual|year/i), 12),
+      monthly: toPrice(monthlyPkg),
+      yearly: toPrice(yearlyPkg, 12),
     };
   } catch {
     return null;
@@ -200,8 +214,10 @@ export const restorePlayPurchases = async (uid: string): Promise<PurchaseOutcome
  * UI). iOS must point at Apple's page — sending an App Store subscriber to a
  * Play URL leaves them with no way to cancel, which Apple treats as a defect.
  */
-export const openPlaySubscriptions = async (): Promise<void> => {
-  const url = platform() === 'ios'
+export const openPlaySubscriptions = async (boughtIn?: string): Promise<void> => {
+  // Where it was BOUGHT decides (the server records it); older records have no store, so this phone's own is used.
+  const apple = boughtIn ? /APP_STORE/i.test(boughtIn) : platform() === 'ios';
+  const url = apple
     ? 'https://apps.apple.com/account/subscriptions'
     : `https://play.google.com/store/account/subscriptions?package=${ANDROID_PACKAGE}`;
   try {

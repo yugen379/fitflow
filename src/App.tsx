@@ -13,6 +13,8 @@ import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { EmailPasswordForm } from './components/EmailPasswordForm';
 import { FacebookSignInButton, AppleSignInButton } from './components/SocialSignInButtons';
 import { isProviderAvailable } from './lib/authProviders';
+import { isIosApp } from './lib/platform';
+import { AiConsentSheet } from './components/AiConsentSheet';
 import { useToast } from './hooks/useToast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { WifiOff } from 'lucide-react';
@@ -378,9 +380,11 @@ const LoginView: React.FC = () => {
         )}
 
         <div className={`ff-rise-lg ff-d4 flex flex-col items-center gap-2.5${showEmail && anySocial ? '' : ' mt-8'}`}>
+          {/* iPhone: Apple first, as people expect there (and never below Google, rule 4.8). */}
+          {isIosApp() && <AppleSignInButton onError={onError} onSigningChange={setBusy} disabled={busy} />}
           {showGoogle && <GoogleSignInButton onError={onError} onSigningChange={setBusy} />}
           <FacebookSignInButton onError={onError} onSigningChange={setBusy} disabled={busy} />
-          <AppleSignInButton onError={onError} onSigningChange={setBusy} disabled={busy} />
+          {!isIosApp() && <AppleSignInButton onError={onError} onSigningChange={setBusy} disabled={busy} />}
         </div>
 
         <p className="text-center text-xs text-text-mute mt-6 pb-6">
@@ -413,6 +417,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <Suspense fallback={null}><FittyIntro /></Suspense>
+        {isIosApp() && <AiConsentSheet />}
         <Router>
           <Routes>
             {/* ONE layout route for every signed-in page. React Router keeps a

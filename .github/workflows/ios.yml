@@ -78,11 +78,11 @@ jobs:
           VITE_RECAPTCHA_V3_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_V3_SITE_KEY }}
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-          # Version 1 on iPhone is free: no in-app purchase exists yet, and an app that locks after a
-          # trial with no way to buy is refused (2.1, 3.1.1). Written here so a secret cannot change it.
-          VITE_ALL_FEATURES_FREE: 'true'
-          # Rule 4.8: Google sign-in is only allowed next to Sign in with Apple. Email until both exist.
-          VITE_AUTH_PROVIDERS: 'password'
+          # Pro is a subscription sold by Apple, 2 weeks free first (owner, 2026-12-31).
+          # Written here so a secret cannot change it.
+          VITE_ALL_FEATURES_FREE: 'false'
+          # Rule 4.8: Google sign-in is only allowed with Sign in with Apple beside it.
+          VITE_AUTH_PROVIDERS: 'password,google.com,apple.com'
           VITE_APP_VERSION: ${{ env.RELEASE_TAG }}
           VITE_APP_ENV: production
           VITE_NATIVE_SHELL: 'true'
@@ -93,6 +93,10 @@ jobs:
       - name: Sync Capacitor → iOS
         run: |
           npx cap sync ios
+          # Nothing in FitFlow uses Facebook sign-in, and its SDK brings tracking code.
+          F=node_modules/@capacitor-firebase/authentication/Package.swift
+          sed -i '' -e '/facebook/d' -e '/Facebook/d' -e '/FACEBOOK/d' "$F"
+          if grep -qi facebook "$F"; then echo "::error::Facebook SDK still linked"; exit 1; fi
           # SwiftPM names a local package after its folder: the plugin's
           # "app-check" folder collides with google/app-check (needed by
           # GoogleSignIn). Point at a uniquely named copy instead.
@@ -108,6 +112,9 @@ jobs:
             echo "::error::GOOGLE_SERVICE_INFO_PLIST secret missing; the app would crash on launch"; exit 1
           fi
           echo "$PLIST_B64" | base64 -D > ios/App/App/GoogleService-Info.plist
+          # Google sign-in comes back to the app through this address; the app stops if it is missing.
+          SCHEME=$(/usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' ios/App/App/GoogleService-Info.plist)
+          grep -q "<string>$SCHEME</string>" ios/App/App/Info.plist || { echo "::error::Info.plist lacks the Google sign-in address"; exit 1; }
 
       # Adds the privacy manifest + Firebase plist to the App target's
       # resources (they exist on disk; App Store rejects a missing manifest).
@@ -184,9 +191,13 @@ jobs:
           ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RC_IOS_KEY: ${{ secrets.VITE_REVENUECAT_IOS_KEY }}
         run: |
           if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ] || [ -z "$TEAM_ID" ]; then
             echo "App Store Connect secrets not set: skipping signed TestFlight build."; exit 0
+          fi
+          if [ -z "$RC_IOS_KEY" ]; then
+            echo "::error::VITE_REVENUECAT_IOS_KEY is missing: Pro would be locked with no way to buy it, and Apple refuses that"; exit 1
           fi
           KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"; printf '%s' "$KEY_P8" > "$KEY"
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")

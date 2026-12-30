@@ -6,9 +6,9 @@ Lengths checked: name and subtitle 30, keywords 100, promo 170, description 4000
 - **Name if that is taken:** FitFlow Calorie & Workout Log
 - **Subtitle:** Calories, steps and workouts
 - **Category:** Health & Fitness. Second: Food & Drink
-- **Price:** Free. No in-app purchases
+- **Price:** Free, with in-app purchases (FitFlow Pro, monthly and yearly, 2 weeks free)
 - **Keywords:** calorie,counter,macro,tracker,steps,meal,protein,barcode,running,gym,streak,habit,weight,diet,log
-- **Promotional text:** Type a meal the way you say it, and FitFlow does the calorie math. Every feature is free.
+- **Promotional text:** Type a meal the way you say it, and FitFlow does the calorie math. Try FitFlow Pro free for 2 weeks.
 - **Support URL:** https://gen-lang-client-0893216108.web.app/delete-account shows the contact address; https://gen-lang-client-0893216108.web.app/terms also works
 - **Privacy Policy URL:** https://gen-lang-client-0893216108.web.app/privacy
 - **Pictures:** 6.9-inch iPhone, 1320 x 2868. Taken from the iPhone build only
@@ -39,7 +39,7 @@ TRAIN SMARTER
 A COACH THAT CHECKS IN
 • A daily briefing on your Home screen that looks at your day so far and suggests the next useful step.
 • Today's Mission: three simple goals for the day — a workout, your calories and your steps.
-• Coach chat: ask about training, food or recovery. The coach can see what you've logged today. There is a daily limit.
+• Coach chat: ask about training, food or recovery. The coach can see what you've logged today.
 
 STAY CONSISTENT, TOGETHER
 • Streaks with streak freezes, so one off day doesn't wipe out your progress.
@@ -49,8 +49,14 @@ STAY CONSISTENT, TOGETHER
 YOUR UNITS
 Pick US (lb, feet and inches, miles), UK (stones) or metric. FitFlow converts everything for you.
 
-FREE
-Every feature in the iPhone app is free. There is nothing to buy and there are no ads.
+FITFLOW PRO
+Food logging, steps, workouts, form check and 3 coach questions a day are free. FitFlow Pro adds more coach chat, your full history, the 3D Form Lab, exact macro grams, training-day targets, more AI requests a day and unlimited streak freezes.
+• Monthly or yearly. New subscribers get 2 weeks free.
+• After the free weeks, Apple charges your account the price shown in the app. It renews by itself until you cancel.
+• Cancel in your Apple account settings at least one day before it renews.
+
+Terms of Use: https://gen-lang-client-0893216108.web.app/terms
+Privacy Policy: https://gen-lang-client-0893216108.web.app/privacy
 
 YOUR DATA
 FitFlow doesn't sell your data. AI features send what you type or photograph to Google Gemini, and only after you allow it. You can delete your account and your data any time from Settings.
@@ -59,9 +65,11 @@ FitFlow is a fitness and nutrition tracker, not a medical device. AI estimates c
 
 ## Notes for the reviewer
 
-> FitFlow is a fitness and food log. Every feature is free. There are no in-app purchases and no subscriptions in this app.
+> FitFlow is a fitness and food log. Most of it is free. FitFlow Pro is a subscription (monthly or yearly, 2 weeks free first) bought with In-App Purchase only.
 >
-> Sign in: use the account below (email and password). It already has data in it.
+> Where to find it: Profile > FitFlow Pro. The page shows the length, the price, Restore purchases, Terms and Privacy Policy. The review account is on the free plan, so you can see the locked features and test a purchase.
+>
+> Sign in: use the account below (email and password). It already has data in it. Sign in with Apple and Google are also offered.
 >
 > AI: the first time you use an AI feature, for example sending a message in Coach or typing a meal under Fuel > AI log, the app asks for permission. The screen says what is sent and that Google Gemini receives it. With "Not now", nothing is sent and the app still works. It can be changed in Settings.
 >
@@ -69,11 +77,11 @@ FitFlow is a fitness and nutrition tracker, not a medical device. AI estimates c
 >
 > User content: the Community feed has a word filter, Report and Block in the menu on each post, and a contact address in Settings (fitflow2000@gmail.com).
 >
-> Delete account: Settings > Delete account.
+> Delete account: Settings > Delete account. For people who used Sign in with Apple, the app asks them to confirm with Apple and cancels the link.
 >
 > Health: calorie and activity numbers are general estimates. The sources and a note to check with a doctor are on the Macro targets and Steps pages. FitFlow does not use HealthKit.
 
-**Sign-in for the reviewer:** make the account yourself and type it into App Store Connect only. Do not write the password in this file: the repository is public.
+**Sign-in for the reviewer:** make the account yourself **in the iPhone app** (one made on Android or the website starts a 7-day trial, and the reviewer could not see the subscription) and type it into App Store Connect only. Do not write the password in this file: the repository is public.
 
 ## Privacy answers (App Privacy)
 
@@ -86,6 +94,7 @@ Tracking: **No** for everything. Linked to the person: **Yes** for everything.
 | Precise location (only while recording a route) | App functionality |
 | Photos or videos (meal photos, form check) | App functionality |
 | Other user content (posts, comments, coach messages) | App functionality |
+| Purchase history (is a subscription active) | App functionality |
 | Product interaction | App functionality, Analytics |
 | Crash data, Performance data | App functionality |
 

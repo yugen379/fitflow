@@ -13,6 +13,7 @@ import {
   getPlayPlanPrices, StorePlanPrice,
 } from '../services/playBillingService';
 import { allFeaturesFree, getEntitlement, computeEntitlement, TRIAL_DAYS } from '../lib/billing';
+import { isIosApp } from '../lib/platform';
 import { msg, t, tDyn } from '../i18n/i18n';
 
 /**
@@ -29,9 +30,11 @@ const splice = (text: string, parts: Record<string, React.ReactNode>) =>
 // server AI limits in functions/src/aiGuard.ts). Meal scan, form check, label
 // scan, barcode, GPS and Health Connect are FREE for everyone and must never be
 // listed here: selling a free feature is a refund and a 1-star review.
+// The recap is delivered by push, which the iPhone app does not have yet, so it is not sold there.
+const RECAP_SUB = msg('A written read on your week, every Sunday, from your own numbers');
 const FEATURES = [
   { icon: MessageCircle, title: msg('Unlimited AI Coach chat'), sub: msg('It knows your food, training and sleep. Free accounts get 3 questions a day') },
-  { icon: Sparkles, title: msg('AI weekly recap'), sub: msg('A written read on your week, every Sunday, from your own numbers') },
+  { icon: Sparkles, title: msg('AI weekly recap'), sub: RECAP_SUB },
   { icon: TrendingUp, title: msg('Your full history'), sub: msg('Every week, month and year of progress. Free shows the last 7 days') },
   { icon: Box, title: msg('3D form lab'), sub: msg('Watch any exercise in 3D and see which muscles it works') },
   { icon: Target, title: msg('Macros by the gram + training-day targets'), sub: msg('Exact protein, carb and fat grams; more on training days, less on rest days') },
@@ -125,13 +128,22 @@ export const Pro: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
+  const [priceFailed, setPriceFailed] = useState(false);
+  const loadPrices = async () => {
+    setPriceFailed(false);
+    const p = await getPlayPlanPrices(profile!.uid);
+    if (p) setStorePrices(p);
+    setPriceFailed(!p);
+  };
+
   // Configure RevenueCat up front on Android so the purchase sheet opens
   // instantly, and pull the real Play prices so the cards show exactly what
   // the sheet will charge (right period, right currency).
   useEffect(() => {
     if (!native || !profile?.uid) return;
     configurePlayBilling(profile.uid);
-    getPlayPlanPrices(profile.uid).then(p => { if (p) setStorePrices(p); });
+    void loadPrices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [native, profile?.uid]);
 
   // Per-card display: Play prices when available, USD Stripe prices otherwise.
@@ -140,9 +152,16 @@ export const Pro: React.FC = () => {
   const yearlyUsd = storePrices?.yearly?.price || USD_YEARLY;
   // Honest math only: the save line and "Best value" badge appear ONLY when the
   // yearly plan really is cheaper per month than paying monthly.
-  const yearlySavePct = Math.round((1 - yearlyUsd / 12 / monthlyUsd) * 100);
+  const yearlySavePct = isIosApp() && !(storePrices?.monthly && storePrices?.yearly) ? 0 : Math.round((1 - yearlyUsd / 12 / monthlyUsd) * 100);
+
+  // iPhone: Apple sets the price and the free weeks, so nothing is shown until Apple has answered.
+  const ios = isIosApp();
+  const priceReady = !ios || !!storePrices?.[plan];
+  const pricesMissing = !priceReady && priceFailed;
+  const freeDays = ios ? storePrices?.[plan]?.trialDays ?? 0 : 0;
 
   const priceFor = (id: 'monthly' | 'yearly') => {
+    if (ios && !storePrices?.[id]) return { big: '…', suffix: '', sub: priceFailed ? t('No connection to the App Store') : t('Loading prices…') };
     if (id === 'monthly') {
       const p = storePrices?.monthly?.priceString ?? `$${USD_MONTHLY.toFixed(2)}`;
       return { big: p, suffix: t('/month'), sub: t('{price} billed monthly', { price: p }) };
@@ -209,7 +228,7 @@ export const Pro: React.FC = () => {
     // One paid by card is managed with the card, also inside the Play app.
     const source = (profile as any)?.billingSource;
     const byCard = source !== 'play' && (source === 'stripe' || !!(profile as any)?.stripeSubscriptionId);
-    if (source === 'play' || (playReady && !byCard)) { await openPlaySubscriptions(); return; }
+    if (source === 'play' || (playReady && !byCard)) { await openPlaySubscriptions((profile as any)?.rcStore); return; }
     if (!isPortalConfigured()) {
       showToast(t('Subscription management is being set up — try again shortly.'), 'info');
       return;
@@ -248,7 +267,7 @@ export const Pro: React.FC = () => {
           + (showPurchaseUi ? ` ${t('Subscribe any time to keep Pro after it ends.')}` : '')
         : ent.status === 'expired'
           ? t('Your free trial has ended.')
-            + (showPurchaseUi ? ` ${t('Subscribe to bring back the full AI coach, Meal Scan, and advanced analytics.')}` : '')
+            + (showPurchaseUi ? ` ${t('Subscribe to bring back the full AI coach, your full history and the 3D form lab.')}` : '')
           : t('The full AI coach, your whole history and the 3D form lab. Cancel anytime.');
 
   return (
@@ -351,7 +370,7 @@ export const Pro: React.FC = () => {
       )}
 
       <div className="space-y-3 mb-6">
-        {FEATURES.map((f, i) => (
+        {FEATURES.filter((f) => !(isIosApp() && f.sub === RECAP_SUB)).map((f, i) => (
           <motion.div
             key={f.title}
             initial={{ opacity: 0, x: -10 }}
@@ -390,14 +409,32 @@ export const Pro: React.FC = () => {
         </p>
       ) : (
         <>
-          <button onClick={subscribe} disabled={starting} className="btn-3d w-full h-14 disabled:opacity-60">
+          <button onClick={pricesMissing ? () => void loadPrices() : subscribe} disabled={starting || (!priceReady && !priceFailed)} className="btn-3d w-full h-14 disabled:opacity-60">
             {starting ? t('Opening checkout…')
+              : pricesMissing ? t('Try again')
+              : !priceReady ? t('Loading prices…')
+              : freeDays ? t('Start {n} days free', { n: freeDays })
               : isTrialing ? (plan === 'yearly'
                 ? t('Subscribe — {price}/yr', { price: priceFor(plan).big })
                 : t('Subscribe — {price}/mo', { price: priceFor(plan).big }))
               : t('Subscribe to FitFlow Pro')}
           </button>
-          <p className="text-center text-xs text-text-mute mt-3 leading-relaxed">
+          {ios ? (
+            <div className="text-center text-sm text-text-dim mt-3 leading-relaxed space-y-2" data-testid="ios-terms">
+              {priceReady && (
+                <p>
+                  {plan === 'yearly'
+                    ? (freeDays > 0 ? t('{n} days free, then {price} a year. It renews every year until you cancel.', { n: freeDays, price: priceFor(plan).big }) : t('{price} a year. It renews every year until you cancel.', { price: priceFor(plan).big }))
+                    : (freeDays > 0 ? t('{n} days free, then {price} a month. It renews every month until you cancel.', { n: freeDays, price: priceFor(plan).big }) : t('{price} a month. It renews every month until you cancel.', { price: priceFor(plan).big }))}
+                </p>
+              )}
+              <p>{t('Cancel in your Apple account settings at least one day before it renews.')}</p>
+              <p>
+                <a href="/terms" className="text-accent underline underline-offset-2">{t('Terms')}</a>{' · '}
+                <a href="/privacy" className="text-accent underline underline-offset-2">{t('Privacy Policy')}</a>
+              </p>
+            </div>
+          ) : <p className="text-center text-xs text-text-mute mt-3 leading-relaxed">
             {isTrialing
               ? (ent.trialDaysLeft === 1
                 ? t('Your trial keeps everything unlocked for 1 more day.')
@@ -407,7 +444,7 @@ export const Pro: React.FC = () => {
             {plan === 'yearly'
               ? t('Billed {price}/year. Cancel anytime.', { price: priceFor(plan).big })
               : t('Billed {price}/month. Cancel anytime.', { price: priceFor(plan).big })}
-          </p>
+          </p>}
           {playReady && (
             <button
               onClick={restore}

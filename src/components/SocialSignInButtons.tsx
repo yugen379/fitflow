@@ -8,6 +8,7 @@ import {
 } from '../lib/firebase';
 import { friendlyAuthError, isCancellation } from '../lib/authErrors';
 import { isProviderAvailable } from '../lib/authProviders';
+import { isIosApp } from '../lib/platform';
 import { t } from '../i18n/i18n';
 
 interface Props {
@@ -128,7 +129,8 @@ export const AppleSignInButton: React.FC<Props> = (props) => (
     // white variant works in both themes, and — unlike `bg-white/…` — plain
     // `bg-white` is not caught by index.css's light-mode surface rescue, so it
     // stays white on a light page too.
-    className="bg-white text-black"
+    // iPhone: as tall as the Google button, Apple does not allow it to be smaller.
+    className={`bg-white text-black ${isIosApp() ? '!h-14 border border-black/80' : ''}`}
     webSignIn={signInWithApple}
     nativeSignIn={signInWithAppleNative}
   />

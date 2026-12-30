@@ -10,6 +10,9 @@ import {
 import { SOUND_KEY, soundChanged, soundWanted } from '../components/fitty/winSfx';
 import { fittySfxWanted, setFittySfxWanted } from '../components/fitty/liveSfx';
 import { uiSound } from '../lib/uiSfx';
+import { isIosApp } from '../lib/platform';
+import { askAiConsentAgain, readAiConsent, saveAiConsent } from '../lib/aiConsent';
+import { reportSwallowed } from '../lib/telemetry';
 import { useUnits } from '../hooks/useUnits';
 import { LANGUAGES, getLanguage, msg, setLanguage, t, tDyn, type Lang } from '../i18n/i18n';
 import {
@@ -249,6 +252,11 @@ export const Settings: React.FC = () => {
     if (!profile?.uid || !auth.currentUser) return;
     setDeleting(true);
     try {
+      // Signed in with Apple: Apple wants the link cancelled too. Closing its window keeps the account.
+      const { revokeAppleLink } = await import('../lib/appleRevoke');
+      const revoked = await revokeAppleLink();
+      if (revoked === 'cancelled') { showToast(t('Nothing was deleted.'), 'info'); return; }
+      if (revoked === 'failed') reportSwallowed('settings.appleRevoke', new Error('Apple link not cancelled'));
       const collectionsToWipe = [
         'meals', 'workouts', 'water_logs', 'sleep_logs', 'wellness_logs',
         'weight_history', 'body_metrics', 'activity_routes', 'notifications',
@@ -453,6 +461,7 @@ export const Settings: React.FC = () => {
           <button onClick={setTzOffset} className="text-xs font-semibold text-accent">{t('Sync now')}</button>
         </Row>
         <SoundSwitch />
+        {isIosApp() && <AiSwitch />}
         <FittySfxSwitch />
       </Section>
 
@@ -672,6 +681,24 @@ function Segmented<T extends string>({ options, value, onChange, ariaLabel }: {
     </div>
   );
 }
+
+/** iPhone: the AI permission (rule 5.1.2(i)). Off works at once; on asks the full question again. */
+const AiSwitch: React.FC = () => {
+  const [on, setOn] = useState(() => readAiConsent() === 'yes');
+  const flip = async () => {
+    if (on) { saveAiConsent(false); setOn(false); return; }
+    setOn(await askAiConsentAgain());
+  };
+  return (
+    <button type="button" role="switch" aria-checked={on} data-testid="ai-switch" onClick={() => void flip()} className="w-full text-left">
+      <Row icon={Sparkles} label={t('AI features')} sub={on ? t('On. Google Gemini answers') : t('Off. Tap to turn on')}>
+        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
+          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
+        </div>
+      </Row>
+    </button>
+  );
+};
 
 /** SoundSwitch tells the Fitty sound row below when it flips. */
 const SOUND_SWITCH_EVENT = 'ff-sound-switch';

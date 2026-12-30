@@ -57,7 +57,17 @@ ok('CONTROL: normal words pass', !good.some(hasBadWords), good.filter(hasBadWord
 ok('old text is starred, the rest kept', maskBadWords('nice shit run') === 'nice **** run' && maskBadWords('nice run, 5 km!') === 'nice run, 5 km!');
 
 const yml = readFileSync('.github/workflows/ios.yml', 'utf8'), plist = readFileSync('ios/App/App/Info.plist', 'utf8'), pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
-ok('the build is email-only and free', yml.includes("VITE_AUTH_PROVIDERS: 'password'") && yml.includes("VITE_ALL_FEATURES_FREE: 'true'") && !/^\s+VITE_STRIPE/m.test(yml));
+ok('sign-in: email, Google and Apple together (4.8)', yml.includes("VITE_AUTH_PROVIDERS: 'password,google.com,apple.com'"));
+ok('Pro is sold by Apple only: no Stripe setting, and no upload without the store key', yml.includes("VITE_ALL_FEATURES_FREE: 'false'") && !/^\s+VITE_STRIPE/m.test(yml) && yml.includes('if [ -z "$RC_IOS_KEY" ]'));
+ok('the store key reaches the app build itself, not only the check', /- name: Build web assets\n\s+env:\n(?:(?!- name:)[\s\S])*VITE_REVENUECAT_IOS_KEY: \$\{\{ secrets\.VITE_REVENUECAT_IOS_KEY \}\}/.test(yml.replace(/\r/g, '')));
+const fb = readFileSync('src/lib/firebase.ts', 'utf8').slice(readFileSync('src/lib/firebase.ts', 'utf8').indexOf('signInWithAppleNative ='));
+ok('the name Apple gives is kept before the account is made', fb.indexOf('rememberPendingDisplayName(name)') > 0 && fb.indexOf('rememberPendingDisplayName(name)') < fb.indexOf('signInWithCredential('));
+ok('Sign in with Apple is switched on in the project, both configurations', (pbx.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g) || []).length === 2 && readFileSync('ios/App/App/App.entitlements', 'utf8').includes('com.apple.developer.applesignin'));
+ok('deleting an account cancels the Apple link first', /revokeAppleLink\(\)[\s\S]*'deleteAccount'\)\(\)/.test(readFileSync('src/pages/Settings.tsx', 'utf8')));
+const { freeTrialDays } = await import('../src/lib/storeTrial');
+const two = { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 2, cycles: 1 };
+ok('Apple\'s 2-week offer reads as 14 days', freeTrialDays(two, true) === 14);
+ok('CONTROL: no free days when already used, when the offer costs money, or when there is none', freeTrialDays(two, false) === 0 && freeTrialDays({ ...two, price: 0.99 }, true) === 0 && freeTrialDays(null, true) === 0);
 ok('voice typing has its permission text', plist.includes('NSSpeechRecognitionUsageDescription') && plist.includes('NSMicrophoneUsageDescription'));
 ok('saving a shared picture has its permission text', plist.includes('NSPhotoLibraryAddUsageDescription'));
 ok('the build recipe sets each setting once (GitHub refuses doubles)', ['VITE_AUTH_PROVIDERS', 'VITE_ALL_FEATURES_FREE'].every((k) => yml.split(`${k}:`).length === 2));

@@ -17,6 +17,8 @@ const KEY = 'ff_ai_consent';
 let required = false;
 let asker: (() => Promise<boolean>) | null = null;
 let asking: Promise<boolean> | null = null;
+let refused: (() => void) | null = null;
+let refusedAt = 0;
 
 /** main.tsx switches this on in the iPhone app. */
 export const requireAiConsent = (on: boolean): void => { required = on; };
@@ -47,13 +49,26 @@ export const setAiConsentAsker = (fn: () => Promise<boolean>): (() => void) => {
   return () => { if (asker === fn) asker = null; };
 };
 
+/** Tells the person why an AI feature gave a simpler answer. At most once in 20 s. */
+export const onAiRefused = (fn: () => void): (() => void) => {
+  refused = fn;
+  return () => { if (refused === fn) refused = null; };
+};
+const tellRefused = (): false => {
+  if (refused && Date.now() - refusedAt > 20_000) { refusedAt = Date.now(); refused(); }
+  return false;
+};
+
+/** Settings: show the question again, so switching on is an informed yes too. */
+export const askAiConsentAgain = async (): Promise<boolean> => { forgetAiConsent(); return ensureAiConsent(); };
+
 /**
  * For something the person just asked for (a photo, a question): asks once.
  * A "no" is remembered and never asked again; Settings can switch it on.
  */
 export const ensureAiConsent = async (): Promise<boolean> => {
   if (aiAllowed()) return true;
-  if (readAiConsent() === 'no' || !asker) return false;
+  if (readAiConsent() === 'no' || !asker) return tellRefused();
   if (!asking) {
     asking = asker()
       .then((yes) => { saveAiConsent(yes); return yes; })
