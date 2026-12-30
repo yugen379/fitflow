@@ -3,11 +3,14 @@ import { X, Save, Loader2, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { updatePost, deletePost } from '../services/dataService';
 import { Post } from '../types';
+import { useToast } from '../hooks/useToast';
+import { landed } from '../lib/landed';
 import { Avatar } from './Avatar';
 import { t } from '../i18n/i18n';
 
 import { useBackHandler } from '../lib/backButton';
 export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; post: Post | null }> = ({ isOpen, onClose, post }) => {
+  const { showToast } = useToast();
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -20,9 +23,9 @@ export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; pos
     if (!post?.id || !content.trim()) return;
     setIsSubmitting(true);
     try {
-      await updatePost(post.id, content);
+      await landed(updatePost(post.id, content));
       onClose();
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); showToast(t('Something went wrong. Try again.'), 'error'); }
     finally { setIsSubmitting(false); }
   };
 
@@ -30,10 +33,12 @@ export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; pos
     if (!post?.id || !window.confirm(t('Delete this post? This cannot be undone.'))) return;
     setIsDeleting(true);
     try {
-      await deletePost(post.id);
+      await landed(deletePost(post.id));
       onClose();
     } catch (e) {
       console.error(e);
+      showToast(t('Something went wrong. Try again.'), 'error');
+    } finally {
       setIsDeleting(false);
     }
   };
@@ -73,6 +78,7 @@ export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; pos
           <textarea
             placeholder={t('Edit your post…')}
             className="flex-1 glass rounded-2xl p-4 text-white text-sm placeholder:text-text-dim/50 focus:outline-none focus:border-accent/30 resize-none min-h-[140px]"
+            maxLength={5000}
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />

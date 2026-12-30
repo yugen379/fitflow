@@ -11,6 +11,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../hooks/useAuth';
 import { logWorkout, createPost } from '../services/dataService';
+import { landed } from '../lib/landed';
 import { generateWorkoutPlan } from '../services/geminiService';
 import { checkAndAwardBadge, checkWorkoutTimeBadge, checkCalorieBadge } from '../services/badgeService';
 import { analyzeProgression, updateProgression } from '../services/progressionService';
@@ -153,7 +154,7 @@ export const Workout: React.FC = () => {
     };
     if (delay) window.setTimeout(launch, delay); else launch();
   }, []);
-  const landed = useCallback((key: number) => setFlights((list) => list.filter((f) => f.key !== key)), []);
+  const flightDone = useCallback((key: number) => setFlights((list) => list.filter((f) => f.key !== key)), []);
   /** The workout's XP preview flies once per session, on the first set. */
   const workoutXpShown = useRef(false);
   /** The one "Done set" button ticks sets through each table's own tick path. */
@@ -200,14 +201,12 @@ export const Workout: React.FC = () => {
         ? `\n${t('Top lift: {name} @ {load}', { name: exLogsToShare[0].name, load: units.formatLoad(exLogsToShare[0].weight) })}`
         : '';
       const content = `${summary}${topLift}`;
-      await createPost(profile.uid, profile.displayName || 'Athlete', profile.photoURL, content);
+      await landed(createPost(profile.uid, profile.displayName || 'Athlete', profile.photoURL, content));
       setShared(true);
       showToast(t('Shared to your feed'));
     } catch (err) {
-      // createPost already logs the failure — confirm the action positively to the user.
-      console.warn('Share post hiccup:', err);
-      setShared(true);
-      showToast(t('Posted to your feed'));
+      console.warn('Share post failed:', err);
+      showToast(t('Something went wrong. Try again.'), 'error');
     } finally {
       setSharing(false);
     }
@@ -271,6 +270,8 @@ export const Workout: React.FC = () => {
     const seedKey = `${sessionNo.current}|${curIdx}`;
     if (seededRef.current === seedKey) return;
     seededRef.current = seedKey;
+    // The last exercise's advice is not this one's.
+    setProgression(null);
     // A saved plan carries the sets/reps/weight the user chose when they built
     // it. Seed the inputs from those first so a plan started with no training
     // history behind it still opens on its own prescription instead of the
@@ -296,7 +297,7 @@ export const Workout: React.FC = () => {
       for (const idx of others) {
         const o = stack[idx];
         analyzeProgression(profile.uid, o.id).then((p) => {
-          if (!p) return;
+          if (!p || seededRef.current !== seedKey) return;
           setExtraRows((prev) => prev[idx] ? { ...prev, [idx]: prev[idx].map((row) => row.done || row.warmup ? row : {
             ...row, reps: p.suggestedReps, weight: o.bodyweight || noLoad ? row.weight : p.suggestedWeight,
           }) } : prev);
@@ -305,7 +306,7 @@ export const Workout: React.FC = () => {
     }
     if (!profile?.uid) return;
     analyzeProgression(profile.uid, ex.id).then(p => {
-      if (!p) return;
+      if (!p || seededRef.current !== seedKey) return;
       setProgression(p);
       // Only rows not yet lifted take the suggestion; a ticked set is history.
       setRows(prev => prev.map(row => row.done || row.warmup ? row : {
@@ -1208,7 +1209,7 @@ export const Workout: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {flights.map((f) => <RewardFlight key={f.key} flight={f} onDone={landed} />)}
+      {flights.map((f) => <RewardFlight key={f.key} flight={f} onDone={flightDone} />)}
 
       {/* Custom workout builder modal */}
       <AnimatePresence>

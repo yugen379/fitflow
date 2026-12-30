@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { LoadingBar } from '../components/LoadingBar';
 import { query, collection, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db, safeUnsubscribe } from '../lib/firestore';
+import { landed } from '../lib/landed';
 import { Logo } from '../components/Logo';
 import { CreatePostModal } from '../components/CreatePostModal';
 import { EditPostModal } from '../components/EditPostModal';
@@ -74,7 +75,7 @@ export const Community: React.FC = () => {
     if (!user) { setBlockedIds(new Set()); return; }
     const unsub = onSnapshot(collection(db, `users/${user.uid}/blocks`), (snap) => {
       setBlockedIds(new Set(snap.docs.map(d => d.id)));
-    });
+    }, () => { /* keeps the last list */ });
     return () => safeUnsubscribe(unsub);
   }, [user]);
 
@@ -149,19 +150,20 @@ export const Community: React.FC = () => {
     if (!user) return;
     if (!window.confirm(t("Block {name}? You won't see their posts or comments anymore.", { name: post.username }))) return;
     haptic('medium');
-    await blockUser(user.uid, post.userId);
+    try { await landed(blockUser(user.uid, post.userId)); }
+    catch { showToast(t('Something went wrong. Try again.'), 'error'); return; }
     showToast(t('Blocked {name}', { name: post.username }), 'success');
   };
 
   const handleSubmitReport = async (reason: string) => {
     if (!user || !reportTarget?.id) return;
-    await reportContent({
+    await landed(reportContent({
       reporterId: user.uid,
       targetType: 'post',
       targetId: reportTarget.id,
       reportedUserId: reportTarget.userId,
       reason,
-    });
+    })).catch((e) => { showToast(t('Something went wrong. Try again.'), 'error'); throw e; });
     showToast(t('Report submitted. Thank you.'), 'success');
   };
 
@@ -293,7 +295,7 @@ export const Community: React.FC = () => {
               </span>
               <ChevronRight size={18} className="text-text-dim shrink-0" aria-hidden="true" />
             </button>
-            {leaderboard.map((u, i) => (
+            {leaderboard.filter((u) => !blockedIds.has(u.id)).map((u, i) => (
               <div key={u.id} className="glass flex items-center justify-between p-4 relative overflow-hidden">
                 <div className="flex items-center gap-3 z-10 min-w-0">
                   <div className={`num w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-sm font-bold ${

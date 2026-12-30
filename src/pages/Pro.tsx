@@ -83,8 +83,11 @@ export const Pro: React.FC = () => {
     ? computeEntitlement({ ...profile, authEmail: undefined, email: undefined } as any, Date.now(), false)
     : ent;
   const creatorFree = !allFree && ent.source === 'launch';
-  const isPaid = (ent.isPro && ent.source === 'paid') || (creatorFree && subEnt.isPro && subEnt.source === 'paid');
+  // A failed payment is still a subscription: show it, with the way to fix it, never the sales page (it could be bought twice).
+  const pastDue = !allFree && (profile as any)?.subscriptionStatus === 'past_due';
+  const isPaid = pastDue || (ent.isPro && ent.source === 'paid') || (creatorFree && subEnt.isPro && subEnt.source === 'paid');
   const paidEnt = ent.source === 'paid' ? ent : subEnt;
+  const settled = isPaid && !pastDue;
   const isTrialing = ent.isPro && ent.source === 'trial';
 
   // Right after a successful Play purchase the profile still says free until the server confirms
@@ -108,16 +111,16 @@ export const Pro: React.FC = () => {
   }, [pending]);
   // Coming back from an external checkout (web / sideloaded build): check straight away.
   useEffect(() => {
-    if (isPaid || !profile?.uid) return;
+    if (settled || !profile?.uid) return;
     const onVisible = () => { if (document.visibilityState === 'visible') void syncSubscription(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [isPaid, profile?.uid]);
+  }, [settled, profile?.uid]);
 
   // Paid but the profile still says free (missed webhook): ask the server to
   // check with Stripe / Play directly. Runs on open, and again after checkout.
   useEffect(() => {
-    if (!profile?.uid || isPaid) return;
+    if (!profile?.uid || settled) return;
     void syncSubscription();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
@@ -190,6 +193,8 @@ export const Pro: React.FC = () => {
   const restore = async () => {
     setRestoring(true);
     const result = await restorePlayPurchases(profile!.uid);
+    // The store knows; the server has to hear it too, or this account stays on free.
+    if (result.ok && result.pro) await syncSubscription();
     setRestoring(false);
     showToast(
       result.ok ? (result.pro ? t('Purchases restored — Pro is active.') : t('No previous purchase found.'))
@@ -201,7 +206,10 @@ export const Pro: React.FC = () => {
   const manage = async () => {
     // A subscription bought on Google Play can only be changed or cancelled on Google Play,
     // whatever this particular build is configured with. The server records where it came from.
-    if (playReady || (profile as any)?.billingSource === 'play') { await openPlaySubscriptions(); return; }
+    // One paid by card is managed with the card, also inside the Play app.
+    const source = (profile as any)?.billingSource;
+    const byCard = source !== 'play' && (source === 'stripe' || !!(profile as any)?.stripeSubscriptionId);
+    if (source === 'play' || (playReady && !byCard)) { await openPlaySubscriptions(); return; }
     if (!isPortalConfigured()) {
       showToast(t('Subscription management is being set up — try again shortly.'), 'info');
       return;
@@ -227,6 +235,8 @@ export const Pro: React.FC = () => {
 
   const subcopy = allFree
     ? t('Every Pro feature is unlocked while we’re in launch. No payment, no trial countdown. Train.')
+    : pastDue
+      ? t('Your last payment did not go through. Update your payment method to keep Pro.')
     : isPaid
       ? t('Thanks for going Pro. The full AI coach, native wearable sync, and unlimited everything are yours.')
       : pending
@@ -276,13 +286,14 @@ export const Pro: React.FC = () => {
               <p className="text-eyebrow text-accent">{pending ? t('Activating your subscription…') : paidEnt.plan === 'yearly' ? t('Yearly plan') : t('Monthly plan')}</p>
               <p className="text-white text-sm font-medium mt-0.5">
                 {pending ? t('Activating')
+                  : pastDue ? t('Payment problem')
                   : paidEnt.cancelAtPeriodEnd
                   ? t('Access until {date}', { date: fmtDate(paidEnt.renewsAt) })
                   : paidEnt.renewsAt ? t('Renews {date}', { date: fmtDate(paidEnt.renewsAt) }) : t('Active')}
               </p>
             </div>
             <span className="flex items-center gap-1 bg-accent/15 border border-accent/30 text-accent text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-full shrink-0">
-              <Check size={10} /> {t('Subscribed')}
+              {pastDue ? t('Payment problem') : <><Check size={10} /> {t('Subscribed')}</>}
             </span>
           </div>
           {pending ? null : showPurchaseUi ? (

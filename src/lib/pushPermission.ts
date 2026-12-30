@@ -13,6 +13,26 @@ export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
 export const micSupported = (): boolean =>
   !isNativeApp() && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
+let refreshedFor = '';
+
+/** Register with FCM and hand back this phone's token (permission already granted). */
+const nativeToken = async (): Promise<string | null> => {
+  const { PushNotifications } = await import('@capacitor/push-notifications');
+  let regHandle: { remove(): Promise<void> } | undefined;
+  let errHandle: { remove(): Promise<void> } | undefined;
+  const token = await new Promise<string | null>(resolve => {
+    const timer = setTimeout(() => resolve(null), 10000);
+    PushNotifications.addListener('registration', t => { clearTimeout(timer); resolve(t.value); })
+      .then(h => { regHandle = h; });
+    PushNotifications.addListener('registrationError', () => { clearTimeout(timer); resolve(null); })
+      .then(h => { errHandle = h; });
+    PushNotifications.register();
+  });
+  regHandle?.remove().catch(() => {});
+  errHandle?.remove().catch(() => {});
+  return token;
+};
+
 const saveToken = async (uid: string, token: string) => {
   try {
     // App.tsx imports isNativeApp() from this module at boot, so Firestore is
@@ -31,6 +51,36 @@ const saveToken = async (uid: string, token: string) => {
     // Profile doc may not be writable yet (mid-onboarding) — the next
     // Settings/Home prompt re-saves it; the permission itself is granted.
   }
+};
+
+/**
+ * Signing out: this phone must stop getting that person's reminders. The token leaves the account while it can still be written, and
+ * a phone also drops the token itself. Bounded, so signing out never hangs without a connection.
+ */
+export const forgetPushToken = async (uid?: string): Promise<void> => {
+  if (!uid) return;
+  refreshedFor = '';
+  const work = (async () => {
+    const [{ db }, { doc, updateDoc, deleteField }] = await Promise.all([import('./firestore'), import('firebase/firestore')]);
+    await Promise.allSettled([
+      updateDoc(doc(db, 'users', uid), { fcmToken: deleteField() }),
+      isNativeApp() ? import('@capacitor/push-notifications').then(({ PushNotifications }) => PushNotifications.unregister()) : null,
+    ]);
+  })().catch(() => { /* signing out goes on */ });
+  await Promise.race([work, new Promise((r) => setTimeout(r, 2000))]);
+};
+
+/**
+ * Google replaces push tokens now and then, and signing out drops them. Once per app start, for someone who has notifications on and
+ * allowed: fetch the current token and store it if it changed. Never asks for anything.
+ */
+export const refreshPushToken = async (uid: string, saved?: string): Promise<void> => {
+  if (!uid || refreshedFor === uid) return;
+  refreshedFor = uid;
+  if (await getPushPermissionState() !== 'granted') return;
+  if (!isNativeApp()) { if (!saved) await requestNotificationPermission(uid); return; }
+  const token = await nativeToken().catch(() => null);
+  if (token && token !== saved) await saveToken(uid, token);
 };
 
 /**
@@ -81,19 +131,7 @@ export const requestPushPermission = async (uid?: string): Promise<PushPermResul
     if (perm.receive !== 'granted') perm = await PushNotifications.requestPermissions();
     if (perm.receive !== 'granted') return 'denied';
 
-    let regHandle: { remove(): Promise<void> } | undefined;
-    let errHandle: { remove(): Promise<void> } | undefined;
-    const token = await new Promise<string | null>(resolve => {
-      const timer = setTimeout(() => resolve(null), 10000);
-      PushNotifications.addListener('registration', t => { clearTimeout(timer); resolve(t.value); })
-        .then(h => { regHandle = h; });
-      PushNotifications.addListener('registrationError', () => { clearTimeout(timer); resolve(null); })
-        .then(h => { errHandle = h; });
-      PushNotifications.register();
-    });
-    regHandle?.remove().catch(() => {});
-    errHandle?.remove().catch(() => {});
-
+    const token = await nativeToken();
     if (token && uid) await saveToken(uid, token);
     return 'granted';
   } catch {

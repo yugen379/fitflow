@@ -10,6 +10,7 @@ import { Post } from '../types';
 import { Avatar } from './Avatar';
 import { ReportModal } from './ReportModal';
 import { useToast } from '../hooks/useToast';
+import { landed } from '../lib/landed';
 import { t } from '../i18n/i18n';
 
 import { useBackHandler } from '../lib/backButton';
@@ -29,13 +30,14 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
     if (!post?.id || !isOpen) return;
     const q = query(
       collection(db, `posts/${post.id}/comments`),
-      orderBy('createdAt', 'asc'),
+      // The newest 50, shown oldest first: ascending, the 51st comment never appeared, not even to its writer.
+      orderBy('createdAt', 'desc'),
       limit(50),
     );
     const unsubscribe = onSnapshot(q, (snap) => {
-      setComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setComments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).reverse());
       setLoading(false);
-    });
+    }, () => setLoading(false));
     return () => safeUnsubscribe(unsubscribe);
   }, [post?.id, isOpen]);
 
@@ -43,37 +45,38 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
     if (!user || !isOpen) return;
     const unsub = onSnapshot(collection(db, `users/${user.uid}/blocks`), (snap) => {
       setBlockedIds(new Set(snap.docs.map(d => d.id)));
-    });
+    }, () => { /* keeps the last list */ });
     return () => safeUnsubscribe(unsub);
   }, [user, isOpen]);
 
   const handleReportComment = async (reason: string) => {
     if (!user || !post?.id || !reportComment) return;
-    await reportContent({
+    await landed(reportContent({
       reporterId: user.uid,
       targetType: 'comment',
       targetId: reportComment.id,
       reportedUserId: reportComment.userId,
       postId: post.id,
       reason,
-    });
+    })).catch((e) => { showToast(t('Something went wrong. Try again.'), 'error'); throw e; });
     showToast(t('Report submitted. Thank you.'), 'success');
   };
 
   const handleBlockFromComment = async (comment: any) => {
     if (!user) return;
     if (!window.confirm(t("Block {name}? You won't see their posts or comments anymore.", { name: comment.username }))) return;
-    await blockUser(user.uid, comment.userId);
+    try { await landed(blockUser(user.uid, comment.userId)); }
+    catch { showToast(t('Something went wrong. Try again.'), 'error'); return; }
     showToast(t('Blocked {name}', { name: comment.username }), 'success');
   };
 
   const handleSubmit = async () => {
-    if (!user || !profile || !post?.id || !content.trim()) return;
+    if (isSubmitting || !user || !profile || !post?.id || !content.trim()) return;
     setIsSubmitting(true);
     try {
-      await addComment(post.id, user.uid, profile.displayName, profile.photoURL, content);
+      await landed(addComment(post.id, user.uid, profile.displayName, profile.photoURL, content));
       setContent('');
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); showToast(t('Something went wrong. Try again.'), 'error'); }
     finally { setIsSubmitting(false); }
   };
 
@@ -155,6 +158,7 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
               <input
                 placeholder={t('Write a comment…')}
                 className="w-full glass rounded-xl pl-4 pr-11 h-11 text-sm text-white placeholder:text-text-dim/50 focus:outline-none focus:border-accent/40"
+                maxLength={1000}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}

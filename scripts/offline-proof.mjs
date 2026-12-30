@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 const loaderSrc = `
 export async function resolve(spec, ctx, next) {
   if (spec === 'idb-keyval') return { url: 'stub:idb', shortCircuit: true, format: 'module' };
+  if (spec.endsWith('/lib/firebase')) return { url: 'stub:fb', shortCircuit: true, format: 'module' };
   if (spec.endsWith('/dataService')) return { url: 'stub:data', shortCircuit: true, format: 'module' };
   return next(spec, ctx);
 }
@@ -28,12 +29,15 @@ export async function load(url, ctx, next) {
     export const get = async (k) => { await new Promise(r => setTimeout(r, 1)); return clone(store.get(k)); };
     export const set = async (k, v) => { await new Promise(r => setTimeout(r, 1)); store.set(k, clone(v)); };
   \` };
+  if (url === 'stub:fb') return { format: 'module', shortCircuit: true, source: 'export const auth = { currentUser: { uid: "u1" } };' };
   if (url === 'stub:data') return { format: 'module', shortCircuit: true, source: \`
     export const calls = [];
     export let mode = 'ok';
+    let hook = null; export const setHook = (h) => { hook = h; };
     export const setMode = (m) => { mode = m; };
     const rec = async (type, userId, payload, options) => {
       calls.push({ type, userId, payload, options });
+      if (hook) await hook(payload);
       if (mode === 'fail') throw new Error('write rejected');
       return 'ok';
     };
@@ -134,6 +138,42 @@ console.log(`\n${C.b}The day it was done${C.x}`);
   const now = Date.now();
   check('that time becomes the date of the record', loggedAt(yesterday, now)?.getTime() === yesterday);
   check('CONTROL: a clock in the future, more than 30 days back, or no time at all is not believed', [now + 1000, now - BACKDATE_MAX_MS - 1, NaN, undefined].every((v) => loggedAt(v, now) === null));
+}
+
+console.log(`\n${C.b}Two people on one phone, deletes, edits, resends${C.x}`);
+{
+  const { auth } = await import('../src/lib/firebase');
+  reset();
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'theirs' }, userId: 'u2', id: 'm2' });
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'mine' }, userId: 'u1', id: 'm1' });
+  for (let i = 0; i < 30; i += 1) await q.syncOfflineQueue();
+  const left = await idb.get('offline_sync_queue');
+  check("30 syncs under another account: the first person's meal is still there, untried", left.length === 1 && left[0].id === 'm2' && !left[0].attempts, JSON.stringify(left));
+  check('...and only my own was sent', data.calls.length === 1 && data.calls[0].payload.name === 'mine');
+  auth.currentUser = null; await q.syncOfflineQueue();
+  check('signed out: nothing is sent', data.calls.length === 1);
+  auth.currentUser = { uid: 'u2' }; await q.syncOfflineQueue();
+  check('they sign in again: it is sent', data.calls.length === 2 && data.calls[1].userId === 'u2' && (await q.pendingOfflineCount()) === 0);
+  auth.currentUser = { uid: 'u1' };
+
+  reset();
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'a', calories: 1 }, userId: 'u1', id: 'a' });
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'b', calories: 1 }, userId: 'u1', id: 'b' });
+  await q.dropQueued('a'); await q.patchQueued('b', { calories: 9 });
+  await q.syncOfflineQueue();
+  check('deleted before sending: never sent; edited before sending: sent with the new numbers', data.calls.length === 1 && data.calls[0].payload.name === 'b' && data.calls[0].payload.calories === 9, JSON.stringify(data.calls));
+
+  reset();
+  await idb.set('offline_sync_queue', [{ type: 'logMeal', payload: { name: 'old' }, userId: 'u1' }]);
+  data.setMode('fail'); await q.syncOfflineQueue(); data.setMode('ok'); await q.syncOfflineQueue();
+  check('an item from an older version keeps one id and one date over every try', data.calls.length === 2 && !!data.calls[0].options.id && data.calls[0].options.id === data.calls[1].options.id && data.calls[0].options.at > 0 && data.calls[0].options.at === data.calls[1].options.at, JSON.stringify(data.calls.map((c) => c.options)));
+
+  reset();
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'one' }, userId: 'u1', id: '1' });
+  await q.addToOfflineQueue({ type: 'logMeal', payload: { name: 'two' }, userId: 'u1', id: '2' });
+  let seen = -1; data.setHook(async (p) => { if (p.name === 'two') seen = await q.pendingOfflineCount(); });
+  await q.syncOfflineQueue(); data.setHook(null);
+  check('a sent item is gone before the next one is tried (the app can be closed in between)', seen === 1, `${seen} left`);
 }
 
 const total = pass + fail;

@@ -7,6 +7,7 @@ import { LoadingBar } from '../components/LoadingBar';
 import { generateMealPlan, getRecipe, swapMeal } from '../services/geminiService';
 import { useToast } from '../hooks/useToast';
 import { db } from '../lib/firestore';
+import { landed } from '../lib/landed';
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { haptic } from '../lib/haptics';
@@ -218,12 +219,13 @@ export const MealPlan: React.FC = () => {
    * The local copy is kept as an offline-friendly cache; the profile write is
    * best-effort and never blocks the UI.
    */
-  const updateDailyTarget = (n: number) => {
+  const updateDailyTarget = (n: number): number => {
     const clamped = Math.max(1000, Math.min(5000, n));
     setDailyTarget(clamped);
-    if (!profile?.uid) return;
+    if (!profile?.uid) return clamped;
     localStorage.setItem(TARGET_KEY(profile.uid), String(clamped));
     void persistCalorieTarget(clamped);
+    return clamped;
   };
 
   /**
@@ -238,10 +240,10 @@ export const MealPlan: React.FC = () => {
     if (!profile?.uid) return;
     try {
       const existing = (profile.macroTargets as any) || {};
-      await updateDoc(doc(db, 'users', profile.uid), {
+      await landed(updateDoc(doc(db, 'users', profile.uid), {
         macroTargets: { ...existing, mode: existing.mode || 'percent', calorieTarget: kcal },
         updatedAt: serverTimestamp(),
-      });
+      }));
     } catch (e) {
       // Offline or rules rejection: the on-screen number and the local cache are
       // still correct, and the next change retries.
@@ -278,11 +280,11 @@ export const MealPlan: React.FC = () => {
   const persistPlan = async (next: PlanDay[], target: number) => {
     if (!profile?.uid) return;
     try {
-      await setDoc(doc(db, 'meal_plans', profile.uid), {
+      await landed(setDoc(doc(db, 'meal_plans', profile.uid), {
         days: next,
         dailyTarget: target,
         updatedAt: new Date(),
-      });
+      }));
     } catch (e) {
       console.warn('Persist plan failed (permission-denied is OK):', e);
     }
@@ -344,25 +346,29 @@ export const MealPlan: React.FC = () => {
     finally { setLoadingRecipe(false); }
   };
 
-  const swapSelected = async () => {
-    if (!selectedMeal) return;
-    setSwapping({ dayIdx: selectedMeal.dayIdx, mealKey: selectedMeal.mealKey });
+  // The card's own Swap button passes its meal: the state it just set is not there yet in this call.
+  const swapSelected = async (target = selectedMeal) => {
+    if (!target) return;
+    setSwapping({ dayIdx: target.dayIdx, mealKey: target.mealKey });
     haptic('medium');
     try {
       const prefs = profile?.dietaryPreferences?.join(', ') || 'balanced';
-      const result = await swapMeal(selectedMeal.name, `Replace this ${selectedMeal.mealKey}`, prefs);
+      const result = await swapMeal(target.name, `Replace this ${target.mealKey}`, prefs);
       if (result?.name) {
         const next = [...days];
-        next[selectedMeal.dayIdx] = { ...next[selectedMeal.dayIdx], [selectedMeal.mealKey]: result.name };
+        next[target.dayIdx] = { ...next[target.dayIdx], [target.mealKey]: result.name };
         setDays(next);
         await persistPlan(next, dailyTarget);
-        setSelectedMeal({ ...selectedMeal, name: result.name });
+        // Not reopened if the sheet was closed in the meantime.
+        setSelectedMeal((open) => (open ? { ...target, name: result.name } : open));
         setRecipe(null);
         try { setRecipe(await getRecipe(result.name)); } catch {}
         showToast(t('Swapped to {name}', { name: result.name }), 'success');
       } else {
         showToast(t('Could not find a swap'), 'error');
       }
+    } catch {
+      showToast(t('Could not find a swap'), 'error');
     } finally {
       setSwapping(null);
     }
@@ -503,7 +509,7 @@ export const MealPlan: React.FC = () => {
                 unit={units.energyUnit}
                 toDisplay={units.energyInputValue}
                 fromDisplay={units.energyToKcal}
-                onValue={(k) => updateDailyTarget(Math.round(k))}
+                onCommit={(k) => updateDailyTarget(Math.round(k))}
                 className="num text-4xl font-bold text-white text-center bg-transparent w-32 focus:outline-none"
               />
               <button
@@ -559,7 +565,7 @@ export const MealPlan: React.FC = () => {
                     unit={units.energyUnit}
                     toDisplay={units.energyInputValue}
                     fromDisplay={units.energyToKcal}
-                    onValue={(k) => { const n = Math.round(k); updateDailyTarget(n); setDays(d => d.map(day => ({ ...day, calories: Math.max(1000, Math.min(5000, n)) }))); }}
+                    onCommit={(k) => { const n = updateDailyTarget(Math.round(k)); setDays(d => d.map(day => ({ ...day, calories: n }))); return n; }}
                     className="num text-lg text-accent font-semibold bg-transparent w-16 text-right focus:outline-none"
                   />
                   <button
@@ -627,8 +633,11 @@ export const MealPlan: React.FC = () => {
                   loading={loadingRecipes}
                   swapping={swapping?.dayIdx === idx}
                   onSwap={(dayIndex, meal, name) => {
-                    setSelectedMeal({ name, type: meal, dayIdx: dayIndex, mealKey: meal as MealType });
-                    void swapSelected();
+                    if (swapping) return;
+                    const target = { name, type: meal, dayIdx: dayIndex, mealKey: meal as MealType };
+                    setSelectedMeal(target);
+                    setRecipe(null);
+                    void swapSelected(target);
                   }}
                 />
 
@@ -672,7 +681,7 @@ export const MealPlan: React.FC = () => {
 
                 <div className="flex gap-2">
                   <button
-                    onClick={swapSelected}
+                    onClick={() => void swapSelected()}
                     disabled={swapping !== null}
                     className="btn-ghost h-11 px-4 flex-1 disabled:opacity-50"
                   >

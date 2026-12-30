@@ -432,7 +432,7 @@ section('D · XP: the preview matches what the server pays');
   const ds = read('src/services/dataService.ts');
   const lw = ds.slice(ds.indexOf('export const logWorkout'), ds.indexOf('export const createPost'));
   check('the form-check award is requested after the workout is saved, with the workout id',
-    lw.indexOf("awardXp(userId, 'workout', docRef.id)") > 0 && lw.indexOf("awardXp(userId, 'formcheck', docRef.id)") > lw.indexOf('addDoc('));
+    lw.indexOf("awardXp(userId, 'workout', id)") > 0 && lw.indexOf("awardXp(userId, 'formcheck', id)") > lw.indexOf('await put('));
   const xs = read('src/services/xpService.ts');
   check('the form-check award does not overwrite the workout award the win screen reads',
     /formcheck:\$\{refId\}/.test(xs) && /awards\.set\(awardKey\(reason, refId\)/.test(xs));

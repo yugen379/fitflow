@@ -3,12 +3,15 @@ import { X, Send, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
 import { createPost } from '../services/dataService';
+import { useToast } from '../hooks/useToast';
+import { landed } from '../lib/landed';
 import { Avatar } from './Avatar';
 import { t } from '../i18n/i18n';
 
 import { useBackHandler } from '../lib/backButton';
 export const CreatePostModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { user, profile } = useAuth();
+  const { showToast } = useToast();
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Android Back closes this overlay instead of leaving the page behind it.
@@ -18,11 +21,12 @@ export const CreatePostModal: React.FC<{ isOpen: boolean; onClose: () => void }>
     if (!user || !profile || !content.trim()) return;
     setIsSubmitting(true);
     try {
-      await createPost(user.uid, profile.displayName, profile.photoURL, content);
+      await landed(createPost(user.uid, profile.displayName, profile.photoURL, content));
       setContent('');
       onClose();
     } catch (error) {
       console.error(error);
+      showToast(t('Something went wrong. Try again.'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -56,6 +60,7 @@ export const CreatePostModal: React.FC<{ isOpen: boolean; onClose: () => void }>
           <textarea
             placeholder={t('What did you crush today?')}
             className="flex-1 glass rounded-2xl p-4 text-white text-sm placeholder:text-text-dim/50 focus:outline-none focus:border-accent/30 resize-none min-h-[120px]"
+            maxLength={5000}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             autoFocus

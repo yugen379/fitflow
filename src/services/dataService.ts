@@ -3,7 +3,7 @@ import { loggedAt } from '../lib/loggedAt';
 import { handleFirestoreError } from '../lib/firebase';
 import { db } from '../lib/firestore';
 import { MealRecord, WorkoutRecord, Post, UserProfile } from '../types';
-import { addToOfflineQueue } from './offlineService';
+import { addToOfflineQueue, dropQueued, patchQueued } from './offlineService';
 import { reportSwallowed } from '../lib/telemetry';
 import { saveToCatalog } from './foodCatalogService';
 import { awardXp } from './xpService';
@@ -56,6 +56,8 @@ export interface WriteOptions {
   queueOnFailure?: boolean;
   /** Epoch ms it was really done, for a log that waited in the offline queue (lib/loggedAt.ts). */
   at?: number;
+  /** The record's own id, made when it was logged: sent twice it is still one record. */
+  id?: string;
 }
 
 /** Edit a logged meal. Rules allow only name + the four nutrition fields to change. */
@@ -63,13 +65,16 @@ export const updateMeal = async (
   mealId: string,
   fields: { name: string; calories: number; protein: number; carbs: number; fats: number },
 ) => {
-  await updateDoc(doc(db, 'meals', mealId), {
-    name: fields.name.trim().slice(0, 100),
+  const next = {
+    name: mealName(fields.name),
     calories: Math.max(0, Math.round(fields.calories)),
     protein: Math.max(0, Math.round(fields.protein)),
     carbs: Math.max(0, Math.round(fields.carbs)),
     fats: Math.max(0, Math.round(fields.fats)),
-  });
+  };
+  // Still waiting to be sent: change it there too, or the resend puts the old numbers back.
+  await patchQueued(mealId, next);
+  await updateDoc(doc(db, 'meals', mealId), next);
 };
 
 /**
@@ -78,10 +83,28 @@ export const updateMeal = async (
  * correct themselves; XP already earned is kept (no clawback).
  */
 export const deleteMeal = async (mealId: string) => {
+  await dropQueued(mealId); // or the resend brings it back
   await deleteDoc(doc(db, 'meals', mealId));
 };
 
 type NewMeal = Omit<MealRecord, 'id' | 'timestamp' | 'userId'>;
+
+/** The server refuses a name over 100 characters, and a refused meal was shown as logged and then lost. */
+const mealName = (name: unknown): string => String(name ?? '').trim().slice(0, 100) || 'Meal';
+
+const newId = (kind: 'meals' | 'workouts'): string => doc(collection(db, kind)).id;
+
+/**
+ * Write a meal or a workout under its own id. A resend from the queue uses the same id AND the same date, so it lands on the same
+ * record: the rules let an update through only when the date is unchanged.
+ */
+const put = (kind: 'meals' | 'workouts', userId: string, id: string, record: object, at?: number): Promise<void> =>
+  setDoc(doc(db, kind, id), {
+    ...cleanObject(record),
+    ...(kind === 'meals' ? { name: mealName((record as { name?: unknown }).name) } : {}),
+    userId,
+    timestamp: loggedAt(at) ?? serverTimestamp(),
+  });
 
 /** Log one food. The screen may close as soon as this answers: badges and other bookkeeping follow in the background. */
 export const logMeal = async (userId: string, meal: NewMeal, options: WriteOptions = {}): Promise<string> => {
@@ -100,22 +123,28 @@ export const logMeals = async (userId: string, meals: NewMeal[]): Promise<string
   // the win card is about the plate, not about its last row
   const plate = { kcal: sum('calories'), protein: sum('protein') };
   return withinSaveWait((async () => {
-    const id = await saveMeal(userId, meals[0], {}, plate);
-    await Promise.all(meals.slice(1).map((m) => saveMeal(userId, m, {}, plate, false)));
-    return id;
+    // Every food is handed over at once: sent one by one, closing the app on a dead line lost all but the first.
+    const stored = await Promise.all(meals.map((m) => storeMeal(userId, m, {})));
+    let marksDay = true;
+    for (const [i, s] of stored.entries()) {
+      if (!s.landed) continue;
+      await finishMeal(userId, meals[i], s.id, undefined, plate, marksDay);
+      marksDay = false;
+    }
+    return stored[0].answer;
   })());
 };
 
-const saveMeal = async (
-  userId: string,
-  meal: NewMeal,
-  { queueOnFailure = true, at }: WriteOptions = {},
-  win = { kcal: Math.round(Number(meal.calories) || 0), protein: Math.round(Number(meal.protein) || 0) },
-  marksDay = true,
-): Promise<string> => {
+interface Stored { id: string; landed: boolean; answer: string }
+
+/** Step one: the record itself. Offline or refused, it waits in the queue under the same id. */
+const storeMeal = async (userId: string, meal: NewMeal, { queueOnFailure = true, at, id = newId('meals') }: WriteOptions): Promise<Stored> => {
   if (!navigator.onLine && queueOnFailure) {
+    const queuedAt = Date.now();
+    // Firestore keeps a copy too, so the meal is in the list straight away; the queue sends the XP and the streak later.
+    void put('meals', userId, id, meal, queuedAt).catch(() => { /* the queue has it */ });
     try {
-      await addToOfflineQueue({ type: 'logMeal', payload: meal, userId });
+      await addToOfflineQueue({ type: 'logMeal', payload: meal, userId, id, queuedAt });
     } catch (queueErr) {
       // The write failed AND the fallback queue failed. The meal the
       // customer just logged now exists nowhere, and the UI has already told
@@ -123,44 +152,17 @@ const saveMeal = async (
       // one failure on this path that is reported instead of swallowed.
       reportSwallowed('dataService.logMeal.offline', queueErr, { userId });
     }
-    return 'offline-queued';
+    return { id, landed: false, answer: 'offline-queued' };
   }
   try {
-    const docRef = await addDoc(collection(db, 'meals'), {
-      ...cleanObject(meal),
-      userId,
-      timestamp: loggedAt(at) ?? serverTimestamp(),
-    });
-    if (marksDay) { try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ } }
-    // XP only on the confirmed write — the offline-queued path earns it on replay.
-    // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
-    // The meal summary card reads these (dependency-free hand-off; the XP joins it later).
-    setWinStats('meal', win);
-    void awardXp(userId, 'meal', docRef.id);
-    // Grow the shared food catalog (#3) — best-effort, never blocks the log.
-    saveToCatalog({
-      name: (meal as any).name,
-      calories: (meal as any).calories,
-      protein: (meal as any).protein,
-      carbs: (meal as any).carbs,
-      fats: (meal as any).fats,
-    });
-    // Denormalize lastMealAt for the server-side meal-time nudge (engagementUtils):
-    // the function suppresses a nudge once anything's been logged today. Best-effort.
-    // Not for yesterday's meal sent today: nothing has been logged today then.
-    const eaten = loggedAt(at);
-    if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });
-    // "Macro Master" — 7 consecutive days of macro logging. This is the only
-    // meal path in the app, so it is the only place the run can be detected.
-    // Fire-and-forget: a badge lookup must never delay the log returning.
-    if (marksDay) void checkMacroBadge(userId);
-    return docRef.id;
+    await put('meals', userId, id, meal, at);
+    return { id, landed: true, answer: id };
   } catch (error) {
     handleFirestoreError(error, 'create', 'meals');
     if (!queueOnFailure) throw error;
     // Don't bubble the error — queue and pretend success so the UI stays calm.
     try {
-      await addToOfflineQueue({ type: 'logMeal', payload: meal, userId });
+      await addToOfflineQueue({ type: 'logMeal', payload: meal, userId, id });
     } catch (queueErr) {
       // The write failed AND the fallback queue failed. The meal the
       // customer just logged now exists nowhere, and the UI has already told
@@ -168,8 +170,42 @@ const saveMeal = async (
       // one failure on this path that is reported instead of swallowed.
       reportSwallowed('dataService.logMeal.failed', queueErr, { userId });
     }
-    return 'queued';
+    return { id, landed: false, answer: 'queued' };
   }
+};
+
+/** Step two, only for a record the server has: streak, XP, badges. */
+const finishMeal = async (userId: string, meal: NewMeal, id: string, at: number | undefined, win: { kcal: number; protein: number }, marksDay: boolean): Promise<void> => {
+  if (marksDay) { try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ } }
+  // XP only on the confirmed write — the offline-queued path earns it on replay.
+  // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
+  // The meal summary card reads these (dependency-free hand-off; the XP joins it later).
+  setWinStats('meal', win);
+  void awardXp(userId, 'meal', id);
+  // Grow the shared food catalog (#3) — best-effort, never blocks the log.
+  saveToCatalog({
+    name: (meal as any).name,
+    calories: (meal as any).calories,
+    protein: (meal as any).protein,
+    carbs: (meal as any).carbs,
+    fats: (meal as any).fats,
+  });
+  // Denormalize lastMealAt for the server-side meal-time nudge (engagementUtils):
+  // the function suppresses a nudge once anything's been logged today. Best-effort.
+  // Not for yesterday's meal sent today: nothing has been logged today then.
+  const eaten = loggedAt(at);
+  if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });
+  // "Macro Master" — 7 consecutive days of macro logging. This is the only
+  // meal path in the app, so it is the only place the run can be detected.
+  // Fire-and-forget: a badge lookup must never delay the log returning.
+  if (marksDay) void checkMacroBadge(userId);
+};
+
+const saveMeal = async (userId: string, meal: NewMeal, options: WriteOptions = {}): Promise<string> => {
+  const stored = await storeMeal(userId, meal, options);
+  const win = { kcal: Math.round(Number(meal.calories) || 0), protein: Math.round(Number(meal.protein) || 0) };
+  if (stored.landed) await finishMeal(userId, meal, stored.id, options.at, win, true);
+  return stored.answer;
 };
 
 /** How long a finished workout or a logged meal waits for the server before the app moves on. */
@@ -200,11 +236,14 @@ export const logWorkout = async (
 const saveWorkout = async (
   userId: string,
   workout: Omit<WorkoutRecord, 'id' | 'timestamp' | 'userId'>,
-  { queueOnFailure = true, at }: WriteOptions = {},
+  { queueOnFailure = true, at, id = newId('workouts') }: WriteOptions = {},
 ) => {
   if (!navigator.onLine && queueOnFailure) {
+    const queuedAt = Date.now();
+    // Shown straight away from Firestore's own copy; same id as the queued one, so it stays one workout.
+    void put('workouts', userId, id, workout, queuedAt).catch(() => { /* the queue has it */ });
     try {
-      await addToOfflineQueue({ type: 'logWorkout', payload: workout, userId });
+      await addToOfflineQueue({ type: 'logWorkout', payload: workout, userId, id, queuedAt });
     } catch (queueErr) {
       // The write failed AND the fallback queue failed. The workout the
       // customer just logged now exists nowhere, and the UI has already told
@@ -215,30 +254,26 @@ const saveWorkout = async (
     return 'offline-queued';
   }
   try {
-    const docRef = await addDoc(collection(db, 'workouts'), {
-      ...cleanObject(workout),
-      userId,
-      timestamp: loggedAt(at) ?? serverTimestamp(),
-    });
+    await put('workouts', userId, id, workout, at);
     try { await checkAndUpdateStreak(userId); } catch { /* streak is best-effort */ }
     // XP only on the confirmed write — the offline-queued path earns it on replay.
     // Fire-and-forget: the XP bar reacts via the profile snapshot, not this call.
-    void awardXp(userId, 'workout', docRef.id);
+    void awardXp(userId, 'workout', id);
     // Form checks done in the session earn their own XP, which the server reads
     // from this workout's formChecks. Here rather than in the screen so an
     // offline-queued session earns it on replay too.
     if (workout.formChecks?.length) {
-      void awardXp(userId, 'formcheck', docRef.id);
+      void awardXp(userId, 'formcheck', id);
     }
     // "Week Warrior" — 5 workouts inside 7 days. Every completed session goes
     // through here, so this is the one place the count is always right.
     void checkWeeklyWorkoutBadge(userId);
-    return docRef.id;
+    return id;
   } catch (error) {
     handleFirestoreError(error, 'create', 'workouts');
     if (!queueOnFailure) throw error;
     try {
-      await addToOfflineQueue({ type: 'logWorkout', payload: workout, userId });
+      await addToOfflineQueue({ type: 'logWorkout', payload: workout, userId, id });
     } catch (queueErr) {
       // The write failed AND the fallback queue failed. The workout the
       // customer just logged now exists nowhere, and the UI has already told
@@ -275,6 +310,7 @@ export const createPost = async (userId: string, username: string, userPhoto: st
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, 'create', 'posts');
+    throw error;
   }
 };
 
@@ -287,6 +323,7 @@ export const updatePost = async (postId: string, content: string) => {
     });
   } catch (error) {
     handleFirestoreError(error, 'update', `posts/${postId}`);
+    throw error;
   }
 };
 
@@ -296,6 +333,7 @@ export const deletePost = async (postId: string) => {
     await deleteDoc(postRef);
   } catch (error) {
     handleFirestoreError(error, 'delete', `posts/${postId}`);
+    throw error;
   }
 };
 
@@ -349,6 +387,7 @@ export const addComment = async (postId: string, userId: string, username: strin
     return commentRef.id;
   } catch (error) {
     handleFirestoreError(error, 'create', `posts/${postId}/comments`);
+    throw error;
   }
 };
 
@@ -389,6 +428,7 @@ export const reportContent = async (params: {
     await addDoc(collection(db, 'reports'), data);
   } catch (error) {
     handleFirestoreError(error, 'create', 'reports');
+    throw error;
   }
 };
 
@@ -401,6 +441,7 @@ export const blockUser = async (userId: string, blockedUserId: string) => {
     });
   } catch (error) {
     handleFirestoreError(error, 'create', `users/${userId}/blocks`);
+    throw error;
   }
 };
 
@@ -517,6 +558,7 @@ export const logWeight = async (userId: string, weight: number) => {
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, 'create', 'weight_history');
+    throw error;
   }
 };
 

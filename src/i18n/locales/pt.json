@@ -1383,7 +1383,6 @@
   "Post content": "Conteúdo da publicação",
   "Post copied to clipboard": "Publicação copiada para a área de transferência",
   "Post to community": "Publicar na comunidade",
-  "Posted to your feed": "Publicado no seu feed",
   "Posture check": "Checagem de postura",
   "Powered by Gemini": "Com tecnologia Gemini",
   "Powering up": "Recarregando",
@@ -2508,5 +2507,8 @@
   "Off while Sounds is off": "Desligado enquanto Sons estiver desligado",
   "His pops, moves and wake-up chirp": "Seus toques, movimentos e o pio ao acordar",
   "Could not delete your account. Check your connection and try again.": "Não foi possível excluir sua conta. Verifique sua conexão e tente novamente.",
-  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "Sua assinatura do Google Play continuará sendo cobrada até você cancelá-la no Google Play. Cancele lá primeiro."
+  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "Sua assinatura do Google Play continuará sendo cobrada até você cancelá-la no Google Play. Cancele lá primeiro.",
+  "Enter an age between 13 and 120.": "Informe uma idade entre 13 e 120.",
+  "Payment problem": "Problema no pagamento",
+  "Your last payment did not go through. Update your payment method to keep Pro.": "Seu último pagamento não foi concluído. Atualize a forma de pagamento para manter o Pro."
 }

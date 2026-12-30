@@ -214,6 +214,13 @@ export const Challenges: React.FC = () => {
   }
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [boardLoading, setBoardLoading] = useState(true);
+  // People I blocked are not on my board either.
+  const [blocked, setBlocked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!profile?.uid) return;
+    const unsub = onSnapshot(collection(db, `users/${profile.uid}/blocks`), (s) => setBlocked(new Set(s.docs.map((d) => d.id))), () => { /* keeps the last list */ });
+    return () => safeUnsubscribe(unsub);
+  }, [profile?.uid]);
   const [boardError, setBoardError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -362,7 +369,7 @@ export const Challenges: React.FC = () => {
                 </div>
               ) : (
                 <div className="p-4 space-y-3">
-                  {leaderboard.slice(0, 10).map((item, idx) => {
+                  {leaderboard.filter((r) => !blocked.has(r.uid)).slice(0, 10).map((item, idx) => {
                     const isMe = item.uid === profile?.uid;
                     const rankColor =
                       idx === 0 ? 'text-accent'

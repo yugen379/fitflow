@@ -7,7 +7,7 @@
  * Rules (firestore.rules): `following` is created/deleted by its owner;
  * `followers/{me}` under the other user is written by me (the follower).
  */
-import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, serverTimestamp, writeBatch } from 'firebase/firestore';
 import type { Unsubscribe } from 'firebase/firestore';
 import { db } from '../lib/firestore';
 
@@ -29,6 +29,9 @@ export const unfollowUser = async (me: string, other: string): Promise<void> => 
 
 export interface FollowGraph { following: Set<string>; followers: Set<string> }
 
+/** The most people read per list: a well-known athlete's followers must not all be downloaded on every visit. */
+const MAX_GRAPH = 1000;
+
 /** Who I follow and who follows me, live. Mutual = in both. */
 export const watchFollowGraph = (
   me: string,
@@ -38,10 +41,10 @@ export const watchFollowGraph = (
   let following = new Set<string>();
   let followers = new Set<string>();
   const emit = () => next({ following, followers });
-  const a = onSnapshot(collection(db, `users/${me}/following`), (s) => {
+  const a = onSnapshot(query(collection(db, `users/${me}/following`), limit(MAX_GRAPH)), (s) => {
     following = new Set(s.docs.map((d) => d.id)); emit();
   }, onError);
-  const b = onSnapshot(collection(db, `users/${me}/followers`), (s) => {
+  const b = onSnapshot(query(collection(db, `users/${me}/followers`), limit(MAX_GRAPH)), (s) => {
     followers = new Set(s.docs.map((d) => d.id)); emit();
   }, onError);
   return () => { a(); b(); };

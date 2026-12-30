@@ -65,7 +65,8 @@ export const updateProgression = async (
   const pr: PRInfo = { isWeightPR: false, isRepsPR: false, isOneRMPR: false };
 
   if (performance.weight && performance.reps && performance.completed) {
-    const setOneRM = epley1RM(performance.weight, performance.reps);
+    // Rounded as it is stored: 133.33 against a stored 133.3 was a "new record" every session.
+    const setOneRM = Math.round(epley1RM(performance.weight, performance.reps) * 10) / 10;
     pr.previousBest = current.bestWeight
       ? {
           weight: current.bestWeight,
@@ -87,7 +88,7 @@ export const updateProgression = async (
       next.bestReps = performance.reps;
     }
     if (!current.bestEstimated1RM || setOneRM > current.bestEstimated1RM) {
-      next.bestEstimated1RM = Math.round(setOneRM * 10) / 10;
+      next.bestEstimated1RM = setOneRM;
       pr.isOneRMPR = true;
     }
   }

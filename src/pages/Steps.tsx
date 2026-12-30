@@ -109,18 +109,20 @@ export const Steps: React.FC = () => {
   const [horizon, setHorizon] = useState<Horizon>('week');
   const [history, setHistory] = useState<Record<string, number>>({});
 
+  const todayKey = localDateKey();
+  const horizonDates = useMemo(
+    () => (horizon === 'day' ? [new Date()] : horizon === 'week' ? weekDates() : lastNDates(horizon === 'month' ? 30 : 365)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [horizon, todayKey],
+  );
+
   // Pull stored days for whichever horizon is selected. Reads are cheap and
   // local; nothing here touches the network.
   useEffect(() => {
     let cancelled = false;
-    const dates =
-      horizon === 'day'
-        ? [new Date()]
-        : horizon === 'week'
-          ? weekDates()
-          : horizon === 'month'
-            ? lastNDates(30)
-            : lastNDates(365);
+    // The week chart is on screen for every choice, so its days are always read too.
+    const byKey = new Map([...horizonDates, ...weekDates()].map((d) => [localDateKey(d), d]));
+    const dates = [...byKey.values()];
 
     void (async () => {
       // Local first (instant, offline), then the Firestore mirror folded in on
@@ -154,9 +156,8 @@ export const Steps: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [horizon, live.steps, profile?.uid, profile?.weight, profile?.height]);
-
-  const todayKey = localDateKey();
+    // Not live.steps: today's count is added on screen below, and every step taken re-read up to a year of days from the server.
+  }, [horizonDates, profile?.uid, profile?.weight, profile?.height]);
 
   // Polled, not subscribed: these are diagnostics, and a 1s refresh is both
   // cheap and enough to watch the numbers move while walking.
@@ -182,10 +183,8 @@ export const Steps: React.FC = () => {
     });
   }, [history, live.steps, todayKey]);
 
-  const horizonTotals = useMemo(() => {
-    const values = Object.entries(history).map(([key, steps]) =>
-      key === todayKey ? Math.max(steps, live.steps) : steps,
-    );
+  const totalsOf = (keys: string[]) => {
+    const values = keys.map((key) => (key === todayKey ? Math.max(history[key] ?? 0, live.steps) : history[key] ?? 0));
     const total = values.reduce((a, b) => a + b, 0);
     const activeDays = values.filter((v) => v > 0).length;
     return {
@@ -194,22 +193,34 @@ export const Steps: React.FC = () => {
       best: values.length > 0 ? Math.max(...values) : 0,
       activeDays,
     };
-  }, [history, live.steps, todayKey]);
+  };
+  // What is shown counts only the chosen days; the phone's own store hands over up to 400 of them.
+  const horizonTotals = useMemo(
+    () => totalsOf(horizonDates.map((d) => localDateKey(d))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [horizonDates, history, live.steps, todayKey],
+  );
+  // Achievements look at everything known.
+  const allTotals = useMemo(
+    () => totalsOf([...new Set([...Object.keys(history), todayKey])]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [history, live.steps, todayKey],
+  );
 
   // Achievement queue is driven by the same numbers shown above it.
   const stats: AchievementStats = useMemo(
     () => ({
       ...EMPTY_STATS,
       todaySteps: live.steps,
-      bestDaySteps: Math.max(horizonTotals.best, live.steps),
-      totalSteps: horizonTotals.total,
-      totalDistanceKm: horizonTotals.total * KM_PER_STEP,
+      bestDaySteps: Math.max(allTotals.best, live.steps),
+      totalSteps: allTotals.total,
+      totalDistanceKm: allTotals.total * KM_PER_STEP,
       stepStreak: profile?.streak ?? 0,
       activityStreak: profile?.streak ?? 0,
-      activeDays: horizonTotals.activeDays,
+      activeDays: allTotals.activeDays,
       activeMinutes: Math.round(live.activeMs / 60000),
     }),
-    [live.steps, live.activeMs, horizonTotals, profile?.streak],
+    [live.steps, live.activeMs, allTotals, profile?.streak],
   );
 
   const upcoming = useMemo(() => nextAchievements(stats, 3), [stats]);

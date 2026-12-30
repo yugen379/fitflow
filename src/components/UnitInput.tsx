@@ -24,7 +24,9 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChan
   /** Typed text → metric, or null when it does not parse. */
   fromDisplay: (text: string) => number | null;
   /** Receives the metric value whenever the typed text parses. */
-  onValue: (metric: number) => void;
+  onValue?: (metric: number) => void;
+  /** Called once when the field is left after an edit; answers the value to keep (limits belong here, not on every keystroke). */
+  onCommit?: (metric: number) => number;
   /** What an empty field stores (default 0). */
   emptyValue?: number;
   /** Show 0 as "0" (default) or leave the field blank. */
@@ -32,7 +34,7 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChan
 };
 
 export const UnitInput: React.FC<Props> = ({
-  value, unit, toDisplay, fromDisplay, onValue, emptyValue = 0, showZero = true, inputMode = 'decimal', ...rest
+  value, unit, toDisplay, fromDisplay, onValue, onCommit, emptyValue = 0, showZero = true, inputMode = 'decimal', ...rest
 }) => {
   const shown = (v: number) => {
     const d = toDisplay(v);
@@ -43,6 +45,7 @@ export const UnitInput: React.FC<Props> = ({
   // The last metric value this field emitted. A prop equal to it is just the
   // echo of our own edit, so the typed text stays as typed.
   const echo = useRef<number>(value);
+  const edited = useRef(false);
 
   useEffect(() => {
     // Equal in DISPLAY terms counts as an echo too: a parent that tidies the
@@ -70,6 +73,15 @@ export const UnitInput: React.FC<Props> = ({
       autoComplete="off"
       value={text}
       aria-invalid={invalid || undefined}
+      onBlur={(e) => {
+        rest.onBlur?.(e);
+        if (!onCommit || !edited.current) return;
+        edited.current = false;
+        const kept = onCommit(echo.current);
+        echo.current = kept;
+        setText(shown(kept));
+        setInvalid(false);
+      }}
       onChange={(e) => {
         const t = e.target.value;
         setText(t);
@@ -77,7 +89,8 @@ export const UnitInput: React.FC<Props> = ({
         setInvalid(metric == null);
         if (metric == null) return;
         echo.current = metric;
-        onValue(metric);
+        edited.current = true;
+        onValue?.(metric);
       }}
     />
   );

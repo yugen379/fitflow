@@ -18,6 +18,8 @@ import { ALL_BADGES } from '../services/badgeService';
 import { BadgeIcon } from '../components/BadgeIcon';
 import { computeLevel } from '../services/missionUtils';
 import { db, safeUnsubscribe } from '../lib/firestore';
+import { landed } from '../lib/landed';
+import { validAge } from '../lib/validAge';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useToast } from '../hooks/useToast';
 import { useAfterFirstPaint } from '../hooks/useAfterFirstPaint';
@@ -136,14 +138,26 @@ export const Profile: React.FC = () => {
     if (!profile?.uid || newWeightKg == null || muscleInvalid) return;
     setIsSyncing(true);
     try {
-      await logWeight(profile.uid, newWeightKg);
-      await addDoc(collection(db, 'body_metrics'), {
-        userId: profile.uid,
-        weight: newWeightKg,
-        bodyFat: newBodyFat ? parseFloat(newBodyFat) : null,
-        muscleMass: newMuscleKg,
-        timestamp: serverTimestamp(),
-      });
+      const fat = parseFloat(newBodyFat.replace(',', '.'));
+      const bodyFat = fat > 0 && fat < 100 ? fat : null;
+      // Together, and not for ever: offline they are kept on the phone and sent later.
+      await landed(Promise.all([
+        logWeight(profile.uid, newWeightKg),
+        addDoc(collection(db, 'body_metrics'), {
+          userId: profile.uid,
+          weight: newWeightKg,
+          bodyFat,
+          muscleMass: newMuscleKg,
+          timestamp: serverTimestamp(),
+        }),
+        // The two tiles on this page read these; nothing ever wrote them.
+        bodyFat != null || newMuscleKg != null
+          ? updateDoc(doc(db, 'users', profile.uid), {
+            ...(bodyFat != null ? { latestBodyFat: bodyFat } : {}),
+            ...(newMuscleKg != null ? { latestMuscleMass: newMuscleKg } : {}),
+          })
+          : null,
+      ]));
       showToast(t('Logged'));
       setIsLoggingWeight(false);
       setNewWeight(''); setNewBodyFat(''); setNewMuscleMass('');
@@ -176,18 +190,26 @@ export const Profile: React.FC = () => {
 
   const handleUpdateProfile = async () => {
     if (!profile?.uid) return;
+    // An empty age, weight or height sent a finished account back through the first-time questions.
+    const age = validAge(profileData.age);
+    if (age == null && profileData.age !== (profile.age?.toString() || '')) {
+      showToast(t('Enter an age between 13 and 120.'), 'error');
+      return;
+    }
+    const weight = parseFloat(profileData.weight);
+    const height = parseFloat(profileData.height);
     setIsSyncing(true);
     try {
-      await updateDoc(doc(db, 'users', profile.uid), {
+      await landed(updateDoc(doc(db, 'users', profile.uid), {
         displayName: profileData.displayName,
-        age: profileData.age ? parseInt(profileData.age) : null,
-        weight: profileData.weight ? parseFloat(profileData.weight) : null,
-        height: profileData.height ? parseFloat(profileData.height) : null,
+        ...(age != null ? { age } : {}),
+        ...(weight > 0 ? { weight } : {}),
+        ...(height > 0 ? { height } : {}),
         goal: profileData.goal,
         voiceSpeed: profileData.voiceSpeed,
         preferredWorkoutTime: profileData.preferredWorkoutTime,
         updatedAt: serverTimestamp(),
-      });
+      }));
       showToast(t('Saved'));
       setIsEditingProfile(false);
     } catch {

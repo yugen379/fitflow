@@ -25,6 +25,7 @@ import { MAX_MEAL_KCAL, macrosFor } from '../lib/mealMacros';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { MealRecord } from '../types';
 import { db, safeUnsubscribe } from '../lib/firestore';
+import { landed } from '../lib/landed';
 import { LoadingBar } from '../components/LoadingBar';
 import { collection, query, where, orderBy, onSnapshot, getDocs, limit } from 'firebase/firestore';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
@@ -132,7 +133,7 @@ export const Track: React.FC = () => {
     if (!editMeal?.id || !editForm.name.trim()) return;
     if (tooBig(editForm.calories)) return;
     setEditBusy(true);
-    try { await updateMeal(editMeal.id, editForm); showToast(t('Meal updated'), 'success'); setEditMeal(null); }
+    try { await landed(updateMeal(editMeal.id, editForm)); showToast(t('Meal updated'), 'success'); setEditMeal(null); }
     catch { showToast(t('Could not save. Try again.'), 'error'); }
     finally { setEditBusy(false); }
   };
@@ -141,7 +142,7 @@ export const Track: React.FC = () => {
   const deleteWithUndo = async (gone: MealRecord) => {
     if (!gone.id) return;
     try {
-      await deleteMeal(gone.id);
+      await landed(deleteMeal(gone.id));
       const { id: _id, timestamp: _ts, userId: _uid, ...restore } = gone as any;
       showToast(t('Removed {name}', { name: gone.name }), 'info', {
         durationMs: 6000,
@@ -619,8 +620,17 @@ export const Track: React.FC = () => {
     }
   };
 
-  const logScanned = async () => {
-    if (!profile?.uid || !scannedProduct) return;
+  // One food at a time: until the save answers (up to 6 s on a bad line) a second tap logged it twice.
+  const logBusy = useRef(false);
+  const [logging, setLogging] = useState(false);
+  const once = async (work: () => Promise<void>) => {
+    if (logBusy.current) return;
+    logBusy.current = true; setLogging(true);
+    try { await work(); } finally { logBusy.current = false; setLogging(false); }
+  };
+
+  const logScanned = () => once(async () => {
+    if (!profile?.uid || !scannedProduct || !(portionSize > 0)) return;
     const r = portionSize / 100;
     if (tooBig(scannedProduct.calories100g * r)) return;
     // logMeal queues offline on any failure — safe to always show success.
@@ -639,14 +649,16 @@ export const Track: React.FC = () => {
     // A label read for a barcode nobody had: share it (per 100 g) with everyone.
     let shared = false;
     if (scannedProduct.barcode && (scannedProduct.source === 'LABEL' || scannedProduct.source === 'AI')) {
-      shared = await saveBarcodeFood(scannedProduct.barcode, {
+      // Never for long: until this answers, no other food can be logged from here.
+      const late = new Promise<boolean>((r) => { window.setTimeout(() => r(false), 3000); });
+      shared = await Promise.race([late, saveBarcodeFood(scannedProduct.barcode, {
         name: scannedProduct.name, brand: scannedProduct.brand || undefined,
         calories: scannedProduct.calories100g, protein: scannedProduct.protein100g,
         carbs: scannedProduct.carbs100g, fats: scannedProduct.fats100g,
-      });
+      }).catch(() => false)]);
     }
     showToast(shared ? t('Logged, and saved so the next scan of this product is instant') : t('Logged'), 'success');
-  };
+  });
 
   // Natural-language quick-add: "2 eggs, toast and a banana" → multiple logged
   // items in one tap. Fast-paths a shared-catalog hit for the exact phrase (#3),
@@ -764,6 +776,7 @@ export const Track: React.FC = () => {
       .map((l) => ({ name: diaryName(l), ...lineMacros(l) }))
       .filter((r) => r.calories > 0);
     if (rows.some((r) => tooBig(r.calories))) { setIsAnalyzing(false); return; }
+    if (!rows.length) { setIsAnalyzing(false); showToast(t('Enter the calories yourself'), 'info'); return; }
     const oilG = oilGrams(oilLevel, oilBaseGrams(aiReview));
     // The diary name stays English: it is stored data, like the food names.
     if (oilG > 0) {
@@ -905,7 +918,7 @@ export const Track: React.FC = () => {
   const reLog = async (m: any) => {
     if (!profile?.uid || reLogBusy.current || tooBig(m.calories)) return;
     reLogBusy.current = true;
-    window.setTimeout(() => { reLogBusy.current = false; }, 1200);
+    // Held until the save answers, and a moment longer.
     await logMeal(profile.uid, {
       name: m.name,
       calories: Math.round(m.calories),
@@ -913,13 +926,13 @@ export const Track: React.FC = () => {
       carbs: Math.round(m.carbs || 0),
       fats: Math.round(m.fats || 0),
       mealType: 'snack',
-    });
+    }).finally(() => { window.setTimeout(() => { reLogBusy.current = false; }, 1200); });
     void checkAndAwardBadge(profile.uid, 'nutrition_master').catch(() => {}); // never holds the win screen
     showToast(t('Re-logged {name}', { name: m.name }), 'success');
     celebrateTask('meal');
   };
 
-  const logSuggestion = async (s: any) => {
+  const logSuggestion = (s: any) => once(async () => {
     if (!profile?.uid) return;
     // A packaged product comes per 100 g, and almost nobody eats exactly that.
     // Open the entry sheet with its numbers and an amount to adjust, instead of
@@ -959,7 +972,7 @@ export const Track: React.FC = () => {
     celebrateTask('meal');
     setSearch('');
     setAiSuggestions([]);
-  };
+  });
 
   const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1411,7 +1424,7 @@ export const Track: React.FC = () => {
                             onValue={ml => setPortionSize(Math.max(0, Math.min(5000, Math.round(ml))))}
                             className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
                           />
-                          <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
+                          <button onClick={logScanned} disabled={logging || !(portionSize > 0)} className="btn-3d px-5 h-12 disabled:opacity-50">{t('Log')}</button>
                         </div>
                         <div className="flex gap-2">
                           {scannedProduct.serving && (
@@ -1439,7 +1452,7 @@ export const Track: React.FC = () => {
                             onValue={g => setPortionSize(Math.round(g))}
                             className="flex-1 glass rounded-xl h-12 px-3 text-white num focus:outline-none focus:border-accent/40"
                           />
-                          <button onClick={logScanned} className="btn-3d px-5 h-12">{t('Log')}</button>
+                          <button onClick={logScanned} disabled={logging || !(portionSize > 0)} className="btn-3d px-5 h-12 disabled:opacity-50">{t('Log')}</button>
                         </div>
                         {scannedProduct.serving && (
                           <button onClick={() => setPortionSize(scannedProduct.serving.amount)} className="h-9 px-3 rounded-full border border-white/[0.08] text-xs text-white">
@@ -1645,7 +1658,8 @@ export const Track: React.FC = () => {
                                   unit={units.foodMassUnit}
                                   toDisplay={units.foodMassValue}
                                   fromDisplay={units.foodMassToG}
-                                  onValue={g => updateLine(i, { grams: clampGrams(g) || 1 })}
+                                  onValue={g => updateLine(i, { grams: clampGrams(g) })}
+                                  onCommit={g => { const grams = clampGrams(g) || 1; updateLine(i, { grams }); return grams; }}
                                   aria-label={units.foodMassUnit === 'oz' ? t('Ounces of {name}', { name: it.name }) : t('Grams of {name}', { name: it.name })}
                                   className="w-16 h-8 rounded-lg bg-white/[0.04] px-2 text-white num text-center"
                                 />
@@ -1780,6 +1794,7 @@ export const Track: React.FC = () => {
               <input
                 value={manualName}
                 onChange={e => setManualName(e.target.value)}
+                maxLength={100}
                 placeholder={t('Food name')}
                 className="w-full glass rounded-2xl h-12 px-4 text-white text-sm placeholder:text-text-dim/50 focus:outline-none focus:border-accent/30"
               />

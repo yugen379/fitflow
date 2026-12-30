@@ -1383,7 +1383,6 @@
   "Post content": "पोस्ट का कंटेंट",
   "Post copied to clipboard": "पोस्ट क्लिपबोर्ड पर कॉपी हो गई",
   "Post to community": "कम्युनिटी में पोस्ट करें",
-  "Posted to your feed": "आपकी फ़ीड में पोस्ट हो गया",
   "Posture check": "पोस्चर चेक",
   "Powered by Gemini": "Gemini द्वारा संचालित",
   "Powering up": "पावर बढ़ रही है",
@@ -2508,5 +2507,8 @@
   "Off while Sounds is off": "जब तक ध्वनि बंद है, यह बंद है",
   "His pops, moves and wake-up chirp": "उसके पॉप, हरकतें और जागने की चहचहाहट",
   "Could not delete your account. Check your connection and try again.": "आपका खाता हटाया नहीं जा सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
-  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "आपकी Google Play सदस्यता का शुल्क तब तक लगता रहेगा जब तक आप उसे Google Play में रद्द नहीं करते। पहले वहाँ रद्द करें।"
+  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "आपकी Google Play सदस्यता का शुल्क तब तक लगता रहेगा जब तक आप उसे Google Play में रद्द नहीं करते। पहले वहाँ रद्द करें।",
+  "Enter an age between 13 and 120.": "13 से 120 के बीच की उम्र दर्ज करें।",
+  "Payment problem": "भुगतान में समस्या",
+  "Your last payment did not go through. Update your payment method to keep Pro.": "आपका पिछला भुगतान नहीं हो पाया। Pro जारी रखने के लिए अपना भुगतान तरीका अपडेट करें।"
 }

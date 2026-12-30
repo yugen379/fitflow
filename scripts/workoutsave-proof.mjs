@@ -63,15 +63,15 @@ window.__ready = true;
 const HTML = '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="icon" href="data:," /></head><body><div id="root"></div><script type="module" src="/@id/virtual:ws-harness"></script></body></html>';
 const S = 'const S = (globalThis.__S ??= { docs: {}, saved: [], online: true, waiting: [] });';
 const STUBS = {
-  store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/') }); const no = () => ({}); export { no as collection, no as query, no as where, no as orderBy, no as limit, no as increment, no as writeBatch };
+  store: `${S} export const doc = (_d, ...p) => ({ path: p.join('/'), id: p[1] ?? 'now' }); const no = () => ({}); export { no as collection, no as query, no as where, no as orderBy, no as limit, no as increment, no as writeBatch };
 export const getDocs = async () => ({ docs: [], empty: true, size: 0, forEach: () => {} }); export const updateDoc = async () => {}; export const deleteDoc = async () => {};
 export const addDoc = (_c, d) => { S.last = d; S.added = (S.added || 0) + 1; return S.hang ? new Promise((ok) => { S.land = () => ok({ id: 'late' }); }) : Promise.resolve({ id: 'now' }); }; export const serverTimestamp = () => 0;
 export const getDoc = async (r) => { if (S.delay) await new Promise((ok) => setTimeout(ok, S.delay)); return { exists: () => r.path in S.docs, data: () => S.docs[r.path] }; };
-export const setDoc = (r, v) => { S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
+export const setDoc = (r, v) => { if (r.path.startsWith('workouts/')) { S.last = v; S.added = (S.added || 0) + 1; return S.hang ? new Promise((ok) => { S.land = ok; }) : Promise.resolve(); } S.docs[r.path] = { ...v }; return S.online ? Promise.resolve() : new Promise((ok) => S.waiting.push(ok)); };`,
   db: 'export const db = {};',
   fb: 'export const handleFirestoreError = () => {};',
   catalog: 'export const saveToCatalog = () => {};',
-  queue: `${S} export const addToOfflineQueue = async () => { S.queue = (S.queue || 0) + 1; };`,
+  queue: `${S} export const addToOfflineQueue = async () => { S.queue = (S.queue || 0) + 1; }; export const dropQueued = async () => {}; export const patchQueued = async () => {};`,
   auth: "const profile = { uid: 'proof', weight: 70, points: 0, streak: 1 }; export const useAuth = () => ({ profile, user: { uid: 'proof' }, loading: false });",
   data: `${S} export const logWorkout = async (_u, w) => { S.saved.push(w); return S.online ? 'w' + S.saved.length : 'offline-queued'; }; export const createPost = async () => null; export const getWorkouts = async () => [];`,
   badges: 'export const checkAndAwardBadge = async () => null; export const checkWorkoutTimeBadge = async () => {}; export const checkCalorieBadge = async () => {}; export const checkMacroBadge = async () => {}; export const checkSocialBadge = async () => {}; export const checkWeeklyWorkoutBadge = async () => {};',
@@ -94,7 +94,7 @@ const OLD = [
   ['Workout.tsx', '      if (here()) setPrs(newPRs);\n', "      if (here()) { setPrs(newPRs); setStep('summary'); setIsSaving(false); }\n"],
   ['Workout.tsx', 'const d = readWorkoutDraft(profile.uid);', 'const d = null as any;'],
   ['dataService.ts', 'SAVE_WAIT_MS = 6000', 'SAVE_WAIT_MS = 600000'],
-  ['dataService.ts', "...cleanObject(workout),\n      userId,\n      timestamp: loggedAt(at) ?? serverTimestamp(),", "...cleanObject(workout),\n      userId,\n      timestamp: serverTimestamp(),"],
+  ['dataService.ts', 'timestamp: loggedAt(at) ?? serverTimestamp(),', 'timestamp: serverTimestamp(),'],
   ['Workout.tsx', 'const startKg = noLoad ? 0 : 20;', 'const startKg = 20;'],
   ['Workout.tsx', 'const tapSlot = group.length > 1 ? targetIdx : -1;', 'const tapSlot = -1;'],
 ];

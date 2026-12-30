@@ -35,6 +35,8 @@ export const ReportModal: React.FC<{
       await onSubmit(selected);
       setSelected(null);
       onClose();
+    } catch {
+      // The page said why; the sheet stays open so the report can be sent again.
     } finally {
       setSubmitting(false);
     }

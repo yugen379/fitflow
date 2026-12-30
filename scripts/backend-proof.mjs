@@ -596,7 +596,8 @@ const limited = await hit({ action: 'getRecipe', payload: { mealName: 'x' } });
 check('over the daily limit: 429 with a reason and Retry-After',
   limited.status === 429 && limited.body?.code === 'daily_limit' && !!limited.retryAfter, JSON.stringify(limited));
 const framesStillOpen = await hit({ action: 'analyzeFormFrame', payload: { base64Image: 'x', exerciseName: 'squat' } });
-check('form check has its own allowance, so it passes that gate', framesStillOpen.status !== 429 && (await usageOf(hitUid)).frames === 1, JSON.stringify(framesStillOpen));
+// No AI key in here, so this one fails after the gate: it must be given back before the answer is sent (2026-12-30).
+check('form check has its own allowance, so it passes that gate; it then fails, and is given back', framesStillOpen.status === 500 && (await usageOf(hitUid)).frames === 0 && (await usageOf(hitUid)).calls === 50, JSON.stringify([framesStillOpen, await usageOf(hitUid)]));
 
 section('10 · Capacity: nothing runs on a default nobody chose');
 const allFns = require('./lib/index.js');

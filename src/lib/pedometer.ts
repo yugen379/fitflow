@@ -504,6 +504,8 @@ class Pedometer {
     this.activeMs = 0;
     this.recent = [];
     this.pipeline.reset();
+    // Without this the card kept yesterday's total until the first step of the new day.
+    this.emit();
   }
 
   private onMotion(event: DeviceMotionEvent): void {

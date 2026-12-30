@@ -79,7 +79,8 @@ export const Friends: React.FC = () => {
   const [cards, setCards] = useState<Record<string, PublicCard>>({});
   const people = useMemo(() => [...lists.friends, ...lists.followers, ...lists.following], [lists]);
   useEffect(() => {
-    const missing = people.filter((u) => !cards[u]);
+    // Forty at a time; the next lot follows when these are in.
+    const missing = people.filter((u) => !cards[u]).slice(0, 40);
     if (!missing.length) return;
     let cancelled = false;
     void Promise.all(missing.map(getPublicCard)).then((got) => {
@@ -95,7 +96,7 @@ export const Friends: React.FC = () => {
   const friendKey = lists.friends.join(',');
   useEffect(() => {
     if (!lists.friends.length) return;
-    const subs = lists.friends.map((uid) => watchFriendStatus(uid, (s) => setStatuses((p) => ({ ...p, [uid]: s }))));
+    const subs = lists.friends.slice(0, 50).map((uid) => watchFriendStatus(uid, (s) => setStatuses((p) => ({ ...p, [uid]: s }))));
     return () => subs.forEach((u) => safeUnsubscribe(u));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [friendKey]);

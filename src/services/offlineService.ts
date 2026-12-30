@@ -23,6 +23,7 @@
 import { get, set } from 'idb-keyval';
 
 import { logMeal, logWorkout } from './dataService';
+import { auth } from '../lib/firebase';
 import { MAX_MEAL_KCAL } from '../lib/mealMacros';
 
 const OFFLINE_QUEUE_KEY = 'offline_sync_queue';
@@ -40,6 +41,8 @@ export interface OfflineAction {
   type: 'logMeal' | 'logWorkout';
   payload: any;
   userId: string;
+  /** The record's id in Firestore: a resend lands on the same record instead of making a second one. */
+  id?: string;
   /** Epoch ms the action was first queued. */
   queuedAt?: number;
   /** How many delivery attempts have failed. */
@@ -90,6 +93,30 @@ export const addToOfflineQueue = async (action: OfflineAction) =>
     await writeQueue(queue);
   });
 
+/** Take one item out: sent, or deleted by its owner before it was sent. */
+export const dropQueued = (id: string): Promise<void> =>
+  mutate(async () => {
+    const queue = await readQueue();
+    if (queue.some((a) => a.id === id)) await writeQueue(queue.filter((a) => a.id !== id));
+  });
+
+/** Edited before it was sent. */
+export const patchQueued = (id: string, fields: object): Promise<void> =>
+  mutate(async () => {
+    const queue = await readQueue();
+    if (queue.some((a) => a.id === id)) await writeQueue(queue.map((a) => (a.id === id ? { ...a, payload: { ...a.payload, ...fields } } : a)));
+  });
+
+/** Items queued by an older version have no id. They get one before their first resend, so that every later try is the same record. */
+const withIds = (): Promise<OfflineAction[]> =>
+  mutate(async () => {
+    const queue = await readQueue();
+    if (queue.every((a) => a.id && a.queuedAt)) return queue;
+    const named = queue.map((a) => ({ ...a, id: a.id ?? crypto.randomUUID(), queuedAt: a.queuedAt ?? Date.now() }));
+    await writeQueue(named);
+    return named;
+  });
+
 /** How many writes are still waiting, for the UI to be honest about it. */
 export const pendingOfflineCount = async (): Promise<number> => (await readQueue()).length;
 
@@ -108,56 +135,44 @@ export const syncOfflineQueue = async (): Promise<{ sent: number; failed: number
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { sent: 0, failed: 0 };
   syncing = true;
 
-  const remaining: OfflineAction[] = [];
   let sent = 0;
-  let queue: OfflineAction[] = [];
+  let failed = 0;
 
   try {
-    queue = await readQueue();
-    if (queue.length === 0) return { sent: 0, failed: 0 };
-    // Captured as a NUMBER, now, rather than read off `queue` after the replay.
-    // IndexedDB structured-clones on read so `queue` is our own copy, but the
-    // correctness of the merge below must not rest on the storage layer's copy
-    // semantics — an in-memory or mocked backing store that hands back a live
-    // reference would see this length grow under us and silently drop every
-    // item queued during the replay.
-    const snapshotLength = queue.length;
-    for (const action of queue) {
+    for (const { id } of await withIds()) {
+      // Read again just before sending: it may have been edited or deleted since.
+      const action = (await readQueue()).find((a) => a.id === id);
+      if (!action || !id) continue;
+      // Someone else's, from before they signed out. The server only takes it from them: it waits, and that is not a failed try.
+      if (action.userId !== auth.currentUser?.uid) continue;
+      // Queued before the per-meal limit: the server will never take it, so let it go.
+      if (action.type === 'logMeal' && Number(action.payload?.calories) > MAX_MEAL_KCAL) { await dropQueued(id); continue; }
       try {
         // `queueOnFailure: false` — the retry must THROW rather than quietly
         // re-queueing the item we are already holding.
-        if (action.type === 'logMeal') {
-          // Queued before the per-meal limit: the server will never take it, so let it go.
-          if (Number(action.payload?.calories) > MAX_MEAL_KCAL) continue;
-          await logMeal(action.userId, action.payload, { queueOnFailure: false, at: action.queuedAt });
-        } else if (action.type === 'logWorkout') {
-          await logWorkout(action.userId, action.payload, { queueOnFailure: false, at: action.queuedAt });
-        }
+        const options = { queueOnFailure: false, at: action.queuedAt, id };
+        if (action.type === 'logMeal') await logMeal(action.userId, action.payload, options);
+        else if (action.type === 'logWorkout') await logWorkout(action.userId, action.payload, options);
         sent += 1;
+        // At once, not after the whole queue: the app can be closed at any point in between.
+        await dropQueued(id);
       } catch (error) {
         const attempts = (action.attempts ?? 0) + 1;
         if (attempts >= MAX_ATTEMPTS) {
           console.error('Dropping offline action after repeated failures:', action, error);
+          await dropQueued(id);
         } else {
-          // KEPT, not dropped. This is the line whose absence lost data.
-          remaining.push({ ...action, attempts });
+          failed += 1;
+          // KEPT, not dropped: only its count changes, whatever else was queued meanwhile.
+          await mutate(async () => writeQueue((await readQueue()).map((a) => (a.id === id ? { ...a, attempts } : a))));
         }
       }
     }
-    // Re-read before overwriting. A failed write that queued WHILE this replay
-    // was in flight is sitting in storage right now, appended after the snapshot
-    // we started from — and blindly writing `remaining` would delete it. The
-    // queue is append-only apart from this function, so everything past the
-    // snapshot length is new and must be preserved.
-    await mutate(async () => {
-      const latest = await readQueue();
-      await writeQueue([...remaining, ...latest.slice(snapshotLength)]);
-    });
   } finally {
     syncing = false;
   }
 
-  return { sent, failed: remaining.length };
+  return { sent, failed };
 };
 
 /**

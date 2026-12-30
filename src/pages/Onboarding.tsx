@@ -8,6 +8,7 @@ import { LogoMark } from '../components/Logo';
 import { useToast } from '../hooks/useToast';
 import { useNavigate } from 'react-router-dom';
 import { requestPushPermission, micSupported } from '../lib/pushPermission';
+import { validAge } from '../lib/validAge';
 import { callAwardXp } from '../services/xpService';
 import { reportSwallowed } from '../lib/telemetry';
 import { useUnits, bindUnits } from '../hooks/useUnits';
@@ -121,7 +122,8 @@ export const Onboarding: React.FC = () => {
 
   const handleUpdate = async () => {
     if (!user) return;
-    if (!formData.age || weightKg == null || heightCm == null) {
+    const age = validAge(formData.age);
+    if (age == null || weightKg == null || heightCm == null) {
       showToast(t('Please fill age, weight, and height to continue'), 'error');
       return;
     }
@@ -130,7 +132,7 @@ export const Onboarding: React.FC = () => {
 
     // Core profile that matches the existing Firestore rule allowlist.
     const corePayload: Record<string, any> = {
-      age: parseInt(formData.age),
+      age,
       // Always metric, whatever unit it was typed in.
       weight: weightKg,
       height: heightCm,
@@ -215,7 +217,7 @@ export const Onboarding: React.FC = () => {
     }));
 
   const canContinue =
-    (step === 1 && !!formData.age) ||
+    (step === 1 && validAge(formData.age) != null) ||
     (step === 2 && weightKg != null) ||
     (step === 3 && heightCm != null) ||
     step === 4 ||
@@ -248,6 +250,9 @@ export const Onboarding: React.FC = () => {
           {step === 1 && (
             <Step key="1" icon={<Calendar size={20} />} eyebrow={t('About you')} title={t('How old are you?')} subtitle={t('So we can set the right intensity and calorie targets.')}>
               <NumberInput suffix={t('years')} value={formData.age} onChange={v => setFormData({ ...formData, age: v })} placeholder="28" />
+              {formData.age.trim() !== '' && validAge(formData.age) == null && (
+                <p role="status" className="text-sm text-text-dim mt-3">{t('Enter an age between 13 and 120.')}</p>
+              )}
             </Step>
           )}
           {step === 2 && (

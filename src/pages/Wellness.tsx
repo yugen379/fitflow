@@ -5,7 +5,8 @@ import { awardXp } from '../services/xpService';
 import { checkAndUpdateStreak } from '../services/dataService';
 import { checkWellnessBadges } from '../services/badgeService';
 import { db, safeUnsubscribe } from '../lib/firestore';
-import { collection, addDoc, query, where, orderBy, limit, onSnapshot, serverTimestamp, updateDoc, doc } from 'firebase/firestore';
+import { landed } from '../lib/landed';
+import { collection, query, where, orderBy, limit, onSnapshot, serverTimestamp, updateDoc, doc, writeBatch } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import { Moon, Smile, Zap, Plus, ChevronLeft, Award } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -82,37 +83,44 @@ export const Wellness: React.FC = () => {
     if (!profile?.uid) return;
     setIsLogging(true);
     try {
-      const wellnessRef = await addDoc(collection(db, 'wellness_logs'), {
+      // Both together: one after the other, the sleep entry was lost when the app was closed before the first one landed.
+      const wellnessRef = doc(collection(db, 'wellness_logs'));
+      const both = writeBatch(db);
+      both.set(wellnessRef, {
         userId: profile.uid,
         mood,
         stressLevel: stress,
         timestamp: serverTimestamp()
       });
       
-      await addDoc(collection(db, 'sleep_logs'), {
+      both.set(doc(collection(db, 'sleep_logs')), {
         userId: profile.uid,
         hours: sleepHours,
         quality: 4, // Simplified
         timestamp: serverTimestamp()
       });
 
-      // Reward points — atomic, and it keeps `level` on the curve. The previous
-      // `points: profile.points + 30` overwrote whatever XP had landed since the
-      // profile snapshot was taken, so recovery logging could LOWER your total.
-      void checkAndUpdateStreak(profile.uid).catch(() => {}); // a mission done keeps the streak
-      await awardXp(profile.uid, 'wellness', wellnessRef.id);
-      // "Sleep Master" (8h+ x3) and "Wellness Zen" (mood + stress 3 days
-      // running) — both read the two collections written just above, so this
-      // is the only place either can be detected.
-      void checkWellnessBadges(profile.uid);
+      const rewards = both.commit().then(() => {
+        void checkAndUpdateStreak(profile.uid).catch(() => {}); // a mission done keeps the streak
+        // "Sleep Master" (8h+ x3) and "Wellness Zen" (mood + stress 3 days
+        // running) — both read the two collections written just above, so this
+        // is the only place either can be detected.
+        void checkWellnessBadges(profile.uid);
+        return awardXp(profile.uid, 'wellness', wellnessRef.id);
+      });
+      if (!await landed(rewards)) {
+        showToast(t('Saved locally — will sync when back online'), 'info');
+        navigate('/');
+        return;
+      }
+
 
       showToast(t('Recovery logged'));
       navigate('/');
     } catch (error) {
-      // Best-effort: tell the user it's saved locally rather than showing red error.
-      console.warn('Wellness log hiccup (data is queued):', error);
-      showToast(t('Saved locally — will sync when back online'), 'info');
-      navigate('/');
+      // Refused, so nothing is waiting to be sent: say so and keep what was entered.
+      console.warn('Wellness log failed:', error);
+      showToast(t('Something went wrong. Try again.'), 'error');
     } finally {
       setIsLogging(false);
     }

@@ -358,7 +358,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Sign in logic is already in firebase.ts, but we keep it here for context if needed
   };
 
-  const signOut = () => auth.signOut();
+  const signOut = async () => {
+    await import('../lib/pushPermission').then((m) => m.forgetPushToken(auth.currentUser?.uid)).catch(() => { /* sign out anyway */ });
+    await auth.signOut();
+  };
 
   const retryProfile = () => {
     autoRetries.current = 0;

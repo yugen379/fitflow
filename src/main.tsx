@@ -135,7 +135,8 @@ const buildCriticalPlan = (): PreloadTask[] => {
 const FIRST_SCREEN_MS = 3000;
 const WEB_DEADLINE_MS = PRELOAD_DEADLINE_MS + ROUTES_GRACE_MS + FIRST_SCREEN_MS;
 /** On the website the splash waits this long for the routes, no longer; what is missing then is not counted, and carries on loading. */
-const within = (work: Promise<unknown>, ms: number): Promise<unknown> =>
+type Work = Promise<unknown>;
+const within = (work: Work, ms: number): Work =>
   Promise.race([work, new Promise((_, late) => { setTimeout(() => late(new Error('still loading')), ms); })]);
 const installedApp = (): boolean =>
   (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;

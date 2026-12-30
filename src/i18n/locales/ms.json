@@ -1383,7 +1383,6 @@
   "Post content": "Kandungan hantaran",
   "Post copied to clipboard": "Hantaran disalin ke papan keratan",
   "Post to community": "Hantar ke komuniti",
-  "Posted to your feed": "Dihantar ke suapan anda",
   "Posture check": "Semakan postur badan",
   "Powered by Gemini": "Dikuasakan oleh Gemini",
   "Powering up": "Menghidupkan semula",
@@ -2508,5 +2507,8 @@
   "Off while Sounds is off": "Mati selagi Bunyi dimatikan",
   "His pops, moves and wake-up chirp": "Bunyi cucuk, gerakan dan kicauan bangunnya",
   "Could not delete your account. Check your connection and try again.": "Akaun anda tidak dapat dipadam. Semak sambungan anda dan cuba lagi.",
-  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "Langganan Google Play anda akan terus dicaj sehingga anda membatalkannya di Google Play. Batalkan di sana dahulu."
+  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "Langganan Google Play anda akan terus dicaj sehingga anda membatalkannya di Google Play. Batalkan di sana dahulu.",
+  "Enter an age between 13 and 120.": "Masukkan umur antara 13 dan 120.",
+  "Payment problem": "Masalah pembayaran",
+  "Your last payment did not go through. Update your payment method to keep Pro.": "Pembayaran terakhir anda tidak berjaya. Kemas kini kaedah pembayaran untuk mengekalkan Pro."
 }

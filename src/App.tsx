@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
 import { Logo } from './components/Logo';
 import { onMessageListener } from './lib/firebase';
-import { isNativeApp } from './lib/pushPermission';
+import { isNativeApp, forgetPushToken, refreshPushToken } from './lib/pushPermission';
 import { handlePushOpen, startPushOpenTracking } from './services/pushOpenService';
 import { PushRouteHandler } from './components/PushRouteHandler';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
@@ -86,10 +86,13 @@ const DOCK_TABS: DockTab[] = [
 ];
 const DOCK_PATHS = new Set(DOCK_TABS.map((tab) => tab.path));
 
+let renewalChecked = '';
+
 /** Sign out without dragging the auth module onto the boot path. */
 const signOutOfApp = async () => {
   try {
     const { auth } = await import('./lib/firebase');
+    await forgetPushToken(auth.currentUser?.uid);
     await auth.signOut();
   } catch {
     // Nothing better to offer; a reload will re-run the auth flow.
@@ -139,6 +142,24 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
     // was never sent — workouts and meals sat in it indefinitely.
     void import('./services/offlineService').then((m) => m.startOfflineSync());
   }, [user, loading]);
+
+  // Once per app start, a little after the first screen: keep this phone's push token current, and if a paid period looks over
+  // (a missed renewal message), ask the store before the app stops treating the person as subscribed.
+  const pushOn = !!profile?.notificationsEnabled;
+  const paidUntil = profile?.subscriptionType === 'premium' ? Number(profile.currentPeriodEnd) || 0 : 0;
+  React.useEffect(() => {
+    const id = user?.uid;
+    if (!id || loading || profile?.uid !== id) return;
+    const timer = window.setTimeout(() => {
+      if (pushOn) void refreshPushToken(id, profile?.fcmToken).catch(() => { /* next start */ });
+      if (paidUntil && paidUntil < Date.now() && renewalChecked !== id) {
+        renewalChecked = id;
+        void import('./services/stripeService').then((m) => m.syncSubscription()).catch(() => { /* next start */ });
+      }
+    }, 6000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, loading, profile?.uid, pushOn, paidUntil]);
 
   // Push permission is no longer requested 1.5 s after sign-in (owner,
   // 2026-12-17: ask "after the user's first completed mission ... not on first
