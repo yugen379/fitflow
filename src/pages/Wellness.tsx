@@ -100,15 +100,17 @@ export const Wellness: React.FC = () => {
         timestamp: serverTimestamp()
       });
 
-      const rewards = both.commit().then(() => {
+      const saved = both.commit();
+      // On their own: a slow XP answer must not read as "not saved yet".
+      void saved.then(() => {
         void checkAndUpdateStreak(profile.uid).catch(() => {}); // a mission done keeps the streak
         // "Sleep Master" (8h+ x3) and "Wellness Zen" (mood + stress 3 days
         // running) — both read the two collections written just above, so this
         // is the only place either can be detected.
         void checkWellnessBadges(profile.uid);
         return awardXp(profile.uid, 'wellness', wellnessRef.id);
-      });
-      if (!await landed(rewards)) {
+      }).catch(() => { /* a refused save is told below */ });
+      if (!await landed(saved)) {
         showToast(t('Saved locally — will sync when back online'), 'info');
         navigate('/');
         return;

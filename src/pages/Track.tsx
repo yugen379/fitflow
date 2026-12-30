@@ -608,13 +608,16 @@ export const Track: React.FC = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.drawImage(video, 0, 0);
-      const blob: Blob | null = await new Promise(res => canvas.toBlob(b => res(b), 'image/jpeg', 0.92));
+      const blob: Blob | null = await new Promise(res => { canvas.toBlob(b => res(b), 'image/jpeg', 0.92); window.setTimeout(() => res(null), 5000); });
       if (!blob) { setScanError(t('Could not grab the frame.')); return; }
       const file = new File([blob], 'capture.jpg', { type: 'image/jpeg' });
       await qrInstanceRef.current?.stop().catch(() => {});
       scannedRef.current = true;
       const [barcode, base64] = await Promise.all([decodeFile(file), fileToBase64(file)]);
       await resolveAndShow(barcode, base64);
+    } catch (err) {
+      console.warn('Camera capture failed:', err);
+      setScanError(t('Something went wrong. Try again.'));
     } finally {
       setIsAnalyzing(false);
     }
