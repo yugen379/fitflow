@@ -29,6 +29,7 @@ import { db } from "./db";
 import { unitsPromptLine } from "./unitsPrompt";
 import { languageLineAfter } from "./languagePrompt";
 import { pushText } from "./pushText";
+import { dropDeadToken, isDeadToken } from "./pushJobs";
 
 export interface WeekStats {
   workouts: number;
@@ -219,8 +220,9 @@ export const runWeeklyRecaps = async (opts: RecapRunOptions): Promise<RecapRunRe
           await ref.set({ recap, stats, source, generatedAt: FieldValue.serverTimestamp() });
           report.written++;
           if (source === "ai") report.aiWritten++; else report.fallbackWritten++;
-          await opts.sendPush(u.fcmToken, pushText(u.language, "recap.pushTitle"), recap.headline).catch((err) => {
+          await opts.sendPush(u.fcmToken, pushText(u.language, "recap.pushTitle"), recap.headline).catch(async (err) => {
             console.warn("recap push failed for", uid, err?.code || err);
+            if (isDeadToken(err)) await dropDeadToken(uid, u.fcmToken);
           });
         } catch (err) {
           report.failed++;

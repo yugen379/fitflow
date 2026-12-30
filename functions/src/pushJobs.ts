@@ -44,6 +44,18 @@ export interface PushContent {
   /** Experiment arms this push carries; set only inside a scheduled run. */
   exp?: PushExperimentTag;
 }
+/** FCM says the app is no longer on that device: the token will never work again. */
+export const isDeadToken = (err: any): boolean =>
+  err?.code === "messaging/registration-token-not-registered" || err?.errorInfo?.code === "messaging/registration-token-not-registered";
+
+/** Forget a dead token, unless the user has registered a new one meanwhile. */
+export const dropDeadToken = async (uid: string, token: string): Promise<void> => {
+  const ref = db.doc(`users/${uid}`);
+  await db.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).data()?.fcmToken === token) tx.update(ref, { fcmToken: FieldValue.delete() });
+  }).catch((e) => console.warn("dropping a dead token failed for", uid, e));
+};
+
 export type PushSend = (token: string, push: PushContent) => Promise<void>;
 
 export interface JobReport {
@@ -229,7 +241,7 @@ const deliver = async (
   const outgoing: PushContent = logRef ? { ...push, data: { ...(push.data ?? {}), logId: logRef.id } } : push;
   try {
     await opts.send(token, outgoing);
-    await doc.ref.set(stamp, { merge: true });
+    await doc.ref.update(stamp); // never set(): the account may have just been deleted
     if (logRef && push.exp) {
       try {
         await writePushLog(logRef, doc.id, push.type, push.exp, Date.now());
@@ -249,6 +261,7 @@ const deliver = async (
   } catch (err) {
     report.failed++;
     console.warn(`${push.type} failed for`, doc.id, err);
+    if (isDeadToken(err)) await dropDeadToken(doc.id, token);
   }
 };
 

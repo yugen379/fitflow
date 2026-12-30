@@ -156,6 +156,9 @@ export const startPlayPurchase = async (uid: string, plan: Plan): Promise<Purcha
   if (!isPlayBillingConfigured()) return { ok: false, reason: 'In-app purchases are not available here.' };
   try {
     await configurePlayBilling(uid);
+    // The store is still signed in as whoever used this phone before (the switch
+    // failed, e.g. offline): buying now would give THEM the subscription.
+    if (configuredUid !== uid) return { ok: false, reason: 'No connection. Try again in a moment.' };
     const { Purchases, PACKAGE_TYPE } = await loadRC();
     const offerings = await Purchases.getOfferings();
     const offering = offerings.current;
@@ -165,8 +168,9 @@ export const startPlayPurchase = async (uid: string, plan: Plan): Promise<Purcha
     const wantType = plan === 'yearly' ? PACKAGE_TYPE.ANNUAL : PACKAGE_TYPE.MONTHLY;
     const pkg =
       offering.availablePackages.find((p) => p.packageType === wantType) ||
-      offering.availablePackages.find((p) => /annual|year/i.test(p.identifier) === (plan === 'yearly')) ||
-      offering.availablePackages[0];
+      offering.availablePackages.find((p) => /annual|year/i.test(p.identifier) === (plan === 'yearly'));
+    // Never fall back to the other plan: that is a different price and period.
+    if (!pkg) return { ok: false, reason: 'No plans available right now.' };
     const result = await Purchases.purchasePackage({ aPackage: pkg });
     return { ok: true, pro: hasPro(result.customerInfo) };
   } catch (e: any) {
@@ -182,6 +186,7 @@ export const restorePlayPurchases = async (uid: string): Promise<PurchaseOutcome
   if (!isPlayBillingConfigured()) return { ok: false, reason: 'Not available here.' };
   try {
     await configurePlayBilling(uid);
+    if (configuredUid !== uid) return { ok: false, reason: 'No connection. Try again in a moment.' };
     const { Purchases } = await loadRC();
     const { customerInfo } = await Purchases.restorePurchases();
     return { ok: true, pro: hasPro(customerInfo) };

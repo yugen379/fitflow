@@ -264,8 +264,15 @@ export const Settings: React.FC = () => {
           await signOut();
           return;
         }
-        // Otherwise fall through to the client-side wipe (function not deployed,
-        // offline, region mismatch). It is weaker, so it now reports honestly.
+        // The server refused or could not be reached. Wiping from here instead
+        // would leave a card subscription running with no account to cancel it
+        // from, so nothing is deleted and the user can try again.
+        if (e?.code !== 'functions/not-found' && e?.code !== 'functions/unimplemented') {
+          showToast(t('Could not delete your account. Check your connection and try again.'), 'error');
+          return;
+        }
+        // Function not deployed: the client-side wipe. It is weaker, so it
+        // reports honestly.
       }
 
       let incomplete = false;
@@ -599,6 +606,11 @@ export const Settings: React.FC = () => {
                   <p className="text-sm text-text-dim mt-1 leading-relaxed">
                     {t('This permanently removes your profile, workouts, meals, posts, and all data. Cannot be undone.')}
                   </p>
+                  {(profile as any)?.billingSource === 'play' && subEnt.isPro && subEnt.source !== 'trial' && (
+                    <p className="text-sm text-white mt-2 leading-relaxed">
+                      {t('Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.')}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex gap-3 pt-2">

@@ -174,12 +174,19 @@ export const addLeaguePoints = async (
   });
 };
 
+/** A failed award is retried by the platform until it is this old. */
+export const LEAGUE_RETRY_MS = 60 * 60_000;
+
 export const onXpAwardedLeague = onDocumentCreated(
   {
     ...USER_TRIGGER,
     document: "users/{uid}/xp_awards/{key}",
     database: DATABASE_ID,
     region: DATABASE_REGION,
+    // Everyone's first XP of a week takes a seat from one shared counter, so on
+    // a busy Monday some lose that race. Without a retry their points were lost.
+    // Safe to repeat: the ledger entry is marked when it has been counted.
+    retry: true,
   },
   async (event) => {
     const snap = event.data;
@@ -192,6 +199,7 @@ export const onXpAwardedLeague = onDocumentCreated(
     } catch (e) {
       // Never surfaces to the user: the XP itself is already awarded.
       console.error("league points failed for", event.params.uid, snap.id, e);
+      if (Date.now() - (Date.parse(event.time) || 0) < LEAGUE_RETRY_MS) throw e;
     }
   },
 );

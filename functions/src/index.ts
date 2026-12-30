@@ -42,6 +42,10 @@ import { correctedTrialStart } from "./trialGuard";
 // admin.firestore drops these statics.
 import { Timestamp } from "firebase-admin/firestore";
 import { runWeeklyRecaps } from "./recaps";
+import { isoWeek } from "./isoWeek";
+import {
+  applyRevenueCatEvent, applySubscription, isLiveStatus, paidAccessLive,
+} from "./billingSync";
 
 // Gemini key lives in Firebase Secret Manager (replaces the deprecated
 // functions.config() runtime config, which sunsets March 2027). Set it with:
@@ -60,7 +64,6 @@ const geminiApiKey = defineSecret("GEMINI_API_KEY");
 // the user chooses to subscribe. The webhook is the ONLY writer of billing
 // fields on the user doc (admin SDK bypasses Firestore rules).
 // ---------------------------------------------------------------------------
-const GRACE_DAYS = 3;
 /**
  * Length of the cardless trial, in days. MUST equal TRIAL_DAYS in
  * src/lib/billing.ts — proof:features asserts the two are equal.
@@ -111,43 +114,6 @@ const getStripe = (): Stripe | null => {
   return new Stripe(key, { apiVersion: "2024-12-18.acacia" as any });
 };
 
-// Map a Stripe subscription onto our user-doc billing fields and persist it.
-const applySubscription = async (stripe: Stripe, sub: Stripe.Subscription) => {
-  const customerId = sub.customer as string;
-  const snap = await db.collection("users")
-    .where("stripeCustomerId", "==", customerId).limit(1).get();
-  if (snap.empty) {
-    console.warn("applySubscription: no user for customer", customerId);
-    return;
-  }
-  const ref = snap.docs[0].ref;
-
-  const item = sub.items?.data?.[0];
-  const interval = item?.price?.recurring?.interval;
-  const plan = (sub.metadata?.plan as string) || (interval === "year" ? "yearly" : "monthly");
-  const periodEndMs = sub.current_period_end ? sub.current_period_end * 1000 : null;
-
-  // Entitlement decision lives server-side: premium while healthy or within grace.
-  const entitledStatuses = ["active", "trialing"];
-  const isEntitled = entitledStatuses.includes(sub.status);
-  const isPastDue = sub.status === "past_due";
-
-  const update: Record<string, any> = {
-    subscriptionType: isEntitled || isPastDue ? "premium" : "free",
-    subscriptionStatus: sub.status,
-    plan,
-    stripeSubscriptionId: sub.id,
-    currentPeriodEnd: periodEndMs,
-    cancelAtPeriodEnd: !!sub.cancel_at_period_end,
-    subscriptionUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  };
-  // Past-due keeps Pro for a short dunning grace window, then the next Stripe
-  // event (canceled/unpaid) flips it to free.
-  update.graceUntil = isPastDue ? Date.now() + GRACE_DAYS * 86_400_000 : null;
-
-  await ref.set(update, { merge: true });
-};
-
 export const createCheckoutSession = functions.https.onRequest(
   { ...INTERACTIVE, secrets: [stripeSecret] },
   async (req, res) => {
@@ -183,9 +149,20 @@ export const createCheckoutSession = functions.https.onRequest(
         const customer = await stripe.customers.create({
           email: decoded.email,
           metadata: { firebaseUid: uid },
-        });
+        }, { idempotencyKey: `fitflow-customer-${uid}` }); // a double tap gets the same customer
         customerId = customer.id;
         await db.doc(`users/${uid}`).set({ stripeCustomerId: customerId }, { merge: true });
+      }
+
+      // Already subscribed (bought on another device, or this screen was stale):
+      // open the page that manages it instead of selling a second subscription.
+      const current = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+      if (current.data.some((s) => isLiveStatus(s.status))) {
+        const portal = await stripe.billingPortal.sessions.create({
+          customer: customerId, return_url: safeUrl(successUrl, "/pro"),
+        });
+        res.json({ url: portal.url });
+        return;
       }
 
       const session = await stripe.checkout.sessions.create({
@@ -279,9 +256,9 @@ export const syncSubscription = functions.https.onRequest(
           if (customerId) await ref.set({ stripeCustomerId: customerId }, { merge: true });
         }
         if (customerId) {
-          const subs = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 5 });
-          const best = subs.data.find((x) => ["active", "trialing", "past_due"].includes(x.status)) || subs.data[0];
-          if (best) { await applySubscription(stripe, best); pro = ["active", "trialing", "past_due"].includes(best.status); }
+          const subs = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+          const best = subs.data.find((x) => isLiveStatus(x.status)) || subs.data[0];
+          if (best) pro = (await applySubscription(stripe, best)) && isLiveStatus(best.status);
         }
       }
 
@@ -345,7 +322,10 @@ export const stripeWebhook = functions.https.onRequest(
         case "customer.subscription.created":
         case "customer.subscription.updated":
         case "customer.subscription.deleted": {
-          await applySubscription(stripe, event.data.object as Stripe.Subscription);
+          // Events can arrive out of order, so ask for the state now rather than
+          // trust the copy inside the event.
+          const sent = event.data.object as Stripe.Subscription;
+          await applySubscription(stripe, await stripe.subscriptions.retrieve(sent.id).catch(() => sent));
           break;
         }
         case "invoice.payment_failed": {
@@ -533,8 +513,9 @@ const isProUid = async (uid: string): Promise<boolean> => {
       } else if (status === "expired") {
         // Never entitled by the paid branch; may still be inside a trial below.
       } else {
-        // 'active', 'trialing', undefined (legacy) -> trust the premium flag.
-        return true;
+        // 'active', 'trialing', undefined (legacy): trusted until RENEWAL_SLACK_DAYS
+        // past the paid period, so one missed cancellation is not Pro forever.
+        if (paidAccessLive(u, now)) return true;
       }
     }
 
@@ -810,10 +791,18 @@ export const geminiProxy = functions.https.onRequest(
     // (all over quota, timed out) or the request errors, give it back once the
     // response is sent, so a failure doesn't cost a free user one of their few
     // daily messages.
+    // Before the answer goes out, not after: the server may lose its CPU once
+    // the response is sent, and the refund with it.
     let noAnswer = false;
-    res.on("finish", () => {
-      if (noAnswer || res.statusCode >= 500) void refundAiAllowance(callerUid, allowanceKind);
-    });
+    const sendJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (!noAnswer && res.statusCode < 500) return sendJson(body);
+      void Promise.race([
+        refundAiAllowance(callerUid, allowanceKind),
+        new Promise((r) => setTimeout(r, 2_000)),
+      ]).finally(() => sendJson(body));
+      return res;
+    }) as typeof res.json;
 
     const apiKey = geminiApiKey.value() || process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("Gemini API key is not configured in Firebase");
@@ -1107,19 +1096,6 @@ const pushViaFcm = async (token: string, push: PushContent) => {
 // Sunday AI weekly recap — runs every Sunday 09:00 UTC, generates a personalized
 // recap and stores it in weekly_recaps/<uid>_<weekId>. The client picks it up.
 // ---------------------------------------------------------------------------
-function isoWeek(d: Date) {
-  const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const dayNum = (date.getUTCDay() + 6) % 7;
-  date.setUTCDate(date.getUTCDate() - dayNum + 3);
-  const firstThursday = date.getTime();
-  date.setUTCMonth(0, 1);
-  if (date.getUTCDay() !== 4) {
-    date.setUTCMonth(0, 1 + ((4 - date.getUTCDay()) + 7) % 7);
-  }
-  const week = 1 + Math.ceil((firstThursday - date.getTime()) / 604800000);
-  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
-}
-
 export const generateWeeklyRecaps = onSchedule(
   {
     // Hourly passes through Sunday morning UTC. Each pass skips recaps that
@@ -1204,56 +1180,7 @@ export const revenueCatWebhook = functions.https.onRequest(
     }
 
     try {
-      const event = req.body?.event;
-      const uid: string | undefined = event?.app_user_id;
-      if (!event || !uid) { res.status(200).send("ignored: no event/app_user_id"); return; }
-
-      const type: string = event.type || "";
-      const expirationMs: number | null =
-        typeof event.expiration_at_ms === "number" ? event.expiration_at_ms : null;
-      const productId: string = event.product_id || "";
-      const plan = /year|annual|yr/i.test(productId) ? "yearly" : "monthly";
-      const now = Date.now();
-
-      const update: Record<string, any> = {
-        plan,
-        currentPeriodEnd: expirationMs,
-        billingSource: "play",
-        rcEventType: type,
-        subscriptionUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      };
-
-      // Entitlement decision (mirrors the Stripe path: premium while healthy or in grace).
-      const ACTIVE = ["INITIAL_PURCHASE", "RENEWAL", "UNCANCELLATION", "PRODUCT_CHANGE",
-        "NON_RENEWING_PURCHASE", "SUBSCRIPTION_EXTENDED", "TEMPORARY_ENTITLEMENT_GRANT"];
-      if (type === "EXPIRATION" || (expirationMs !== null && expirationMs < now && type !== "BILLING_ISSUE")) {
-        update.subscriptionType = "free";
-        update.subscriptionStatus = "expired";
-        update.cancelAtPeriodEnd = false;
-        update.graceUntil = null;
-      } else if (type === "CANCELLATION") {
-        // Cancelled but still entitled until the period ends.
-        update.subscriptionType = "premium";
-        update.subscriptionStatus = "canceled";
-        update.cancelAtPeriodEnd = true;
-        update.graceUntil = null;
-      } else if (type === "BILLING_ISSUE") {
-        update.subscriptionType = "premium";
-        update.subscriptionStatus = "past_due";
-        update.graceUntil = now + GRACE_DAYS * 86_400_000;
-      } else if (ACTIVE.includes(type)) {
-        update.subscriptionType = "premium";
-        update.subscriptionStatus = "active";
-        update.cancelAtPeriodEnd = false;
-        update.graceUntil = null;
-      } else {
-        // TRANSFER, SUBSCRIPTION_PAUSED, TEST, etc. — acknowledge without changing entitlement.
-        res.status(200).send("ignored: " + type);
-        return;
-      }
-
-      await db.doc(`users/${uid}`).set(update, { merge: true });
-      res.status(200).send("ok");
+      res.status(200).send(await applyRevenueCatEvent(req.body?.event));
     } catch (err) {
       console.error("revenueCatWebhook error", err);
       res.status(500).send("error");

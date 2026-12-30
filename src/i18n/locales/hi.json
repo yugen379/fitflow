@@ -2506,5 +2506,7 @@
   "Steps still syncing": "कदम अभी सिंक हो रहे हैं",
   "Fitty sound effects": "Fitty के ध्वनि प्रभाव",
   "Off while Sounds is off": "जब तक ध्वनि बंद है, यह बंद है",
-  "His pops, moves and wake-up chirp": "उसके पॉप, हरकतें और जागने की चहचहाहट"
+  "His pops, moves and wake-up chirp": "उसके पॉप, हरकतें और जागने की चहचहाहट",
+  "Could not delete your account. Check your connection and try again.": "आपका खाता हटाया नहीं जा सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
+  "Your Google Play subscription keeps charging until you cancel it in Google Play. Cancel it there first.": "आपकी Google Play सदस्यता का शुल्क तब तक लगता रहेगा जब तक आप उसे Google Play में रद्द नहीं करते। पहले वहाँ रद्द करें।"
 }

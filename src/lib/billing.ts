@@ -19,6 +19,12 @@ import type { UserProfile, SubscriptionStatus, BillingPlan } from '../types';
 export const TRIAL_DAYS = 7;
 /** How long Pro stays unlocked after a payment fails (Stripe dunning window). */
 export const GRACE_DAYS = 3;
+/**
+ * How long past its paid period an "active" subscription is still trusted.
+ * Renewals move the period on, so only a missed cancellation gets this far.
+ * MUST equal RENEWAL_SLACK_DAYS in functions/src/billingSync.ts.
+ */
+export const RENEWAL_SLACK_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 /** Coerce Firestore Timestamp | Date | number | ISO string -> epoch ms (or null). */
@@ -126,8 +132,9 @@ export const computeEntitlement = (
     } else if (status === 'expired') {
       paidPro = false;
     } else {
-      // 'active', 'trialing', undefined (legacy) -> trust the premium flag.
-      paidPro = true;
+      // 'active', 'trialing', undefined (legacy): trust the premium flag, until
+      // well past the paid period (the Pro page then re-checks with the store).
+      paidPro = periodEnd == null || nowMs < periodEnd + RENEWAL_SLACK_DAYS * DAY_MS;
       paidSource = 'paid';
     }
   }

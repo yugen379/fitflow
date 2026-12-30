@@ -15,13 +15,18 @@
  *    weekly-recap range was `>= uid_` AND `< uid_`, which matches nothing.
  */
 import * as admin from "firebase-admin";
+import Stripe from "stripe";
+import { defineSecret } from "firebase-functions/params";
 import { ACCOUNT_DELETION } from "./capacity";
+import { cancelStripeSubscriptions } from "./billingSync";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { DocumentReference, FieldPath } from "firebase-admin/firestore";
 import { db } from "./db";
 import { removeUserFromAllSquads } from "./squads";
 import { removeUserFromAllFriendStreaks } from "./friendStreaks";
 import { removeUserFromLeagues } from "./leagues";
+
+const stripeSecret = defineSecret("STRIPE_SECRET_KEY");
 
 /** Top-level collections whose documents carry the owner in `userId`. */
 export const USER_COLLECTIONS = [
@@ -81,6 +86,12 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   const likes = await db.collectionGroup("likes").where("userId", "==", uid).get();
   for (const l of likes.docs) await removeFromPost(l.ref, "likesCount");
 
+  // Kudos they gave on friends' workouts, and the log of reminders sent to them.
+  const kudos = await db.collectionGroup("kudos").where("uid", "==", uid).get();
+  await deleteRefs(kudos.docs.map((k) => k.ref));
+  const pushLog = await db.collection("pushLog").where("uid", "==", uid).get();
+  await deleteRefs(pushLog.docs.map((p) => p.ref));
+
   // Follow edges stored on the OTHER side. The user's own following/followers
   // lists go with the recursive delete of their user doc below.
   const userRef = db.doc(`users/${uid}`);
@@ -124,10 +135,19 @@ export const deleteUserData = async (uid: string): Promise<void> => {
   await db.doc(`public_profiles/${uid}`).delete();
 };
 
-export const deleteAccount = onCall(ACCOUNT_DELETION, async (request) => {
+export const deleteAccount = onCall({ ...ACCOUNT_DELETION, secrets: [stripeSecret] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
   try {
+    // Money first: once the profile is gone nothing links the card subscription
+    // to a person, and it would be charged forever. (Google Play subscriptions
+    // can only be cancelled by the user; the app says so before deleting.)
+    const customerId = (await db.doc(`users/${uid}`).get()).data()?.stripeCustomerId;
+    if (typeof customerId === "string" && customerId) {
+      const key = stripeSecret.value() || process.env.STRIPE_SECRET_KEY;
+      if (!key) throw new Error("Stripe is not configured, cannot cancel the subscription");
+      await cancelStripeSubscriptions(new Stripe(key, { apiVersion: "2024-12-18.acacia" as any }), customerId);
+    }
     await deleteUserData(uid);
   } catch (err) {
     console.error("deleteAccount: data cascade failed for", uid, err);
