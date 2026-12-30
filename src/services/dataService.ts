@@ -7,6 +7,7 @@ import { addToOfflineQueue, dropQueued, patchQueued } from './offlineService';
 import { reportSwallowed } from '../lib/telemetry';
 import { saveToCatalog } from './foodCatalogService';
 import { awardXp } from './xpService';
+import { maskBadWords } from '../lib/cleanWords';
 import { setWinStats } from '../components/fitty/winStats';
 import { checkMacroBadge, checkSocialBadge, checkWeeklyWorkoutBadge } from './badgeService';
 
@@ -287,6 +288,7 @@ const saveWorkout = async (
 };
 
 export const createPost = async (userId: string, username: string, userPhoto: string, content: string, mediaUrl?: string) => {
+  content = maskBadWords(content); // an exercise can carry a name the person typed
   try {
     const postData: any = {
       userId,

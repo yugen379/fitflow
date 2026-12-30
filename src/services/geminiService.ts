@@ -13,6 +13,8 @@ import { getLanguage } from "../i18n/i18n";
 import { languageLineAfter } from "../i18n/aiLanguage";
 // Pure, Firebase-free: the form-check photo review parser and fallback mapping.
 import { parseFormReview, reviewFromFrameFeedback, type FormReview } from "../lib/formReview";
+// iPhone app: nothing goes to the AI before the person said yes (import-free).
+import { aiAllowed as aiPermitted, ensureAiConsent } from "../lib/aiConsent";
 
 // Every client build sends every Gemini call through the geminiProxy Cloud
 // Function — the API key never ships in the bundle (vite.config.ts inlines ''
@@ -143,8 +145,12 @@ export const setGeminiAuthTokenSupplier = (fn: AuthTokenSupplier): void => setAu
 // so a crowd doesn't return at the same instant, then the caller's built-in
 // answer. A 429 means today's limit, which a retry can't change.
 const RETRY_MAX_WAIT_S = 5;
+/** Started by the app itself, not by a tap: never pops the permission question. */
+const BACKGROUND_ACTIONS = new Set(['coachBriefing', 'getAICoachInsight', 'dailyChallenge', 'generateWeeklyRecap']);
 const callProxy = async (action: string, payload: any, retried = false): Promise<any> => {
   if (!PROXY_URL) throw new Error('Gemini proxy not configured');
+  // Every caller already falls back to a built-in answer when this throws.
+  if (!(BACKGROUND_ACTIONS.has(action) ? aiPermitted() : await ensureAiConsent())) throw new Error('ai_not_permitted');
   const token = await getAuthToken();
   // Abort a hung proxy call so it can't block the UI indefinitely; the caller's
   // try/catch then degrades to the structured fallback.
@@ -740,6 +746,7 @@ export const swapMeal = async (original: string, reason: string, dietaryPreferen
 
   let result: any = fallback;
   if (useProxy) {
+    await ensureAiConsent(); // reading the question must not use up the 2.5 s
     // Fast by design: never make the user wait more than 2.5 s for a swap.
     // If the AI is slow, the built-in swap (same macros logic) shows instantly.
     try {
@@ -931,6 +938,7 @@ export type { CoachContext, CoachBriefing } from "./coachBriefing";
 
 export const getCoachBriefing = async (ctx: CoachContext): Promise<CoachBriefing> => {
   const base = buildBriefing(ctx);
+  if (!aiPermitted()) return base; // and today's one rewrite is not used up
   if (useProxy) {
     // Keyed on the language too: an English rewrite must never show to a Malay user.
     const slot = polishSlot(new Date(), ctx.hour, getLanguage());
@@ -1002,6 +1010,8 @@ export const DECOMPOSE_TEXT_BUDGET_MS = 9_000;
 export const decomposeMeal = async (
   input: { text?: string; base64Image?: string; mimeType?: string; hint?: string },
 ): Promise<{ items: any[]; obscured: boolean } | null> => {
+  // Ask before the time budget below starts: reading the question must not cost the answer.
+  if (useProxy) await ensureAiConsent();
   const hint = (input.hint || '').slice(0, 60).replace(/["\\\r\n]/g, ' ').trim();
   const call = async () => {
     if (useProxy) {
@@ -1042,6 +1052,7 @@ export const parseQuickAdd = async (text: string, { ai: aiAllowed = true }: { ai
 const parseQuickAddUncached = async (text: string, aiAllowed = true): Promise<QuickAddResult> => {
   const phrases = splitPhrases(text);
   if (phrases.length === 0) return buildResult([], undefined);
+  if (aiAllowed && useProxy) await ensureAiConsent(); // before the time budget starts
 
   // 1) AI multi-item parse.
   const tryAi = async (): Promise<QuickAddItem[] | null> => {

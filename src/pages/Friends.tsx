@@ -22,6 +22,7 @@ import { db, safeUnsubscribe } from '../lib/firestore';
 import { cn } from '../lib/utils';
 import { haptic } from '../lib/haptics';
 import { t } from '../i18n/i18n';
+import { maskBadWords } from '../lib/cleanWords';
 import { useBackHandler } from '../lib/backButton';
 import { Avatar } from '../components/Avatar';
 import { FollowGraph, followUser, unfollowUser, watchFollowGraph } from '../services/followService';
@@ -257,7 +258,7 @@ export const Friends: React.FC = () => {
         {found && found !== 'none' && (
           <div className="flex items-center gap-3 py-3 mt-2 border-t border-b border-white/[0.08]" data-testid="friend-add-result">
             <Avatar src={found.photoURL} name={found.name || t('Athlete')} size={36} />
-            <p className="flex-1 min-w-0 text-sm font-semibold text-white truncate">{found.name || t('Athlete')}</p>
+            <p className="flex-1 min-w-0 text-sm font-semibold text-white truncate">{maskBadWords(found.name) || t('Athlete')}</p>
             {foundRel === 'self' ? (
               <span className="text-xs text-text-dim">{t("That's your code")}</span>
             ) : foundRel === 'none' ? (

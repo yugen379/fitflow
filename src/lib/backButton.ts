@@ -40,7 +40,7 @@ export const resolveBack = (): 'handler' | 'fallback' | 'minimize' => {
 };
 
 export const installBackButton = async () => {
-  if (installed || !Capacitor.isNativePlatform()) return;
+  if (installed || Capacitor.getPlatform() !== 'android') return; // iPhones have no Back button
   installed = true;
   const { App } = await import('@capacitor/app');
   App.addListener('backButton', () => {

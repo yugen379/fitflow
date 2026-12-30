@@ -35,8 +35,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
@@ -48,15 +46,17 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>FitFlow uses the camera for AI form check, barcode scanning, and food photo analysis.</string>
+	<string>FitFlow uses the camera when you scan a food barcode, photograph a meal to estimate its calories, or check your exercise form.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>FitFlow listens for voice commands so you can talk to your coach hands-free during a workout.</string>
+	<string>FitFlow uses the microphone when you tap the mic button in Coach, so you can speak your question instead of typing it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>FitFlow turns what you say after tapping the mic button into text, for example a question to your coach.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>FitFlow lets you pick a meal photo so the AI can estimate its nutrition.</string>
+	<string>FitFlow opens the photo you choose, for example a meal photo, to estimate its calories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>FitFlow uses your location to map and measure outdoor runs, walks, and rides while you record them.</string>
+	<string>FitFlow uses your location while you record a walk, run or ride, to draw the route and measure the distance.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>FitFlow reads motion data to count your steps and track daily activity.</string>
+	<string>FitFlow uses motion data to count your steps and show your activity for the day.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

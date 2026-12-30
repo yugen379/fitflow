@@ -24,6 +24,7 @@ import {
   LeagueResult, LeagueStatus, markResultSeen, resultSeen, watchLeagueGroup, watchLeagueStatus,
 } from '../services/leagueService';
 import { t, tDyn } from '../i18n/i18n';
+import { maskBadWords } from '../lib/cleanWords';
 
 const fmt = (n: number) => n.toLocaleString();
 const divisionName = (d: Division) => tDyn(DIVISION_NAME[d]);
@@ -213,7 +214,7 @@ export const League: React.FC = () => {
                   </span>
                   <Avatar src={r.photoURL} name={r.name} size={32} />
                   <span className={cn('flex-1 min-w-0 truncate text-sm', isMe ? 'font-semibold text-accent' : 'text-white')}>
-                    {isMe ? t('You') : r.name}
+                    {isMe ? t('You') : maskBadWords(r.name)}
                   </span>
                   <span className="num text-sm font-semibold text-white tabular-nums">{fmt(r.points)}</span>
                   <span className="text-xs text-text-dim w-6">{t('XP')}</span>
@@ -228,7 +229,7 @@ export const League: React.FC = () => {
                 <div key={r.uid} className="flex items-center gap-3 h-12 px-2 -mx-2 border-b border-white/[0.08] opacity-60">
                   <span className="w-7" />
                   <Avatar src={r.photoURL} name={r.name} size={28} />
-                  <span className="flex-1 min-w-0 truncate text-sm text-text-dim">{r.uid === uid ? t('You') : r.name}</span>
+                  <span className="flex-1 min-w-0 truncate text-sm text-text-dim">{r.uid === uid ? t('You') : maskBadWords(r.name)}</span>
                 </div>
               ))}
             </>

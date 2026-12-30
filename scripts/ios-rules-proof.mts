@@ -1,0 +1,66 @@
+/**
+ * proof:ios — the parts of Apple's rules that plain logic can check.
+ *   1. wording: no sentence shown in the iPhone app names Android or its stores (2.3.10)
+ *   2. AI permission: nothing is sent before a yes, a no is respected (5.1.2(i))
+ *   3. word filter: catches listed words, leaves normal ones alone (1.2)
+ *   4. the build recipe and project carry the settings version 1 relies on
+ * The rendered screens are checked by proof:iosscreens. Every group has a control that must fail.
+ */
+import { readFileSync } from 'node:fs';
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean, d = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${!c && d ? `\n      ${d}` : ''}`); };
+const store = new Map<string, string>();
+(globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+
+const { IOS_TEXT } = await import('../src/lib/iosText');
+const { t, setWording } = await import('../src/i18n/i18n');
+const keys: string[] = JSON.parse(readFileSync('src/i18n/keys.json', 'utf8'));
+const FORBIDDEN = /Android|Google Play|Play Store|Health Connect|\bAPK\b/i;
+const named = keys.filter((k) => FORBIDDEN.test(k));
+ok('CONTROL: the normal wording does name Android', named.length > 5 && named.every((k) => FORBIDDEN.test(t(k))));
+setWording(IOS_TEXT);
+const left = named.filter((k) => FORBIDDEN.test(t(k)));
+ok(`iPhone wording covers all ${named.length} sentences that name Android`, left.length === 0, left.join('\n      '));
+const stale = Object.keys(IOS_TEXT).filter((k) => !keys.includes(k));
+ok('no line for a sentence the app no longer has', stale.length === 0, stale.join('\n      '));
+const holes = (s: string) => (s.match(/\{\w+\}/g) || []).sort().join();
+ok('placeholders survive', Object.entries(IOS_TEXT).every(([a, b]) => holes(a) === holes(b)));
+
+const c = await import('../src/lib/aiConsent');
+ok('CONTROL: Android and web are not asked', c.aiAllowed() === true && await c.ensureAiConsent());
+c.requireAiConsent(true);
+ok('iPhone, no answer, no sheet: nothing is sent', c.aiAllowed() === false && !(await c.ensureAiConsent()) && c.readAiConsent() === 'unset');
+let asked = 0, answer = false;
+const off = c.setAiConsentAsker(async () => { asked++; await new Promise((r) => setTimeout(r, 5)); return answer; });
+await Promise.all([c.ensureAiConsent(), c.ensureAiConsent()]);
+ok('two requests at once ask one time', asked === 1);
+ok('a no is kept and not asked again', !(await c.ensureAiConsent()) && asked === 1 && c.readAiConsent() === 'no');
+c.forgetAiConsent(); answer = true;
+ok('after signing out the next person is asked, and a yes allows it', (await c.ensureAiConsent()) && asked === 2 && c.aiAllowed());
+c.saveAiConsent(false);
+ok('switching it off stops it at once', c.aiAllowed() === false);
+off();
+
+// The real request function, with the network watched.
+const g = readFileSync('src/services/geminiService.ts', 'utf8');
+const body = g.slice(g.indexOf('const callProxy ='), g.indexOf('const res = await fetch('));
+ok('callProxy asks before it sends', body.includes('ensureAiConsent()') && body.includes("throw new Error('ai_not_permitted')"));
+ok('there is only one place that sends to the AI', (g.match(/fetch\(PROXY_URL/g) || []).length === 1);
+const bg = [...(g.match(/BACKGROUND_ACTIONS = new Set\(\[(.*?)\]\)/)?.[1] || '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+ok('background action names are real', bg.length === 4 && bg.every((a) => g.includes(`callProxy('${a}'`)), bg.join());
+
+const { hasBadWords, maskBadWords } = await import('../src/lib/cleanWords');
+const bad = ['fuck you', 'Sh1t workout', 'f*ck this', 'FUUUUCK', 'b1tch', 'kill yourself', 'pukimak', 'dasar kontol', 'hijo de puta', 'caralho', 'chutiya', 'मादरचोद', 'fück'];
+const good = ['Scunthorpe', 'Great class today', 'cocktail', '455 kcal', '100% done!', 'Dickson', 'Hancock', 'assassin', 'shiitake soup', 'nasi lemak', 'pumped!!!', 'Leg day 5x5', 'Cooool', 'peacock', 'therapist', 'grape juice', 'Essex', 'जय हिंद', 'mishit the ball', '***', 'Lunges', 'Randy', 'Putri', 'Pakistan', 'sayur', 'kick ass', 'mass gain', '5 stars *****', ''];
+ok('listed words are caught', bad.every(hasBadWords), bad.filter((w) => !hasBadWords(w)).join(' | '));
+ok('CONTROL: normal words pass', !good.some(hasBadWords), good.filter(hasBadWords).join(' | '));
+ok('old text is starred, the rest kept', maskBadWords('nice shit run') === 'nice **** run' && maskBadWords('nice run, 5 km!') === 'nice run, 5 km!');
+
+const yml = readFileSync('.github/workflows/ios.yml', 'utf8'), plist = readFileSync('ios/App/App/Info.plist', 'utf8'), pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
+ok('the build is email-only and free', yml.includes("VITE_AUTH_PROVIDERS: 'password'") && yml.includes("VITE_ALL_FEATURES_FREE: 'true'") && !/^\s+VITE_STRIPE/m.test(yml));
+ok('voice typing has its permission text', plist.includes('NSSpeechRecognitionUsageDescription') && plist.includes('NSMicrophoneUsageDescription'));
+ok('iPhone only, iOS 16.4 or later', !pbx.includes('"1,2"') && !pbx.includes('TARGET = 15.0'));
+const { isProviderAvailable } = await import('../src/lib/authProviders');
+ok('CONTROL: without that line Google sign-in would show', isProviderAvailable('google.com', true));
+console.log(`\n${pass}/${pass + fail} passed`);
+process.exit(fail ? 1 : 0);

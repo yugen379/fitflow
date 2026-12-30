@@ -87,6 +87,8 @@
     "proof:mealpipeline": "tsx scripts/meal-pipeline-live.mjs",
     "proof:reviewprompt": "tsx scripts/review-prompt-proof.mjs",
     "proof:storetext": "node scripts/store-text-proof.mjs",
+    "proof:ios": "tsx scripts/ios-rules-proof.mts",
+    "proof:iosscreens": "firebase emulators:exec --only auth,firestore \"node scripts/ios-screens-proof.mjs\"",
     "proof:i18n": "tsx scripts/i18n-proof.mjs",
     "proof:ailanguage": "tsx scripts/ai-language-proof.mjs",
     "proof:voice": "node scripts/voice-lines.mjs --check",

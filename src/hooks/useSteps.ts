@@ -53,6 +53,7 @@ import {
   startNativeStepUpdates,
 } from '../lib/nativePedometer';
 import type { ActivityPermission } from '../lib/nativePedometer';
+import { isIosApp } from '../lib/platform';
 import {
   getBackgroundStatus,
   isBackgroundStepsSupported,
@@ -115,8 +116,9 @@ const BACKGROUND_NOTE =
   'FitFlow counts your steps with the phone’s own step sensor, including while the app is closed. ' +
   'Steps taken between a restart and FitFlow starting up again are the only ones it cannot see.';
 
-const FOREGROUND_NOTE =
-  'Steps are only counted while FitFlow is open. Turn on background counting to keep counting with the app closed.';
+const FOREGROUND_NOTE = isIosApp()
+  ? 'On iPhone, steps are counted while FitFlow is open.'
+  : 'Steps are only counted while FitFlow is open. Turn on background counting to keep counting with the app closed.';
 
 export const useSteps = ({
   deviceSteps = null,

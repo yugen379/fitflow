@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { requestNotificationPermission } from './firebase';
+import { pushOffered } from './platform';
 
 export type PushPermResult = 'granted' | 'denied';
 
@@ -90,6 +91,7 @@ export const refreshPushToken = async (uid: string, saved?: string): Promise<voi
  */
 export type PushPermState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 export const getPushPermissionState = async (): Promise<PushPermState> => {
+  if (!pushOffered()) return 'unsupported';
   if (!isNativeApp()) {
     if (typeof Notification === 'undefined') return 'unsupported';
     return Notification.permission === 'default' ? 'prompt' : Notification.permission;
@@ -113,6 +115,7 @@ export const getPushPermissionState = async (): Promise<PushPermState> => {
  * - Web: Notification API + FCM web token via the existing firebase.ts path.
  */
 export const requestPushPermission = async (uid?: string): Promise<PushPermResult> => {
+  if (!pushOffered()) return 'denied';
   if (!isNativeApp()) {
     if (typeof Notification === 'undefined') return 'denied';
     try {

@@ -7,6 +7,7 @@ import { setStepOwner } from '../lib/stepOwner';
 import { consumePendingDisplayName } from '../lib/authSession';
 import { UserProfile } from '../types';
 import { identify } from '../lib/telemetry';
+import { forgetAiConsent } from '../lib/aiConsent';
 import { STORAGE_KEY as LANG_STORAGE_KEY, getLanguage, isLang, setLanguage } from '../i18n/i18n';
 
 interface AuthContextType {
@@ -363,6 +364,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = async () => {
     await import('../lib/pushPermission').then((m) => m.forgetPushToken(auth.currentUser?.uid)).catch(() => { /* sign out anyway */ });
     await auth.signOut();
+    forgetAiConsent();
   };
 
   const retryProfile = () => {

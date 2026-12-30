@@ -17,6 +17,7 @@ import { CoachBriefingCard } from '../components/CoachBriefingCard';
 import { recordActiveDay } from '../services/analyticsService';
 import { WeeklyRecap } from '../components/WeeklyRecap';
 import { PermissionsPrompt } from '../components/PermissionsPrompt';
+import { isIosApp } from '../lib/platform';
 import { DailyHabits } from '../components/DailyHabits';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { celebrateSmall } from '../lib/celebrate';
@@ -95,6 +96,7 @@ export const Home: React.FC = () => {
     if (!profile?.uid) return;
     const key = `ff_perms_prompted_${profile.uid}`;
     if (localStorage.getItem(key)) return;
+    if (isIosApp()) return; // the iPhone asks for the camera when it is first used (App Store rule 5.1.1(iv))
     // Don't auto-pop if the camera is already granted; just mark as seen.
     const camOk = navigator.permissions
       ? navigator.permissions.query({ name: 'camera' as any }).then(r => r.state === 'granted').catch(() => false)

@@ -8,6 +8,7 @@ import { LogoMark } from '../components/Logo';
 import { useToast } from '../hooks/useToast';
 import { useNavigate } from 'react-router-dom';
 import { requestPushPermission, micSupported } from '../lib/pushPermission';
+import { isIosApp, pushOffered } from '../lib/platform';
 import { validAge } from '../lib/validAge';
 import { callAwardXp } from '../services/xpService';
 import { reportSwallowed } from '../lib/telemetry';
@@ -29,7 +30,9 @@ const GOAL_OPTIONS: { id: Goal; title: string; sub: string; icon: React.Componen
 const HEALTH_OPTIONS = [msg('Asthma'), msg('Diabetes'), msg('Heart condition'), msg('Injuries'), msg('None')];
 const DIET_OPTIONS = [msg('Vegan'), msg('Vegetarian'), msg('Keto'), msg('Paleo'), msg('Gluten free'), msg('High protein'), msg('None')];
 
-const TOTAL_STEPS = 8;
+// Step 8 asks for permissions up front. The iPhone app asks at first use instead: Apple refuses
+// screens that tell people to tap "Allow" before the system question (rule 5.1.1(iv)).
+const TOTAL_STEPS = isIosApp() ? 7 : 8;
 
 type PermState = 'idle' | 'granted' | 'denied' | 'requesting';
 
@@ -116,7 +119,7 @@ export const Onboarding: React.FC = () => {
     setAllRunning(true);
     if (camPerm !== 'granted') await requestCamera();
     if (withMic && micPerm !== 'granted') await requestMic();
-    if (notifPerm !== 'granted') await requestNotif();
+    if (pushOffered() && notifPerm !== 'granted') await requestNotif();
     setAllRunning(false);
   };
 
@@ -376,13 +379,13 @@ export const Onboarding: React.FC = () => {
                     onRequest={requestMic}
                   />
                 )}
-                <PermRow
+                {pushOffered() && <PermRow
                   icon={<Bell size={18} />}
                   title={t('Notifications')}
                   desc={t('Smart workout reminders, hydration nudges, weekly recap')}
                   state={notifPerm}
                   onRequest={requestNotif}
-                />
+                />}
                 <div className="flex items-start gap-3 p-4 rounded-2xl bg-surface border border-white/[0.06]">
                   <div className="w-9 h-9 rounded-xl bg-white/[0.04] flex items-center justify-center text-text-dim">
                     <ImageIcon size={18} />

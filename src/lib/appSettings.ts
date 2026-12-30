@@ -18,6 +18,8 @@ export const canOpenAppSettings = (): boolean => Capacitor.isNativePlatform();
 /** Open the app's system settings page. Returns false on web or on any failure. */
 export const openAppSettings = async (): Promise<boolean> => {
   if (!Capacitor.isNativePlatform()) return false;
+  // iPhone: Apple's own settings link; Capacitor hands window.open to the system.
+  if (Capacitor.getPlatform() === 'ios') { window.open('app-settings:', '_blank'); return true; }
   try {
     await AppSettings.openCameraSettings();
     return true;

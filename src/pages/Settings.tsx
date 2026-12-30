@@ -28,6 +28,7 @@ import { friendlyAuthError, providerLabel } from '../lib/authErrors';
 import { db } from '../lib/firestore';
 import { landed } from '../lib/landed';
 import { requestPushPermission, isNativeApp, micSupported } from '../lib/pushPermission';
+import { pushOffered } from '../lib/platform';
 import {
   doc, updateDoc, deleteDoc, serverTimestamp,
   collection, query, where, getDocs, writeBatch,
@@ -459,7 +460,7 @@ export const Settings: React.FC = () => {
           after the first paint, so opening Settings shows its top at once
           instead of waiting for eight sections to be laid out and painted. */}
       {showRest && (<>
-      <Section title={t('Notifications')}>
+      {pushOffered() && <Section title={t('Notifications')}>
         <button onClick={toggleNotifications} className="w-full text-left">
           <Row
             icon={Bell}
@@ -479,13 +480,13 @@ export const Settings: React.FC = () => {
         </button>
         {/* Per-type switches (users/{uid}.notifPrefs), owner 2026-12-17 */}
         <NotificationPrefsRows uid={profile?.uid} prefs={profile?.notifPrefs} masterOn={!!profile?.notificationsEnabled} />
-      </Section>
+      </Section>}
 
       <Section title={t('Device permissions')}>
         <button onClick={() => setPermsPromptOpen(true)} className="w-full text-left">
           <Row icon={Sparkles} label={t('Allow everything')} sub={micSupported()
             ? t('One tap to grant camera, mic, and notifications in sequence')
-            : t('One tap to grant camera and notifications in sequence')}>
+            : pushOffered() ? t('One tap to grant camera and notifications in sequence') : t('Used by barcode scanner, meal photos, AI form check')}>
             <span className="text-xs font-semibold text-accent">{t('Open')}</span>
           </Row>
         </button>

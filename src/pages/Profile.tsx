@@ -25,12 +25,14 @@ import { useToast } from '../hooks/useToast';
 import { useAfterFirstPaint } from '../hooks/useAfterFirstPaint';
 import { isHealthAvailable, connectAndPersist, DailyHealthMetrics } from '../services/healthService';
 import { Capacitor } from '@capacitor/core';
+import { isIosApp } from '../lib/platform';
 import { allFeaturesFree, getEntitlement } from '../lib/billing';
 import { purchaseUiAllowed } from '../services/playBillingService';
 import { trendSeries, localDate } from '../lib/adaptiveTarget';
 import { SmartTargetCard } from '../components/SmartTargetCard';
 import { useUnits } from '../hooks/useUnits';
 import { t, tDyn } from '../i18n/i18n';
+import { hasBadWords } from '../lib/cleanWords';
 import { prefetchRoute, type RouteKey } from '../lib/prefetch';
 import { useBackHandler } from '../lib/backButton';
 
@@ -196,6 +198,7 @@ export const Profile: React.FC = () => {
       showToast(t('Enter an age between 13 and 120.'), 'error');
       return;
     }
+    if (hasBadWords(profileData.displayName)) { showToast(t('Please keep it friendly. Some words are not allowed here.'), 'error'); return; }
     const weight = parseFloat(profileData.weight);
     const height = parseFloat(profileData.height);
     setIsSyncing(true);
@@ -428,7 +431,8 @@ export const Profile: React.FC = () => {
         </div>
       </div>
 
-      {/* Wearables */}
+      {/* Wearables. Not on iPhone: there is no health link there yet, so the card would be empty. */}
+      {!isIosApp() && (
       <div className="glass p-5 space-y-3">
         <div className="flex justify-between items-end">
           <h2 className="font-display text-lg font-bold text-white tracking-tight">{t('Connected devices')}</h2>
@@ -480,6 +484,7 @@ export const Profile: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Menu */}
       <div className="space-y-2">

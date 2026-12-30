@@ -10,6 +10,7 @@ import {
   type PasswordStrength,
 } from '../lib/authErrors';
 import { msg, t, tDyn } from '../i18n/i18n';
+import { hasBadWords } from '../lib/cleanWords';
 
 export type EmailAuthMode = 'signin' | 'signup' | 'reset';
 
@@ -122,6 +123,7 @@ export const EmailPasswordForm: React.FC<Props> = ({ onError, onBusyChange, init
     }
 
     if (isSignup && !name.trim()) nextErrors.name = t('What should the coach call you?');
+    else if (isSignup && hasBadWords(name)) nextErrors.name = t('Please keep it friendly. Some words are not allowed here.');
 
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);

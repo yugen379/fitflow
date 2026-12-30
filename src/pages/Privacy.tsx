@@ -4,16 +4,18 @@ import { ChevronLeft } from 'lucide-react';
 import { LogoMark } from '../components/Logo';
 import { LEGAL, publisherBlock } from '../lib/legal';
 import { openExternal } from '../lib/openExternal';
+import { isIosApp } from '../lib/platform';
 
 // Identity comes from src/lib/legal.ts, which is the single source of truth
 // and is gated by scripts/check-legal.mjs so a release cannot ship it unset.
 const COMPANY = LEGAL.name;
 const PRIVACY_EMAIL = LEGAL.privacyEmail;
 const DPO_EMAIL = LEGAL.dataProtectionEmail;
-const LAST_UPDATED = '2026-12-28'; // the voice typing line; the Terms keep LEGAL.lastUpdated
+const LAST_UPDATED = '2026-12-31'; // the iPhone app and what the AI receives; the Terms keep LEGAL.lastUpdated
 
 export const Privacy: React.FC = () => {
   const navigate = useNavigate();
+  const ios = isIosApp(); // the iPhone app describes the iPhone app (App Store rule 2.3.10); the website keeps every platform
   return (
     <div className="pb-24 pt-4 px-5 min-h-screen max-w-2xl mx-auto">
       <header className="flex items-center gap-3 pt-2 mb-6">
@@ -36,23 +38,35 @@ export const Privacy: React.FC = () => {
         <Section title="1. Information we collect">
           <SubHead>1.1 Information you provide</SubHead>
           <List items={[
-            'Account: name, email, profile photo from Google Sign-In.',
+            ios ? 'Account: name, email, and a profile photo if you add one.' : 'Account: name, email, profile photo from Google Sign-In.',
             'Profile: age, height, weight, goal weight, training goal, dietary preferences, health conditions.',
             'Activity: workouts, meals, water, sleep, mood, weight history, GPS routes, posts and comments.',
             'Photos: meal images you upload for AI nutrition analysis; camera frames captured during AI form check.',
             'Voice typing (optional): when you tap the microphone in Coach, your phone or browser\'s own speech service turns what you say into text. FitFlow receives only the text and does not record or store audio. That text is sent to the coach like a typed message when you press send.',
-            'Billing: if you subscribe to Pro, payment is handled by Stripe (web) or Google Play Billing via RevenueCat (Android app) — we never see your card details.',
+            ios
+              ? 'Billing: every feature of the iPhone app is free. Nothing is sold in it.'
+              : 'Billing: if you subscribe to Pro, payment is handled by Stripe (web) or Google Play Billing via RevenueCat (Android app) — we never see your card details.',
           ]} />
 
           <SubHead>1.2 Information collected automatically</SubHead>
           <List items={[
             'Device: model, OS, app version, timezone offset.',
-            'Push token (FCM/APNs) when you enable notifications.',
+            ...(ios ? [] : ['Push token (FCM/APNs) when you enable notifications.']),
             'Usage telemetry: page views, taps on key actions. We do not use third-party advertising trackers.',
             'Crash logs (Sentry) so we can fix bugs.',
           ]} />
 
           <SubHead>1.3 Health data from connected services</SubHead>
+          {ios ? (
+            <p>
+              FitFlow reads your step count from your iPhone&apos;s motion sensor if you
+              allow it. It does not connect to Apple Health. Your steps are used only to
+              show your own numbers and to personalise your plan. They are never used for
+              advertising and never sold. Summary values you logged, such as last
+              night&apos;s sleep hours, can be part of the text sent to Google Gemini, but
+              only if you allowed AI features.
+            </p>
+          ) : (<>
           <p>
             On Android, when you connect Health Connect, we read only the types you
             allow, one permission each: steps, active calories burned, heart rate,
@@ -65,9 +79,10 @@ export const Privacy: React.FC = () => {
             Summary values, such as last night&apos;s sleep hours or your weekly
             average sleep, can be included in the text we send to Google Gemini to
             write your daily briefing and weekly recap. Raw Health Connect records
-            are never sent. Apple Health will work the same way when the iPhone app
-            is released.
+            are never sent. The iPhone app reads steps from the phone&apos;s motion
+            sensor and does not connect to Apple Health.
           </p>
+          </>)}
         </Section>
 
         <Section title="2. How we use information">
@@ -95,9 +110,11 @@ export const Privacy: React.FC = () => {
           <p>We do <strong>not</strong> sell or rent your personal data. We share data only with these processors:</p>
           <List items={[
             'Google Firebase — authentication, Firestore database, FCM push messaging, Cloud Functions.',
-            'Google Gemini API — AI content generation. Per Google\'s terms, prompts are not used to train public models.',
-            'Stripe — subscription billing on the web (we never store your card details).',
-            'Google Play Billing / RevenueCat — subscription billing in the Android app.',
+            'Google Gemini API — AI content generation. It receives what you type or photograph for an AI feature (meals, coach messages, form-check photos) and the profile details needed for the answer, such as goal, age, weight and recent activity totals. Per Google\'s terms, prompts are not used to train public models. In the iPhone app nothing is sent until you allow it.',
+            ...(ios ? [] : [
+              'Stripe — subscription billing on the web (we never store your card details).',
+              'Google Play Billing / RevenueCat — subscription billing in the Android app.',
+            ]),
             'Sentry — error and crash reporting.',
             'PostHog — product analytics (only if enabled).',
             'Open Food Facts — barcode lookup, packaged-food search and serving sizes. Only the barcode number or the food name you typed is sent; no account data. Food names you search are sent through our server, which keeps a copy of the results (not of who searched) for up to 30 days so repeat searches are faster.',

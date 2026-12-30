@@ -15,6 +15,7 @@ import {
   setChallenge, squadErrorMessage, watchMySquads, watchSquad, watchWeek,
 } from '../services/squadService';
 import { t } from '../i18n/i18n';
+import { hasBadWords, maskBadWords } from '../lib/cleanWords';
 
 import { useBackHandler } from '../lib/backButton';
 const fmt = (n: number) => n.toLocaleString();
@@ -81,6 +82,7 @@ const SquadList: React.FC = () => {
 
   const onCreate = async () => {
     if (!cleanName || busy) return;
+    if (hasBadWords(cleanName)) { showToast(t('Please keep it friendly. Some words are not allowed here.'), 'error'); return; }
     setBusy(true);
     try {
       const r = await createSquad({ name: cleanName, metric });
@@ -176,7 +178,7 @@ const SquadList: React.FC = () => {
             <button key={s.id} onClick={() => navigate(`/squads/${s.id}`)} aria-label={t('Open {squad}', { squad: s.name })}
               className="glass w-full p-4 flex items-center justify-between gap-3 text-left">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{s.name}</p>
+                <p className="text-sm font-semibold text-white truncate">{maskBadWords(s.name)}</p>
                 <p className="text-xs text-text-dim mt-0.5">{s.memberIds.length === 1 ? t('1 member') : t('{n} members', { n: s.memberIds.length })} · {metricLabel(s.metric)}</p>
               </div>
               {s.ownerId === profile?.uid && <Crown size={16} className="text-accent shrink-0" aria-label={t('You own this squad')} />}
@@ -286,7 +288,7 @@ const SquadDetail: React.FC<{ squadId: string }> = ({ squadId }) => {
       <header className="flex items-center gap-3 mb-5 pt-2">
         <button onClick={() => navigate('/squads')} className="w-10 h-10 shrink-0 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}><ChevronLeft size={18} /></button>
         {renaming ? (
-          <form className="flex-1 flex gap-2 min-w-0" onSubmit={(e) => { e.preventDefault(); if (cleanNew) void run(() => renameSquad(squad.id, cleanNew), t('Renamed'), () => setRenaming(false)); }}>
+          <form className="flex-1 flex gap-2 min-w-0" onSubmit={(e) => { e.preventDefault(); if (hasBadWords(cleanNew)) { showToast(t('Please keep it friendly. Some words are not allowed here.'), 'error'); return; } if (cleanNew) void run(() => renameSquad(squad.id, cleanNew), t('Renamed'), () => setRenaming(false)); }}>
             <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} aria-label={t('New squad name')} autoFocus
               className="flex-1 min-w-0 h-10 rounded-xl bg-surface border border-white/[0.08] px-3 text-white text-sm outline-none focus:border-accent" />
             <button type="submit" disabled={!cleanNew || busy} className="w-10 h-10 shrink-0 rounded-xl bg-accent text-bg flex items-center justify-center disabled:opacity-50" aria-label={t('Save name')}><Check size={16} /></button>
@@ -296,7 +298,7 @@ const SquadDetail: React.FC<{ squadId: string }> = ({ squadId }) => {
           <div className="min-w-0 flex-1 flex items-center gap-2">
             <div className="min-w-0">
               <p className="text-eyebrow text-accent">{t('Squad · {n}/{max}', { n: squad.memberIds.length, max: SQUAD_MAX_MEMBERS })}</p>
-              <h1 className="font-display text-2xl font-bold text-white tracking-tight leading-tight truncate">{squad.name}</h1>
+              <h1 className="font-display text-2xl font-bold text-white tracking-tight leading-tight truncate">{maskBadWords(squad.name)}</h1>
             </div>
             {isOwner && (
               <button onClick={() => { setNewName(squad.name); setRenaming(true); }} className="w-9 h-9 shrink-0 glass rounded-xl flex items-center justify-center text-text-dim" aria-label={t('Rename squad')}><Pencil size={14} /></button>

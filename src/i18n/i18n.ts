@@ -45,6 +45,10 @@ export const langFromLocale = (locale: string | null | undefined): Lang => {
 
 let current: Lang = 'en';
 let dict: Record<string, string> = {};
+let wording: Readonly<Record<string, string>> = {};
+
+/** The iPhone app says some sentences differently (iosText.ts). Set once, before the first render. */
+export const setWording = (map: Readonly<Record<string, string>>): void => { wording = map; };
 
 const readStored = (): Lang | null => {
   try {
@@ -105,8 +109,10 @@ const fill = (s: string, vars?: Record<string, string | number>): string =>
   vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 
 /** The English sentence in the user's language (English when untranslated). */
-export const t = (english: string, vars?: Record<string, string | number>): string =>
-  fill(dict[english] || english, vars);
+export const t = (english: string, vars?: Record<string, string | number>): string => {
+  const key = wording[english] ?? english;
+  return fill(dict[key] || key, vars);
+};
 
 /**
  * Mark a sentence for translation WITHOUT translating it now: for module-level

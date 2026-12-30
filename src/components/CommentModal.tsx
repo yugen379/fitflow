@@ -12,6 +12,7 @@ import { ReportModal } from './ReportModal';
 import { useToast } from '../hooks/useToast';
 import { landed } from '../lib/landed';
 import { t } from '../i18n/i18n';
+import { hasBadWords, maskBadWords } from '../lib/cleanWords';
 
 import { useBackHandler } from '../lib/backButton';
 export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post: Post | null }> = ({ isOpen, onClose, post }) => {
@@ -72,6 +73,7 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
 
   const handleSubmit = async () => {
     if (isSubmitting || !user || !profile || !post?.id || !content.trim()) return;
+    if (hasBadWords(content)) { showToast(t('Please keep it friendly. Some words are not allowed here.'), 'error'); return; }
     setIsSubmitting(true);
     try {
       await landed(addComment(post.id, user.uid, profile.displayName, profile.photoURL, content));
@@ -114,12 +116,12 @@ export const CommentModal: React.FC<{ isOpen: boolean; onClose: () => void; post
                 <Avatar src={comment.userPhoto} name={comment.username} size={32} />
                 <div className="flex-1 space-y-1 min-w-0">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-sm font-semibold text-white">{comment.username}</span>
+                    <span className="text-sm font-semibold text-white">{maskBadWords(comment.username)}</span>
                     <span className="text-xs text-text-mute">
                       {comment.createdAt?.toDate?.().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
-                  <p className="text-sm text-white/85 leading-relaxed break-words">{comment.content}</p>
+                  <p className="text-sm text-white/85 leading-relaxed break-words">{maskBadWords(comment.content)}</p>
                 </div>
                 {comment.userId !== user?.uid && (
                   <div className="flex items-start gap-1 opacity-60">

@@ -13,6 +13,7 @@ import { useUnits } from '../hooks/useUnits';
 import { UnitInput } from '../components/UnitInput';
 import { SmartTargetCard } from '../components/SmartTargetCard';
 import { msg, t, tDyn } from '../i18n/i18n';
+import { HealthNote } from '../components/HealthNote';
 
 const WEEKDAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
 
@@ -327,6 +328,7 @@ export const NutritionGoals: React.FC = () => {
       <button onClick={save} disabled={saving} className="btn-3d w-full h-13 disabled:opacity-60">
         <Check size={16} /> {saving ? t('Saving…') : t('Save targets')}
       </button>
+      <HealthNote about="food" />
     </div>
   );
 };

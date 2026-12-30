@@ -7,6 +7,7 @@ import { useToast } from '../hooks/useToast';
 import { landed } from '../lib/landed';
 import { Avatar } from './Avatar';
 import { t } from '../i18n/i18n';
+import { hasBadWords } from '../lib/cleanWords';
 
 import { useBackHandler } from '../lib/backButton';
 export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; post: Post | null }> = ({ isOpen, onClose, post }) => {
@@ -21,6 +22,7 @@ export const EditPostModal: React.FC<{ isOpen: boolean; onClose: () => void; pos
 
   const handleSubmit = async () => {
     if (!post?.id || !content.trim()) return;
+    if (hasBadWords(content)) { showToast(t('Please keep it friendly. Some words are not allowed here.'), 'error'); return; }
     setIsSubmitting(true);
     try {
       await landed(updatePost(post.id, content));

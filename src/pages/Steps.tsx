@@ -39,6 +39,7 @@ import { useStepGoal } from '../hooks/useStepGoal';
 import { saveStepGoal } from '../services/stepGoal';
 import { StepGoalSheet, StepGoalIcon } from '../components/StepGoalSheet';
 import { t, msg, tDyn, getLanguage } from '../i18n/i18n';
+import { HealthNote } from '../components/HealthNote';
 
 const StepBars3D = lazy(() => import('../components/3d/StepBars3D').then((m) => ({ default: m.StepBars3D })));
 
@@ -509,6 +510,8 @@ export const Steps: React.FC = () => {
           })}
         </p>
       </section>
+
+      <HealthNote about="steps" />
 
       {/* Next achievements */}
       <section className="glass-spatial p-5 space-y-3" aria-labelledby="next-heading">

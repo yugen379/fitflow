@@ -4,58 +4,18 @@ The Xcode project **is committed** (`ios/App/App.xcodeproj`). It was generated w
 `npx cap add ios` on Windows — Capacitor 8 uses **Swift Package Manager**, not
 CocoaPods, so there is no `Podfile` and no macOS-only step in generating it.
 
-What is already done, in-repo:
+No Mac is needed. `.github/workflows/ios.yml` builds on a GitHub Mac when a branch named
+`ios/**` is pushed: it sets the version from `package.json`, adds the privacy file and the
+Firebase file to the app, opens the app on a simulated iPhone twice and fails if it stops,
+and uploads to TestFlight once the four App Store secrets exist.
 
-- Bundle identifier `com.fitflow.fitness` (matches `capacitor.config.ts`)
-- `MARKETING_VERSION` 1.5.1 / `CURRENT_PROJECT_VERSION` 21 (in step with Android)
-- All five `NS*UsageDescription` strings in `App/App/Info.plist`
-- `PrivacyInfo.xcprivacy` — Apple's required privacy manifest
-- `ITSAppUsesNonExemptEncryption = false`, so no export-compliance prompt per upload
-- App icon + light/dark splash, generated from `assets/*.svg`
-- iOS in-app-purchase routing in `src/services/playBillingService.ts`
+- What the owner has to do: `docs/store/ios/OWNER_STEPS.md`
+- Page text, reviewer notes, privacy and age answers: `docs/store/ios/LISTING.md`
+- Tests: `npm run proof:ios` (rules and wording) and `npm run proof:iosscreens` (every page, in WebKit)
 
-## Refreshing the web layer
-
-After any web change, re-copy the bundle into the native project:
-
-```bash
-npm run build
-npx cap sync ios
-```
-
-## What still needs a Mac
-
-Everything above runs on Windows. These do not:
-
-1. **Open the project** — `ios/App/App.xcodeproj` in Xcode 15+
-2. **Signing** — Signing & Capabilities → pick your Team. Needs a paid Apple
-   Developer account ($99/yr); a free account cannot ship to the App Store.
-3. **Add the `PrivacyInfo.xcprivacy` file to the App target.** It exists on disk
-   but is not yet a target member, because adding it means editing
-   `project.pbxproj` blind. In Xcode: drag it into the `App` group, tick the
-   `App` target. **Skipping this fails the upload** — App Store Connect rejects
-   binaries with a missing privacy manifest.
-4. **Archive** → Product → Archive → Distribute App → App Store Connect
-
-## Before the first submission
-
-These need console access, not a Mac, and none of them are wired yet:
-
-- **Firebase iOS app.** Register bundle ID `com.fitflow.fitness` in the Firebase
-  console, download `GoogleService-Info.plist`, drop it into `App/App/`. Then add
-  the reversed client ID from that file as a URL scheme
-  (`CFBundleURLTypes` → `CFBundleURLSchemes`) or **Google sign-in will not
-  return to the app.**
-- **Push notifications.** Create an APNs auth key in the Apple Developer portal,
-  upload it to Firebase Cloud Messaging, and add the Push Notifications +
-  Background Modes (remote notifications) capabilities in Xcode.
-- **In-app purchase.** App Store Connect: create the `pro` monthly ($4.99) and
-  yearly ($60.10) auto-renewing subscriptions, add an iOS app to RevenueCat, then
-  set `VITE_REVENUECAT_IOS_KEY` in the build env. Until that key is set the iOS
-  build shows **no purchase UI at all** — deliberately: Guideline 3.1.1 forbids
-  sending users to external (Stripe) checkout for digital goods, so the app
-  describes Pro and stops there. The trial still works, and the same account can
-  subscribe on the web.
+Version 1 on purpose: email sign-in only (Google sign-in needs Sign in with Apple beside it,
+rule 4.8), everything free (no in-app purchase yet, rule 3.1.1), no notifications, steps and
+GPS only while the app is open, no HealthKit, iPhone only.
 
 ## Optional: HealthKit
 

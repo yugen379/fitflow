@@ -11,7 +11,13 @@ import { firstScreenDrawn, firstScreenIsUp, firstScreenShown } from './lib/first
 import type { PreloadTask } from './lib/preload';
 import { startReviewSignals } from './lib/reviewPrompt';
 import { installUiSfx } from './lib/uiSfx';
-import { loadLanguage, resolveLanguage } from './i18n/i18n';
+import { loadLanguage, resolveLanguage, setWording } from './i18n/i18n';
+import { IOS_TEXT } from './lib/iosText';
+import { requireAiConsent } from './lib/aiConsent';
+import { isIosApp } from './lib/platform';
+
+// iPhone app only: Apple's rules on wording and on sending data to an AI. Before anything renders.
+if (isIosApp()) { setWording(IOS_TEXT); requireAiConsent(true); }
 
 // Both are kicked off before React renders and both are mutually exclusive in
 // practice: a signed-out user gets the Google sign-in widget warming, a signed-in

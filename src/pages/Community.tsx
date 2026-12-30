@@ -19,6 +19,7 @@ import { Avatar } from '../components/Avatar';
 import { useToast } from '../hooks/useToast';
 import { haptic } from '../lib/haptics';
 import { t } from '../i18n/i18n';
+import { maskBadWords } from '../lib/cleanWords';
 import { FriendStreaksSection } from '../components/FriendStreaksSection';
 import { FriendSocialSection } from '../components/FriendSocialSection';
 import {
@@ -310,7 +311,7 @@ export const Community: React.FC = () => {
                     <Avatar src={u.photoURL} name={u.displayName} size={36} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-white font-medium text-sm truncate">{u.displayName}</p>
+                    <p className="text-white font-medium text-sm truncate">{maskBadWords(u.displayName)}</p>
                     {/* No streak in the mirror = the person keeps it private (Friends screen). */}
                     {typeof u.streak === 'number' && (
                       <p className="num text-xs text-text-dim mt-0.5">🔥 {t('{n} day streak', { n: u.streak })}</p>
@@ -431,7 +432,7 @@ const PostCard: React.FC<{
           </div>
         </div>
         <div>
-          <h4 className="text-white font-medium text-sm">{post.username}</h4>
+          <h4 className="text-white font-medium text-sm">{maskBadWords(post.username)}</h4>
           <span className="text-text-dim text-xs">
              {post.createdAt?.toDate ? post.createdAt.toDate().toLocaleDateString() : t('Just now')}
           </span>
@@ -487,7 +488,7 @@ const PostCard: React.FC<{
     )}
 
     <div className="px-4 pt-3 pb-4 space-y-3">
-      {post.content && <p className="text-white text-sm leading-relaxed">{post.content}</p>}
+      {post.content && <p className="text-white text-sm leading-relaxed">{maskBadWords(post.content)}</p>}
 
       <div className="flex items-center gap-5 pt-1">
         <button

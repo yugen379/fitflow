@@ -4,6 +4,7 @@ import { Camera, Mic, Bell, Check, X, Sparkles, Loader2 } from 'lucide-react';
 import { LogoMark } from './Logo';
 import { requestPushPermission, isNativeApp, micSupported } from '../lib/pushPermission';
 import { openAppSettings } from '../lib/appSettings';
+import { isIosApp, pushOffered } from '../lib/platform';
 import { t } from '../i18n/i18n';
 
 import { useBackHandler } from '../lib/backButton';
@@ -24,7 +25,8 @@ interface Props {
  * Single-tap permissions flow. Fires camera → mic → notifications in sequence,
  * each as a real browser prompt. Users never need to dig into Chrome settings.
  */
-export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onComplete, withNotifications = true }) => {
+export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onComplete, withNotifications: askNotifications = true }) => {
+  const withNotifications = askNotifications && pushOffered();
   const waiting = useVictoryOpen(); // Fitty's full-screen moments go first
   const [cam, setCam] = useState<PermState>('idle');
   const [mic, setMic] = useState<PermState>('idle');
@@ -34,6 +36,9 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
     : 'idle',
   );
   const [running, setRunning] = useState(false);
+  // iPhone: Apple wants an explainer to lead straight to the system question, with no
+  // "Maybe later" next to it (5.1.1(iv)). Once it was answered, closing is offered again.
+  const canLeave = !running && (!isIosApp() || cam !== 'idle');
   const [denyReason, setDenyReason] = useState<string | null>(null);
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(open, () => { if (!running) onClose(); return true; });
@@ -194,7 +199,7 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
                   <p className="text-xs text-text-dim mt-0.5">{t('All optional, all reversible')}</p>
                 </div>
               </div>
-              {!running && (
+              {canLeave && (
                 <button onClick={onClose} className="w-9 h-9 rounded-xl bg-white/[0.04] flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Close')}>
                   <X size={16} />
                 </button>
@@ -238,7 +243,7 @@ export const PermissionsPrompt: React.FC<Props> = ({ open, uid, onClose, onCompl
                   <><Sparkles size={16} /> {t('Allow everything')}</>
                 )}
               </button>
-              {!running && (
+              {canLeave && (
                 <button
                   onClick={onClose}
                   className="w-full h-11 text-xs text-text-dim hover:text-white transition-colors"
