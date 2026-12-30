@@ -54,7 +54,7 @@ if (!existsSync(path.join(ROOT, 'zz-preview/qa/flow.html')) || !existsSync(path.
 // ── controls: the old behaviour put back, in the Vite transform, for one run only ──
 const CONTROLS = {
   summary: [{ file: /fitty[\\/]WinScreens\.tsx$/, from: 'value={card.value === null ? null : calm || settle || turn === i || done.has(i) ? card.value : 0}', to: 'value={card.value} delay={CARD_AT + 0.2 + i * STAGGER}' }],
-  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;', to: 'const COUNT_AT = 450;' }],
+  league: [{ file: /celebrate[\\/]LeagueSurge\.tsx$/, from: 'const COUNT_AT = GAIN_AT + LEAGUE_COUNT_MS + LEAGUE_HOLD_MS;', to: 'const COUNT_AT = GAIN_AT + 100;' }],
   clear: [{ file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'let room = this.room(p.x, p.y, p.size);', to: 'let room = 1;' },
     { file: /celebrate[\\/]stage[\\/]engine\.ts$/, from: 'room = Math.min(room, this.room(p.x - ux / 2, p.y - uy / 2, p.size), this.room(p.x - ux, p.y - uy, p.size));', to: 'room = 1;' }],
 };
@@ -230,7 +230,7 @@ try {
     section('CONTROL: the league row counts with the gain again; the stage draws with no clear zones');
     {
       const { tp, applied: ok } = await run({ controls: ['league', 'clear'] });
-      check('CONTROLS applied (LeagueSurge.tsx COUNT_AT = 450; engine.ts room = 1)', ok);
+      check('CONTROLS applied (LeagueSurge.tsx COUNT_AT = GAIN_AT + 100; engine.ts room = 1)', ok);
       check('CONTROL: the one-at-a-time check FAILS on the league', overOn(tp, /^G:league$/).some((o) => /league:gain/.test(o.key) && /league:me/.test(o.key)), fmtOver(overOn(tp, /^G:league$/)));
       const stage = Object.entries(tp.intr).filter(([, v]) => v.src.startsWith('stage-'));
       check(`CONTROL: the ${CLEAR} px check FAILS on a stage particle`, stage.length > 0, stage.map(([k, v]) => `${k} ${v.worst}px by ${v.src}`).slice(0, 4).join(' ; '));

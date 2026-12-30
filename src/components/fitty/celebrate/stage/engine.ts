@@ -254,6 +254,8 @@ const ZONE_FADE_PX = 16;
 const ZONE_EVERY_S = 0.05;
 /** Kept on top of CLEAR_PX: the canvas moves with the camera (up to 6 px of shake and a 4.5% push-in) between two readings of the zones. */
 const CAMERA_SLACK_PX = 10;
+/** How far an edge of a total that has just appeared may still grow before the next reading. */
+const POP_PX = 12;
 const MAX_PARTICLES = 160;
 const PARTICLE_DPR = 1.5;
 
@@ -271,6 +273,8 @@ export class Particles {
   private list: Particle[] = [];
   private readonly layers: { back: Layer | null; front: Layer | null } = { back: null, front: null };
   private zones: Box[] = [];
+  /** Each total's last reading: how far an edge moved since then is how far it may move before the next one. */
+  private lastBox = new Map<Element, Box>();
   private zoneAge = Infinity;
   private readonly rand = rng(20261214);
   private bursts = 0;
@@ -350,14 +354,24 @@ export class Particles {
   private measure(): void {
     this.zoneAge = 0;
     const l = this.layers.front ?? this.layers.back;
-    if (!l) { this.zones = []; return; }
+    if (!l) { this.zones = []; this.lastBox.clear(); return; }
     const own = l.canvas.getBoundingClientRect();
     const zones: Box[] = [];
+    const seen = new Map<Element, Box>();
     for (const el of this.clear()) {
       const b = textBox(el);
-      if (b) zones.push({ left: b.left - own.left - l.bleed, right: b.right - own.left - l.bleed, top: b.top - own.top - l.bleed, bottom: b.bottom - own.top - l.bleed });
+      if (!b || !el) continue;
+      const now = { left: b.left - own.left - l.bleed, right: b.right - own.left - l.bleed, top: b.top - own.top - l.bleed, bottom: b.bottom - own.top - l.bleed };
+      // just appeared: it pops up in size, and there is no earlier reading to go by
+      const was = this.lastBox.get(el) ?? { left: now.left + POP_PX, right: now.right - POP_PX, top: now.top + POP_PX, bottom: now.bottom - POP_PX };
+      seen.set(el, now);
+      zones.push({
+        left: now.left - Math.max(0, was.left - now.left), right: now.right + Math.max(0, now.right - was.right),
+        top: now.top - Math.max(0, was.top - now.top), bottom: now.bottom + Math.max(0, now.bottom - was.bottom),
+      });
     }
     this.zones = zones;
+    this.lastBox = seen;
   }
 
   /** 1 in the open, 0 within CLEAR_PX of any text (edge to edge). */
