@@ -9,6 +9,8 @@ import { t } from '../i18n/i18n';
  */
 const SOURCES = {
   food: { name: 'Dietary Guidelines for Americans', url: 'https://www.dietaryguidelines.gov' },
+  sleep: { name: 'CDC: About Sleep', url: 'https://www.cdc.gov/sleep/about/' },
+  bmi: { name: 'CDC: Body Mass Index', url: 'https://www.cdc.gov/bmi/' },
   steps: { name: 'Compendium of Physical Activities', url: 'https://pacompendium.com' },
 } as const;
 

@@ -2542,5 +2542,8 @@
   "Every feature is free": "Todas las funciones son gratis",
   "Included": "Incluido",
   "No motion data yet. Walk a few steps with FitFlow open, and check that Motion & Fitness is on for FitFlow in iPhone Settings.": "Aún no hay datos de movimiento. Camina unos pasos con FitFlow abierto y comprueba que Movimiento y actividad física esté activado para FitFlow en Ajustes del iPhone.",
-  "Usual workout time": "Hora habitual de entrenar"
+  "Usual workout time": "Hora habitual de entrenar",
+  "Today's tip": "Consejo de hoy",
+  "You slept less than recommended. Swap HIIT for light movement or a long walk.": "Dormiste menos de lo recomendado. Cambia el HIIT por movimiento suave o una caminata larga.",
+  "Your sleep and stress look fine. A hard session is OK if you feel good.": "Tu sueño y tu estrés se ven bien. Puedes hacer una sesión dura si te sientes bien."
 }

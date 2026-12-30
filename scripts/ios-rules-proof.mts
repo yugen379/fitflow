@@ -59,6 +59,8 @@ ok('old text is starred, the rest kept', maskBadWords('nice shit run') === 'nice
 const yml = readFileSync('.github/workflows/ios.yml', 'utf8'), plist = readFileSync('ios/App/App/Info.plist', 'utf8'), pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
 ok('the build is email-only and free', yml.includes("VITE_AUTH_PROVIDERS: 'password'") && yml.includes("VITE_ALL_FEATURES_FREE: 'true'") && !/^\s+VITE_STRIPE/m.test(yml));
 ok('voice typing has its permission text', plist.includes('NSSpeechRecognitionUsageDescription') && plist.includes('NSMicrophoneUsageDescription'));
+ok('saving a shared picture has its permission text', plist.includes('NSPhotoLibraryAddUsageDescription'));
+ok('the build recipe sets each setting once (GitHub refuses doubles)', ['VITE_AUTH_PROVIDERS', 'VITE_ALL_FEATURES_FREE'].every((k) => yml.split(`${k}:`).length === 2));
 ok('iPhone only, iOS 16.4 or later', !pbx.includes('"1,2"') && !pbx.includes('TARGET = 15.0'));
 const { isProviderAvailable } = await import('../src/lib/authProviders');
 ok('CONTROL: without that line Google sign-in would show', isProviderAvailable('google.com', true));

@@ -32,6 +32,7 @@ import { trendSeries, localDate } from '../lib/adaptiveTarget';
 import { SmartTargetCard } from '../components/SmartTargetCard';
 import { useUnits } from '../hooks/useUnits';
 import { t, tDyn } from '../i18n/i18n';
+import { HealthNote } from '../components/HealthNote';
 import { hasBadWords } from '../lib/cleanWords';
 import { prefetchRoute, type RouteKey } from '../lib/prefetch';
 import { useBackHandler } from '../lib/backButton';
@@ -386,6 +387,7 @@ export const Profile: React.FC = () => {
         <StatCard icon={TrendingUp} label={t('Muscle mass')} {...units.weightParts(profile?.latestMuscleMass)} />
         <StatCard icon={Zap} label="BMI" value={profile?.weight && profile?.height ? calculateBMI(profile.weight, profile.height) || '–' : '–'} unit="" />
       </div>
+      <HealthNote about="bmi" />
 
       {/* Streak heatmap */}
       <div className="glass p-5 min-h-40">

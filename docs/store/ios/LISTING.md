@@ -9,8 +9,8 @@ Lengths checked: name and subtitle 30, keywords 100, promo 170, description 4000
 - **Price:** Free. No in-app purchases
 - **Keywords:** calorie,counter,macro,tracker,steps,meal,protein,barcode,running,gym,streak,habit,weight,diet,log
 - **Promotional text:** Type a meal the way you say it, and FitFlow does the calorie math. Every feature is free.
-- **Support URL:** the FitFlow website. It must show a way to contact you
-- **Privacy Policy URL:** the FitFlow website address plus `/privacy`
+- **Support URL:** https://gen-lang-client-0893216108.web.app/delete-account shows the contact address; https://gen-lang-client-0893216108.web.app/terms also works
+- **Privacy Policy URL:** https://gen-lang-client-0893216108.web.app/privacy
 - **Pictures:** 6.9-inch iPhone, 1320 x 2868. Taken from the iPhone build only
 
 ## Description
@@ -77,7 +77,7 @@ FitFlow is a fitness and nutrition tracker, not a medical device. AI estimates c
 
 ## Privacy answers (App Privacy)
 
-Tracking: **No** for everything. Linked to the person: **Yes**, except crash data.
+Tracking: **No** for everything. Linked to the person: **Yes** for everything.
 
 | Data type | Used for |
 |---|---|
@@ -87,7 +87,7 @@ Tracking: **No** for everything. Linked to the person: **Yes**, except crash dat
 | Photos or videos (meal photos, form check) | App functionality |
 | Other user content (posts, comments, coach messages) | App functionality |
 | Product interaction | App functionality, Analytics |
-| Crash data (not linked) | App functionality |
+| Crash data, Performance data | App functionality |
 
 These must match `ios/App/App/PrivacyInfo.xcprivacy`.
 

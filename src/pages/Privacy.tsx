@@ -110,7 +110,7 @@ export const Privacy: React.FC = () => {
           <p>We do <strong>not</strong> sell or rent your personal data. We share data only with these processors:</p>
           <List items={[
             'Google Firebase — authentication, Firestore database, FCM push messaging, Cloud Functions.',
-            'Google Gemini API — AI content generation. It receives what you type or photograph for an AI feature (meals, coach messages, form-check photos) and the profile details needed for the answer, such as goal, age, weight and recent activity totals. Per Google\'s terms, prompts are not used to train public models. In the iPhone app nothing is sent until you allow it.',
+            'Google Gemini API — AI content generation. It receives what you type or photograph for an AI feature (meals, coach messages, form-check photos) and the profile details needed for the answer, such as goal, age, weight, food preferences, and the meals, water, sleep and workouts you logged. Per Google\'s terms, prompts are not used to train public models. In the iPhone app nothing is sent until you allow it.',
             ...(ios ? [] : [
               'Stripe — subscription billing on the web (we never store your card details).',
               'Google Play Billing / RevenueCat — subscription billing in the Android app.',

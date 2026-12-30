@@ -12,6 +12,7 @@ import { Moon, Smile, Zap, Plus, ChevronLeft, Award } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../hooks/useToast';
 import { t, msg, tDyn, getLanguage } from '../i18n/i18n';
+import { HealthNote } from '../components/HealthNote';
 
 /** Stored as the English word (it is the saved value); shown with tDyn(). */
 const MOODS = [msg('Energetic'), msg('Calm'), msg('Neutral'), msg('Tired')];
@@ -197,6 +198,7 @@ export const Wellness: React.FC = () => {
             : t('Nervous system balanced. Your body is primed for a hard session.')}
         </p>
       </motion.div>
+      <HealthNote about="sleep" />
 
       <section className="space-y-4">
         <div className="glass p-5 space-y-4">

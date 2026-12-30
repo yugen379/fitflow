@@ -81,7 +81,8 @@ const walkHalf = async (platform, half) => {
   const visit = async (page, routes) => {
   const errs = []; // WebKit reports every download that was cut off by leaving a page as an "access control" error.
   // Ignored for this computer only (the app's own files and the emulators); anything else still fails.
-  page.on('pageerror', (e) => { if (!/^\/?\/?127\.0\.0\.1:\d+\/.* due to access control checks\.$/.test(e.message)) errs.push(e.message); });
+  // The pretend Android here has no native half, so its Back button plugin cannot answer: that one message is expected.
+  page.on('pageerror', (e) => { if (e.message !== '"App" plugin is not implemented on android' && !/^\/?\/?127\.0\.0\.1:\d+\/.* due to access control checks\.$/.test(e.message)) errs.push(e.message); });
   for (const [route, marker] of routes) {
     errs.length = 0;
     await page.goto(BASE + route, { waitUntil: 'load' }).catch((e) => errs.push(e.message));
@@ -120,6 +121,7 @@ const walk = async (platform) => {
 const [ios, droid] = await Promise.all([walk('ios'), walk('android')]);
 
 ok('every page opens in the iPhone app', ios.broken.length === 0, ios.broken.join('\n      '));
+ok('every page still opens in the Android app', droid.broken.length === 0, droid.broken.join('\n      '));
 ok('CONTROL: as Android, the same walk finds the forbidden words', Object.keys(droid.words).length >= 3, JSON.stringify(droid.words));
 ok('no page of the iPhone app names Android, its stores or Stripe', Object.keys(ios.words).filter((r) => r !== '/terms').length === 0, JSON.stringify(ios.words));
 ok('Terms does not name Android or its stores', !(ios.words['/terms'] || []).some((w) => !/stripe/i.test(w)), JSON.stringify(ios.words['/terms']));
@@ -130,8 +132,9 @@ ok('an account whose trial ended is not locked out of the coach', ios.canChat ==
 ok('no notification switch in Settings (CONTROL: Android has it)', !/push notifications/i.test(ios.text['/settings']) && /push notifications/i.test(droid.text['/settings']));
 ok('Home does not push for permissions (CONTROL: Android does)', !/Allow everything|Maybe later/.test(ios.text['/']) && /Allow everything/.test(droid.text['/']));
 ok('sign-up has no permission step (CONTROL: Android has 8 steps)', /1 \/ 7/.test(ios.text['/onboarding']) && /1 \/ 8/.test(droid.text['/onboarding']));
+ok('no "nervous system" claim or AI label on the sleep page (CONTROL: Android has it)', !/nervous system|cortisol|AI insight/i.test(ios.text['/wellness']) && /AI insight/i.test(droid.text['/wellness']));
 ok('no health-device card on the profile (CONTROL: Android has it)', !/Apple Health|Connected devices/i.test(ios.text['/profile']) && /Connected devices/i.test(droid.text['/profile']));
-ok('doctor note next to calorie targets and steps (CONTROL: not on Android)', ['/nutrition-goals', '/steps'].every((r) => /Check with a doctor/.test(ios.text[r]) && !/Check with a doctor/.test(droid.text[r])));
+ok('doctor note next to calorie targets, steps, sleep and BMI (CONTROL: not on Android)', ['/nutrition-goals', '/steps', '/wellness', '/profile'].every((r) => /Check with a doctor/.test(ios.text[r]) && !/Check with a doctor/.test(droid.text[r])));
 ok('a rude word in an old post is starred', /that hill is \*\*\*\*/.test(ios.text['/community']), ios.text['/community'].slice(0, 400));
 ok('nothing was sent to the AI without a yes', ios.ai.length === 0, ios.ai[0]);
 ok('CONTROL: as Android the same steps do reach for the AI', droid.ai.length > 0);

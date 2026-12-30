@@ -76,7 +76,9 @@ export const Terms: React.FC = () => {
             'Impersonate another person or misrepresent your affiliation.',
           ]} />
           <p>
-            We may remove content and terminate accounts that violate these rules.
+            There is no tolerance for objectionable content or abusive users. You can
+            report a post or comment and block a person in the app. We may remove
+            content and terminate accounts that violate these rules.
           </p>
         </Section>
 

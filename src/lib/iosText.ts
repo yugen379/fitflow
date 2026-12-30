@@ -53,4 +53,7 @@ export const IOS_TEXT: Readonly<Record<string, string>> = {
   "FitFlow Pro · free during launch": msg("Every feature is free"),
   "Launch perk": msg("Included"),
   "No motion events at all. This browser is not delivering them — a phone with the screen on and this tab open is required, and a desktop browser has no motion sensor.": msg("No motion data yet. Walk a few steps with FitFlow open, and check that Motion & Fitness is on for FitFlow in iPhone Settings."),
+  "AI insight": msg("Today's tip"),
+  "Cortisol is likely elevated. Swap HIIT for active recovery or a long walk.": msg("You slept less than recommended. Swap HIIT for light movement or a long walk."),
+  "Nervous system balanced. Your body is primed for a hard session.": msg("Your sleep and stress look fine. A hard session is OK if you feel good."),
 };

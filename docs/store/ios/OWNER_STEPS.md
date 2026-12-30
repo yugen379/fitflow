@@ -41,6 +41,8 @@ Install Apple's TestFlight app and open FitFlow. Check each one:
 - [ ] Settings > Delete account, with a spare account
 
 ## 5. Fill in the page and send it
+Pictures: on the iPhone in TestFlight, take 5 (Home, Fuel, Train, Coach, Steps) with the side button and volume up, and send them to me. I resize them to 1320 x 2868. A 6.9-inch or 6.5-inch iPhone is best.
+
 Copy everything from LISTING.md. Create the review account first and log a few days of meals and workouts in it. Choose **Automatically release** if you want it live as soon as it is approved.
 
 Do not change the server or switch off the review account while Apple is looking.

@@ -53,6 +53,8 @@
 	<string>FitFlow turns what you say after tapping the mic button into text, for example a question to your coach.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>FitFlow opens the photo you choose, for example a meal photo, to estimate its calories.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>FitFlow saves a picture to your photos when you share a result and choose Save Image.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>FitFlow uses your location while you record a walk, run or ride, to draw the route and measure the distance.</string>
 	<key>NSMotionUsageDescription</key>
