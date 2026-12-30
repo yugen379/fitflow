@@ -42,6 +42,7 @@
     "proof:mealsave": "node scripts/mealsave-proof.mjs",
     "proof:perf": "node scripts/perf-proof.mjs",
     "proof:steps": "tsx scripts/steps-proof.mjs",
+    "proof:stepowner": "tsx scripts/stepowner-proof.mjs && node scripts/stepowner-java-proof.mjs",
     "perf": "node scripts/perf-probe.mjs",
     "proof:quickadd": "tsx scripts/quickadd-proof.mjs",
     "proof:foodsearch": "tsx scripts/foodsearch-proof.mjs",

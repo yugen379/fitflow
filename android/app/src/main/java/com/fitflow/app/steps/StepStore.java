@@ -62,6 +62,16 @@ public final class StepStore {
     private static final String KEY_DROP_STEPS = "drop_steps";
     private static final String KEY_DETECTOR_STEPS = "detector_steps";
 
+    /** The account these steps belong to; absent until the first sign-in. */
+    private static final String KEY_OWNER = "owner";
+    /** The owner after an account was deleted: nobody, and nothing of theirs is handed on. */
+    private static final String NOBODY = "-";
+    /** What another account left here, kept until it signs in again: bank_<field>:<uid>. */
+    private static final String BANK_DAY = "bank_day:";
+    private static final String BANK_STEPS = "bank_steps:";
+    private static final String BANK_HISTORY = "bank_history:";
+    private static final String BANK_WEIGHT = "bank_weight:";
+
     // Plausibility guards — identical to src/services/backgroundStepPolicy.ts.
     static final long MAX_PLAUSIBLE_DELTA = 200000L;
     static final long MAX_STEPS_PER_SECOND = 5L;
@@ -83,7 +93,20 @@ public final class StepStore {
     private final SharedPreferences prefs;
     private final Context appContext;
 
-    public StepStore(Context context) {
+    private static StepStore instance;
+
+    /**
+     * One store for the whole app. The service and the plugin used to hold one each, so "synchronized" did not
+     * keep them apart: a reading in progress could write the previous account's total back after a switch.
+     */
+    public static synchronized StepStore get(Context context) {
+        if (instance == null) {
+            instance = new StepStore(context);
+        }
+        return instance;
+    }
+
+    private StepStore(Context context) {
         this.appContext = context.getApplicationContext();
         this.prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -107,6 +130,65 @@ public final class StepStore {
     public synchronized String getDay() {
         rollDayIfNeeded();
         return prefs.getString(KEY_DAY, todayKey());
+    }
+
+    /** Whose steps these are; empty when nobody has signed in yet. */
+    public synchronized String getOwner() {
+        return prefs.getString(KEY_OWNER, "");
+    }
+
+    /**
+     * Hand the counter to the account that just signed in. The same account again: nothing happens. The first
+     * account ever (or the first after the update that brought owners): it keeps what is here. Another account:
+     * the current one's day, history and weight are put aside for its return, and this one gets its own back.
+     * The sensor starts from a fresh baseline, because a waiting batch still holds the other person's steps.
+     *
+     * @return true when the steps on screen now belong to somebody else than before
+     */
+    public synchronized boolean setOwner(String uid) {
+        if (uid == null || uid.isEmpty()) return false;
+        String owner = getOwner();
+        if (owner.equals(uid)) return false;
+        if (owner.isEmpty()) {
+            prefs.edit().putString(KEY_OWNER, uid).apply();
+            return false;
+        }
+
+        rollDayIfNeeded();
+        String today = prefs.getString(KEY_DAY, todayKey());
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!owner.equals(NOBODY)) {
+            edit.putString(BANK_DAY + owner, today)
+                    .putLong(BANK_STEPS + owner, sanitizeDaySteps(prefs.getLong(KEY_STEPS_TODAY, 0L)))
+                    .putString(BANK_HISTORY + owner, prefs.getString(KEY_HISTORY, "{}"))
+                    .putFloat(BANK_WEIGHT + owner, prefs.getFloat(KEY_WEIGHT_KG, 0f));
+        }
+
+        // Its own day: if that was an earlier one, rollDayIfNeeded below files it in its history.
+        edit.putString(KEY_OWNER, uid)
+                .putString(KEY_DAY, prefs.getString(BANK_DAY + uid, today))
+                .putLong(KEY_STEPS_TODAY, prefs.getLong(BANK_STEPS + uid, 0L))
+                .putString(KEY_HISTORY, prefs.getString(BANK_HISTORY + uid, "{}"))
+                .putFloat(KEY_WEIGHT_KG, prefs.getFloat(BANK_WEIGHT + uid, 0f));
+        dropBank(edit, uid);
+        edit.apply();
+        resetBaseline();
+        rollDayIfNeeded();
+        return true;
+    }
+
+    /** The account was deleted: erase its steps from this phone, and give none of them to the next one. */
+    public synchronized void forgetOwner(String uid) {
+        if (uid == null || uid.isEmpty()) return;
+        if (getOwner().equals(uid)) setOwner(NOBODY);
+        SharedPreferences.Editor edit = prefs.edit();
+        dropBank(edit, uid);
+        edit.apply();
+    }
+
+    private static void dropBank(SharedPreferences.Editor edit, String uid) {
+        edit.remove(BANK_DAY + uid).remove(BANK_STEPS + uid)
+                .remove(BANK_HISTORY + uid).remove(BANK_WEIGHT + uid);
     }
 
     /**

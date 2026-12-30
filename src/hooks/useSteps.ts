@@ -35,7 +35,7 @@
  * the real total instead of restarting at zero.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   formatActiveTime,
@@ -66,6 +66,7 @@ import {
   stopBackgroundCounting,
 } from '../lib/backgroundSteps';
 import type { BackgroundStepsStatus } from '../lib/backgroundSteps';
+import { stepOwner } from '../lib/stepOwner';
 import { fetchStepDay, upsertStepDay } from '../services/stepSyncService';
 import { serviceStarting } from '../services/backgroundStepPolicy';
 
@@ -136,13 +137,10 @@ export const useSteps = ({
   const [hardwareActive, setHardwareActive] = useState(false);
   const [background, setBackground] = useState<BackgroundStepsStatus | null>(null);
 
-  const uidRef = useRef(uid);
-  uidRef.current = uid;
-
   // ── Body data drives the formulas ─────────────────────────────────────────
   useEffect(() => {
     pedometer.setBody({ weightKg, heightCm });
-  }, [weightKg, heightCm]);
+  }, [weightKg, heightCm, uid]);
 
   // ── Subscribe to the local store ──────────────────────────────────────────
   useEffect(() => {
@@ -161,7 +159,8 @@ export const useSteps = ({
     // a moment — a blind `setSyncHandler(null)` from the outgoing screen used to
     // switch step syncing off for the rest of the session.
     const handler = (snap: StepSnapshot) => {
-      void upsertStepDay(uidRef.current ?? undefined, {
+      if (stepOwner() !== uid) return; // these steps are another account's
+      void upsertStepDay(uid, {
         day: snap.date,
         steps: snap.steps,
         distanceKm: snap.distanceKm,
@@ -185,7 +184,7 @@ export const useSteps = ({
       // copy is only for web / a second device (it can hold a stale-high day).
       if (isBackgroundStepsSupported()) return;
       const remote = await fetchStepDay(uid, localDateKey());
-      if (!cancelled && remote > 0) await pedometer.adoptDeviceCount(remote);
+      if (!cancelled && remote > 0 && stepOwner() === uid) await pedometer.adoptDeviceCount(remote);
     })();
     return () => {
       cancelled = true;
@@ -198,26 +197,30 @@ export const useSteps = ({
   // it has been counting the whole time the WebView was gone.
   const refreshBackground = useCallback(async () => {
     if (!isBackgroundStepsSupported()) return;
+    const who = stepOwner();
     let [next, steps] = await Promise.all([getBackgroundStatus(), readTodayBackgroundSteps()]);
     // Opening the app restarts a service the phone had stopped; it needs a moment to come up.
     for (let tries = 0; tries < 4 && serviceStarting(next); tries += 1) {
       setBackground(next);
-      if (steps > 0) await pedometer.adoptDeviceCount(steps);
+      if (steps > 0 && who === stepOwner()) await pedometer.adoptDeviceCount(steps);
       await new Promise((resolve) => window.setTimeout(resolve, 700));
       [next, steps] = await Promise.all([getBackgroundStatus(), readTodayBackgroundSteps()]);
     }
     setBackground(next);
+    if (who !== stepOwner()) return; // the account changed while reading: its own refresh follows
     // Service running = it owns today's number (can correct a stuck-high value).
     if (next?.serviceRunning) await pedometer.setAuthoritativeCount(steps);
     else if (steps > 0) await pedometer.adoptDeviceCount(steps);
-  }, []);
+    // Another account on this phone: read again, for that one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
 
   // Keep the service's copy of bodyweight current, so the calories in the
   // ongoing notification match the calories on the card rather than being
   // computed off the 70 kg reference.
   useEffect(() => {
     void setBackgroundBody(weightKg);
-  }, [weightKg]);
+  }, [weightKg, uid]);
 
   useEffect(() => {
     void refreshBackground();

@@ -15,7 +15,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 const S = globalThis.__S = {};
-const reset = (o = {}) => { store.clear(); Object.assign(S, { local: 8200, date: today(), server: 7800, offline: false, paid: false, writes: [], calls: [] }, o); };
+const reset = (o = {}) => { store.clear(); Object.assign(S, { owner: 'u', local: 8200, date: today(), server: 7800, offline: false, paid: false, writes: [], calls: [] }, o); };
 S.call = async (name, data) => {
   S.calls.push(name);
   const done = S.server >= GOAL;
@@ -28,6 +28,7 @@ S.call = async (name, data) => {
 const stubs = {
   'firebase/functions': 'export const getFunctions = () => 0; export const httpsCallable = (_f, n) => async (d) => ({ data: await globalThis.__S.call(n, d) });',
   '../lib/firebase': 'export const app = {};',
+  '../lib/stepOwner': 'export const stepOwner = () => globalThis.__S.owner;',
   './badgeService': 'export const checkProgressionBadges = async () => [];',
   '../lib/telemetry': 'export const reportSwallowed = () => {};',
   '../lib/pedometer': 'export const pedometer = { getSnapshot: () => ({ date: globalThis.__S.date, steps: globalThis.__S.local, distanceKm: 6, calories: 300, activeMs: 1 }) };',
@@ -56,6 +57,8 @@ reset(); await now.claimQuestChest('u', 'meal');
 check('a meal or workout chest writes no steps', S.writes.length === 0);
 reset({ date: '2020-01-01' }); await now.claimQuestChest('u', 'steps');
 check('a count of another day is never sent', S.writes.length === 0);
+reset({ owner: 'someone else' }); await now.claimQuestChest('u', 'steps');
+check('steps counted for another account on this phone are never sent', S.writes.length === 0);
 
 console.log('\nthe steps cannot be sent');
 reset({ offline: true }); const t0 = Date.now(); g = await now.claimTrifecta('u'); const ms = Date.now() - t0;

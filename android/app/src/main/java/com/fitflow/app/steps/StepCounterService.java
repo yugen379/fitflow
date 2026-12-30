@@ -75,6 +75,8 @@ public class StepCounterService extends Service implements SensorEventListener {
     public static final String BROADCAST_STEPS = "com.fitflow.app.steps.UPDATED";
     public static final String EXTRA_STEPS = "steps";
     public static final String EXTRA_DAY = "day";
+    /** The account the count belongs to, so a count sent just before a switch is not taken for the next one's. */
+    public static final String EXTRA_OWNER = "owner";
 
     private static final String CHANNEL_ID = "fitflow_step_counter";
     private static final int NOTIFICATION_ID = 4711;
@@ -128,6 +130,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             }
             // getStepsToday() calls rollDayIfNeeded() internally, so simply
             // reading it performs the rollover and returns the new day's count.
+            String owner = store.getOwner();
             long steps = store.getStepsToday();
             String day = store.getDay();
 
@@ -135,6 +138,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             broadcast.setPackage(getPackageName());
             broadcast.putExtra(EXTRA_STEPS, steps);
             broadcast.putExtra(EXTRA_DAY, day);
+            broadcast.putExtra(EXTRA_OWNER, owner);
             sendBroadcast(broadcast);
 
             // Forced, not maybeUpdateNotification(): the once-a-minute throttle
@@ -198,7 +202,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             stepCounter = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
             stepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
         }
-        store = new StepStore(this);
+        store = StepStore.get(this);
         createChannel();
 
         IntentFilter filter = new IntentFilter();
@@ -281,6 +285,8 @@ public class StepCounterService extends Service implements SensorEventListener {
         }
 
         long raw = (long) event.values[0];
+        // Read before the count: if the account changes in between, the app drops this one.
+        String owner = store.getOwner();
         long stepsToday = store.applyRawReading(raw);
         String day = store.getDay();
 
@@ -290,6 +296,7 @@ public class StepCounterService extends Service implements SensorEventListener {
         broadcast.setPackage(getPackageName());
         broadcast.putExtra(EXTRA_STEPS, stepsToday);
         broadcast.putExtra(EXTRA_DAY, day);
+        broadcast.putExtra(EXTRA_OWNER, owner);
         sendBroadcast(broadcast);
 
         maybeUpdateNotification(stepsToday);

@@ -73,7 +73,7 @@ public class BackgroundStepsPlugin extends Plugin {
 
     @Override
     public void load() {
-        store = new StepStore(getContext());
+        store = StepStore.get(getContext());
 
         // Live updates while the WebView is open. The service broadcasts on
         // every sensor burst; when the WebView is gone this simply is not
@@ -87,6 +87,7 @@ public class BackgroundStepsPlugin extends Plugin {
                 JSObject payload = new JSObject();
                 payload.put("steps", intent.getLongExtra(StepCounterService.EXTRA_STEPS, 0L));
                 payload.put("day", intent.getStringExtra(StepCounterService.EXTRA_DAY));
+                payload.put("owner", intent.getStringExtra(StepCounterService.EXTRA_OWNER));
                 notifyListeners("stepsChanged", payload);
             }
         };
@@ -278,6 +279,33 @@ public class BackgroundStepsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The account that is signed in: its steps are the ones counted and shown from now on. */
+    @PluginMethod
+    public void setOwner(PluginCall call) {
+        if (store.setOwner(call.getString("uid"))) {
+            redrawNotification();
+        }
+        call.resolve();
+    }
+
+    /** The account was deleted: erase its steps from this phone. */
+    @PluginMethod
+    public void forgetOwner(PluginCall call) {
+        store.forgetOwner(call.getString("uid"));
+        redrawNotification();
+        call.resolve();
+    }
+
+    /** Starting a running service only draws its notification again, with the new account's count. */
+    private void redrawNotification() {
+        if (!StepCounterService.isRunning()) return;
+        try {
+            StepCounterService.start(getContext());
+        } catch (Exception ignored) {
+            // The next step draws it.
+        }
+    }
+
     // ------------------------------------------------------------------
     // Reads
     // ------------------------------------------------------------------
@@ -285,6 +313,7 @@ public class BackgroundStepsPlugin extends Plugin {
     @PluginMethod
     public void getToday(PluginCall call) {
         JSObject result = new JSObject();
+        result.put("owner", store.getOwner());
         result.put("day", store.getDay());
         result.put("steps", store.getStepsToday());
         call.resolve(result);
@@ -320,7 +349,7 @@ public class BackgroundStepsPlugin extends Plugin {
             // Switching counting ON must never gift the steps the hardware
             // counter accumulated while it was OFF (the 34,362-on-enable bug):
             // those could be days old. Start from a fresh baseline.
-            new StepStore(getContext()).resetBaseline();
+            store.resetBaseline();
         }
         prefs().edit().putBoolean(KEY_ENABLED, enabled).apply();
     }

@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, completeRedirectSignIn, friendlyAuthError } from '../lib/firebase';
 import { forgetLooks } from '../lib/drawAhead';
 import { ACCOUNT_CHANGED } from '../lib/quickRestore';
+import { setStepOwner } from '../lib/stepOwner';
 import { consumePendingDisplayName } from '../lib/authSession';
 import { UserProfile } from '../types';
 import { identify } from '../lib/telemetry';
@@ -171,6 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (!user) forgetLooks();
+      else setStepOwner(user.uid); // before anything of this account is on screen: the phone's steps are theirs from now on
       try { if (user) localStorage.setItem(SESSION_HINT_KEY, '1'); else localStorage.removeItem(SESSION_HINT_KEY); } catch { /* storage blocked */ }
       setUser(user);
       const myGeneration = ++generation;

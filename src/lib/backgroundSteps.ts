@@ -40,6 +40,8 @@
 
 import { registerPlugin, Capacitor } from '@capacitor/core';
 
+import { NOBODY, stepOwner } from './stepOwner';
+
 export type PermissionValue = 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied';
 
 export interface BackgroundStepsStatus {
@@ -58,6 +60,8 @@ export interface BackgroundStepsStatus {
 export interface TodaySteps {
   day: string;
   steps: number;
+  /** The account the native counter holds these for; empty before the first sign-in. */
+  owner?: string;
 }
 
 interface BackgroundStepsPlugin {
@@ -70,6 +74,8 @@ interface BackgroundStepsPlugin {
   getToday(): Promise<TodaySteps>;
   getHistory(): Promise<{ days: Record<string, number> }>;
   setBody(options: { weightKg?: number }): Promise<void>;
+  setOwner(options: { uid: string }): Promise<void>;
+  forgetOwner(options: { uid: string }): Promise<void>;
   addListener(
     eventName: 'stepsChanged',
     listener: (event: TodaySteps) => void,
@@ -155,11 +161,44 @@ export const stopBackgroundCounting = async (): Promise<BackgroundStepsStatus> =
   }
 };
 
+let nativeOwner: { uid: string; done: Promise<void> } | null = null;
+
+/**
+ * Tells the native counter who is signed in, and waits until it has put the last account's steps away. Everything
+ * below that reads or writes the native store goes through here first. @returns that account, null for nobody.
+ */
+const claimCounter = async (): Promise<string | null> => {
+  const uid = stepOwner();
+  if (!uid || uid === NOBODY) return null;
+  if (nativeOwner?.uid !== uid) nativeOwner = { uid, done: BackgroundSteps.setOwner({ uid }) };
+  const mine = nativeOwner;
+  try {
+    await mine.done;
+  } catch (error) {
+    if (nativeOwner === mine) nativeOwner = null; // ask again next time
+    throw error;
+  }
+  return uid;
+};
+
+/** The account was deleted: erase its steps from the native store. */
+export const forgetBackgroundOwner = async (uid: string): Promise<void> => {
+  if (!isBackgroundStepsSupported()) return;
+  nativeOwner = null;
+  try {
+    await BackgroundSteps.forgetOwner({ uid });
+  } catch {
+    /* no native store in this build */
+  }
+};
+
 /** Today's count from the native store. 0 when the tier is unavailable. */
 export const readTodayBackgroundSteps = async (): Promise<number> => {
   if (!isBackgroundStepsSupported()) return 0;
   try {
+    const uid = await claimCounter();
     const today = await BackgroundSteps.getToday();
+    if (uid && today?.owner !== uid) return 0; // the account changed while reading
     const steps = Number(today?.steps);
     // 100k ceiling: never surface a count the pre-v1.6.4 native store corrupted.
     return Number.isFinite(steps) && steps > 0 && steps <= 100_000 ? steps : 0;
@@ -172,7 +211,9 @@ export const readTodayBackgroundSteps = async (): Promise<number> => {
 export const readBackgroundHistory = async (): Promise<Record<string, number>> => {
   if (!isBackgroundStepsSupported()) return {};
   try {
+    const uid = await claimCounter();
     const result = await BackgroundSteps.getHistory();
+    if (uid !== stepOwner()) return {}; // the account changed while reading
     const days = result?.days ?? {};
     const out: Record<string, number> = {};
     for (const [day, value] of Object.entries(days)) {
@@ -191,7 +232,11 @@ export const onBackgroundSteps = async (
 ): Promise<() => void> => {
   if (!isBackgroundStepsSupported()) return () => {};
   try {
-    const handle = await BackgroundSteps.addListener('stepsChanged', listener);
+    const handle = await BackgroundSteps.addListener('stepsChanged', (event) => {
+      // Sent just before the account changed: that is the last person's count.
+      if (event?.owner && event.owner !== stepOwner()) return;
+      listener(event);
+    });
     return () => {
       void handle.remove();
     };
@@ -210,6 +255,7 @@ export const setBackgroundBody = async (weightKg?: number | null): Promise<void>
   const w = Number(weightKg);
   if (!Number.isFinite(w) || w <= 0) return;
   try {
+    await claimCounter();
     await BackgroundSteps.setBody({ weightKg: w });
   } catch {
     /* older build without setBody — the notification falls back to 70 kg */

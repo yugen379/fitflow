@@ -39,9 +39,10 @@
  * difference rather than pretending to a capability the platform lacks.
  */
 
-import { get, set } from 'idb-keyval';
+import { delMany, get, keys, set } from 'idb-keyval';
 
 import { StepPipeline } from './stepDetection';
+import { NOBODY, onStepOwner, ownsLegacyDays, setStepOwner, stepOwner } from './stepOwner';
 
 import {
   KCAL_PER_STEP,
@@ -72,6 +73,16 @@ export type { StepBody };
 const CADENCE_GAP_MS = 6000;
 
 const STORAGE_PREFIX = 'ff-pedometer:';
+
+/** One stored day of one account. Without an owner: the key every version up to 1.6.41 used. */
+const dayKey = (owner: string | null, date: string): string => STORAGE_PREFIX + (owner ? `${owner}:` : '') + date;
+
+/** A stored day; the days from before owners existed are only shown to the account that took them over. */
+const readStored = async (owner: string | null, date: string): Promise<StoredDay | undefined> => {
+  const own = (await get(dayKey(owner, date))) as StoredDay | undefined;
+  if (own || owner === null || !ownsLegacyDays(owner)) return own;
+  return (await get(dayKey(null, date))) as StoredDay | undefined;
+};
 
 // ---------------------------------------------------------------------------
 // Types
@@ -166,6 +177,10 @@ class Pedometer {
   private syncHandler: ((snapshot: StepSnapshot) => void) | null = null;
 
   private date = localDateKey();
+  /** Whose steps these are (lib/stepOwner.ts). */
+  private owner = stepOwner();
+  /** Goes up when another account takes over: whatever was still under way for the last one is dropped. */
+  private turn = 0;
   private steps = 0;
   private activeMs = 0;
 
@@ -191,6 +206,33 @@ class Pedometer {
   /** iOS: the user gave the motion grant in this session. */
   private motionGranted = false;
   private handler: ((event: DeviceMotionEvent) => void) | null = null;
+
+  constructor() {
+    onStepOwner((next, before) => this.changeOwner(next, before));
+  }
+
+  /** Another account signed in: put this one's day away and start from the new one's own. */
+  private changeOwner(next: string, before: string | null): void {
+    if (before === null) {
+      // The first account on this phone keeps what was counted before it signed in.
+      this.owner = next;
+      if (this.loaded) this.scheduleSave();
+      return;
+    }
+    if (this.loaded) this.save();
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    this.turn += 1;
+    this.owner = next;
+    this.syncHandler = null;
+    this.lastSyncError = null;
+    this.date = localDateKey();
+    this.resetDay();
+    this.body = {};
+    this.hydration = null;
+    this.loaded = false;
+    this.emit();
+    void this.hydrate();
+  }
 
   // -------------------------------------------------------------------------
   // Public surface
@@ -391,7 +433,9 @@ class Pedometer {
    * reading from another tier or the cloud can't stick for the rest of the day.
    */
   async setAuthoritativeCount(steps: number): Promise<void> {
+    const turn = this.turn;
     await this.hydrate();
+    if (turn !== this.turn) return; // the last account's count
     this.rollDateIfNeeded();
     if (!isPlausibleDailySteps(steps) && steps !== 0) return;
     const next = Math.max(0, Math.round(steps));
@@ -403,7 +447,9 @@ class Pedometer {
   }
 
   async adoptDeviceCount(steps: number): Promise<void> {
+    const turn = this.turn;
     await this.hydrate();
+    if (turn !== this.turn) return; // the last account's count
     this.rollDateIfNeeded();
     // A device tier that hands us a cumulative since-boot counter instead of a
     // daily one produces six-figure "days". Because this adopt is a monotonic
@@ -424,7 +470,7 @@ class Pedometer {
   /** Read a stored day without starting the sensor. */
   static async readDay(date: string, body: StepBody = {}): Promise<StepSnapshot> {
     try {
-      const stored = (await get(STORAGE_PREFIX + date)) as StoredDay | undefined;
+      const stored = await readStored(stepOwner(), date);
       return snapshotFrom(date, stored?.steps ?? 0, stored?.activeMs ?? 0, 0, body);
     } catch {
       return snapshotFrom(date, 0, 0, 0, body);
@@ -469,8 +515,10 @@ class Pedometer {
   private async load(): Promise<void> {
     this.rollDateIfNeeded();
     const day = this.date;
+    const turn = this.turn;
     try {
-      const stored = (await get(STORAGE_PREFIX + day)) as StoredDay | undefined;
+      const stored = await readStored(this.owner, day);
+      if (turn !== this.turn) return; // another account signed in meanwhile and loads its own
       // Past midnight while loading: that count belongs to yesterday.
       if (stored && day === this.date) {
         // SELF-HEAL. A day already poisoned by a cumulative reading is stored
@@ -490,6 +538,7 @@ class Pedometer {
     } catch {
       // No IndexedDB (private mode, old webview): count for this session only.
     }
+    if (turn !== this.turn) return;
     this.loaded = true;
     this.emit();
   }
@@ -500,12 +549,16 @@ class Pedometer {
     // Persist the finished day before resetting; never merge across midnight.
     this.flush();
     this.date = today;
+    this.resetDay();
+    // Without this the card kept yesterday's total until the first step of the new day.
+    this.emit();
+  }
+
+  private resetDay(): void {
     this.steps = 0;
     this.activeMs = 0;
     this.recent = [];
     this.pipeline.reset();
-    // Without this the card kept yesterday's total until the first step of the new day.
-    this.emit();
   }
 
   private onMotion(event: DeviceMotionEvent): void {
@@ -560,13 +613,11 @@ class Pedometer {
   private flush(): void {
     if (!this.loaded) {
       // The stored day is not known yet; writing now would replace it with less.
-      if (this.steps > 0) void this.hydrate().then(() => this.flush());
+      const turn = this.turn;
+      if (this.steps > 0) void this.hydrate().then(() => { if (turn === this.turn) this.flush(); });
       return;
     }
-    const payload: StoredDay = { steps: this.steps, activeMs: this.activeMs };
-    void set(STORAGE_PREFIX + this.date, payload).catch(() => {
-      // Storage unavailable — the in-memory count still drives the UI.
-    });
+    this.save();
     if (this.syncHandler && this.steps > 0) {
       try {
         this.syncHandler(this.getSnapshot());
@@ -575,11 +626,32 @@ class Pedometer {
       }
     }
   }
+
+  /** On this phone only. */
+  private save(): void {
+    const payload: StoredDay = { steps: this.steps, activeMs: this.activeMs };
+    void set(dayKey(this.owner, this.date), payload).catch(() => {
+      // Storage unavailable — the in-memory count still drives the UI.
+    });
+  }
 }
 
 export const pedometer = new Pedometer();
 export const isPedometerSupported = Pedometer.isSupported;
 export const readStoredDay = Pedometer.readDay;
+
+/** The account was deleted: erase its days from this phone, and hand none of them to the next one. */
+export const forgetStoredDays = async (uid: string): Promise<void> => {
+  const legacy = ownsLegacyDays(uid);
+  if (stepOwner() === uid) setStepOwner(NOBODY);
+  try {
+    const mine = (await keys()).filter((k): k is string => typeof k === 'string' && (
+      k.startsWith(`${STORAGE_PREFIX}${uid}:`) || (legacy && /^ff-pedometer:[0-9-]{10}$/.test(k))));
+    await delMany(mine);
+  } catch {
+    // No IndexedDB: nothing was stored.
+  }
+};
 
 // Persist on the way out, so a backgrounded or closed tab does not lose the
 // last few seconds of counting.

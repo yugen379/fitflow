@@ -1,6 +1,7 @@
 import { app } from '../lib/firebase';
 import { checkProgressionBadges } from './badgeService';
 import { reportSwallowed } from '../lib/telemetry';
+import { stepOwner } from '../lib/stepOwner';
 
 /**
  * XP is awarded by the SERVER (functions/src/xp.ts) since v1.6.2.
@@ -160,6 +161,7 @@ const STEPS_UP_MS = 5000;
 const stepsUp = async (uid: string): Promise<void> => {
   try {
     const [{ pedometer }, { upsertStepDay }] = await Promise.all([import('../lib/pedometer'), import('./stepSyncService')]);
+    if (stepOwner() !== uid) return; // the steps on this phone are another account's
     const s = pedometer.getSnapshot();
     if (s.date !== localDay()) return;
     const write = upsertStepDay(uid, { day: s.date, steps: s.steps, distanceKm: s.distanceKm, calories: s.calories, activeMs: s.activeMs, source: 'client' }, { force: true });

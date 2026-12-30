@@ -39,6 +39,14 @@ import { workoutsToCsv, type CsvWorkout } from '../lib/workoutCsv';
 
 import { useBackHandler } from '../lib/backButton';
 import { HoldToConfirm } from '../components/HoldToConfirm';
+
+/** A deleted account leaves no steps on this phone. Never throws: the account itself is already gone. */
+const forgetSteps = async (uid: string): Promise<void> => {
+  try {
+    const [day, counter] = await Promise.all([import('../lib/pedometer'), import('../lib/backgroundSteps')]);
+    await Promise.all([day.forgetStoredDays(uid), counter.forgetBackgroundOwner(uid)]);
+  } catch { /* storage blocked: nothing was kept */ }
+};
 const dateMs = (t: CsvWorkout['timestamp']): number =>
   t instanceof Date ? t.getTime() : typeof t === 'number' ? t : t?.toDate?.().getTime() ?? 0;
 /** Injected by vite.config.ts from package.json. */
@@ -255,6 +263,7 @@ export const Settings: React.FC = () => {
       try {
         const { getFunctions, httpsCallable } = await import('firebase/functions');
         await httpsCallable(getFunctions(app), 'deleteAccount')();
+        await forgetSteps(profile.uid);
         showToast(t('Account deleted'));
         await signOut();
         navigate('/');
@@ -309,6 +318,7 @@ export const Settings: React.FC = () => {
           : t('Account deleted'),
         incomplete ? 'error' : undefined,
       );
+      await forgetSteps(profile.uid);
       navigate('/');
     } catch {
       showToast(t('Delete failed. Try signing out and back in first.'), 'error');
