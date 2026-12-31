@@ -147,9 +147,12 @@ const walkHalf = async (platform, half) => {
     await page.waitForTimeout(900); out.switchOn = await sw.getAttribute('aria-checked');
     await page.goto(BASE + '/coach', { waitUntil: 'load' });
     const b2 = page.locator('textarea').first(); await b2.waitFor({ state: 'visible', timeout: 12000 }).catch(() => {});
+    // A question typed under the loading cover is lost, and no person can type there: wait for it to go.
+    await page.waitForFunction(() => !document.getElementById('ff-splash'), null, { timeout: 20000 }).catch(() => {}); await page.waitForTimeout(800);
     await b2.fill('How much protein do I need?').catch(() => {}); await b2.press('Enter').catch(() => {});
     await page.waitForTimeout(500); if (await b2.inputValue().catch(() => '')) await page.getByRole('button', { name: /send/i }).first().click({ timeout: 3000 }).catch(() => {});
-    for (let i = 0; i < 20 && out.ai.length === out.aiAfterNo; i++) await page.waitForTimeout(500);
+    const t0 = Date.now(); for (let i = 0; i < 60 && out.ai.length === out.aiAfterNo; i++) await page.waitForTimeout(500);
+    out.aiWait = `asked ${await page.getByText('How much protein do I need?').count()}, waited ${Date.now() - t0} ms`;
     out.aiAfterYes = out.ai.length;
   }
   await ctx.close();
@@ -185,8 +188,8 @@ ok('doctor note next to calorie targets, steps, sleep and BMI (CONTROL: not on A
 ok('a rude word in an old post is starred', /that hill is \*\*\*\*/.test(ios.text['/community']), ios.text['/community'].slice(0, 400));
 ok('the first coach question asks permission and names Google Gemini', ios.asked === true && /Google Gemini/.test(ios.sheet) && /Not now/.test(ios.sheet), ios.sheet);
 ok('nothing was sent to the AI without a yes', ios.aiAfterNo === 0, ios.ai[0]);
-ok('Settings turns it on, through the same question, and then the AI is used', ios.switchOn === 'true' && ios.aiAfterYes > 0, `${ios.switchOn} ${ios.aiAfterYes}`);
+ok('Settings turns it on, through the same question, and then the AI is used', ios.switchOn === 'true' && ios.aiAfterYes > 0, `${ios.switchOn} ${ios.aiAfterYes} ${ios.aiWait}`);
 ok('CONTROL: as Android the same steps do reach for the AI', droid.ai.length > 0);
 ok('the coach still answers without the AI', ios.reply === true);
-console.log(`\n${pass}/${pass + fail} passed`);
+console.log(`      (AI after a yes: ${ios.aiWait})`); console.log(`\n${pass}/${pass + fail} passed`);
 await browser.close(); await phone.close(); server.close(); process.exit(fail ? 1 : 0);
