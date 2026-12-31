@@ -1007,7 +1007,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
             disabled={locked || ctaHidden} aria-disabled={locked || ctaHidden} aria-hidden={ctaHidden || undefined} tabIndex={ctaHidden ? -1 : undefined}
             data-locked={locked ? 'true' : 'false'} data-auto={ctaHidden ? 'true' : 'false'} data-cta={ctaKind}
             style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked || ctaHidden ? 'none' : undefined }}>
-            {CHEST_TAP_UPGRADE && step === 'quest' && !questOpenAt ? (questUpgradeTaps === 0 ? t('Tap for a chance to upgrade!') : questUpgradeTaps >= 3 ? t('Tap to open!') : questUpgradeTaps === 2 ? t('1 chance left!') : t('Tap! Tap!')) : chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
+            {step === 'quest' && !questOpenAt && questRattle ? t('Opening…') : CHEST_TAP_UPGRADE && step === 'quest' && !questOpenAt ? (questUpgradeTaps === 0 ? t('Tap for a chance to upgrade!') : questUpgradeTaps >= 3 ? t('Tap to open!') : questUpgradeTaps === 2 ? t('1 chance left!') : t('Tap! Tap!')) : chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
           </motion.button>
         </motion.div>
       </div>

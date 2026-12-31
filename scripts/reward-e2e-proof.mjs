@@ -908,6 +908,14 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
     // the screen changed between the two reads: this button is the next screen's, so go round and read that screen first
     // (2026-12-22: the summary's button was pressed and logged as the clip's)
     if (c.step !== step) continue;
+    // the chest is shut until it is tapped open (owner, 2027-01-01): three chances to upgrade it, then the tap that opens it
+    if (step === 'quest' && c.usable && /tap|chance/i.test(c.text)) {
+      res.chestTaps = (res.chestTaps ?? 0) + 1;
+      questAt = await perfNow(pg);
+      (res.chestAt ??= []).push(questAt); res.testTaps += 1; // opening taps are counted apart from the screens' own buttons
+      if (res.skip?.step === 'quest') res.skip.tapAt = questAt;
+      await pg.mouse.click(c.x, c.y); await sleep(220); continue;
+    }
     if (step === 'quest') {
       res.meter.push({ at: 'fly', m: await meterValue(pg) });
       if (!c.usable || (!eager && c.kind !== 'ready')) { await sleep(eager ? 40 : 120); continue; }
@@ -950,6 +958,7 @@ const runFlow = async (kind, { skipOn = null, frames = false, pg = page, eager =
   res.clear = (await pg.evaluate(() => window.__clear))[`${kind}:quest`] ?? null;
   // every button press of the run, and how long the screen it was on stayed up after it
   res.presses = await pg.evaluate((n) => window.__taps.slice(n).filter((x) => x.on !== 'background').map((x) => ({ step: x.step, t: x.t, leftMs: Math.round((window.__stepLog.find((e) => e.t > x.t - 100 && e.step !== x.step)?.t ?? NaN) - x.t) })), tapsFrom);
+  res.presses = res.presses.filter((x) => !(res.chestAt ?? []).some((at) => x.t >= at && x.t - at < 200));
   res.samples = await pg.evaluate((k) => window.__samples[k] || {}, kind);
   for (const f of res.samples.flames ?? []) for (const c of f.colors.map(toHex).filter(Boolean)) { flameSamples.push(c); flameFrom.set(c, f.sel); }
   if (res.samples.badge) {
@@ -1076,8 +1085,9 @@ check('meal 3 of 3: the meal flow starts', // a logged meal hands the screen bac
   await page.waitForSelector('[data-testid="fitty-victory"][data-kind="meal"]', { timeout: 1000 }).then(() => true, () => false), await stepNow());
 const m = await runFlow('meal', { skipOn: 'quest' });
 reportFlow(m, 'meal');
-check('tap-anywhere-to-hurry (quest chest): the chest opens within 300 ms of the tap', m.skip?.openMs !== null && m.skip?.openMs <= 300, `${m.skip?.openMs} ms`);
-check('tap-anywhere-to-hurry (quest chest): the Energy still flies to the pill, then CONTINUE is usable (within 3 s)', m.skip?.usableMs !== null && m.skip?.usableMs <= 3000 && m.flights.length > 0, `${m.skip?.usableMs} ms, ${m.flights.length} paths`);
+check('a tap beside the shut quest chest does not open it (watched 0.5 s)', !!m.skip?.pt && m.skip.openMs === null, m.skip?.openMs === null ? 'still shut' : `opened after ${m.skip?.openMs} ms`);
+check('the quest chest opens on the 4th tap', m.chestTaps === 4, `${m.chestTaps} taps`);
+check('quest chest, from its last tap: the Energy still flies to the pill, then CONTINUE is usable (within 3 s)', m.skip?.usableMs !== null && m.skip?.usableMs <= 3000 && m.flights.length > 0, `${m.skip?.usableMs} ms, ${m.flights.length} paths`);
 check('Screen 5: back on Home after mission 2 (no Grand Finale)', (await stepNow()) === 'home', await stepNow());
 
 section('Mission 3: steps (partial must stay quiet), then the goal');
@@ -1096,7 +1106,7 @@ reportFlow(s, 'steps');
 // that is up by 2.0 s is how a user who will not wait moves on, and a background tap still hurries it.
 // REPLACES the untapped summary window (2.6-4.7 s): since 2026-12-16 the summary lasts until it is pressed
 check('the summary\'s button was up by 2.0 s, and the summary lasted until that press', s.cta.summary?.at <= CTA_WINDOW[1] && beatMs(s, 'summary') >= s.cta.summary?.at, `button ${s.cta.summary?.at} ms, summary ${beatMs(s, 'summary')} ms`);
-check('...and the chest hurry is real: untapped, CONTINUE comes at least 0.8 s later', s.questMs - (m.questMs ?? 0) >= 800, `hurried ${m.questMs} ms, untapped ${s.questMs} ms`);
+// (the "chest hurry" comparison went on 2027-01-01: the chest no longer opens by itself, so there is nothing to hurry)
 check('frame timing, steps summary: p95 <= 16.7 ms', s.frames?.p95 <= 16.7, JSON.stringify(s.frames));
 check('frame timing, workout summary: p95 <= 16.7 ms', w.frames?.p95 <= 16.7, JSON.stringify(w.frames));
 
@@ -1143,30 +1153,35 @@ if (await page.$('[data-testid="grand-finale"]')) {
   grand.seen.push(await page.getAttribute('[data-testid="grand-finale"]', 'data-step').catch(() => null));
   await startFrames();
   const meterG0 = await meterValue();
-  // the chest drops (after Rive's splash) and opens by itself (a tap on it only opens it sooner)
+  // the chest drops (after Rive's splash) and stays shut until it is tapped (owner, 2027-01-01)
   grand.art = await artReady(page, '[data-testid="grand-chest"]');
   grand.kind = await artKind(page, '[data-testid="grand-chest"]');
   let g2 = null;
+  const phaseNow = () => page.getAttribute('[data-testid="grand-chest"]', 'data-phase').catch(() => null);
+  await page.waitForFunction(() => document.querySelector('[data-testid="grand-chest"]')?.getAttribute('data-phase') === 'ready', null, { timeout: 8000 }).catch(() => {});
+  await sleep(4000);
+  const shutPhase = await phaseNow(), shutText = (await ctaState(true)).text;
+  check('G2: 4 s after it landed the chest is still shut, and its button says "Tap to open!"', shutPhase === 'ready' && /tap to open/i.test(shutText ?? ''), `${shutPhase}, ${shutText}`);
+  const g2tap = await page.evaluate(() => { const r = document.querySelector('[data-testid="grand-chest-tap"]')?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, t: performance.now() } : null; });
+  if (g2tap) await page.mouse.click(g2tap.x, g2tap.y);
   for (let i = 0; i < 40; i += 1) {
     const st = await ctaState(true);
-    // CLAIM REWARDS can be pressed from about 1.8 s; this run waits for the chest to open by itself ("ready")
     if (st.usable && st.kind === 'ready' && /claim rewards/i.test(st.text ?? '')) { g2 = st; break; }
     await sleep(200);
   }
   const chestFrames = frameStats(await stopFrames());
-  // Review 2026-12-13 (Codex r6): no closed "Tap the chest!" hold. From the landing: it opens by itself
-  // 1.2-1.8 s later, the lid goes within 0.5-0.7 s, the rewards hover (CLAIM REWARDS) 0.6-0.9 s after it.
+  // From the tap: it answers within 0.3 s, the lid goes within 0.5-0.7 s, the rewards hover (CLAIM REWARDS) 0.6-0.9 s after it.
   {
     const ph = await page.evaluate(() => window.__phases.filter((p) => p.id === 'grand-chest' && p.attr === 'data-phase'));
     const at = (v) => ph.find((p) => p.v === v)?.t ?? null;
-    const wait = at('rattle') !== null && at('ready') !== null ? Math.round(at('rattle') - at('ready')) : null;
+    const wait = at('rattle') !== null && g2tap ? Math.round(at('rattle') - g2tap.t) : null;
     const lid = at('open') !== null && at('rattle') !== null ? Math.round(at('open') - at('rattle')) : null;
     const reveal = at('hover') !== null && at('open') !== null ? Math.round(at('hover') - at('open')) : null;
-    const inWin = (w, l, r) => w !== null && w >= 1150 && w <= 1850 && l !== null && l >= 480 && l <= 720 && r !== null && r >= 580 && r <= 920;
-    check('G2: the chest opens by itself: 1.2-1.8 s after it lands, lid in 0.5-0.7 s, rewards out in 0.6-0.9 s', inWin(wait, lid, reveal), `wait ${wait} ms, lid ${lid} ms, reveal ${reveal} ms`);
-    check('CONTROL: the r6 Grand Chest (1.87 s of rattles before the lid, 0.96 s reveal) fails the same windows', !inWin(1200, 1870, 960));
+    const inWin = (w, l, r) => w !== null && w >= 0 && w <= 300 && l !== null && l >= 480 && l <= 720 && r !== null && r >= 580 && r <= 920;
+    check('G2: the tap opens the chest: it answers within 0.3 s, lid in 0.5-0.7 s, rewards out in 0.6-0.9 s', inWin(wait, lid, reveal), `wait ${wait} ms, lid ${lid} ms, reveal ${reveal} ms`);
+    check('CONTROL: the r6 Grand Chest (1.87 s of rattles before the lid, 0.96 s reveal) fails the same windows', !inWin(100, 1870, 960));
     const closedTitle = await page.evaluate(() => window.__grandTitles ?? []);
-    check('G2: the closed chest never says "Tap the chest!" as its title (it says it is opening)', closedTitle.length > 0 && !closedTitle.some((x) => /tap the chest/i.test(x)) && closedTitle.some((x) => /opening/i.test(x)), closedTitle.join(' | '));
+    check('G2: the closed chest says "Tap to open!", then "Opening…"', closedTitle.some((x) => /tap to open/i.test(x)) && closedTitle.some((x) => /opening/i.test(x)), closedTitle.join(' | '));
   }
   const g2c = await page.evaluate(() => document.querySelector('[data-testid="grand-chest"]')?.textContent ?? '');
   check('G2: CLAIM REWARDS is the button the chest waits on once it is open', !!g2, g2?.text ?? 'never');
@@ -1291,7 +1306,7 @@ if (await page.$('[data-testid="grand-finale"]')) {
   check('G1-G4 ran in order', grand.seen.join(' > ') === 'lockup > chest > boost > league', grand.seen.join(' > '));
   const gTaps = (await page.evaluate((n) => window.__taps.slice(n), tapsG)).filter((x) => x.on !== 'background');
   // REPLACES "TWO taps" (owner 2026-12-16: every screen waits for its button)
-  check('the Grand Finale takes one button press per screen: lockup CONTINUE, CLAIM REWARDS, boost CONTINUE, league CONTINUE', gTaps.length === 4 && gTaps.every((x) => x.on === 'grand-cta') && gTaps.map((x) => x.step).join() === 'G:lockup,G:chest,G:boost,G:league', gTaps.map((x) => `${x.step} ${x.on}`).join(' ; '));
+  check('the Grand Finale takes one button press per screen, and one tap that opens the chest: lockup CONTINUE, the chest, CLAIM REWARDS, boost CONTINUE, league CONTINUE', gTaps.map((x) => `${x.step} ${x.on}`).join() === 'G:lockup grand-cta,G:chest grand-chest-tap,G:chest grand-cta,G:boost grand-cta,G:league grand-cta', gTaps.map((x) => `${x.step} ${x.on}`).join(' ; '));
   check('G5: back on the Perfect Day Home', (await stepNow()) === 'home', await stepNow());
   check(`G5: footer banner reads exactly "${BANNER}"`, g5.banner === BANNER, g5.banner ?? 'none');
   check('G5: all three missions show their done crest', g5.crests >= 3, `${g5.crests}`);
@@ -1492,6 +1507,8 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
     if (st === 'lockup' || st === 'chest' || st === 'boost' || st === 'league') {
       if (st === 'chest' && !meter0) meter0 = await meterValue(pg);
       const c = await gCta();
+      // the shut chest is tapped open first (owner, 2027-01-01)
+      if (st === 'chest' && c?.usable && /tap to open/i.test(await pg.evaluate(() => [...document.querySelectorAll('[data-testid="grand-finale"] button')].map((b) => b.textContent).join('|')))) { await pg.mouse.click(c.x, c.y); await sleep(200); continue; }
       if (c?.usable) {
         if (st === 'chest') phaseAtPress = await pg.getAttribute('[data-testid="grand-chest"]', 'data-phase').catch(() => null);
         // the page's own clock samples the button every other frame: let it write this screen's button down before the press changes it
@@ -1511,13 +1528,13 @@ section('Every screen has a button by about 1.8 s (Codex r8): the eager user');
   const home = await pg.evaluate(() => ({ step: window.__curStep(), banner: !!document.querySelector('[data-testid="perfect-trifecta"]') }));
   await c2.close();
   // since 2026-12-16 (owner): the lockup and the boost wait for their buttons ('ready'), so four presses in all
-  const pressOn = (st) => presses.find((p) => p.step === `G:${st}`);
+  const pressOn = (st) => presses.filter((p) => p.step === `G:${st}`).at(-1); // the chest's last press is the claim; the ones before it open it
   check('eager Grand Finale: G1 lockup has a usable button 1.4-2.0 s in, the one it waits on', inCtaWindow(log.lockup?.at) && log.lockup?.kind === 'ready', `${log.lockup?.at} ms (${log.lockup?.kind})`);
-  check('eager Grand Finale: G2 CLAIM REWARDS can be pressed 1.4-2.0 s in, before the chest has opened by itself ("early")', inCtaWindow(log.chest?.at) && log.chest?.kind === 'early' && /ready|rattle|drop/.test(phaseAtPress ?? ''), `${log.chest?.at} ms (${log.chest?.kind}), chest phase at the press "${phaseAtPress}"`);
+  check('eager Grand Finale: G2 CLAIM REWARDS can be pressed 1.4-2.0 s in, before its rewards have come out ("early")', inCtaWindow(log.chest?.at) && log.chest?.kind === 'early' && /ready|rattle|drop/.test(phaseAtPress ?? ''), `${log.chest?.at} ms (${log.chest?.kind}), chest phase at the press "${phaseAtPress}"`);
   check('eager Grand Finale: pressed early, the chest opens, the meter takes the whole +100 and the screen leaves within 1 s', pressOn('chest')?.leftMs <= 1000 && !!meter0 && !!meterBoost && meterBoost.value - meter0.value === 100, `left ${pressOn('chest')?.leftMs} ms, meter ${meter0?.value} -> ${meterBoost?.value}`);
   check('eager Grand Finale: G3 boost has a usable button within 2.0 s, the one it waits on, and leaves within 0.6 s of its press', log.boost?.at !== null && log.boost?.at <= CTA_WINDOW[1] && log.boost?.kind === 'ready' && pressOn('boost')?.leftMs <= 600, `${log.boost?.at} ms (${log.boost?.kind}), left ${pressOn('boost')?.leftMs} ms`);
   check('eager Grand Finale: G4 CONTINUE can be pressed 1.4-2.0 s in, as the rank locks in (it lands about 1.7 s in since 802f374, so the button can be "early" or "ready"), and the finale closes within 0.6 s of it', inCtaWindow(log.league?.at) && (log.league?.kind === 'early' || log.league?.kind === 'ready') && pressOn('league')?.leftMs <= 600, `${log.league?.at} ms (${log.league?.kind}), left ${pressOn('league')?.leftMs} ms`);
-  check('eager Grand Finale: one press per screen (4), every reward claimed once, and Home shows the Perfect Day', presses.map((p) => p.step).join() === 'G:lockup,G:chest,G:boost,G:league' && claims === 'workout,meal,steps,trifecta' && home.step === 'home' && home.banner, `${presses.map((p) => p.step).join(' ; ')} claims ${claims} ${JSON.stringify(home)}`);
+  check('eager Grand Finale: the screens come in order, every reward claimed once, and Home shows the Perfect Day', presses.map((p) => p.step).filter((x, k, a) => x !== a[k - 1]).join() === 'G:lockup,G:chest,G:boost,G:league' && claims === 'workout,meal,steps,trifecta' && home.step === 'home' && home.banner, `${presses.map((p) => p.step).join(' ; ')} claims ${claims} ${JSON.stringify(home)}`);
   check('eager Grand Finale: zero page errors', errs.length === 0, errs[0]);
 }
 controlOn = 'r8';

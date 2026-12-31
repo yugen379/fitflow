@@ -955,7 +955,7 @@ section('16 · Quest chests, Trifecta and the 2x XP boost (owner, 2026-12-13)');
 
   const q0 = await call('claimQuestChest', { kind: 'meal' });
   check('CONTROL: no meals yet, the meal chest pays nothing', q0.awarded === 0 && q0.notDone === true, JSON.stringify(q0));
-  // Meals (3/3) is the meal mission (owner file 2026-12-13): it counts meals, not calories.
+  // App versions up to 1.6.41 count 3 meals, so 3 logged meals still pay (the calorie rule is fay's, below).
   // Small meals keep the calorie target far away, so a pass can only come from the count.
   await adb.doc('meals/eveMeal1').set({ userId: eve, calories: 100, timestamp: now });
   const q1 = await call('claimQuestChest', { kind: 'meal' });
@@ -969,6 +969,19 @@ section('16 · Quest chests, Trifecta and the 2x XP boost (owner, 2026-12-13)');
   const q2 = await call('claimQuestChest', { kind: 'meal' });
   check('later meals get no chest: it pays once a day', q2.awarded === 0 && q2.duplicate === true, JSON.stringify(q2));
   check('an unknown quest kind is refused', (await callErr('claimQuestChest', { kind: 'gems' })) === 'functions/invalid-argument');
+
+  // The food mission (owner, 2027-01-01): the day's calories reached, whatever the number of meals.
+  await signOut(auth);
+  const fay = await newUser('fay');
+  await seedUser(fay, {});
+  await adb.doc('meals/fayMeal1').set({ userId: fay, calories: 300, timestamp: now });
+  const f1 = await call('claimQuestChest', { kind: 'meal' });
+  check('CONTROL: one small meal is far from the day\'s calories, no Silver chest', f1.awarded === 0 && f1.notDone === true, JSON.stringify(f1));
+  await adb.doc('meals/fayMeal2').set({ userId: fay, calories: 3500, timestamp: now });
+  const f2 = await call('claimQuestChest', { kind: 'meal' });
+  check('the day\'s calories reached with 2 meals: the Silver chest pays exactly 20', f2.awarded === 20, JSON.stringify(f2));
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, emails[eve], 'proof-pass-123');
 
   const t0 = await call('claimTrifecta', {});
   check('CONTROL: no workout or steps yet, no Trifecta', t0.chest === 0 && t0.bonus === 0 && t0.missing?.includes('workout'), JSON.stringify(t0));
