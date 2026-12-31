@@ -91,7 +91,7 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
   if (!profile?.uid) return null;
   if (loading) {
     return compact ? null : (
-      <div className="glass p-4 flex items-center gap-2 text-sm text-text-dim" aria-busy="true">
+      <div className="border-t border-white/[0.08] px-1 pt-6 flex items-center gap-2 text-sm text-text-dim" aria-busy="true">
         <Loader2 size={14} className="animate-spin" /> {t('Working out your real burn…')}
       </div>
     );
@@ -103,7 +103,7 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
   const Icon = result.status !== 'ready' ? Sparkles : result.kgPerWeek < -0.05 ? TrendingDown : result.kgPerWeek > 0.05 ? TrendingUp : Minus;
 
   return (
-    <section className="glass p-4 space-y-3" aria-label={t('Smart calorie target')} data-testid="smart-target">
+    <section className="border-t border-white/[0.08] px-1 pt-6 space-y-4" aria-label={t('Smart calorie target')} data-testid="smart-target">
       <div className="flex items-center gap-2">
         <Icon size={16} className="text-accent" />
         <p className="text-eyebrow text-accent">{t('Smart target')}</p>
@@ -115,14 +115,14 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
             {t("Your target adjusts to your real body once there's enough to go on: weigh in a few times a week and log full days.")}
           </p>
           <p className="text-xs text-text-dim">{result.message}</p>
-          <div className="grid grid-cols-2 gap-2 text-center">
-            <div className="bg-white/[0.03] rounded-xl p-2 border border-white/[0.05]">
-              <p className="num text-white font-bold">{result.loggedDays}/10</p>
-              <p className="text-[10px] text-text-dim uppercase tracking-wider">{t('full days logged')}</p>
+          <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
+            <div className="px-4 first:pl-0">
+              <p className="num text-2xl leading-none text-white font-bold tabular-nums">{result.loggedDays}/10</p>
+              <p className="mt-1.5 text-xs text-text-dim">{t('full days logged')}</p>
             </div>
-            <div className="bg-white/[0.03] rounded-xl p-2 border border-white/[0.05]">
-              <p className="num text-white font-bold">{result.weighIns}/3</p>
-              <p className="text-[10px] text-text-dim uppercase tracking-wider">{t('weigh-ins')}</p>
+            <div className="px-4 first:pl-0">
+              <p className="num text-2xl leading-none text-white font-bold tabular-nums">{result.weighIns}/3</p>
+              <p className="mt-1.5 text-xs text-text-dim">{t('weigh-ins')}</p>
             </div>
           </div>
         </>
@@ -136,25 +136,25 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
               energyNumber: units.formatEnergyNumber,
             })}
           </p>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="bg-white/[0.03] rounded-xl p-2 border border-white/[0.05]">
-              <p className="num text-white font-bold">{units.formatEnergyNumber(result.burn)}</p>
-              <p className="text-[10px] text-text-dim uppercase tracking-wider">{t('real burn')}</p>
+          <div className="grid grid-cols-3 divide-x divide-white/[0.08]">
+            <div className="px-4 first:pl-0">
+              <p className="num text-2xl leading-none text-white font-bold tabular-nums">{units.formatEnergyNumber(result.burn)}</p>
+              <p className="mt-1.5 text-xs text-text-dim">{t('real burn')}</p>
             </div>
-            <div className="bg-white/[0.03] rounded-xl p-2 border border-white/[0.05]">
-              <p className="num text-white font-bold">{units.weightRateParts(result.kgPerWeek).value}</p>
-              <p className="text-[10px] text-text-dim uppercase tracking-wider">{units.weightRateParts(result.kgPerWeek).unit}</p>
+            <div className="px-4 first:pl-0">
+              <p className="num text-2xl leading-none text-white font-bold tabular-nums">{units.weightRateParts(result.kgPerWeek).value}</p>
+              <p className="mt-1.5 text-xs text-text-dim">{units.weightRateParts(result.kgPerWeek).unit}</p>
             </div>
-            <div className="bg-white/[0.03] rounded-xl p-2 border border-white/[0.05]">
-              <p className="num text-accent font-bold">{units.formatEnergyNumber(result.target)}</p>
-              <p className="text-[10px] text-text-dim uppercase tracking-wider">{result.change === 0 ? t('target') : t('new target')}</p>
+            <div className="px-4 first:pl-0">
+              <p className="num text-2xl leading-none text-accent font-bold tabular-nums">{units.formatEnergyNumber(result.target)}</p>
+              <p className="mt-1.5 text-xs text-text-dim">{result.change === 0 ? t('target') : t('new target')}</p>
             </div>
           </div>
           {result.change !== 0 && (
             <button
               onClick={apply}
               disabled={saving}
-              className="w-full bg-accent text-bg font-semibold rounded-xl py-3 text-sm disabled:opacity-60 flex items-center justify-center gap-2"
+              className="btn-slab w-full h-[52px] text-sm disabled:opacity-60 flex items-center justify-center gap-2"
             >
               {saving && <Loader2 size={14} className="animate-spin" />}
               {result.change < 0

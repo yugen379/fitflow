@@ -367,14 +367,14 @@ const playThrough = async (page, timeout = 90000) => {
       let op = 1;
       for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
       const usable = !b.disabled && op > 0.9 && r.height > 30 && r.top >= 0 && r.bottom <= innerHeight + 2;
-      return { up, step, kind: b.getAttribute('data-cta'), usable, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return { up, step, tap: /tap|chance/i.test(b.textContent) && !g, kind: /tap|chance/i.test(b.textContent) ? 'ready' : b.getAttribute('data-cta'), /* a shut chest waits for its tap (owner, 2027-01-01) */ usable, x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
     if (s.up) seen = true;
     if (!s.up && seen) return true;
     if (s.up && s.usable && s.kind === 'ready') {
       const key = `${s.step}|${s.x}|${s.y}`;
       if (key !== readyKey) { readyKey = key; readySince = Date.now(); }
-      if (Date.now() - readySince >= 2500) { dbg(`  press ${s.step}`); readyKey = ''; await page.mouse.click(s.x, s.y); await sleep(600); continue; }
+      if (Date.now() - readySince >= (s.tap ? 700 : 2500)) { dbg(`  press ${s.step}`); readyKey = ''; await page.mouse.click(s.x, s.y); await sleep(600); continue; }
     } else readyKey = '';
     await sleep(120);
   }
@@ -586,7 +586,7 @@ const report = (d, errors) => {
   const re = markAfter(d, 'R=1', T.reentry);
   lineCheck(d, 'comeback: the re-entry asks for a line just after its beat', 'comeback', re, K.COMEBACK_VOICE_MS);
   const humPaused = re && d.pauses.some((p) => p.t > re.t && p.t < re.t + 4500 && /reentry-before/.test(p.src));
-  check('comeback: with no line to say, the hum is never paused', !!re && !humPaused, humPaused ? 'hum paused' : 'hum ran on');
+  check('comeback: the hum makes way for his line', !!re && humPaused, humPaused ? 'hum paused' : 'hum ran on');
   dbg(`level before ${JSON.stringify(T.levelBefore)} after ${JSON.stringify(T.levelAfter)}`);
   lineCheck(d, 'levelup: the level card asks for a line just after it pops in', 'levelup', markAfter(d, 'L=1', T.level), K.LEVELUP_VOICE_MS);
 

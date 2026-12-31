@@ -128,7 +128,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
 
   if (loading) {
     return (
-      <div className="glass p-5 space-y-3">
+      <div className="px-1 space-y-3">
         <div className="h-4 w-32 bg-white/[0.06] rounded shimmer" />
         {[1, 2, 3].map(i => <div key={i} className="h-16 bg-white/[0.04] rounded-xl shimmer" />)}
       </div>
@@ -137,7 +137,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
 
   if (workouts.length === 0) {
     return (
-      <div className="glass p-8 text-center space-y-2">
+      <div className="border-y border-white/[0.08] py-8 text-center space-y-2">
         <Dumbbell size={32} className="mx-auto text-text-dim/40" />
         <p className="text-sm text-text-dim">{t('No workouts logged yet.')}</p>
       </div>
@@ -145,7 +145,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
   }
 
   return (
-    <div className="space-y-2">
+    <div className="border-y border-white/[0.08] divide-y divide-white/[0.08]">
       {workouts.map((w) => {
         const Icon = iconFor(w.type);
         const date = w.timestamp?.toDate?.();
@@ -161,12 +161,12 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
             key={w.id}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="glass overflow-hidden"
+            className="overflow-hidden"
           >
             <button
               onClick={() => expandable && setExpanded(isOpen ? null : w.id)}
               aria-expanded={expandable ? isOpen : undefined}
-              className="w-full p-4 flex items-center gap-3 text-left"
+              className="w-full px-1 py-4 flex items-center gap-3 text-left active:bg-white/[0.04] transition-colors duration-150"
             >
               <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center text-accent shrink-0">
                 <Icon size={16} />
@@ -198,7 +198,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 pt-1 space-y-2 border-t border-white/[0.04]">
+                  <div className="px-1 pb-4 pt-1 space-y-2">
                     {hasRoute && <RouteMap w={w} system={system} />}
                     {(w.exerciseLogs || []).map((log: any, i: number) => (
                       <div key={i} className="flex justify-between items-center py-1.5">
@@ -220,7 +220,7 @@ export const WorkoutHistory: React.FC<{ limitCount?: number }> = ({ limitCount =
                       data-testid="delete-workout"
                       onClick={() => void removeWorkout(w.id)}
                       className={cn(
-                        'mt-1 w-full h-10 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors',
+                        'mt-1 w-full h-12 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors',
                         confirmDel === w.id ? 'border-red-500 bg-red-500/15 text-red-400' : 'border-white/10 text-text-dim hover:text-white',
                       )}
                     >

@@ -316,7 +316,7 @@ export const Profile: React.FC = () => {
       {/* Subscribed confirmation — entitlement lives on the account (user doc),
           so signing in with the same Google account anywhere shows this. */}
       {!allFeaturesFree() && ent.source === 'paid' && (
-        <button onClick={() => navigate('/pro')} className="w-full glass p-4 flex items-center gap-3 text-left">
+        <button onClick={() => navigate('/pro')} className="w-full border-b border-white/[0.08] px-1 py-4 flex items-center gap-3 text-left active:bg-white/[0.04] active:scale-[0.985] transition-[background-color,transform] duration-150">
           <div className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
             <Crown size={16} />
           </div>
@@ -331,7 +331,7 @@ export const Profile: React.FC = () => {
       )}
 
       {/* Weight chart */}
-      <div className="glass p-5 space-y-4">
+      <div className="border-t border-white/[0.08] px-1 pt-6 space-y-4">
         <div className="flex justify-between items-end">
           <div>
             <h2 className="font-display text-lg font-bold text-white tracking-tight">{t('Progress')}</h2>
@@ -407,7 +407,7 @@ export const Profile: React.FC = () => {
       <HealthNote about="bmi" />
 
       {/* Streak heatmap */}
-      <div className="glass p-5 min-h-40">
+      <div className="border-t border-white/[0.08] px-1 pt-6 min-h-40">
         {belowFoldReady && <StreakHeatmap />}
       </div>
 
@@ -420,7 +420,7 @@ export const Profile: React.FC = () => {
       </div>
 
       {/* Achievements */}
-      <div className="glass p-5 space-y-4">
+      <div className="border-t border-white/[0.08] px-1 pt-6 space-y-4">
         <div className="flex justify-between items-end">
           <h2 className="font-display text-lg font-bold text-white tracking-tight">{t('Achievements')}</h2>
           <span className="text-xs text-text-dim num">
@@ -452,7 +452,7 @@ export const Profile: React.FC = () => {
 
       {/* Wearables. Not on iPhone: there is no health link there yet, so the card would be empty. */}
       {!isIosApp() && (
-      <div className="glass p-5 space-y-3">
+      <div className="border-t border-white/[0.08] px-1 pt-6 space-y-3">
         <div className="flex justify-between items-end">
           <h2 className="font-display text-lg font-bold text-white tracking-tight">{t('Connected devices')}</h2>
           {(profile?.googleFitConnected || (profile as any)?.healthConnectConnected || (profile as any)?.healthKitConnected) && (

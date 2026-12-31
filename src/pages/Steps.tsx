@@ -384,7 +384,7 @@ export const Steps: React.FC = () => {
       />
 
       {/* Horizon tabs */}
-      <div className="flex gap-2" role="tablist" aria-label={t('Time range')}>
+      <div className="flex rounded-xl bg-white/[0.05] p-1" role="tablist" aria-label={t('Time range')}>
         {HORIZONS.map((item) => {
           const selected = horizon === item.id;
           return (
@@ -398,21 +398,20 @@ export const Steps: React.FC = () => {
                 setHorizon(item.id);
               }}
               className={cn(
-                'flex-1 h-12 rounded-2xl border text-xs font-semibold transition-colors duration-150 active:scale-[0.97]',
-                selected
-                  ? 'bg-accent/10 border-accent/30 text-accent'
-                  : 'bg-white/[0.02] border-white/[0.06] text-text-dim',
+                'relative flex-1 h-12 rounded-lg text-sm font-semibold transition-colors duration-200',
+                selected ? 'text-bg' : 'text-text-dim',
               )}
             >
-              <span className="block leading-none">{tDyn(item.label)}</span>
-              <span className="block text-[9px] text-text-mute mt-1 font-medium">{tDyn(item.sub)}</span>
+              {selected && <motion.span layoutId="steps-range" className="absolute inset-0 rounded-lg bg-accent" transition={SPRING.snap} />}
+              <span className="relative block leading-none">{tDyn(item.label)}</span>
+              <span className={cn('relative block text-[11px] mt-1 font-medium', selected ? 'text-bg/80' : 'text-text-mute')}>{tDyn(item.sub)}</span>
             </button>
           );
         })}
       </div>
 
       {/* Weekly 3D columns */}
-      <section className="glass-spatial p-4" aria-labelledby="week-heading">
+      <section className="px-1 pt-2" aria-labelledby="week-heading">
         <div className="flex items-baseline justify-between gap-3 mb-1">
           <h2 id="week-heading" className="font-display text-base font-semibold text-white">
             {t('This week')}
@@ -445,7 +444,7 @@ export const Steps: React.FC = () => {
           Stating the formula, the substituted numbers and the assumption is the
           difference between an estimate and a claim — and it is also the only
           way a user can tell why adding their weight changed the calories. */}
-      <section className="glass-spatial p-5 space-y-4" aria-labelledby="formula-heading">
+      <section className="border-t border-white/[0.08] px-1 pt-6 space-y-2" aria-labelledby="formula-heading">
         <div className="flex items-start gap-2">
           <Info size={14} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">
@@ -460,7 +459,7 @@ export const Steps: React.FC = () => {
           explainDistance(live.steps, { heightCm: profile?.height, weightKg: profile?.weight }, units),
           explainCalories(live.steps, { heightCm: profile?.height, weightKg: profile?.weight }, units),
         ].map((item) => (
-          <div key={item.label} className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5">
+          <div key={item.label} className="border-b border-white/[0.08] py-4 last:border-b-0">
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-sm font-semibold text-white">{item.label}</p>
               <span
@@ -500,7 +499,7 @@ export const Steps: React.FC = () => {
           silently fails. `step_days` was empty on the server for an entire
           release without anything surfacing. These are the numbers that tell
           the difference. */}
-      <section className="glass-spatial p-5" aria-labelledby="diag-heading">
+      <section className="border-t border-white/[0.08] px-1 pt-6" aria-labelledby="diag-heading">
         <p className="text-eyebrow text-accent">{t('Sensor')}</p>
         <h2 id="diag-heading" className="font-display text-base font-semibold text-white mt-0.5">
           {t('What the sensor is doing')}
@@ -535,7 +534,7 @@ export const Steps: React.FC = () => {
       <HealthNote about="steps" />
 
       {/* Next achievements */}
-      <section className="glass-spatial p-5 space-y-3" aria-labelledby="next-heading">
+      <section className="border-t border-white/[0.08] px-1 pt-6 space-y-3" aria-labelledby="next-heading">
         <div>
           <p className="text-eyebrow text-accent">{t('Next up')}</p>
           <h2 id="next-heading" className="font-display text-base font-semibold text-white mt-0.5">

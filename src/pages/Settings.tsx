@@ -410,7 +410,7 @@ export const Settings: React.FC = () => {
             <button
               onClick={manageBilling}
               disabled={managingBilling}
-              className="btn-3d w-full h-12 disabled:opacity-60"
+              className="btn-slab w-full h-[52px] flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {managingBilling ? (
                 <><Loader2 size={16} className="animate-spin" /> {t('Opening…')}</>

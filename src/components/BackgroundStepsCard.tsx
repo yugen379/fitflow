@@ -87,7 +87,7 @@ export const BackgroundStepsCard: React.FC<BackgroundStepsCardProps> = ({
   // rather than offering a switch that cannot do anything.
   if (!status || !status.sensorAvailable) {
     return (
-      <section className={cn('glass-spatial p-5', className)} aria-labelledby="bg-steps-heading">
+      <section className={cn('border-t border-white/[0.08] px-1 pt-6', className)} aria-labelledby="bg-steps-heading">
         <p className="text-eyebrow text-accent inline-flex items-center gap-1.5">
           <Footprints size={12} aria-hidden="true" />
           {t('Background counting')}
@@ -108,7 +108,7 @@ export const BackgroundStepsCard: React.FC<BackgroundStepsCardProps> = ({
   const activityDenied = status.activityRecognition === 'denied';
 
   return (
-    <section className={cn('glass-spatial p-5', className)} aria-labelledby="bg-steps-heading">
+    <section className={cn('border-t border-white/[0.08] px-1 pt-6', className)} aria-labelledby="bg-steps-heading">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-eyebrow text-accent inline-flex items-center gap-1.5">
