@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 const PORT = 8123;
 const REMOTE = `<script>/* ff-test-remote */(function(){var B='http://127.0.0.1:${PORT}';
 function post(p,b){return fetch(B+p,{method:'POST',body:JSON.stringify(b)}).catch(function(){});}
+var W=window.Worker;if(W){window.__workers=[];window.Worker=function(u,o){var w=new W(u,o);window.__workers.push(w);return w;};window.Worker.prototype=W.prototype;}
 addEventListener('error',function(e){if(e.message)post('/error',{m:String(e.message)});});
 var w=console.warn;console.warn=function(){try{post('/note',{m:Array.prototype.map.call(arguments,String).join(' ').slice(0,300)});}catch(e){}return w.apply(console,arguments);};
 addEventListener('unhandledrejection',function(e){post('/error',{m:String(e.reason&&e.reason.message||e.reason)});});
@@ -36,7 +37,10 @@ if (process.argv[2] === 'prepare') {
   const js = fs.readdirSync(`${dist}/assets`).filter((f) => f.endsWith('.js'));
   if (!js.some((f) => fs.readFileSync(`${dist}/assets/${f}`, 'utf8').includes('__e2eSignIn'))) { console.error('not a test build: refusing to add the test remote'); process.exit(1); }
   const html = fs.readFileSync(`${dist}/index.html`, 'utf8');
-  if (!html.includes('ff-test-remote')) fs.writeFileSync(`${dist}/index.html`, html.replace('<head>', `<head>${REMOTE}`));
+  fs.writeFileSync(`${dist}/index.html`, html.replace(/<script>\/\* ff-test-remote \*\/[\s\S]*?<\/script>/, '').replace('<head>', () => `<head>${REMOTE}`));
+  // The test can take the graphics surface of the app's own Fitty thread away, as a phone does.
+  const own = js.find((f) => f.startsWith('riveWorker-')), op = `${dist}/assets/${own}`, code = fs.readFileSync(op, 'utf8');
+  if (!code.startsWith('/* ff-test-remote */')) fs.writeFileSync(op, `/* ff-test-remote */{let gl=null;const P=self.OffscreenCanvas&&OffscreenCanvas.prototype,G=P&&P.getContext;if(P)P.getContext=function(k,...a){const x=G.call(this,k,...a);if(k==='webgl2'&&x)gl=x;return x;};self.addEventListener('message',(e)=>{if(e.data&&e.data.type==='fflose'&&gl){const x=gl,had=!x.isContextLost();x.getExtension('WEBGL_lose_context')?.loseContext();self.postMessage({type:'fflost',ok:had&&x.isContextLost()});}});}\n${code}`);
   // Fitty's thread for the probe, built readable, with the runtime of the app and (RIVE_NEXT = its folder) another one beside it.
   // Errors are told as they are.
   const { build } = await import('esbuild');
@@ -181,6 +185,28 @@ try {
   const signed = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 30000);
   ok('signs in', signed === 'in', JSON.stringify(signed));
 
+  if (process.env.IOS_ONLY === 'lost') {
+    // the share of his canvas that has him in it, or why there is none
+    const look = () => run(`const b = [...document.querySelectorAll('[data-rive-name=fitty_live]')].find((e) => e.getBoundingClientRect().width); const still = [...document.querySelectorAll('[data-testid=fitty-live-still]')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 40 && q.height > 40; });
+      const c = b?.querySelector('canvas'); if (!c || !c.width) return { state: b?.dataset.rive ?? 'none', still, part: 0 };
+      const k = document.createElement('canvas'); k.width = 96; k.height = 156; const x = k.getContext('2d'); x.drawImage(c, 0, 0, 96, 156); const d = x.getImageData(0, 0, 96, 156).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) n++;
+      return { state: b.dataset.rive, still, part: Math.round((n / (96 * 156)) * 1000) / 10 };`);
+    const lose = () => run(`return await new Promise((done) => { setTimeout(() => done(false), 3000); window.__workers.forEach((w) => { w.addEventListener('message', (e) => { if (e.data.type === 'fflost' && e.data.ok) done(true); }); w.postMessage({ type: 'fflose' }); }); })`);
+    const wait = async (f, ms) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await look(); if (v && f(v)) return v; await sleep(300); } return v; };
+    const whole = (v) => v.state === 'playing' && v.part > 8;
+    const a = await wait(whole, 25000); ok('he plays on Home', whole(a), JSON.stringify(a)); await phone.shot(`${SHOTS}/lost_0.png`);
+    for (let n = 1; n <= 3; n++) {
+      const gone = await lose(); if (gone !== true) { ok('the test did take the surface away', false, JSON.stringify(gone)); break; }
+      await sleep(700); const m = await look(); await sleep(1500); const v = await wait(whole, 15000);
+      ok(`surface taken away, time ${n}: he is whole again`, whole(v), JSON.stringify(v)); console.log(`      just after: ${JSON.stringify(m)}, then: ${JSON.stringify(v)}`);
+      if (n === 1) await phone.shot(`${SHOTS}/lost_1.png`);
+      if (!whole(v)) break;
+    }
+    await lose(); await sleep(6000); const e = await look();
+    ok('after too many losses his still picture stays', e?.still && e.state !== 'playing', JSON.stringify(e)); await phone.shot(`${SHOTS}/lost_4.png`);
+    ok('no crash reached the page', !errors.some((m) => /bounds|wasm/i.test(m)), errors.join(' | '));
+    console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
+  }
   // How long Home leaves the person waiting: the longest time the page answered nothing in its first 60 s.
   let longest = 0; { const end = Date.now() + 60000; let last = Date.now(); while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); } }
   ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms`);

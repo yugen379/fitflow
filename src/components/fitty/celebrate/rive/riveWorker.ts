@@ -4,7 +4,7 @@
  * file is read once and every Fitty on screen is drawn on an OffscreenCanvas. The page only sends short messages (WorkerPlayer.tsx).
  * The player's rules are RivePlayer's: calls wait for the first artwork frame, zoom / pose are layout bounds, play() is a clock.
  */
-import { drawInParts, readWith, stopParts, takeSoftPaints, tintCanvas } from './riveWorkerShim';
+import { drawInParts, readWith, stopParts, surfaceLost, takeSoftPaints, tintCanvas, whenDead } from './riveWorkerShim';
 import { Alignment, EventType, Fit, Layout, Rive, RiveFile, RuntimeLoader, type ViewModelInstance } from '@rive-app/canvas';
 import type { FittyTier } from '../../fittyTier';
 import { makeTint, type Tint } from './riveTint';
@@ -12,7 +12,11 @@ import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProt
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const scope = globalThis as any;
-const say = (m: FromWorker): void => scope.postMessage(m);
+let dead = false;
+/** Nothing is said after `dead`: the page has ended the thread, or is about to. */
+const say = (m: FromWorker): void => { if (!dead) scope.postMessage(m); };
+const die = (reason: string): void => { say({ type: 'dead', reason }); dead = true; };
+whenDead(die);
 
 /** The soles in a bottom-aligned Fitty box (RivePlayer SOLES_AT). */
 const SOLES_AT = 1 - 0.037;
@@ -178,7 +182,7 @@ class Player {
 
   constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean, tint: FittyTier | null) { tintCanvas(canvas, tintFor(tint)); }
 
-  private fail(reason: string): void { if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
+  private fail(reason: string): void { if (surfaceLost()) { die('graphics surface lost'); return; } if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
 
   async start(m: Extract<ToWorker, { type: 'mount' }>): Promise<void> {
     performance.mark(`mount ${this.id}`);
@@ -320,6 +324,7 @@ class Player {
 const players = new Map<number, Player>();
 
 scope.onmessage = (e: MessageEvent<ToWorker>) => {
+  if (dead) return;
   const m = e.data;
   if (m.type === 'room') { scope.__ffRoom = m.blocks; return; }
   if (m.type === 'warm') { useWasm(m.wasm); void fileOf(m.src, m.tint).then(async (f) => { if (f) await rehearse(m.src, m.tint, f, m.rehearsal); say({ type: 'warm', src: m.src, ok: !!f }); }); return; }

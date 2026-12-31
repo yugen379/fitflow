@@ -145,7 +145,30 @@ const takePaints = (proto: any): void => {
   if (typeof add === 'function') grad.addColorStop = function patched(this: any, at: number, color: string) { add.call(this, at, tintOf.get(this)?.paint(color) ?? color); };
 };
 
+/**
+ * The phone can take the runtime's hidden WebGL2 surface away (iOS does; seen in the simulator, 2027-01-01). The runtime notices too
+ * late: it goes on drawing, spoils its own memory, and from then on leaves out all he has but his eyes. So the thread is given up.
+ */
+let surface: any = null;
+let onDead: (reason: string) => void = () => {};
+export const whenDead = (cb: (reason: string) => void): void => { onDead = cb; };
+export const surfaceLost = (): boolean => !!surface?.isContextLost();
+const watchSurface = (proto: any): void => {
+  const real = proto?.getContext;
+  if (typeof real !== 'function') return;
+  proto.getContext = function patched(this: any, kind: string, ...a: unknown[]) {
+    const gl = real.call(this, kind, ...a);
+    if (kind === 'webgl2' && gl && gl !== surface) {
+      surface = gl;
+      // one the runtime gives back itself (it tries two settings on some chips) has been replaced by then
+      this.addEventListener('webglcontextlost', () => { if (surface === gl) onDead('graphics surface lost'); });
+    }
+    return gl;
+  };
+};
+
 if (!g.document) {
+  watchSurface(g.OffscreenCanvas?.prototype);
   takePaints(g.OffscreenCanvasRenderingContext2D?.prototype);
   takeBitmaps(g.OffscreenCanvasRenderingContext2D?.prototype, ['drawImage', 'createPattern']);
   takeParts(g.OffscreenCanvasRenderingContext2D?.prototype);
@@ -187,7 +210,7 @@ if (!g.HTMLElement && typeof g.requestAnimationFrame === 'function') {
     waiting = new Map();
     // one cancelled by an earlier callback of this same frame is not run
     running = now;
-    now.forEach((cb, id) => { if (now.has(id)) { try { cb(t); } catch (e) { console.error(e); } } });
+    now.forEach((cb, id) => { if (now.has(id)) { try { cb(t); } catch (e) { console.error(e); if (e instanceof WebAssembly.RuntimeError) onDead('the runtime crashed'); } } });
     running = null;
   };
   let running: Map<number, (t: number) => void> | null = null;

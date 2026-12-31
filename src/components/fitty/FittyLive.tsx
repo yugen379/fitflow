@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
+import { riveThreadOnly } from './celebrate/rive/WorkerPlayer';
 import { FittyLensFilter, FittyStandStill, rigLook } from './FittyRigLook';
 import { sayMoment, warmVoiceInTurn, type VoiceFallback, type VoiceMoment } from './voice/voicePlayer';
 import { isVictoryOpen, useIntroOpen } from './fittyVictory';
@@ -31,7 +32,7 @@ import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './l
  *    open to you; with his comeback line after a deep sleep. Under a sheet, a celebration or while you type he does none of this
  *  - Low Flow (charge low or exhausted): the sleepy pose, head down; never dead (CLAUDE.md s5)
  *  - the sparkle aura (FittyAura, owner-approved 2026-12-17) around him in his tier colour, with a burst on each reaction
- * Reduced motion shows the still (FittyStandStill); a rig that cannot load calls onFail (Home then shows the Fitty video).
+ * Reduced motion shows the still (FittyStandStill); a rig that cannot load calls onFail (Home then shows the Fitty video; on iPhone the still stays).
  * Sound follows the app's one sound switch and the Fitty SFX switch (Settings > Sounds).
  * Owner approval of the live touches and the sound: 2026-12-18 (item 4).
  */
@@ -119,7 +120,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   failed.current = onFail;
   const ceilingRef = useRef(ceiling);
   ceilingRef.current = ceiling;
-  useEffect(() => { if (art.mode === 'fallback' && !reduced) failed.current?.(); }, [art.mode, reduced]);
+  // On iPhone he then stands as his picture, in the look he has now: the video is his look from before.
+  useEffect(() => { if (art.mode === 'fallback' && !reduced && !riveThreadOnly()) failed.current?.(); }, [art.mode, reduced]);
   const intro = useIntroOpen();
   const introRef = useRef(intro);
   introRef.current = intro;

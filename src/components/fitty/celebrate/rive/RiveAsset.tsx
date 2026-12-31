@@ -45,7 +45,7 @@ import {
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
 import { tierMayChange, type FittyTier } from '../../fittyTier';
-import WorkerPlayer, { holdWorkerRoom, rememberTint, riveThreadOnly, riveWorkerOk, riveWorkerReady, warmRiveWorker, workerFileIn } from './WorkerPlayer';
+import WorkerPlayer, { THREAD_LOST, holdWorkerRoom, rememberTint, riveThreadOnly, riveWorkerOk, riveWorkerReady, warmRiveWorker, workerFileIn } from './WorkerPlayer';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
@@ -411,6 +411,8 @@ const RiveAssetImpl = (
     go();
     return () => window.clearTimeout(id);
   }, [recolours, wanted, tint]);
+  // his thread was lost after it had played: he is mounted again on a new one, his still picture up meanwhile
+  const [round, setRound] = useState(0);
   const failCb = useRef(onFail);
   failCb.current = onFail;
 
@@ -468,6 +470,7 @@ const RiveAssetImpl = (
   if (threaded) {
     return box(
       <WorkerPlayer
+        key={round}
         ref={ref}
         src={url}
         tint={tint}
@@ -483,6 +486,7 @@ const RiveAssetImpl = (
           onPlaying?.();
         }}
         onFail={(reason) => {
+          if (reason === THREAD_LOST) { console.warn('Fitty starts again: his thread was lost'); setStatus('loading'); setRound((n) => n + 1); return; }
           if (riveThreadOnly()) { console.warn('Fitty stays a picture:', reason); fail(reason); return; }
           console.warn('Fitty on this thread instead:', reason); setStatus('loading'); setThreaded(false);
         }}

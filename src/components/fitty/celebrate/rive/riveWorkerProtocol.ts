@@ -37,4 +37,6 @@ export type FromWorker =
   /** Its first artwork frame is drawn. */
   | { type: 'playing'; id: number }
   | { type: 'fired'; id: number; name: string }
-  | { type: 'fail'; id: number; reason: string };
+  | { type: 'fail'; id: number; reason: string }
+  /** The whole thread is no use any more (the phone took its graphics surface away, or the runtime crashed): the page ends it. */
+  | { type: 'dead'; reason: string };

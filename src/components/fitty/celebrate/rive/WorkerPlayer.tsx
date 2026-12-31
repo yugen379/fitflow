@@ -41,6 +41,12 @@ type Listener = (m: FromWorker) => void;
 const listeners = new Map<number, Listener>();
 let worker: Worker | null = null;
 let broken = false;
+/** He has played on this thread, and how often it was lost since the start. */
+let played = false;
+let losses = 0;
+const MAX_LOSSES = 3;
+/** What a player hears when its thread was lost but a new one may be started (RiveAsset mounts him again). */
+export const THREAD_LOST = 'thread lost';
 let nextId = 0;
 
 /** Whether this device can draw him on his own thread. */
@@ -62,6 +68,8 @@ const thread = (): Worker | null => {
     worker = new Worker(new URL('./riveWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<FromWorker>) => { 
       const m = e.data;
+      if (m.type === 'dead') { lostThread(m.reason); return; }
+      if (m.type === 'playing') played = true;
       if (m.type === 'file') { if (m.ok) { filesIn.add(fileKey(m.src, m.tint)); [...fileWaits].forEach((tell) => tell()); [...warmWaits].forEach((tell) => tell(m.src, null)); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); [...warmWaits].forEach((tell) => tell(m.src, m.ok)); } else listeners.get(m.id)?.(m);
     };
     // the thread itself could not run: every Fitty on screen falls back, and later ones do not try again
@@ -74,6 +82,25 @@ const thread = (): Worker | null => {
     };
   } catch { broken = true; }
   return worker;
+};
+
+/**
+ * The thread is ended with all its Fittys. One that had played is started afresh by the players themselves (the phone took the surface
+ * away, for instance in the background); one that never played, or was lost too often, is not: this phone cannot draw him.
+ */
+const lostThread = (reason: string): void => {
+  losses += 1;
+  if (!played || losses > MAX_LOSSES) broken = true;
+  worker?.terminate();
+  worker = null;
+  room = 0;
+  filesIn.clear();
+  asleep.forEach((l) => { listeners.delete(l.id); l.canvas.remove(); });
+  asleep.clear();
+  const told = [...listeners];
+  listeners.clear();
+  told.forEach(([id, tell]) => tell({ type: 'fail', id, reason: broken ? reason : THREAD_LOST }));
+  [...warmWaits].forEach((tell) => tell('', false));
 };
 
 const dpr = (): number => Math.min(2, window.devicePixelRatio || 1);
