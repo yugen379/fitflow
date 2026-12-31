@@ -613,7 +613,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   // Fitty's lines on this flow's beats (voice/voicePlayer; the summary says its own, in WinScreens), probed and
   // buffered now so each starts on its frame. A moment with no recording yet stays silent (no old clip instead).
   useEffect(() => {
-    const moments: VoiceMoment[] = cat ? [cat, 'streak', 'chest'] : ['streak', 'chest'];
+    const moments: VoiceMoment[] = cat ? [cat, 'streak', 'chestwait', 'chest'] : ['streak', 'chestwait', 'chest'];
     void warmVoice(moments, false);
   }, [cat]);
   // The streak beats (the activity's streak, or the master streak): his line lands just after today's stamp.
@@ -736,6 +736,13 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   const leaveSoon = useCallback(() => { window.setTimeout(() => advanceNow.current(), CTA_SETTLE_MS); }, []);
   useEffect(() => { if (rush && flown) leaveSoon(); }, [rush, flown, leaveSoon]);
   const onQuestArt = useCallback(() => setQuestArt(true), []);
+  // the chest has landed and waits: he asks for the tap (the lid's line takes over from it)
+  useEffect(() => {
+    if (step !== 'quest' || !questArt || skipped) return undefined;
+    const stop = sayMoment('chestwait', { delayMs: 900, fallback: false });
+    stopChestLine.current = stop;
+    return stop;
+  }, [step, questArt, skipped]);
   useEffect(() => {
     if (step !== 'quest' || questOpenAt) return;
     const openNow = () => {
@@ -812,7 +819,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
     if (step === 'quest') {
       if (!questOpenAt) { tapQuestUpgrade(); return; }
       // quick taps on the chest must not run on into Continue
-      if (Date.now() - questOpenAt < 900) return;
+      if (Date.now() - questOpenAt < (still ? 350 : 900)) return; // Reduce Motion: the button is there at once, so its first press counts
       if (flown) { advance(); return; }
       // Continue is up from CTA_AT_MS, while the chest is still paying. Pressed then, the chest
       // opens (if it had not), the meter takes the whole amount at once, and the flow leaves.

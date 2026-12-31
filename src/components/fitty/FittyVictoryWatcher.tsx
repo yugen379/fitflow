@@ -84,7 +84,7 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
         () => warmWins(profileRef.current),
         // his lines for the wins (probed and buffered once a session), so the stage's own warm-up on mount finds
         // them ready and no win's first footage or beat pays for them
-        () => warmVoiceInTurn(['workout', 'meal', 'steps', 'streak', 'chest'], false, rules),
+        () => warmVoiceInTurn(['workout', 'meal', 'steps', 'streak', 'chestwait', 'chest'], false, rules),
       ], rules);
     }, 3000);
     return () => {

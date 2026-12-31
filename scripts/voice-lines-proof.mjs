@@ -4,10 +4,10 @@
 //
 // Proves src/components/fitty/voice/voiceLines.ts (the lines the owner records) and
 // docs/FITTY_VOICE_SCRIPT.md (the recording script) stay in step and on-character:
-//   1. counts   every moment has exactly its line count (15, tap 10), no extra moments
+//   1. counts   every moment has exactly its line count (COUNTS), no extra moments
 //   2. ids      kebab-case, prefixed with the moment, unique across the whole bank
-//   3. length   <= 8 spoken words, ASCII only, 1 s <= maxSec <= 3 s, the line fits its
-//               maxSec at 2.7 words/s, and maxSec is tight (at most 0.75 s of slack)
+//   3. length   <= 13 spoken words, ASCII only, maxSec at most 4.2 s and equal to the measured
+//               length of the recording (spokenMs.ts) plus at most 0.25 s
 //   4. banned   no shame/guilt/body/diet/medical words, no slang that ages badly,
 //               no Duo/owl references, no borrowed catchphrases (word-boundary match)
 //   5. doc      the script lists every "<moment>/<id>.mp3" exactly once and nothing else
@@ -21,17 +21,16 @@ import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { VOICE_LINES, voiceClipPath } = await import('../src/components/fitty/voice/voiceLines.ts');
+const { SPOKEN_MS } = await import('../src/components/fitty/voice/spokenMs.ts');
 const DOC = readFileSync(join(ROOT, 'docs', 'FITTY_VOICE_SCRIPT.md'), 'utf8');
 
 const C = { g: '\x1b[32m', r: '\x1b[31m', d: '\x1b[2m', b: '\x1b[1m', x: '\x1b[0m' };
 
-const COUNTS = { streak: 15, workout: 15, meal: 15, steps: 15, comeback: 15, chest: 15, finale: 15, tap: 10, levelup: 15 };
+const COUNTS = { streak: 7, workout: 8, meal: 7, steps: 6, comeback: 6, chestwait: 4, chest: 5, finale: 5, tap: 6, levelup: 4 };
 const MOMENTS = Object.keys(COUNTS);
-const WORDS_PER_SEC = 2.7;
-const MAX_WORDS = 8;
-// 2026-12-17 (lead): the real AI voice (Mako, sped up 1.12x, inner pauses <= 0.22 s) measured up to 1.2 s longer than the
-// 2.7 w/s estimate on two-sentence lines (the beat between sentences is the punch), so maxSec was set from the\n// measured clips. Slack 1.25 s still catches a padded maxSec (the control sets 3 s on a 0.74 s line).
-const MAX_SLACK = 1.25;
+const MAX_WORDS = 13; // second script (owner, 2027-01-01): whole spoken sentences, not slogans
+const MAX_SEC = 4.2;
+const MAX_SLACK = 0.25;
 
 // Spoken words: split on whitespace and hyphens, keep tokens with a letter or digit.
 export const words = (text) => text.split(/[\s-]+/).filter((w) => /[A-Za-z0-9]/.test(w));
@@ -94,12 +93,13 @@ export const checkLength = (bank) => {
   for (const [m, lines] of Object.entries(bank)) {
     for (const l of lines) {
       const n = words(l.text).length;
-      const need = n / WORDS_PER_SEC;
+      const need = SPOKEN_MS[l.id] / 1000;
+      if (!Number.isFinite(need)) { errs.push(`${l.id}: no measured recording`); continue; }
       if (n < 1 || n > MAX_WORDS) errs.push(`${l.id}: ${n} words (max ${MAX_WORDS})`);
       if (!/^[\x20-\x7E]+$/.test(l.text)) errs.push(`${l.id}: non-ASCII text`);
-      if (!(typeof l.maxSec === 'number' && l.maxSec >= 1 && l.maxSec <= 3)) errs.push(`${l.id}: maxSec ${l.maxSec} outside 1-3 s`);
-      if (need > l.maxSec + 1e-9) errs.push(`${l.id}: needs ${need.toFixed(2)} s at ${WORDS_PER_SEC} w/s, maxSec ${l.maxSec}`);
-      if (l.maxSec - need > MAX_SLACK + 1e-9 && l.maxSec > 1) errs.push(`${l.id}: maxSec ${l.maxSec} is loose (needs ${need.toFixed(2)} s)`);
+      if (!(typeof l.maxSec === 'number' && l.maxSec >= 0.9 && l.maxSec <= MAX_SEC)) errs.push(`${l.id}: maxSec ${l.maxSec} outside 0.9-${MAX_SEC} s`);
+      if (need > l.maxSec + 1e-9) errs.push(`${l.id}: needs ${need.toFixed(2)} s, maxSec ${l.maxSec}`);
+      if (l.maxSec - need > MAX_SLACK + 1e-9) errs.push(`${l.id}: maxSec ${l.maxSec} is loose (needs ${need.toFixed(2)} s)`);
     }
   }
   return errs;
@@ -155,20 +155,11 @@ export const checkSlogans = (bank) => {
   return errs;
 };
 
-// 2-3 signature catchphrases per moment, each 2-5 words; text has no stage directions;
-// delivery, if present, is a non-empty string.
-export const checkSignatures = (bank) => {
+// Text is what he says: no stage directions, no markup.
+export const checkMarkup = (bank) => {
   const errs = [];
   for (const [m, lines] of Object.entries(bank)) {
-    const sig = lines.filter((l) => l.signature === true);
-    if (sig.length < 2 || sig.length > 3) errs.push(`${m}: ${sig.length} signature lines, want 2-3`);
-    for (const l of sig) {
-      const n = words(l.text).length;
-      if (n < 2 || n > 5) errs.push(`${l.id}: signature has ${n} words, want 2-5`);
-    }
     for (const l of lines) {
-      if ('signature' in l && l.signature !== true) errs.push(`${l.id}: signature must be true or absent`);
-      if ('delivery' in l && !(typeof l.delivery === 'string' && l.delivery.trim())) errs.push(`${l.id}: empty delivery`);
       if (/[[\]()*<>{}_~#]/.test(l.text)) errs.push(`${l.id}: stage direction or markup in text "${l.text}"`);
     }
   }
@@ -217,33 +208,33 @@ const mutate = (fn) => { const b = clone(); fn(b); return b; };
 
 console.log(`${C.b}Fitty voice line bank${C.x}`);
 const total = Object.values(VOICE_LINES).reduce((s, l) => s + l.length, 0);
-const sigs = Object.values(VOICE_LINES).flat().filter((l) => l.signature).length;
-console.log(`${C.d}${total} lines (${sigs} signatures) across ${Object.keys(VOICE_LINES).length} moments${C.x}`);
+console.log(`${C.d}${total} lines across ${Object.keys(VOICE_LINES).length} moments${C.x}`);
 
 console.log(`\n${C.b}Real checks${C.x}`);
-real('counts: 15 per moment, tap 10', checkCounts(VOICE_LINES));
+real('counts: every moment has its lines', checkCounts(VOICE_LINES));
 real('ids: kebab-case, moment-prefixed, unique', checkIds(VOICE_LINES));
-real('length: <= 8 words, fits maxSec at 2.7 w/s, ASCII', checkLength(VOICE_LINES));
+real('length: <= 13 words, maxSec = the recording, ASCII', checkLength(VOICE_LINES));
 real('banned words and phrases: none', checkBanned(VOICE_LINES));
-real('signatures: 2-3 per moment, 2-5 words; no stage directions in text', checkSignatures(VOICE_LINES));
+real('no stage directions or markup in text', checkMarkup(VOICE_LINES));
 real('no famous slogans or catchphrases', checkSlogans(VOICE_LINES));
 real('script doc lists every id exactly once', checkDoc(VOICE_LINES, DOC));
 real('voiceClipPath shape', checkPath(voiceClipPath));
 
 console.log(`\n${C.b}Controls (each must be caught)${C.x}`);
 const W = (m, i) => VOICE_LINES[m][i].id;
-control('workout missing a line', checkCounts(mutate((b) => b.workout.pop())), 'workout: 14 lines');
-control('tap with an extra line', checkCounts(mutate((b) => b.tap.push({ id: 'tap-extra', text: 'Hi.', maxSec: 1 }))), 'tap: 11 lines');
+control('workout missing a line', checkCounts(mutate((b) => b.workout.pop())), 'workout: 7 lines');
+control('tap with an extra line', checkCounts(mutate((b) => b.tap.push({ id: 'tap-extra', text: 'Hi.', maxSec: 1 }))), 'tap: 7 lines');
 control('moment removed', checkCounts(mutate((b) => delete b.levelup)), 'levelup: -1 lines');
 control('duplicate id', checkIds(mutate((b) => { b.meal[1].id = b.meal[0].id; })), `id "${W('meal', 0)}" used twice`);
 control('id not kebab-case', checkIds(mutate((b) => { b.chest[0].id = 'chest_Open'; })), '"chest_Open" is not kebab-case');
 control('id without moment prefix', checkIds(mutate((b) => { b.steps[0].id = 'on-the-move'; })), '"on-the-move" is not prefixed');
-control('9-word line', checkLength(mutate((b) => { b.streak[0].text = 'One two three four five six seven eight nine.'; b.streak[0].maxSec = 3; })), `${W('streak', 0)}: 9 words`);
+control('14-word line', checkLength(mutate((b) => { b.streak[0].text = 'One two three four five six seven eight nine ten eleven twelve thirteen fourteen.'; b.streak[0].maxSec = 3; })), `${W('streak', 0)}: 14 words`);
 control('line longer than its maxSec', checkLength(mutate((b) => { b.finale[0].text = 'You set the bar high today, legend.'; b.finale[0].maxSec = 1.5; })), `${W('finale', 0)}: needs`);
-control('maxSec above 3 s', checkLength(mutate((b) => { b.tap[0].maxSec = 5; })), `${W('tap', 0)}: maxSec 5 outside`);
+control('maxSec above 4.2 s', checkLength(mutate((b) => { b.tap[0].maxSec = 5; })), `${W('tap', 0)}: maxSec 5 outside`);
+control('a line without a recording', checkLength(mutate((b) => { b.meal[0].id = 'meal-ghost'; })), 'meal-ghost: no measured recording');
 control('loose maxSec', checkLength(mutate((b) => { b.chest[1].maxSec = 3; })), `${W('chest', 1)}: maxSec 3 is loose`);
 control('non-ASCII text', checkLength(mutate((b) => { b.meal[0].text = `Meal logged ${String.fromCharCode(0x2014)} nice.`; })), `${W('meal', 0)}: non-ASCII`);
-control('hyphen words counted', checkLength(mutate((b) => { b.tap[0].text = 'one-two-three-four-five-six-seven-eight-nine'; b.tap[0].maxSec = 3; })), `${W('tap', 0)}: 9 words`);
+control('hyphen words counted', checkLength(mutate((b) => { b.tap[0].text = 'one-two-three-four-five-six-seven-eight-nine-ten-eleven-twelve-thirteen-fourteen'; b.tap[0].maxSec = 3; })), `${W('tap', 0)}: 14 words`);
 control('"failed"', checkBanned(mutate((b) => { b.comeback[0].text = 'You failed yesterday.'; })), 'banned word "failed"');
 control('"lazy"', checkBanned(mutate((b) => { b.comeback[1].text = "Don't be lazy."; })), 'banned word "lazy"');
 control('"fat"', checkBanned(mutate((b) => { b.workout[0].text = 'Fat chance, friend.'; })), 'banned word "Fat"');
@@ -254,12 +245,7 @@ control('"owl"', checkBanned(mutate((b) => { b.tap[1].text = 'Night owl mode.'; 
 control('guilt phrase "you missed"', checkBanned(mutate((b) => { b.comeback[2].text = 'You missed a day.'; })), 'banned phrase "you missed"');
 // False-positive guard: word boundaries mean "fatigue", "manage", "skillful" are not "fat", "man", "kill".
 real('banned check ignores "fatigue", "manage", "skillful"', checkBanned(mutate((b) => { b.tap[0].text = 'Fatigue? Manage it, skillful.'; })));
-control('moment with 1 signature', checkSignatures(mutate((b) => { delete b.meal.find((l) => l.signature).signature; })), 'meal: 1 signature lines');
-control('moment with 4 signatures', checkSignatures(mutate((b) => { for (const l of b.workout.slice(0, 4)) l.signature = true; })), 'workout: 4 signature lines');
-control('moment with 0 signatures', checkSignatures(mutate((b) => { for (const l of b.chest) delete l.signature; })), 'chest: 0 signature lines');
-control('6-word signature', checkSignatures(mutate((b) => { b.tap[0].text = 'Boop accepted, with joy, my friend.'; })), `${W('tap', 0)}: signature has 6 words`);
-control('stage direction in text', checkSignatures(mutate((b) => { b.tap[2].text = '(laughs) Hey there!'; })), `${W('tap', 2)}: stage direction`);
-control('empty delivery', checkSignatures(mutate((b) => { b.tap[2].delivery = ' '; })), `${W('tap', 2)}: empty delivery`);
+control('stage direction in text', checkMarkup(mutate((b) => { b.tap[2].text = '(laughs) Hey there!'; })), `${W('tap', 2)}: stage direction`);
 control('slogan "You got this."', checkSlogans(mutate((b) => { b.workout[3].text = 'You got this.'; })), 'famous slogan "you got this"');
 control('slogan "No pain, no gain!"', checkSlogans(mutate((b) => { b.workout[3].text = 'No pain, no gain!'; })), 'famous slogan "no pain no gain"');
 control('slogan "Just do it"', checkSlogans(mutate((b) => { b.workout[3].text = 'Now just do it.'; })), 'famous slogan "just do it"');

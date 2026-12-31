@@ -340,7 +340,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   // the lockup, not the finale. A moment with no recording yet stays silent.
   const stopFinaleLine = useRef<() => void>(() => {});
   useEffect(() => {
-    void warmVoice(['finale', 'chest'], false);
+    void warmVoice(['finale', 'chestwait', 'chest'], false);
     const stop = sayMoment('finale', { delayMs: FINALE_VOICE_MS, fallback: false });
     stopFinaleLine.current = stop;
     return stop;
@@ -350,6 +350,13 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   useEffect(() => () => stopChestLine.current(), []);
   // Sound turned off mid-line: his line stops at once.
   useEffect(() => { if (!sound) { stopFinaleLine.current(); stopChestLine.current(); } }, [sound]);
+  // the shut chest: he asks for the tap
+  useEffect(() => {
+    if (step !== 'chest' || openAsk || opened) return undefined;
+    const stop = sayMoment('chestwait', { delayMs: 1400, fallback: false });
+    stopChestLine.current = stop;
+    return stop;
+  }, [step, openAsk, opened]);
   const onChestOpened = useCallback(() => {
     setOpened(true);
     stopChestLine.current();

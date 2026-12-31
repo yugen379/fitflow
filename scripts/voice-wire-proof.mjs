@@ -44,7 +44,7 @@ const section = (s) => console.log(`\n${C.b}${s}${C.x}`);
 const dbg = (...a) => { if (process.env.VW_DEBUG) console.log(C.d, ...a, C.x); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOL_MS = 150;
-const CLIP = readFileSync('public/sounds/voice/meal/meal-quick-log.mp3');
+const CLIP = readFileSync('public/sounds/voice/meal/meal-keeping-me-posted.mp3');
 
 // ── the harness: the real hosts with stand-in services ──
 const HARNESS = `
@@ -548,7 +548,7 @@ const report = (d, errors) => {
 
   section('Tap on Home');
   const tapMove = markAfter(d, 'C=poke', T.tap, T.tapEnd);
-  silentCheck(d, 'tap: one line asked on the first tap, after his poke lands; nothing plays (no clips yet)', 'tap', tapMove, K.POKE_HIT + K.VOICE_AFTER_HIT_MS, T.tapEnd, false);
+  lineCheck(d, 'tap: one line asked on the first tap, after his poke lands', 'tap', tapMove, K.POKE_HIT + K.VOICE_AFTER_HIT_MS, T.tapEnd);
   const tapCalls = d.says.filter((s) => s.moment === 'tap' && s.t >= T.tap && s.t <= T.tapEnd);
   check(`tap: three taps ask for one line (1 in ${K.TAP_EVERY}, ${K.TAP_GAP_MS / 1000} s apart)`, tapCalls.length === 1, `tap calls ${tapCalls.length}`);
 
@@ -561,7 +561,7 @@ const report = (d, errors) => {
   lineCheck(d, 'streak: a streak line just after today\'s stamp (activity streak)', 'streak', markAfter(d, 'V=workout:catStreak', T.workout), K.CAT_STREAK_VOICE_MS);
   const quest = markAfter(d, 'V=workout:quest', T.workout);
   const chestCall = quest && d.says.find((s) => s.moment === 'chest' && s.t >= quest.t);
-  silentCheck(d, 'chest: the quest chest asks for a line just after its lid; nothing plays (no clips yet)', 'chest', chestCall ? { k: 'quest chest openNow', t: chestCall.t } : quest, 120 + K.CHEST_VOICE_AFTER_LID_SFX_MS, T.meal3);
+  lineCheck(d, 'chest: the quest chest asks for a line just after its lid', 'chest', chestCall ? { k: 'quest chest openNow', t: chestCall.t } : quest, 120 + K.CHEST_VOICE_AFTER_LID_SFX_MS, T.meal3);
 
   section('Meal flow (the 3rd meal: Meals 3/3)');
   lineCheck(d, 'meal: a meal line just after he lands on the meal summary', 'meal', markAfter(d, 'V=meal:summary', T.meal3), K.SUMMARY_VOICE_MS);
@@ -569,11 +569,11 @@ const report = (d, errors) => {
   check('meal: the Home nod under the meal flow stays quiet (one meal line for the 3rd meal)', homeMeal3.length === 1, `meal lines after the 3rd log: ${homeMeal3.length}`);
 
   section('Steps flow and the Grand Finale');
-  silentCheck(d, 'steps: the step summary asks for a steps line on his landing; nothing plays (no clips yet)', 'steps', markAfter(d, 'V=steps:summary', T.steps), K.SUMMARY_VOICE_MS);
-  silentCheck(d, 'finale: the finale asks for a line just after the crown bursts; nothing plays', 'finale', markAfter(d, 'G=lockup', T.steps), K.FINALE_VOICE_MS);
+  lineCheck(d, 'steps: the step summary asks for a steps line on his landing', 'steps', markAfter(d, 'V=steps:summary', T.steps), K.SUMMARY_VOICE_MS);
+  lineCheck(d, 'finale: the finale asks for a line just after the crown bursts', 'finale', markAfter(d, 'G=lockup', T.steps), K.FINALE_VOICE_MS);
   const gChest = markAfter(d, 'G=chest', T.steps);
   const gCall = gChest && d.says.find((s) => s.moment === 'chest' && s.t >= gChest.t);
-  silentCheck(d, 'chest: the Grand Chest asks for a line as its rewards rise; nothing plays', 'chest', gCall ? { k: 'grand chest opened', t: gCall.t } : gChest, K.VOICE_AFTER_HIT_MS);
+  lineCheck(d, 'chest: the Grand Chest asks for a line as its rewards rise', 'chest', gCall ? { k: 'grand chest opened', t: gCall.t } : gChest, K.VOICE_AFTER_HIT_MS);
 
   section('Master streak screen');
   lineCheck(d, 'streak: a streak line just after today\'s stamp (master streak)', 'streak', markAfter(d, 'S=1', T.streak), K.STREAK_VOICE_MS);
@@ -584,11 +584,11 @@ const report = (d, errors) => {
 
   section('Re-entry and level-up');
   const re = markAfter(d, 'R=1', T.reentry);
-  silentCheck(d, 'comeback: the re-entry asks for a line just after its beat; nothing plays (no clips yet)', 'comeback', re, K.COMEBACK_VOICE_MS);
+  lineCheck(d, 'comeback: the re-entry asks for a line just after its beat', 'comeback', re, K.COMEBACK_VOICE_MS);
   const humPaused = re && d.pauses.some((p) => p.t > re.t && p.t < re.t + 4500 && /reentry-before/.test(p.src));
   check('comeback: with no line to say, the hum is never paused', !!re && !humPaused, humPaused ? 'hum paused' : 'hum ran on');
   dbg(`level before ${JSON.stringify(T.levelBefore)} after ${JSON.stringify(T.levelAfter)}`);
-  silentCheck(d, 'levelup: the level card asks for a line just after it pops in; nothing plays', 'levelup', markAfter(d, 'L=1', T.level), K.LEVELUP_VOICE_MS);
+  lineCheck(d, 'levelup: the level card asks for a line just after it pops in', 'levelup', markAfter(d, 'L=1', T.level), K.LEVELUP_VOICE_MS);
 
   section('Whole day');
   check('never two voices audible at once', d.maxAudible <= 1, `max audible ${d.maxAudible}${d.overlaps.length ? `; ${JSON.stringify(d.overlaps.slice(0, 3))}` : ''}`);

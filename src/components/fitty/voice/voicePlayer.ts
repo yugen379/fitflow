@@ -30,7 +30,7 @@ export type VoiceFallback = 'goodjob' | 'champ' | false;
 
 const FALLBACK: Record<VoiceMoment, Exclude<VoiceFallback, false>> = {
   workout: 'goodjob', meal: 'goodjob', steps: 'goodjob', tap: 'goodjob',
-  streak: 'champ', chest: 'champ', finale: 'champ', levelup: 'champ', comeback: 'champ',
+  streak: 'champ', chestwait: 'champ', chest: 'champ', finale: 'champ', levelup: 'champ', comeback: 'champ',
 };
 const FALLBACK_SRC: Record<Exclude<VoiceFallback, false>, string> = { goodjob: goodJobVoice, champ: champVoice };
 const LAST_KEY = (moment: VoiceMoment) => `ff_voice_last_${moment}`;

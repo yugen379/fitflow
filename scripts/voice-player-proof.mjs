@@ -182,7 +182,7 @@ const runFallback = async (m) => {
   const { page, ctx } = await open(m);
   const out = await page.evaluate(async () => {
     const { P } = window.__vp;
-    await P.warmVoice(['meal', 'streak']);
+    await P.warmVoice(['meal', 'streak', 'steps']);
     const playOne = async (moment, opts) => {
       const before = window.__plays.length;
       P.sayMoment(moment, opts);

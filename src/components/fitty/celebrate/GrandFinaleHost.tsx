@@ -37,7 +37,7 @@ export const GrandFinaleHost: React.FC = () => {
     const id = window.setTimeout(() => {
       warmConfetti(); warmSfx(); warmRive();
       // his finale and chest lines too: probed and buffered now, not in the lockup's first second
-      void warmVoice(['finale', 'chest'], false);
+      void warmVoice(['finale', 'chestwait', 'chest'], false);
     }, 6000);
     return () => window.clearTimeout(id);
   }, [uid]);
