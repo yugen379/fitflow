@@ -260,7 +260,7 @@ try {
 
   ok('no page asks for the location by itself', await run('return window.__asked') === 0, String(await run('return window.__asked')));
   if (!UDID) { await go('/explore'); await sleep(1500); await run(`[...document.querySelectorAll('button')].find((e) => /Start run/.test(e.innerText))?.click()`); await sleep(1000); ok('CONTROL: Start on the Outdoor page does ask', await run('return window.__asked') > 0); }
-  await go('/steps'); ok('the steps saved for today are on the screen', await until(seen('6240'), 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
+  await go('/steps'); ok('the steps saved for today are on the screen', await until(seen('6,240'), 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
 
   // Coach: the AI question, "Not now", and the app's own answer.
   await run(`localStorage.removeItem('ff_ai_consent'); return 1`); await go('/coach'); await until(`${READY} && document.querySelector('textarea')`); await sleep(1500);
