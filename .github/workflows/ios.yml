@@ -153,10 +153,16 @@ jobs:
           # Control: before the launch the check must say "not running".
           if alive; then echo "::error::the running-check is broken"; exit 1; fi
           for n in 1 2; do
+            # First start in light, second in dark; then the look changes while the app is open.
+            if [ "$n" = 1 ]; then LOOK=light; OTHER=dark; else LOOK=dark; OTHER=light; fi
+            xcrun simctl ui "$UDID" appearance "$LOOK"
             xcrun simctl launch "$UDID" "$ID"
             sleep 5;  xcrun simctl io "$UDID" screenshot "shots/start${n}_05s.png"
             sleep 20; xcrun simctl io "$UDID" screenshot "shots/start${n}_25s.png"
             alive || { echo "::error::FitFlow stopped by itself after start $n"; ls ~/Library/Logs/DiagnosticReports | tail; exit 1; }
+            xcrun simctl ui "$UDID" appearance "$OTHER"
+            sleep 5; xcrun simctl io "$UDID" screenshot "shots/start${n}_switched_to_${OTHER}.png"
+            alive || { echo "::error::FitFlow stopped when the look changed"; exit 1; }
             xcrun simctl terminate "$UDID" "$ID"
           done
 

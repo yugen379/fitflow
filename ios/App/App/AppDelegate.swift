@@ -1,5 +1,32 @@
 import UIKit
+import WebKit
 import Capacitor
+
+/// Paints the areas behind the clock and the home bar in the page's own colour.
+/// Capacitor gives them one fixed colour, which left a black band above the light
+/// theme. The page already announces its colour in <meta name="theme-color">
+/// (index.html and src/hooks/useTheme.tsx), so this follows it, live.
+class FitFlowViewController: CAPBridgeViewController {
+    private var themeColorObservation: NSKeyValueObservation?
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        themeColorObservation = webView?.observe(\.themeColor, options: [.initial, .new]) { [weak self] webView, _ in
+            DispatchQueue.main.async { self?.follow(webView.themeColor) }
+        }
+    }
+
+    private func follow(_ color: UIColor?) {
+        // No colour yet (the page is still loading): keep the launch colour.
+        guard let color = color else { return }
+        webView?.backgroundColor = color
+        webView?.scrollView.backgroundColor = color
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return }
+        let brightness = 0.299 * red + 0.587 * green + 0.114 * blue
+        setStatusBarStyle(brightness > 0.5 ? .darkContent : .lightContent)
+    }
+}
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {

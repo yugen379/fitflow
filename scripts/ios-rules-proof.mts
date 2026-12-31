@@ -71,6 +71,13 @@ ok('CONTROL: no free days when already used, when the offer costs money, or when
 ok('voice typing has its permission text', plist.includes('NSSpeechRecognitionUsageDescription') && plist.includes('NSMicrophoneUsageDescription'));
 ok('saving a shared picture has its permission text', plist.includes('NSPhotoLibraryAddUsageDescription'));
 ok('the build recipe sets each setting once (GitHub refuses doubles)', ['VITE_AUTH_PROVIDERS', 'VITE_ALL_FEATURES_FREE'].every((k) => yml.split(`${k}:`).length === 2));
+// The area behind the iPhone clock takes the page's announced colour, so that colour must be the real background.
+const css = readFileSync('src/index.css', 'utf8');
+const [darkBg, lightBg] = [...css.matchAll(/^\s*--bg:\s*(#[0-9A-Fa-f]{6})/gm)].map((m) => m[1].toUpperCase());
+const announced = (s: string) => { const m = s.match(/theme === 'dark' \? '(#\w{6})' : '(#\w{6})'/); return !!m && m[1].toUpperCase() === darkBg && m[2].toUpperCase() === lightBg; };
+ok('the page announces its real background colour, light and dark', announced(readFileSync('index.html', 'utf8')) && announced(readFileSync('src/hooks/useTheme.tsx', 'utf8')));
+ok('CONTROL: the old, slightly different light colour is caught', !announced("theme === 'dark' ? '#04060A' : '#F4F6FB'"));
+ok('the iPhone screen follows that colour behind the clock', readFileSync('ios/App/App/Base.lproj/Main.storyboard', 'utf8').includes('customClass="FitFlowViewController"') && /observe\(\\\.themeColor/.test(readFileSync('ios/App/App/AppDelegate.swift', 'utf8')));
 ok('iPhone only, iOS 16.4 or later', !pbx.includes('"1,2"') && !pbx.includes('TARGET = 15.0'));
 const { isProviderAvailable } = await import('../src/lib/authProviders');
 ok('CONTROL: without that line Google sign-in would show', isProviderAvailable('google.com', true));

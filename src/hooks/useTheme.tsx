@@ -80,7 +80,7 @@ const applyTheme = (theme: ResolvedTheme): void => {
   root.style.colorScheme = theme;
   // Keeps the Android status bar and the PWA title bar in step with the app.
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#04060A' : '#F4F6FB');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#04060A' : '#EDF3F8');
 };
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
