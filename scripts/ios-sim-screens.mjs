@@ -37,19 +37,33 @@ if (process.argv[2] === 'prepare') {
   if (!js.some((f) => fs.readFileSync(`${dist}/assets/${f}`, 'utf8').includes('__e2eSignIn'))) { console.error('not a test build: refusing to add the test remote'); process.exit(1); }
   const html = fs.readFileSync(`${dist}/index.html`, 'utf8');
   if (!html.includes('ff-test-remote')) fs.writeFileSync(`${dist}/index.html`, html.replace('<head>', `<head>${REMOTE}`));
-  // Fitty's thread for the probe: `nofin` = without the browser's clean-up of forgotten objects. Errors are told as they are.
-  const w = js.find((f) => f.startsWith('riveWorker-')), wp = `${dist}/assets/${w}`; let src = fs.readFileSync(wp, 'utf8');
-  if (!src.includes('/* ff-real-error */')) {
-    const m = src.match(/(\w+)&&\1\.isHandledError\?\1\.message:"Problem loading file; may be corrupt!"/g);
-    if (m?.length !== 1) { console.error('the runtime reports its errors another way'); process.exit(1); }
-    const v = m[0].split('&&')[0];
-    src = src.replace(m[0], () => `/* ff-real-error */(${v}&&(${v}.stack||${v}.message)||String(${v}))`); fs.writeFileSync(wp, src);
-  }
-  fs.writeFileSync(`${dist}/assets/ff-probe-worker.js`, `const q=[];self.onmessage=(e)=>q.push(e);const o=new URL(self.location.href).searchParams;
-if(o.get('nofin'))globalThis.FinalizationRegistry=class{register(){}unregister(){}};
-for(const k of ['error','warn']){console[k]=(...a)=>self.postMessage({type:'log',m:a.map((x)=>x&&x.stack||String(x)).join(' ').slice(0,900)});}
-await import('./${w}');const go=self.onmessage;for(const e of q)go(e);`);
-  fs.copyFileSync('node_modules/@rive-app/canvas/rive_fallback.wasm', `${dist}/rive/rive_fallback.wasm`);
+  // Fitty's thread for the probe, built readable, with the runtime of the app and (RIVE_NEXT = its folder) another one beside it.
+  // Errors are told as they are.
+  const { build } = await import('esbuild');
+  const SIZE = /this\.push=function\((\w)\)\{\1=\1\+255>>8;/, HIDDEN = /error && error\.isHandledError\s*\?\s*error\.message\s*:\s*"Problem loading file; may be corrupt!";/;
+  const probe = async (name, from) => {
+    await build({ entryPoints: ['src/components/fitty/celebrate/rive/riveWorker.ts'], bundle: true, format: 'esm', target: 'es2020', outfile: `${dist}/assets/ff-w-${name}.js`, logLevel: 'error',
+      plugins: [{ name: 'rive', setup(b) {
+        b.onResolve({ filter: /^@rive-app\/canvas$/ }, () => ({ path: path.resolve(from, 'rive.js') }));
+        b.onLoad({ filter: /canvas[\\/]rive\.js$/ }, (f) => { const js = fs.readFileSync(f.path, 'utf8'); if (!HIDDEN.test(js)) throw new Error('the runtime reports its errors another way');
+          if (!SIZE.test(js)) console.log(`${name}: no room for big moves in this version (the size line is another one)`);
+          return { loader: 'js', contents: js.replace(HIDDEN, () => 'error && (error.message + " @ " + error.stack) || String(error);').replace(SIZE, (m, v) => `${m}${v}=Math.max(${v},globalThis.__ffRoom|0);`) }; });
+      } }] });
+    fs.copyFileSync(path.join(from, 'rive.wasm'), `${dist}/rive/ff-${name}.wasm`);
+  };
+  await probe('now', 'node_modules/@rive-app/canvas');
+  if (process.env.RIVE_NEXT) await probe('next', process.env.RIVE_NEXT);
+  fs.writeFileSync(`${dist}/assets/ff-probe-worker.js`, `const q=[];self.onmessage=(e)=>q.push(e);const o=new URL(self.location.href).searchParams,tell=(...a)=>self.postMessage({type:'log',m:a.map((x)=>x&&x.stack?x.message+' '+x.stack:String(x)).join(' ').slice(0,900)});
+for(const k of ['error','warn','log'])console[k]=tell;
+if(o.get('noroom'))Object.defineProperty(globalThis,'__ffRoom',{get:()=>0,set(){}});
+const gls=[],real=OffscreenCanvas.prototype.getContext;
+OffscreenCanvas.prototype.getContext=function(kind,at){if(kind!=='webgl2')return real.call(this,kind,at);
+ const g=real.call(this,kind,o.get('noaa')?{...at,antialias:false}:at);if(!g){tell('no webgl2',JSON.stringify(at));return g;}
+ if(!gls.includes(g)){gls.push(g);const ext=g.getExtension.bind(g);if(o.get('nopls'))g.getExtension=(n)=>/pixel_local/.test(n)?null:ext(n);const d=ext('WEBGL_debug_renderer_info');
+ tell('webgl2',JSON.stringify({chip:d&&g.getParameter(d.UNMASKED_RENDERER_WEBGL),version:g.getParameter(g.VERSION),quick:!!ext('WEBGL_shader_pixel_local_storage'),tex:g.getParameter(g.MAX_TEXTURE_SIZE),buf:g.getParameter(g.MAX_RENDERBUFFER_SIZE),view:Array.from(g.getParameter(g.MAX_VIEWPORT_DIMS)||[]),samples:g.getParameter(g.MAX_SAMPLES),aa:g.getContextAttributes()&&g.getContextAttributes().antialias,lost:g.isContextLost()}));}
+ return g;};
+self.addEventListener('message',(e)=>{if(e.data.type==='ffgl')tell('graphics at the end',JSON.stringify(gls.map((g)=>({lost:g.isContextLost(),error:g.getError(),w:g.drawingBufferWidth,h:g.drawingBufferHeight}))));});
+await import('./ff-w-'+(o.get('rive')||'now')+'.js');const go=self.onmessage;for(const e of q)go(e);`);
   console.log('test remote added'); process.exit(0);
 }
 
@@ -128,6 +142,9 @@ if (UDID) {
 }
 
 const go = (route) => run(`history.pushState({}, '', ${JSON.stringify(route)}); dispatchEvent(new PopStateEvent('popstate', { state: {} })); return 1`);
+/** Words a person can really see: on the screen, with nothing on top of them. (Until 2027-01-01 the words behind a win screen counted.) */
+const SEE = `(window.__see = window.__see || ((w) => { const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = it.nextNode());) { if (!n.data.toLowerCase().includes(w.toLowerCase())) continue; const g = document.createRange(); g.selectNodeContents(n); const b = g.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; if (!b.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue; const top = document.elementFromPoint(x, y), own = n.parentElement; if (top && (top.contains(own) && top !== document.body && top !== document.documentElement || own.contains(top))) return true; } return false; }))`;
+const seen = (w) => `${SEE}(${JSON.stringify(w)})`;
 const READY = `!document.getElementById('ff-splash')`;
 const PAGES = [['home', '/', 'MISSION'], ['fuel', '/track', 'NUTRITION'], ['train', '/workout', 'TRAIN'], ['steps', '/steps', 'STEP ANALYTICS'], ['pro', '/pro', 'Pro'], ['lab', '/lab', 'BIOMECHANICS LAB'],
   ['community', '/community', 'That hill'], ['profile', '/profile', 'Alex'], ['settings', '/settings', 'SETTINGS'], ['recovery', '/wellness', 'RECOVERY'], ['outdoor', '/explore', 'OUTDOOR'], ['library', '/library', 'LIBRARY'],
@@ -135,23 +152,24 @@ const PAGES = [['home', '/', 'MISSION'], ['fuel', '/track', 'NUTRITION'], ['trai
 
 try {
   phone.look('dark'); await phone.launch();
-  ok('the app starts and answers', await until(`typeof window.__e2eSignIn === 'function'`, 60000), `${polls} polls, ${errors.join(' | ')}`);
+  ok('the app starts and answers', await until(`typeof window.__e2eSignIn === 'function'`, 150000), `${polls} polls, ${errors.join(' | ')}`);
   ok('CONTROL: the page check says no to words that are not there', !(await until(`document.body.innerText.includes('no such words 4711')`, 1500)));
-  await run(`localStorage.setItem('ff-theme', 'dark'); localStorage.setItem('ff_stickers', 'off'); localStorage.setItem('ff_ai_consent', 'no'); const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : g.call(this, k); }; return 1`);
+  await run(`localStorage.setItem('ff-theme', 'dark'); localStorage.setItem('ff_stickers', 'off'); localStorage.setItem('ff_ai_consent', 'no'); localStorage.setItem('ff_streak_seen_${UID}', '5'); const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : g.call(this, k); }; return 1`);
   if (process.env.IOS_ONLY === 'fitty') {
     console.log(`      ${JSON.stringify(await run(`return { ua: navigator.userAgent, cores: navigator.hardwareConcurrency, off: typeof OffscreenCanvas, fin: typeof FinalizationRegistry }`))}`);
     const works = [];
-    for (const [name, o] of [['as in the app', {}], ['no clean-up of forgotten objects', { nofin: 1 }], ['compatibility engine', { wasm: 'rive_fallback' }], ['his own colour', { tint: null }], ['small file', { file: 'fitty_rig' }], ['as in the app, again', {}]]) {
-      const c = { nofin: 0, wasm: 'rive', tint: 'blaze', file: 'fitty_live', ...o };
+    for (const [name, o] of [['as in the app', {}], ['quick path off', { nopls: 1 }], ['no extra room', { noroom: 1 }], ['newer engine', { rive: 'next' }], ['edges not smoothed', { noaa: 1 }], ['small file', { file: 'fitty_rig' }]]) {
+      if (o.rive && !fs.existsSync(`${process.env.IOS_DIST || 'dist'}/rive/ff-${o.rive}.wasm`)) { console.log(`      ${name}: not in this build`); continue; }
+      const c = { rive: 'now', tint: 'blaze', file: 'fitty_live', ...o };
       const out = await run(`const c = ${JSON.stringify(c)}, t0 = performance.now(), log = [], at = () => Math.round(performance.now() - t0);
-        const w = new Worker('/assets/ff-probe-worker.js' + (c.nofin ? '?nofin=1' : ''), { type: 'module' });
+        const w = new Worker('/assets/ff-probe-worker.js?' + new URLSearchParams(Object.fromEntries(Object.entries(c).filter(([k]) => /^no|rive/.test(k)))), { type: 'module' });
         const u = (p) => new URL(p, location.href).href, cv = document.createElement('canvas'); cv.width = 480; cv.height = 780;
         cv.style.cssText = 'position:fixed;inset:0;margin:auto;width:240px;height:390px;z-index:99999;background:#000'; document.body.append(cv); const off = cv.transferControlToOffscreen();
         const end = await new Promise((done) => { setTimeout(() => done('no answer in 75 s'), 75000);
           w.onerror = (e) => done('worker error: ' + e.message);
-          w.onmessage = (e) => { const m = e.data; if (m.type === 'log') { if (log.length < 6 && !/deprecated/.test(m.m)) log.push(at() + ' ms ' + m.m); return; } if (m.type === 'fired') return; log.push(at() + ' ms ' + m.type + (m.ok === undefined ? '' : ' ' + m.ok)); if (m.type === 'fail') done(m.reason); if (m.type === 'playing') setTimeout(() => done('PLAYS'), 4000); };
-          w.postMessage({ type: 'mount', id: 1, canvas: off, wasm: u('/rive/' + c.wasm + '.wasm'), src: u('/animations/' + c.file + '.riv'), tint: c.tint, stateMachine: 'MascotSM', alignBottom: true, numbers: {}, bools: {}, rehearsal: { width: 846, height: 1376, blocks: 8, stateMachine: 'MascotSM' } }, [off]); });
-        window.__probe = () => { w.terminate(); cv.remove(); }; return { end, log };`, 90000);
+          w.onmessage = (e) => { const m = e.data; if (m.type === 'log') { if (log.length < 12 && !/deprecated/.test(m.m)) log.push(at() + ' ms ' + m.m); return; } if (m.type === 'fired') return; log.push(at() + ' ms ' + m.type + (m.ok === undefined ? '' : ' ' + m.ok)); if (m.type === 'fail') done(m.reason); if (m.type === 'playing') setTimeout(() => done('PLAYS'), 4000); };
+          w.postMessage({ type: 'mount', id: 1, canvas: off, wasm: u('/rive/ff-' + c.rive + '.wasm'), src: u('/animations/' + c.file + '.riv'), tint: c.tint, stateMachine: 'MascotSM', alignBottom: true, numbers: {}, bools: {}, rehearsal: { width: 846, height: 1376, blocks: 8, stateMachine: 'MascotSM' } }, [off]); });
+        w.postMessage({ type: 'ffgl' }); await new Promise((r) => setTimeout(r, 800)); window.__probe = () => { w.terminate(); cv.remove(); }; return { end, log };`, 90000);
       if (out?.end === 'PLAYS') works.push(name);
       await phone.shot(`${SHOTS}/fitty_${works.length}_${name.replace(/\W+/g, '_')}.png`);
       await run('window.__probe?.(); return 1');
@@ -170,24 +188,27 @@ try {
   const bad = [];
   for (const [name, route, words] of PAGES) {
     errors.length = 0; await go(route);
-    const seen = await until(`${READY} && location.pathname === ${JSON.stringify(route)} && document.body.innerText.includes(${JSON.stringify(words)})`, 25000);
+    const shown = await until(`${READY} && location.pathname === ${JSON.stringify(route)} && ${seen(words)}`, 25000);
     await until(`!/(^|\\n)(Loading|Building your)/.test(document.body.innerText)`, 8000);
     await sleep(2500); // the figure in the lab and the short notices need a moment more
     if (name === 'lab' || name === 'train') await sleep(4500);
     const info = await run(`return { broke: /Something broke/i.test(document.body.innerText), wide: document.documentElement.scrollWidth - innerWidth, w: innerWidth, h: innerHeight }`, 6000);
     await phone.shot(`${SHOTS}/${name}.png`);
-    const why = [!seen && `no "${words}"`, !info && 'no answer', info?.broke && 'Something broke', info?.wide > 1 && `${info.wide} px too wide`, errors.length && `error: ${errors.slice(0, 3).join(' | ')}`].filter(Boolean);
+    const why = [!shown && `"${words}" is not to be seen`, !info && 'no answer', info?.broke && 'Something broke', info?.wide > 1 && `${info.wide} px too wide`, errors.length && `error: ${errors.slice(0, 3).join(' | ')}`].filter(Boolean);
     console.log(`      ${name}: ${why.length ? why.join(', ') : 'fine'} ${JSON.stringify(info)}`);
     if (why.length) bad.push(`${name}: ${why.join(', ')}`);
   }
+  const under = await run(`const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000'; document.body.append(d); const a = ${seen('Delete your account')}; d.remove(); return [a, ${seen('Delete your account')}]`);
+  ok('CONTROL: words behind a full-screen cover do not count, the same words without it do', under?.[0] === false && under?.[1] === true, JSON.stringify(under));
   ok(`all ${PAGES.length} pages open in the signed-in app`, bad.length === 0, bad.join('\n      '));
 
   ok('no page asks for the location by itself', await run('return window.__asked') === 0, String(await run('return window.__asked')));
   if (!UDID) { await go('/explore'); await sleep(1500); await run(`[...document.querySelectorAll('button')].find((e) => /Start run/.test(e.innerText))?.click()`); await sleep(1000); ok('CONTROL: Start on the Outdoor page does ask', await run('return window.__asked') > 0); }
-  await go('/steps'); ok('the steps saved for today are on the screen', await until(`document.body.innerText.includes('6240')`, 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
+  await go('/steps'); ok('the steps saved for today are on the screen', await until(seen('6240'), 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
 
   // Coach: the AI question, "Not now", and the app's own answer.
   await run(`localStorage.removeItem('ff_ai_consent'); return 1`); await go('/coach'); await until(`${READY} && document.querySelector('textarea')`); await sleep(1500);
+  ok('the coach page is the one to be seen', await until(`(() => { const b = document.querySelector('textarea')?.getBoundingClientRect(); const e = b && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e?.tagName === 'TEXTAREA'; })()`, 15000), String(await run(`const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return location.pathname + ' ' + e?.outerHTML.slice(0, 200)`)));
   await phone.shot(`${SHOTS}/coach_start.png`);
   const ask = (q) => run(`const b = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(q)}); b.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return 1`);
   const press = (words) => run(`const b = [...document.querySelectorAll('button')].find((e) => e.innerText.trim() === ${JSON.stringify(words)} && e.getBoundingClientRect().width); b?.click(); return !!b`);

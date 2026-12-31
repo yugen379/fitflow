@@ -59,7 +59,8 @@ jobs:
           VITE_NATIVE_SHELL: 'true'
         run: |
           npx vite build --mode e2e --outDir dist --emptyOutDir
-          node scripts/ios-sim-screens.mjs prepare dist
+          npm i --prefix "$RUNNER_TEMP/rive" @rive-app/canvas@2.61.0 --ignore-scripts --no-audit --no-fund
+          RIVE_NEXT="$RUNNER_TEMP/rive/node_modules/@rive-app/canvas" node scripts/ios-sim-screens.mjs prepare dist
       # Same steps as in the real build below: keep them alike.
       - name: Sync and prepare the project
         env:
@@ -108,6 +109,8 @@ jobs:
           if-no-files-found: ignore
 
   build-ios:
+    # "[fitty]" in the commit message: only the probe of Fitty's thread, no app build.
+    if: ${{ !contains(github.event.head_commit.message, '[fitty]') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
