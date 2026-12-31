@@ -4,6 +4,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import type { RiveAssetHandle } from './RiveAsset';
+import { isIosApp } from '../../../../lib/platform';
 import type { FromWorker, PlayerOp, Rehearsal, ToWorker } from './riveWorkerProtocol';
 import { traceImpact } from '../impactTrace';
 import type { FittyTier } from '../../fittyTier';
@@ -42,9 +43,17 @@ let worker: Worker | null = null;
 let broken = false;
 let nextId = 0;
 
-/** Whether this device can draw him on his own thread (and it has not failed before in this session). */
-export const riveWorkerOk = (): boolean => !broken && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+/** Whether this device can draw him on his own thread. */
+const workerCanDraw = (): boolean => typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
   && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function' && typeof createImageBitmap === 'function';
+/** ... and it has not failed before in this session. */
+export const riveWorkerOk = (): boolean => !broken && workerCanDraw();
+/**
+ * iPhone with a thread of his own: he is never started again on the page's thread. Seen on a slow simulated
+ * iPhone (2026-12-31): the thread was given up after 45 s, the second start froze Home for over a minute and
+ * the runtime stopped with "Out of bounds memory access". His still picture stays up instead.
+ */
+export const riveThreadOnly = (): boolean => isIosApp() && workerCanDraw();
 
 const send = (m: ToWorker, move: Transferable[] = []): void => { thread()?.postMessage(m, move); };
 const thread = (): Worker | null => {
@@ -202,7 +211,8 @@ const WorkerPlayerImpl = (
     host.appendChild(canvas);
     nextId += 1;
     const id = nextId;
-    const timer = window.setTimeout(() => cb.current.onFail('rive load timed out'), LOAD_TIMEOUT_MS);
+    // thread only: nothing to change to, so he may take as long as he needs
+    const timer = riveThreadOnly() ? 0 : window.setTimeout(() => cb.current.onFail('rive load timed out'), LOAD_TIMEOUT_MS);
     const mine: Live = { id, key: k0, host, canvas, names: null };
     listeners.set(id, (m) => {
       if (m.type === 'ready') {

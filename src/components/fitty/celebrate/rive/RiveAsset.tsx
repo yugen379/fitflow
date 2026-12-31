@@ -45,7 +45,7 @@ import {
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
 import { tierMayChange, type FittyTier } from '../../fittyTier';
-import WorkerPlayer, { holdWorkerRoom, rememberTint, riveWorkerOk, riveWorkerReady, warmRiveWorker, workerFileIn } from './WorkerPlayer';
+import WorkerPlayer, { holdWorkerRoom, rememberTint, riveThreadOnly, riveWorkerOk, riveWorkerReady, warmRiveWorker, workerFileIn } from './WorkerPlayer';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
@@ -161,6 +161,9 @@ export interface RivePlayerProps {
 
 /** Files drawn on Fitty's own thread (riveWorker.ts), where the device can: only those whose first frame is artwork. */
 const onThread = (name: RiveAssetName, custom?: string): boolean => custom === undefined && !RIVE_SPLASH[name] && riveWorkerOk();
+
+/** His thread has failed and he may not be drawn on the page's (iPhone): the still picture. */
+const onlyStill = (name: RiveAssetName, custom?: string): boolean => custom === undefined && !RIVE_SPLASH[name] && riveThreadOnly() && !riveWorkerOk();
 
 // Once the player chunk is in (warmRive), a mount renders it directly: React.lazy would
 // still suspend once and hold the canvas back ~300 ms behind its Suspense fallback.
@@ -315,7 +318,7 @@ export const warmRive = ({ gpu = true }: { gpu?: boolean } = {}): void => {
   // on his own thread there is nothing left to pay on this one: the thread starts and reads the file, and that is all
   const files = (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).filter((k) => RIVE_SCREENS[k]).map((k) => SCREEN_FILE[k]);
   files.filter((n) => onThread(n)).forEach((n) => warmRiveWorker(urlOf(n), RIVE_STATE_MACHINE[n]));
-  if (files.every((n) => onThread(n))) return;
+  if (files.every((n) => onThread(n) || onlyStill(n))) return;
   (Object.keys(RIVE_SCREENS) as (keyof typeof RIVE_SCREENS)[]).forEach((k) => { if (RIVE_SCREENS[k]) void loadRiv(urlOf(SCREEN_FILE[k])); });
   void loadPlayer().then((m) => m.warmRuntime()).catch(() => {});
   // reduced motion never plays Rive
@@ -420,6 +423,8 @@ const RiveAssetImpl = (
 
   useEffect(() => {
     if (disabled || drawn || threaded) return;
+    // told at once, so a win screen goes on with its fallback
+    if (onlyStill(name, src)) { setStatus('failed'); onFail?.('his own thread failed'); return; }
     let alive = true;
     setStatus('loading');
     setBuffer(null);
@@ -448,7 +453,7 @@ const RiveAssetImpl = (
   if (drawn && !disabled) {
     return <DrawnAsset ref={ref} name={DRAWN_OF[name]} numbers={numbers} bools={bools} className={className} style={style} ariaLabel={ariaLabel} calm={calm} onPlaying={onPlaying} skin={skin} />;
   }
-  if (disabled || status === 'failed') return <>{fallback}</>;
+  if (disabled || status === 'failed' || (!threaded && onlyStill(name, src))) return <>{fallback}</>;
 
   // One wrapper for loading and playing: the box is reserved, so nothing shifts when the canvas appears.
   const waiting = placeholder === undefined ? fallback : placeholder;
@@ -477,7 +482,10 @@ const RiveAssetImpl = (
           setStatus('playing');
           onPlaying?.();
         }}
-        onFail={(reason) => { console.warn('Fitty on this thread instead:', reason); setStatus('loading'); setThreaded(false); }}
+        onFail={(reason) => {
+          if (riveThreadOnly()) { console.warn('Fitty stays a picture:', reason); fail(reason); return; }
+          console.warn('Fitty on this thread instead:', reason); setStatus('loading'); setThreaded(false);
+        }}
       />,
     );
   }

@@ -24,6 +24,7 @@ const PORT = 8123;
 const REMOTE = `<script>/* ff-test-remote */(function(){var B='http://127.0.0.1:${PORT}';
 function post(p,b){return fetch(B+p,{method:'POST',body:JSON.stringify(b)}).catch(function(){});}
 addEventListener('error',function(e){if(e.message)post('/error',{m:String(e.message)});});
+var w=console.warn;console.warn=function(){try{post('/note',{m:Array.prototype.map.call(arguments,String).join(' ').slice(0,300)});}catch(e){}return w.apply(console,arguments);};
 addEventListener('unhandledrejection',function(e){post('/error',{m:String(e.reason&&e.reason.message||e.reason)});});
 (async function(){for(;;){try{var j=await(await fetch(B+'/next')).json();if(j.id){var out;try{out=await(0,eval)('(async()=>{'+j.js+'})()');}catch(e){out={error:String(e)};}await post('/done',{id:j.id,out:out===undefined?null:out});}}catch(e){}await new Promise(function(r){setTimeout(r,150);});}})();})();</script>`;
 
@@ -70,13 +71,14 @@ jobs.push(db.collection('posts').add({ userId: 'someone', username: 'Sam', userP
 await Promise.all(jobs);
 
 // ---- the remote's other half ----
-const queue = [], waiting = new Map(), errors = []; let nextId = 1, polls = 0, ai = 0;
+const queue = [], waiting = new Map(), errors = [], notes = [], T0 = Date.now(); let nextId = 1, polls = 0, ai = 0;
 const server = http.createServer((q, r) => {
   r.setHeader('Access-Control-Allow-Origin', '*'); r.setHeader('Access-Control-Allow-Headers', 'authorization,content-type'); // "*" does not cover authorization
   let body = ''; q.on('data', (c) => { body += c; }); q.on('end', () => {
     if (q.method === 'OPTIONS') return r.end();
     if (q.url === '/next') { polls++; r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify(queue.shift() || {})); }
     if (q.url === '/done') { const m = JSON.parse(body); waiting.get(m.id)?.(m.out); waiting.delete(m.id); return r.end(); }
+    if (q.url === '/note') { const { m } = JSON.parse(body); if (/Fitty|rive/i.test(m)) { notes.push(m); console.log(`      (${Math.round((Date.now() - T0) / 1000)} s) app says: ${m}`); } return r.end(); }
     if (q.url === '/error') { errors.push(JSON.parse(body).m); return r.end(); }
     if (q.url.startsWith('/ai')) { ai++; r.statusCode = 503; return r.end('{}'); }
     r.statusCode = 404; r.end();
@@ -123,6 +125,10 @@ try {
   const signed = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 30000);
   ok('signs in', signed === 'in', JSON.stringify(signed));
 
+  // How long Home leaves the person waiting: the longest time the page answered nothing in its first 60 s.
+  let longest = 0; { const end = Date.now() + 60000; let last = Date.now(); while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); } }
+  ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms`);
+  await run(`const g = navigator.geolocation; window.__asked = 0; for (const k of ['getCurrentPosition', 'watchPosition']) { const f = g[k].bind(g); g[k] = (...a) => { window.__asked++; return f(...a); }; } return 1`);
   const bad = [];
   for (const [name, route, words] of PAGES) {
     errors.length = 0; await go(route);
@@ -138,6 +144,8 @@ try {
   }
   ok(`all ${PAGES.length} pages open in the signed-in app`, bad.length === 0, bad.join('\n      '));
 
+  ok('no page asks for the location by itself', await run('return window.__asked') === 0, String(await run('return window.__asked')));
+  if (!UDID) { await go('/explore'); await sleep(1500); await run(`[...document.querySelectorAll('button')].find((e) => /Start run/.test(e.innerText))?.click()`); await sleep(1000); ok('CONTROL: Start on the Outdoor page does ask', await run('return window.__asked') > 0); }
   await go('/steps'); ok('the steps saved for today are on the screen', await until(`document.body.innerText.includes('6240')`, 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
 
   // Coach: the AI question, "Not now", and the app's own answer.
@@ -164,6 +172,7 @@ try {
   await sleep(3000); await phone.shot(`${SHOTS}/home_light.png`);
   ok('after closing and opening the app the person is still signed in', back);
   ok('the app is still running at the end', phone.alive());
+  ok('Fitty was never started again on the page\'s own thread', !notes.some((n) => /on this thread instead/.test(n)), notes.join(' | '));
 } catch (e) { ok('the run finished', false, e.stack); }
 console.log(`\n${pass}/${pass + fail} passed`);
 await phone.end(); server.close(); process.exit(fail ? 1 : 0);

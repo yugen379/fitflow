@@ -10,6 +10,7 @@ import { useToast } from '../hooks/useToast';
 import { checkAndAwardBadge } from '../services/badgeService';
 import { awardXp } from '../services/xpService';
 import { t } from '../i18n/i18n';
+import { isIosApp } from '../lib/platform';
 
 // The browser's own GeolocationPositionError.message ("User denied
 // Geolocation") used to be shown verbatim. Map the CODE to words a person can
@@ -76,19 +77,25 @@ export const Explore: React.FC = () => {
   // Initial location — also the "Try again" action. The Start button stays
   // disabled while there is an error, so without a retry the only way out
   // was reloading the page.
-  const locate = () => {
+  //
+  // On iPhone the phone's own question must come with the thing it is for (rule 5.1.1), so nothing
+  // is asked when the page opens: Start asks, and the recording begins once a position is there.
+  const askOnStart = isIosApp();
+  const [finding, setFinding] = useState(false);
+  const locate = (then?: () => void) => {
     if (!navigator.geolocation) {
       setGpsError(gpsProblem(null));
       return;
     }
     setGpsError(null);
+    setFinding(true);
     navigator.geolocation.getCurrentPosition(
-      pos => setCurrentPos(pos),
-      err => setGpsError(gpsProblem(err)),
+      pos => { setFinding(false); setCurrentPos(pos); then?.(); },
+      err => { setFinding(false); setGpsError(gpsProblem(err)); },
       { enableHighAccuracy: true, timeout: 8000 },
     );
   };
-  useEffect(() => { locate(); }, []);
+  useEffect(() => { if (!askOnStart) locate(); }, []);
 
   // Timer
   useEffect(() => {
@@ -224,7 +231,7 @@ export const Explore: React.FC = () => {
               <p className="text-white text-sm font-semibold">{gpsError.title}</p>
               <p className="text-text-dim text-xs mt-2 max-w-[260px] leading-relaxed">{gpsError.hint}</p>
               <button
-                onClick={locate}
+                onClick={() => locate()}
                 className="mt-4 h-10 px-5 rounded-full border border-accent/40 text-accent text-sm font-semibold active:scale-95 transition-transform"
               >
                 {t('Try again')}
@@ -240,7 +247,7 @@ export const Explore: React.FC = () => {
                   <div className="w-4 h-4 rounded-full bg-accent relative" />
                 </div>
                 <p className="num text-xs text-text-dim">
-                  {currentPos ? `${currentPos.coords.latitude.toFixed(4)}, ${currentPos.coords.longitude.toFixed(4)}` : t('Locating satellites…')}
+                  {currentPos ? `${currentPos.coords.latitude.toFixed(4)}, ${currentPos.coords.longitude.toFixed(4)}` : askOnStart && !finding && !isRecording ? t('Tap Start to find your location') : t('Locating satellites…')}
                 </p>
                 {currentPos?.coords.accuracy && (
                   <p className="num text-[10px] text-text-mute">{t('accuracy ±{n}m', { n: Math.round(currentPos.coords.accuracy) })}</p>
@@ -265,8 +272,8 @@ export const Explore: React.FC = () => {
         </div>
 
         <button
-          onClick={isRecording ? stop : start}
-          disabled={!!gpsError && !isRecording}
+          onClick={isRecording ? stop : askOnStart && !currentPos ? () => locate(start) : start}
+          disabled={(!!gpsError || (askOnStart && finding)) && !isRecording}
           className={`w-full h-14 rounded-2xl flex items-center justify-center gap-2 font-semibold transition-all active:scale-[0.98] disabled:opacity-50 ${
             isRecording
               ? 'bg-accent-2 text-white shadow-[0_14px_40px_-10px_rgba(255,107,107,0.5)]'
