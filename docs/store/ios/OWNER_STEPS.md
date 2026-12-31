@@ -13,7 +13,8 @@ Written 2026-12-31. The slowest part is Apple's account check, so do step 1 firs
 2. Trader status (EU law): answer it, or leave the EU countries out under Availability.
 3. https://developer.apple.com/account > Identifiers > + > App IDs > App. Bundle ID: `com.fitflow.fitness`. Tick **Sign in with Apple** (nothing else).
 4. App Store Connect > Apps > + > New App. Platform iOS, the name from LISTING.md, language English (U.S.), bundle ID `com.fitflow.fitness`, SKU `fitflow-ios-1`. If the name is taken, use the second one in LISTING.md.
-5. Users and Access > Integrations > App Store Connect API > + . Role: **Admin**. Download the `.p8` file (possible only once).
+5. Your app > App Compliance > **Regulated Medical Devices** > Declare: answer **No**. Apple asks this of every Health & Fitness app in the EU, UK and US.
+6. Users and Access > Integrations > App Store Connect API > + . Role: **Admin**. Download the `.p8` file (possible only once).
 
 ## 3. The subscription
 App Store Connect > your app > Subscriptions. Make one group called `FitFlow Pro` with two subscriptions:
@@ -23,7 +24,7 @@ App Store Connect > your app > Subscriptions. Make one group called `FitFlow Pro
 | `fitflow_pro_monthly` | 1 month | 4.99 USD |
 | `fitflow_pro_yearly` | 1 year | the closest Apple offers to 60.10 USD |
 
-For each: add an English name and description, a picture of the Pro page, and an **Introductory Offer**: Free, 2 weeks, new subscribers, all countries. On the version page, add both subscriptions under In-App Purchases before you send it. The first ones must go in together with the app.
+For each: copy the English name and description from LISTING.md, add a picture of the Pro page, and an **Introductory Offer**: Free, 2 weeks, new subscribers, all countries. On the version page, add both subscriptions under In-App Purchases before you send it. The first ones must go in together with the app.
 
 Then in RevenueCat (https://app.revenuecat.com), same project as Android:
 1. Add an App Store app with bundle ID `com.fitflow.fitness`, and give it the In-App Purchase key from App Store Connect > Users and Access > Integrations > In-App Purchase.
@@ -46,6 +47,8 @@ GitHub > repository > Settings > Secrets and variables > Actions. Never paste th
 | `APPSTORE_KEY_P8` | the whole text of the `.p8` file |
 | `APPLE_TEAM_ID` | developer.apple.com/account > Membership |
 | `VITE_REVENUECAT_IOS_KEY` | the `appl_` key from RevenueCat |
+
+One more, which can be done today: `VITE_USDA_API_KEY`, the food database key. Without it, the iPhone app uses the food database's public demo key, which stops after a few searches.
 
 Run the iOS build again. It then uploads to TestFlight by itself.
 

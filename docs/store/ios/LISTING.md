@@ -9,7 +9,7 @@ Lengths checked: name and subtitle 30, keywords 100, promo 170, description 4000
 - **Price:** Free, with in-app purchases (FitFlow Pro, monthly and yearly, 2 weeks free)
 - **Keywords:** calorie,counter,macro,tracker,steps,meal,protein,barcode,running,gym,streak,habit,weight,diet,log
 - **Promotional text:** Type a meal the way you say it, and FitFlow does the calorie math. Try FitFlow Pro free for 2 weeks.
-- **Support URL:** https://gen-lang-client-0893216108.web.app/delete-account shows the contact address; https://gen-lang-client-0893216108.web.app/terms also works
+- **Support URL:** https://gen-lang-client-0893216108.web.app/support.html
 - **Privacy Policy URL:** https://gen-lang-client-0893216108.web.app/privacy
 - **Pictures:** 6.9-inch iPhone, 1320 x 2868. Taken from the iPhone build only
 
@@ -63,6 +63,17 @@ FitFlow doesn't sell your data. AI features send what you type or photograph to 
 
 FitFlow is a fitness and nutrition tracker, not a medical device. AI estimates can be wrong, so check them, and talk to a health professional before making big changes to your diet or training.
 
+## The two subscriptions
+
+Subscription group: `FitFlow Pro` (use the same words for the name people see). Limits checked: name 30, description 45.
+
+| Product ID | Display name | Description |
+|---|---|---|
+| `fitflow_pro_monthly` | FitFlow Pro Monthly | More coach, 3D lab, macros and full history |
+| `fitflow_pro_yearly` | FitFlow Pro Yearly | A full year of every FitFlow Pro feature |
+
+Picture for the reviewer (the same for both): a screenshot of Profile > FitFlow Pro in TestFlight, with Apple's real price on it.
+
 ## Notes for the reviewer
 
 > FitFlow is a fitness and food log. Most of it is free. FitFlow Pro is a subscription (monthly or yearly, 2 weeks free first) bought with In-App Purchase only.
@@ -102,4 +113,25 @@ These must match `ios/App/App/PrivacyInfo.xcprivacy`.
 
 ## Age rating answers
 
-Answer honestly: user-generated content **yes**, AI chat **yes**, health or wellness topics **yes**, gambling, violence, drugs and sexual content **no**, open web browsing **no**. Apple works out the age itself. FitFlow's own terms say 13 and older.
+Apple's list as of 31 December 2026. Apple works out the age itself. FitFlow's own terms say 13 and older.
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental Controls, Age Assurance | No | The app has neither |
+| Unrestricted Web Access | No | No browser in the app |
+| User-Generated Content | Yes | Community posts and photos |
+| Social Media | Yes | A feed with likes and comments |
+| Social Media Disabled for Users Under 13 | Read Apple's explanation on the page first | The app is for 13 and older, but it does not check ages |
+| Messaging and Chat | Yes | Comments and squads between people. No private messages |
+| Shared Location | No | Your route is not shown to others |
+| Advertising | No | No ads |
+| Profanity or Crude Humor | Infrequent | People write posts; a word filter stars rude words |
+| Health or Wellness Topics | Yes / frequent | Calories, dieting, exercise |
+| Medical or Treatment Information | None | No diagnosis or treatment |
+| Contests | Yes / frequent | Weekly leagues and challenges |
+| Loot Boxes | None | Chests are earned, never sold |
+| Everything else (violence, gambling, sex, drugs, horror, dating) | None | |
+
+## Regulated medical device
+
+App Compliance > Regulated Medical Devices > Declare: **No**. Apple asks this of Health & Fitness apps in the EU, UK and US.

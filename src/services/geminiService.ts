@@ -779,11 +779,16 @@ const heuristicCoachReply = (
   message: string,
   profile: { goal?: string; weight?: number; age?: number },
 ): string => {
-  const q = message.toLowerCase();
+  // The app adds the day's log under the question (lib/coachContext). Only the question may
+  // choose the answer: a logged "protein shake" used to turn every answer into the protein one.
+  const [question, day = ''] = message.split('[FitFlow app data');
+  const q = question.toLowerCase();
+  // The targets the person sees in the app, as written in that block.
+  const own = day.match(/Daily targets: (\d+) kcal, P (\d+)g/);
   const goal = profile.goal || 'general fitness';
   const weight = profile.weight || 70;
-  const proteinG = Math.round(weight * (goal === 'muscle_gain' ? 2.0 : goal === 'fat_loss' ? 1.8 : 1.6));
-  const kcal = goal === 'fat_loss' ? 1800 : goal === 'muscle_gain' ? 2800 : 2200;
+  const proteinG = Number(own?.[2]) || Math.round(weight * (goal === 'muscle_gain' ? 2.0 : goal === 'fat_loss' ? 1.8 : 1.6));
+  const kcal = Number(own?.[1]) || (goal === 'fat_loss' ? 1800 : goal === 'muscle_gain' ? 2800 : 2200);
 
   if (/(protein|muscle|build|gain)/.test(q))
     return `For ${goal.replace('_', ' ')}, aim for around ${proteinG}g of protein a day spread across 3–4 meals. Hit progressive overload twice per major muscle group weekly, and sleep 7+ hours so the work compounds.`;

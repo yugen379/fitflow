@@ -70,7 +70,8 @@ ok('Apple\'s 2-week offer reads as 14 days', freeTrialDays(two, true) === 14);
 ok('CONTROL: no free days when already used, when the offer costs money, or when there is none', freeTrialDays(two, false) === 0 && freeTrialDays({ ...two, price: 0.99 }, true) === 0 && freeTrialDays(null, true) === 0);
 ok('voice typing has its permission text', plist.includes('NSSpeechRecognitionUsageDescription') && plist.includes('NSMicrophoneUsageDescription'));
 ok('saving a shared picture has its permission text', plist.includes('NSPhotoLibraryAddUsageDescription'));
-ok('the build recipe sets each setting once (GitHub refuses doubles)', ['VITE_AUTH_PROVIDERS', 'VITE_ALL_FEATURES_FREE'].every((k) => yml.split(`${k}:`).length === 2));
+ok('the build recipe sets each setting once (GitHub refuses doubles)', yml.split(/^  build-ios:/m).length === 2 && yml.split(/^  build-ios:/m).every((job) => ['VITE_AUTH_PROVIDERS', 'VITE_ALL_FEATURES_FREE'].every((k) => job.split(`${k}:`).length === 2)));
+ok('the test remote cannot reach the real build', /npm run build[\s\S]*ff-test-remote -e __e2eSignIn dist[\s\S]*exit 1/.test(yml.split(/^  build-ios:/m)[1]));
 // The area behind the iPhone clock takes the page's announced colour, so that colour must be the real background.
 const css = readFileSync('src/index.css', 'utf8');
 const [darkBg, lightBg] = [...css.matchAll(/^\s*--bg:\s*(#[0-9A-Fa-f]{6})/gm)].map((m) => m[1].toUpperCase());
@@ -79,6 +80,13 @@ ok('the page announces its real background colour, light and dark', announced(re
 ok('CONTROL: the old, slightly different light colour is caught', !announced("theme === 'dark' ? '#04060A' : '#F4F6FB'"));
 ok('the iPhone screen follows that colour behind the clock', readFileSync('ios/App/App/Base.lproj/Main.storyboard', 'utf8').includes('customClass="FitFlowViewController"') && /observe\(\\\.themeColor/.test(readFileSync('ios/App/App/AppDelegate.swift', 'utf8')));
 ok('iPhone only, iOS 16.4 or later', !pbx.includes('"1,2"') && !pbx.includes('TARGET = 15.0'));
+// After "Not now" the coach answers without the AI: from the question, with the person's own targets.
+const { askCoach } = await import('../src/services/geminiService'); const { formatCoachContext } = await import('../src/lib/coachContext');
+const eater: any = { goal: 'fat_loss', weight: 70, height: 175, age: 30, macroTargets: { mode: 'percent', calorieTarget: 2200 } };
+const day = formatCoachContext(eater, [{ name: 'Protein shake', calories: 160, protein: 30, carbs: 5, fats: 2 }]);
+const said = await Promise.all(['What should I eat after my workout?', 'How do I do a proper squat?', 'How can I sleep better?'].map((s) => askCoach(`${s}\n\n${day}`, [], eater)));
+ok('the coach without the AI answers the question asked, not the food logged', /2200 kcal/.test(said[0]) && /brace your core/.test(said[1]) && /7–9 hours/.test(said[2]), said.join('\n      '));
+ok('CONTROL: other words do change its answer', new Set(said).size === 3);
 const { isProviderAvailable } = await import('../src/lib/authProviders');
 ok('CONTROL: without that line Google sign-in would show', isProviderAvailable('google.com', true));
 console.log(`\n${pass}/${pass + fail} passed`);

@@ -27,6 +27,83 @@ permissions:
   contents: read
 
 jobs:
+  # The real app after sign-in, on a simulated iPhone, with a made-up account that lives on
+  # this Mac only. Separate job, no secrets of the store: its test build can never be uploaded.
+  signed-in-pictures:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Select newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Install dependencies
+        run: |
+          npm ci --legacy-peer-deps
+          npm install -g firebase-tools@15.39.0
+      - name: Build the test version of the app
+        env:
+          VITE_GEMINI_PROXY_URL: http://127.0.0.1:8123/ai
+          VITE_REVENUECAT_IOS_KEY: appl_test
+          VITE_ALL_FEATURES_FREE: 'false'
+          VITE_AUTH_PROVIDERS: 'password,google.com,apple.com'
+          VITE_NATIVE_SHELL: 'true'
+        run: |
+          npx vite build --mode e2e --outDir dist --emptyOutDir
+          node scripts/ios-sim-screens.mjs prepare dist
+      # Same steps as in the real build below: keep them alike.
+      - name: Sync and prepare the project
+        env:
+          PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          npx cap sync ios
+          sed -i '' -e '/facebook/d' -e '/Facebook/d' -e '/FACEBOOK/d' node_modules/@capacitor-firebase/authentication/Package.swift
+          cp -R node_modules/@capacitor-firebase/app-check node_modules/@capacitor-firebase/capacitor-firebase-app-check
+          sed -i '' 's#@capacitor-firebase/app-check"#@capacitor-firebase/capacitor-firebase-app-check"#' ios/App/CapApp-SPM/Package.swift
+          echo "$PLIST_B64" | base64 -D > ios/App/App/GoogleService-Info.plist
+          sudo gem install xcodeproj --no-document
+          ruby -e '
+            require "xcodeproj"
+            p = Xcodeproj::Project.open("ios/App/App.xcodeproj")
+            t = p.targets.find { |x| x.name == "App" }
+            g = p.main_group.find_subpath("App", false)
+            %w[PrivacyInfo.xcprivacy GoogleService-Info.plist].each do |f|
+              next if t.resources_build_phase.files_references.any? { |r| r && r.path == f }
+              t.add_resources([g.new_reference(f)])
+            end
+            p.save'
+          # Test build only: it talks to the made-up server on this Mac without https.
+          PB=/usr/libexec/PlistBuddy; I=ios/App/App/Info.plist
+          $PB -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true' "$I"
+      - name: Build for Simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Walk through the signed-in app
+        run: |
+          export SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if 'Pro Max' in x['name']]; print(d[-1]['udid'])")
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl install "$SIM_UDID" build/sim/Build/Products/Release-iphonesimulator/App.app
+          IOS_SHOTS=shots firebase emulators:exec --only auth,firestore "node scripts/ios-sim-screens.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fitflow-ios-signed-in-pictures
+          path: shots
+          if-no-files-found: ignore
+
   build-ios:
     runs-on: macos-15
     timeout-minutes: 60
@@ -86,7 +163,10 @@ jobs:
           VITE_APP_VERSION: ${{ env.RELEASE_TAG }}
           VITE_APP_ENV: production
           VITE_NATIVE_SHELL: 'true'
-        run: npm run build
+        run: |
+          npm run build
+          # The test remote of the signed-in-pictures job must never be in a build people get.
+          if grep -rq -e ff-test-remote -e __e2eSignIn dist; then echo "::error::test code in the real build"; exit 1; fi
 
       # Regenerates CapApp-SPM/Package.swift with macOS paths (the committed
       # one was written on Windows and has backslash paths).

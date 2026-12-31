@@ -123,7 +123,7 @@ export default defineConfig(({mode}) => {
           // Firebase reserves /__/auth/* and /__/firebase/* for OAuth handlers and SDK init.
           // If the service worker serves the SPA shell for these, sign-in redirect breaks.
           // /delete-account is a static HTML page (Play data-deletion URL) — never serve the SPA shell for it.
-          navigateFallbackDenylist: [/^\/__\//, /^\/delete-account$/],
+          navigateFallbackDenylist: [/^\/__\//, /^\/delete-account$/, /^\/support(\.html)?$/],
           runtimeCaching: [
             {
               // Fitty's win clip and its still: too big to precache for everyone,
