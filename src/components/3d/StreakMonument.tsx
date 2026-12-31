@@ -184,7 +184,7 @@ export const StreakMonument: React.FC<StreakMonumentProps> = ({ streak, bestStre
   const sparks = Math.min(120, 18 + streak * (isBest ? 3.2 : 1.7));
 
   return (
-    <section className={cn('glass-spatial p-5 relative overflow-hidden', className)} aria-labelledby="streak-heading">
+    <section className={cn('px-1 pb-2 relative overflow-hidden', className)} aria-labelledby="streak-heading">
       <div className="flex items-center gap-4">
         <div className="w-28 h-28 shrink-0 -my-1">
           {supported && !reduced ? (

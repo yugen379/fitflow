@@ -206,8 +206,13 @@ try {
     ok('Fitty plays on his own thread as in the app', works.includes('as in the app'), `works: ${works.join(', ') || 'none'}`);
     console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
   }
-  const signed = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 30000);
+  // A fresh simulator can leave its first requests unanswered for half a minute: try again, and say how often it took.
+  let signed, tries = 0;
+  while (signed !== 'in' && tries < 3) { tries++; signed = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 40000); if (signed !== 'in') await sleep(5000); }
+  console.log(`      signed in at try ${tries}: ${JSON.stringify(signed)}`);
   ok('signs in', signed === 'in', JSON.stringify(signed));
+  // Without an account every page below is the sign-in page: 40 minutes that say nothing.
+  if (signed !== 'in') { await phone.shot(`${SHOTS}/no_sign_in.png`); throw new Error('not signed in, so the walk stops here'); }
 
   if (process.env.IOS_ONLY === 'lost') {
     // the share of his canvas that has him in it, or why there is none

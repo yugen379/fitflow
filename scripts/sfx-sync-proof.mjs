@@ -585,7 +585,7 @@ const playThrough = async (page, timeout = 90000) => {
       // the win clip waits for its CONTINUE since 2026-12-16 (it used to move on as it ended): its footage hits are judged, so it plays out
       const vid = document.querySelector('video[data-testid="fitty-victory-video"]');
       const clip = !!vid && !vid.ended && !vid.paused;
-      return { up, kind: b.getAttribute('data-cta'), usable: usable && !clip, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return { up, kind: /tap|chance/i.test(b.textContent || '') ? 'ready' : b.getAttribute('data-cta') /* a shut chest waits for its tap (owner, 2027-01-01) */, usable: usable && !clip, x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
     if (s.up) seen = true;
     const now = await page.evaluate(() => window.__curStep());

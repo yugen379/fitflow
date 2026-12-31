@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
 import { ChevronLeft, TrendingUp, Flame, Clock, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -18,13 +17,15 @@ import { PremiumGate } from '../components/PremiumGate';
 import { getEntitlement } from '../lib/billing';
 import { historyDaysFor } from '../lib/features';
 import exerciseLibrary from '../data/exerciseLibrary.json';
+import { Rise } from '../components/Rise';
 import { StreakHeatmap } from '../components/StreakHeatmap';
 import { RetentionCard } from '../components/RetentionCard';
 import { getRetentionStats } from '../services/analyticsService';
 import { getLanguage, msg, t, tDyn, tMuscle } from '../i18n/i18n';
 import { logVolume } from '../lib/setLog';
 
-const COLORS = ['#C6FF3D','#7DD3FC','#FF6B6B','#E7FF8C','#FFD38F','#D8B4FE'];
+// Lime from strong to faint, with gold between: the app's own colours only.
+const COLORS = ['#CCFF00','#FFD700','#8FB300','#B39700','#E7FF8C','#5C7300'];
 const RADAR_GROUPS = [msg('Chest'), msg('Back'), msg('Legs'), msg('Shoulders'), msg('Arms'), msg('Core')];
 
 function normaliseMuscle(raw: string): string | null {
@@ -38,15 +39,15 @@ function normaliseMuscle(raw: string): string | null {
   return null;
 }
 
-const Stat3D: React.FC<{ icon: React.ReactNode; label: string; value: string; color?: string }> = ({ icon, label, value, color = 'text-accent' }) => (
-  <div className="glass p-4 flex flex-col gap-2">
-    <div className="w-8 h-8 ai-gradient-box rounded-lg flex items-center justify-center">{icon}</div>
-    <div>
-      <p className="text-xs text-text-dim font-medium">{label}</p>
-      <p className={`num font-display text-2xl font-bold mt-0.5 ${color}`}>{value}</p>
-    </div>
+const Stat: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({ icon, label, value }) => (
+  <div className="min-w-0 px-4 first:pl-1">
+    <p className="num font-display text-[28px] font-bold leading-none tabular-nums text-white">{value}</p>
+    <p className="mt-2 flex items-center gap-1.5 text-xs text-text-dim">{icon}{label}</p>
   </div>
 );
+
+/** One chart section: a heading on the open page, a hairline above it. */
+const SECTION = 'border-t border-white/[0.08] px-1 pt-6';
 
 const chartTooltipStyle = {
   contentStyle: { backgroundColor: '#0E1014', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, fontSize: 12 },
@@ -154,7 +155,7 @@ export const Analytics: React.FC = () => {
       {/* Header */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={()=>navigate('/')} className="w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}><ChevronLeft size={18}/></button>
+          <button onClick={()=>((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/'))} className="w-11 h-11 -ml-2 rounded-xl active:scale-95 transition-transform flex items-center justify-center text-text-dim hover:text-white" aria-label={t('Back')}><ChevronLeft size={18}/></button>
           <div>
             <p className="text-eyebrow text-accent">{t('Analytics')}</p>
             <h1 className="font-display text-2xl font-bold text-white tracking-tight leading-tight">{t('Your performance')}</h1>
@@ -167,7 +168,7 @@ export const Analytics: React.FC = () => {
           <LoadingBar label={t('Crunching your data')} />
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-8">
           {/* Streak monument — the crystal gains facets and the sparks
               intensify with the streak, so a long run visibly outweighs a
               short one instead of being the same asset with a bigger number. */}
@@ -177,24 +178,22 @@ export const Analytics: React.FC = () => {
           />
 
           {/* Stat row */}
-          <div className="grid grid-cols-3 gap-3">
-            <Stat3D icon={<Zap size={14} className="text-accent"/>}  label={t('Sessions')} value={String(totalWorkouts)} />
-            <Stat3D icon={<Clock size={14} className="text-accent"/>} label={t('Minutes')}  value={`${totalMins}`} />
-            <Stat3D icon={<Flame size={14} className="text-accent"/>} label={units.energyUnit === 'kJ' ? 'kJ' : t('Calories')} value={units.formatEnergyNumber(totalCals)} />
-          </div>
+          <Rise className="grid grid-cols-3 divide-x divide-white/[0.08]">
+            <Stat icon={<Zap size={14} aria-hidden="true"/>}  label={t('Sessions')} value={String(totalWorkouts)} />
+            <Stat icon={<Clock size={14} aria-hidden="true"/>} label={t('Minutes')}  value={`${totalMins}`} />
+            <Stat icon={<Flame size={14} aria-hidden="true"/>} label={units.energyUnit === 'kJ' ? 'kJ' : t('Calories')} value={units.formatEnergyNumber(totalCals)} />
+          </Rise>
 
           {/* Consistency / retention (#4) */}
           <RetentionCard />
 
           {/* Streak heatmap */}
-          <motion.div initial={{opacity:0,y:12}} animate={{opacity:1,y:0}}
-            className="glass p-5">
+          <Rise className={SECTION}>
             <StreakHeatmap />
-          </motion.div>
+          </Rise>
 
           {/* Weekly activity */}
-          <motion.div initial={{opacity:0,y:12}} animate={{opacity:1,y:0}}
-            className="glass p-5">
+          <Rise className={SECTION}>
             <div className="flex justify-between items-end mb-4">
               <div>
                 <p className="text-eyebrow text-accent">{t('Active minutes')}</p>
@@ -207,21 +206,20 @@ export const Analytics: React.FC = () => {
                 <BarChart data={activityData}>
                   <defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#C6FF3D"/><stop offset="100%" stopColor="#9CFF1F" stopOpacity={0.5}/></linearGradient></defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)"/>
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{fill:'#8B92A3',fontSize:10}}/>
+                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{fill:'#8B92A3',fontSize:12}}/>
                   <YAxis hide/>
                   <Tooltip {...chartTooltipStyle} cursor={{fill:'rgba(255,255,255,0.03)'}}/>
                   <Bar dataKey="active" fill="url(#barGrad)" radius={[8,8,0,0]} name={t('Mins')}/>
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </motion.div>
+          </Rise>
 
           {/* Premium: Calorie split + Muscle radar */}
           <PremiumGate feature={t('Calorie & Muscle Analysis')}>
-            <div className="grid grid-cols-1 gap-5">
-              <motion.div initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}}
-                className="stat-card-3d p-6 rounded-[2rem]">
-                <p className="text-[9px] font-black text-accent uppercase tracking-widest mb-1">{t('Exertion Profile')}</p>
+            <div className="grid grid-cols-1 gap-8">
+              <Rise className={SECTION}>
+                <p className="text-xs text-text-dim mb-1">{t('Exertion Profile')}</p>
                 <h3 className="font-display text-lg font-bold text-white tracking-tight mb-4">{t('Calories by type')}</h3>
                 <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -234,58 +232,56 @@ export const Analytics: React.FC = () => {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="flex flex-wrap gap-2 mt-1">
+                <div className="flex flex-wrap gap-x-4 gap-y-2 mt-2">
                   {calorieData.map((d,i)=>(
                     <div key={i} className="flex items-center space-x-1.5">
                       <span className="w-2 h-2 rounded-full" style={{background:COLORS[i%COLORS.length]}}/>
-                      <span className="text-[9px] font-black text-text-dim uppercase tracking-widest">{d.name}</span>
+                      <span className="text-xs text-text-dim">{d.name}</span>
                     </div>
                   ))}
                 </div>
-              </motion.div>
+              </Rise>
 
-              <motion.div initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}}
-                className="stat-card-3d p-6 rounded-[2rem]">
-                <p className="text-[9px] font-black text-accent uppercase tracking-widest mb-1">{t('Focus Biometrics')}</p>
+              <Rise className={SECTION}>
+                <p className="text-xs text-text-dim mb-1">{t('Focus Biometrics')}</p>
                 <h3 className="font-display text-lg font-bold text-white tracking-tight mb-4">{t('Muscle group focus')}</h3>
                 <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <RadarChart cx="50%" cy="50%" outerRadius="72%" data={muscleFocus}>
-                      <defs><radialGradient id="radarGrad"><stop offset="0%" stopColor="#00D1FF" stopOpacity={0.4}/><stop offset="100%" stopColor="#7000FF" stopOpacity={0.1}/></radialGradient></defs>
+                      <defs><radialGradient id="radarGrad"><stop offset="0%" stopColor="#CCFF00" stopOpacity={0.4}/><stop offset="100%" stopColor="#CCFF00" stopOpacity={0.1}/></radialGradient></defs>
                       <PolarGrid stroke="rgba(255,255,255,0.06)"/>
-                      <PolarAngleAxis dataKey="subject" tick={{fill:'#64748B',fontSize:9,fontWeight:900}}/>
-                      <Radar name={t('Volume')} dataKey="A" stroke="#00D1FF" fill="url(#radarGrad)" fillOpacity={1}/>
+                      <PolarAngleAxis dataKey="subject" tick={{fill:'#8B92A3',fontSize:12}}/>
+                      <Radar name={t('Volume')} dataKey="A" stroke="#CCFF00" fill="url(#radarGrad)" fillOpacity={1}/>
                     </RadarChart>
                   </ResponsiveContainer>
                 </div>
-              </motion.div>
+              </Rise>
             </div>
           </PremiumGate>
 
           {/* Premium: Volume trend */}
           <PremiumGate feature={t('Volume Trend')}>
-            <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}}
-              className="stat-card-3d p-6 rounded-[2rem]">
-              <p className="text-[9px] font-black text-accent uppercase tracking-widest mb-1">{t('Load History')}</p>
+            <Rise className={SECTION}>
+              <p className="text-xs text-text-dim mb-1">{t('Load History')}</p>
               <h3 className="font-display text-lg font-bold text-white tracking-tight mb-4">{t('Total lifting volume')}</h3>
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={volumeTrend}>
                     <defs>
                       <linearGradient id="volGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%"  stopColor="#00D1FF" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#7000FF" stopOpacity={0}/>
+                        <stop offset="5%"  stopColor="#CCFF00" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#CCFF00" stopOpacity={0}/>
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)"/>
-                    <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{fill:'#64748B',fontSize:9,fontWeight:900}}/>
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{fill:'#8B92A3',fontSize:12}}/>
                     {/* Volume stays kg x reps (as stored); only the label converts. */}
                     <Tooltip {...chartTooltipStyle} formatter={(v) => (typeof v === 'number' ? units.formatLoadVolume(v) : String(v ?? ''))}/>
-                    <Area type="monotone" dataKey="volume" stroke="#00D1FF" strokeWidth={2} fillOpacity={1} fill="url(#volGrad)" name={t('Volume ({unit})', { unit: units.loadUnit })}/>
+                    <Area type="monotone" dataKey="volume" stroke="#CCFF00" strokeWidth={2} fillOpacity={1} fill="url(#volGrad)" name={t('Volume ({unit})', { unit: units.loadUnit })}/>
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-            </motion.div>
+            </Rise>
           </PremiumGate>
         </div>
       )}

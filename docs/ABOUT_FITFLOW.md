@@ -198,12 +198,13 @@ npx cap sync android        # after every build that goes to Android
 
 ---
 
-## 9. Where things stand (2026-12-10)
+## 9. Where things stand (2027-01-01)
 
-- Current code: **v1.6.18 (versionCode 42)** on local branch `feat/character` (Fitty, stickers, Rest Day Recharge, win screens). These commits are **not pushed** and wait for the owner's approval.
-- Tested reminders (push A/B experiments) are committed on a branch, not deployed: the `pushLog` indexes and TTL in `docs/reminders-rules-snippet.md` must go out before the functions.
-- Last Play build prepared: v1.6.17 (vc41) AAB. The Play upload is the owner's step.
-- Open work: phone tests of the newest Fitty screens, light mode on several secondary screens, the Train refactor (`docs/REFACTOR_PLAN.md`), the iPhone App Store release, and real-user reviews and retention data. The live list is in `docs/OWNER_TODO.md`.
+- Android: **v1.6.41 (versionCode 65)** is built; the Play upload is the owner's step. It has none of the changes below.
+- iPhone: branch `ios/v1` builds the app on GitHub (`ios.yml`) and walks through it signed in on a simulated iPhone. Not in the App Store yet: the owner has to join the Apple Developer Program first (`docs/store/ios/OWNER_STEPS.md`).
+- After the owner's test on a real iPhone: the food goal is calories, not a number of meals; chests open only on a tap; steps can be typed in; You holds Achievements, Analytics, Account info, Sign out and Delete account; Steps, You, Settings and Analytics are redrawn as open pages.
+- Fitty speaks a second, more human script: 58 recorded lines over 10 moments (`docs/FITTY_VOICE_SCRIPT.md`). The owner still has to hear it.
+- Server: the calorie rule for the quest chests is live (2027-01-01). The website is still 1.6.19.
 
 ---
 

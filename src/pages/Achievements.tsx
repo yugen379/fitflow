@@ -229,7 +229,7 @@ export const Achievements: React.FC = () => {
       </div>
 
       {/* Level */}
-      <section className="glass-spatial p-5">
+      <section className="border-b border-white/[0.08] px-1 pb-6">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-eyebrow" style={{ color: TIER_COLORS.gold }}>
@@ -242,7 +242,6 @@ export const Achievements: React.FC = () => {
             style={{
               background: `${TIER_COLORS.gold}18`,
               border: `1px solid ${TIER_COLORS.gold}55`,
-              boxShadow: `0 0 28px -10px ${TIER_COLORS.gold}`,
             }}
           >
             <span className="num text-lg font-bold" style={{ color: TIER_COLORS.gold }}>

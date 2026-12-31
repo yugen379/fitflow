@@ -35,7 +35,7 @@ export const PACE_INSTRUMENT = () => {
     let op = 1;
     for (let e = b; e && e !== document.body; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
     const usable = !b.disabled && b.getAttribute('aria-hidden') !== 'true' && op > 0.9 && r.height > 30 && r.top >= 0 && r.bottom <= innerHeight + 2;
-    return { usable, kind: b.getAttribute('data-cta'), text: (b.textContent || '').trim(), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { usable, kind: /tap|chance/i.test(b.textContent || '') ? 'ready' : b.getAttribute('data-cta') /* a shut chest waits for its tap (owner, 2027-01-01) */, text: (b.textContent || '').trim(), x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
   // what a tap can change: the screen, the chest phase, a skip, the quest chest's flight
   const sig = () => {
@@ -59,7 +59,7 @@ export const PACE_INSTRUMENT = () => {
   addEventListener('click', (e) => {
     const b = e.target && e.target.closest ? e.target.closest('[data-testid="fitty-victory-cta"], [data-testid="grand-cta"]') : null;
     if (!b || !P.track) return;
-    pending = { t: performance.now(), wall: Date.now(), step: cur(), kind: b.getAttribute('data-cta'), text: (b.textContent || '').trim(), sig: sig(), settleMs: null };
+    pending = { t: performance.now(), wall: Date.now(), step: cur(), kind: /tap|chance/i.test(b.textContent || '') ? 'ready' : b.getAttribute('data-cta') /* a shut chest waits for its tap (owner, 2027-01-01) */, text: (b.textContent || '').trim(), sig: sig(), settleMs: null };
     P.taps.push(pending);
   }, true);
   const tick = (now) => {
