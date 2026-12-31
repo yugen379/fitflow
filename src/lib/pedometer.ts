@@ -50,6 +50,7 @@ import {
   caloriesFor,
   distanceKmFor,
   isPlausibleDailySteps,
+  MAX_TYPED_DAY_STEPS,
   kmToMiles,
   speedKmhFor,
 } from './stepFormulas';
@@ -91,7 +92,10 @@ const readStored = async (owner: string | null, date: string): Promise<StoredDay
 export interface StepSnapshot {
   /** Local date, YYYY-MM-DD. */
   date: string;
+  /** The day's whole number: what the phone counted plus `manual`. */
   steps: number;
+  /** The part of `steps` the person typed in (from a watch). */
+  manual: number;
   /** Kilometres. */
   distanceKm: number;
   /** Active kilocalories. */
@@ -114,8 +118,10 @@ export type PedometerStatus =
 type Listener = (snapshot: StepSnapshot, status: PedometerStatus) => void;
 
 interface StoredDay {
+  /** What the phone counted, without the typed-in part. */
   steps: number;
   activeMs: number;
+  manual?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -141,9 +147,11 @@ export const snapshotFrom = (
   activeMs: number,
   cadence = 0,
   body: StepBody = {},
+  manual = 0,
 ): StepSnapshot => ({
   date,
   steps,
+  manual,
   distanceKm: distanceKmFor(steps, body.heightCm),
   calories: caloriesFor(steps, body.weightKg),
   activeMs,
@@ -182,6 +190,11 @@ class Pedometer {
   /** Goes up when another account takes over: whatever was still under way for the last one is dropped. */
   private turn = 0;
   private steps = 0;
+  /**
+   * Steps typed in from a watch (owner, 2027-01-01). Kept apart from the counted ones: on Android the
+   * phone's own counter overwrites `steps` with every reading, and would wipe them.
+   */
+  private manual = 0;
   private activeMs = 0;
 
   // Detection state
@@ -281,7 +294,7 @@ class Pedometer {
   }
 
   getSnapshot(): StepSnapshot {
-    return snapshotFrom(this.date, this.steps, this.activeMs, this.currentCadence(), this.body);
+    return snapshotFrom(this.date, this.steps + this.manual, this.activeMs, this.currentCadence(), this.body, this.manual);
   }
 
   /**
@@ -345,6 +358,24 @@ class Pedometer {
     if (this.recent.length > 240) this.recent.shift();
     this.emit();
     this.scheduleSave();
+  }
+
+  /**
+   * Put steps the phone did not see on top of today (a watch, a walk without the phone).
+   * Saved at once. False when the number is not a real one or the day would pass the daily limit.
+   */
+  async addManualSteps(count: number): Promise<boolean> {
+    const n = Math.round(Number(count));
+    if (!Number.isFinite(n) || n <= 0) return false;
+    const turn = this.turn;
+    await this.hydrate();
+    if (turn !== this.turn) return false; // another account took over meanwhile
+    this.rollDateIfNeeded();
+    if (this.steps + this.manual + n > MAX_TYPED_DAY_STEPS) return false;
+    this.manual += n;
+    this.emit();
+    this.flush();
+    return true;
   }
 
   subscribe(listener: Listener): () => void {
@@ -446,6 +477,18 @@ class Pedometer {
     }
   }
 
+  /**
+   * The day as the account's cloud copy has it. That is a WHOLE number, typed-in steps included, so
+   * it is held against the whole number here: held against the counted part alone, the typed-in
+   * steps would come back on top of themselves at every start.
+   */
+  async adoptCloudTotal(total: number): Promise<void> {
+    const turn = this.turn;
+    await this.hydrate();
+    if (turn !== this.turn || !isPlausibleDailySteps(total)) return;
+    await this.adoptDeviceCount(Math.max(0, total - this.manual));
+  }
+
   async adoptDeviceCount(steps: number): Promise<void> {
     const turn = this.turn;
     await this.hydrate();
@@ -471,7 +514,7 @@ class Pedometer {
   static async readDay(date: string, body: StepBody = {}): Promise<StepSnapshot> {
     try {
       const stored = await readStored(stepOwner(), date);
-      return snapshotFrom(date, stored?.steps ?? 0, stored?.activeMs ?? 0, 0, body);
+      return snapshotFrom(date, (stored?.steps ?? 0) + (stored?.manual ?? 0), stored?.activeMs ?? 0, 0, body, stored?.manual ?? 0);
     } catch {
       return snapshotFrom(date, 0, 0, 0, body);
     }
@@ -530,6 +573,7 @@ class Pedometer {
           // Steps counted while this was loading come on top of the stored day.
           this.steps += persisted;
           this.activeMs += stored.activeMs ?? 0;
+          this.manual += stored.manual ?? 0;
         } else {
           console.warn(`Discarding corrupt stored day (${persisted} steps) for ${this.date}`);
           this.scheduleSave();
@@ -556,6 +600,7 @@ class Pedometer {
 
   private resetDay(): void {
     this.steps = 0;
+    this.manual = 0;
     this.activeMs = 0;
     this.recent = [];
     this.pipeline.reset();
@@ -614,11 +659,11 @@ class Pedometer {
     if (!this.loaded) {
       // The stored day is not known yet; writing now would replace it with less.
       const turn = this.turn;
-      if (this.steps > 0) void this.hydrate().then(() => { if (turn === this.turn) this.flush(); });
+      if (this.steps + this.manual > 0) void this.hydrate().then(() => { if (turn === this.turn) this.flush(); });
       return;
     }
     this.save();
-    if (this.syncHandler && this.steps > 0) {
+    if (this.syncHandler && this.steps + this.manual > 0) {
       try {
         this.syncHandler(this.getSnapshot());
       } catch {
@@ -629,7 +674,7 @@ class Pedometer {
 
   /** On this phone only. */
   private save(): void {
-    const payload: StoredDay = { steps: this.steps, activeMs: this.activeMs };
+    const payload: StoredDay = { steps: this.steps, activeMs: this.activeMs, ...(this.manual > 0 ? { manual: this.manual } : {}) };
     void set(dayKey(this.owner, this.date), payload).catch(() => {
       // Storage unavailable — the in-memory count still drives the UI.
     });

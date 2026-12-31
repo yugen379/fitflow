@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
   Settings, LogOut, Crown, ChevronRight, Weight, Activity, User as UserIcon,
-  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3, Flame,
+  LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3, Flame, Trash2,
 } from 'lucide-react';
 import { streakInk } from '../components/fitty/fittyTier';
 import { useNavigate } from 'react-router-dom';
@@ -32,6 +32,7 @@ import { trendSeries, localDate } from '../lib/adaptiveTarget';
 import { SmartTargetCard } from '../components/SmartTargetCard';
 import { useUnits } from '../hooks/useUnits';
 import { t, tDyn } from '../i18n/i18n';
+import { Rise, FillBar } from '../components/Rise';
 import { HealthNote } from '../components/HealthNote';
 import { hasBadWords } from '../lib/cleanWords';
 import { prefetchRoute, type RouteKey } from '../lib/prefetch';
@@ -226,11 +227,13 @@ export const Profile: React.FC = () => {
   const ent = getEntitlement(profile);
   // Crown badge appears for anyone with active Pro access (trial or paid).
   const isPremium = ent.isPro;
+  const level = computeLevel(profile?.points);
 
   return (
     <div className="pb-28 pt-4 px-4 space-y-5">
       {/* Header */}
-      <div className="glass p-5 flex items-start justify-between">
+      <Rise className="px-1 pt-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-4">
           <div className="relative">
             <div className="w-16 h-16 rounded-full bg-gradient-to-br from-accent-soft to-accent p-[2px]">
@@ -257,32 +260,46 @@ export const Profile: React.FC = () => {
           </div>
         </div>
         <button
-          onClick={() => setIsEditingProfile(true)}
-          className="w-10 h-10 glass rounded-xl flex items-center justify-center text-text-dim hover:text-white transition-colors"
-          // It opens the profile editor, so that is what a screen reader must
-          // announce — "Settings" sent blind users to the wrong place.
-          aria-label={t('Edit profile')}
+          onClick={() => navigate('/settings')}
+          className="w-12 h-12 -mr-1 -mt-1 shrink-0 rounded-xl flex items-center justify-center text-text-dim hover:text-white active:scale-95 transition-[color,transform]"
+          aria-label={t('Settings')}
+          data-testid="you-settings"
         >
-          <Settings size={18} />
+          <Settings size={22} />
         </button>
       </div>
+      {/* How far into this level: the number the XP is for */}
+      <div className="mt-5">
+        <FillBar pct={level.pct} label={`Lv ${level.level}`} />
+        <p className="num mt-2 flex justify-between text-xs tabular-nums text-text-dim">
+          <span>{level.intoLevel.toLocaleString()} / {level.toNext.toLocaleString()} XP</span>
+          <span>Lv {level.level + 1}</span>
+        </p>
+      </div>
+      </Rise>
+
+      {/* Right under the profile (owner, 2027-01-01). Settings has one door: the gear above. */}
+      <Rise i={1} className="border-y border-white/[0.08] divide-y divide-white/[0.08]" data-testid="you-menu">
+        <ProfileMenuItem icon={Trophy} label={t('Achievements')} onClick={() => navigate('/achievements')} />
+        <ProfileMenuItem icon={BarChart3} label={t('Analytics')} onClick={() => navigate('/analytics')} />
+        <ProfileMenuItem icon={UserIcon} label={t('Account info')} onClick={() => setIsEditingProfile(true)} />
+      </Rise>
 
       {/* Premium banner — hidden while every feature is free (launch mode) */}
       {!isPremium && !allFeaturesFree() && (
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => navigate('/pro')}
-          className="w-full rounded-2xl p-5 relative overflow-hidden text-left"
+          className="w-full rounded-xl p-5 relative overflow-hidden text-left"
           style={{
             // Tokenised, not hard-coded: the label on top uses `text-bg`, which
             // flips to near-white in light mode. A fixed bright-volt gradient
             // therefore became white-on-volt and was unreadable.
             background: 'var(--gradient-accent-banner)',
-            boxShadow: 'var(--shadow-accent-banner)',
           }}
         >
           <div className="relative z-10">
-            <span className="text-eyebrow text-bg">FitFlow Pro</span>
+            <span className="text-sm font-bold text-bg">FitFlow Pro</span>
             <h3 className="font-display text-xl font-bold text-bg mt-1">{t('Unlock the full coach.')}</h3>
             <p className="text-bg/80 text-sm mt-1 max-w-[80%]">
               {t('AI form check, voice coaching, advanced analytics, unlimited meal plans.')}
@@ -381,12 +398,12 @@ export const Profile: React.FC = () => {
       <SmartTargetCard />
 
       {/* Stats grid */}
-      <div className="grid grid-cols-2 gap-3">
+      <Rise className="grid grid-cols-2 border-y border-white/[0.08] [&>*:nth-child(odd)]:border-r [&>*:nth-child(odd)]:border-white/[0.08] [&>*:nth-child(odd)]:pl-1 [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(-n+2)]:border-b-white/[0.08]">
         <StatCard icon={Weight} label={t('Weight')} {...units.weightParts(profile?.weight)} />
         <StatCard icon={Activity} label={t('Body fat')} value={profile?.latestBodyFat?.toString() || '–'} unit="%" />
         <StatCard icon={TrendingUp} label={t('Muscle mass')} {...units.weightParts(profile?.latestMuscleMass)} />
         <StatCard icon={Zap} label="BMI" value={profile?.weight && profile?.height ? calculateBMI(profile.weight, profile.height) || '–' : '–'} unit="" />
-      </div>
+      </Rise>
       <HealthNote about="bmi" />
 
       {/* Streak heatmap */}
@@ -488,13 +505,10 @@ export const Profile: React.FC = () => {
       </div>
       )}
 
-      {/* Menu */}
-      <div className="space-y-2">
-        <ProfileMenuItem icon={Trophy} label={t('Achievements')} onClick={() => navigate('/achievements')} />
-        <ProfileMenuItem icon={BarChart3} label={t('Analytics')} onClick={() => navigate('/analytics')} />
-        <ProfileMenuItem icon={UserIcon} label={t('Account info')} onClick={() => setIsEditingProfile(true)} />
-        <ProfileMenuItem icon={Settings} label={t('Settings')} onClick={() => navigate('/settings')} />
+      {/* Leaving: sign out, and under it the account deletion (its confirmation is in Settings) */}
+      <div className="border-y border-white/[0.08] divide-y divide-white/[0.08]">
         <ProfileMenuItem icon={LogOut} label={t('Sign out')} danger onClick={signOut} />
+        <ProfileMenuItem icon={Trash2} label={t('Delete account')} danger onClick={() => navigate('/settings', { state: { askDelete: true } })} />
       </div>
 
       {/* Edit profile modal */}
@@ -630,7 +644,7 @@ export const Profile: React.FC = () => {
 };
 
 const StatCard: React.FC<{ icon: any; label: string; value: string; unit: string }> = ({ icon: Icon, label, value, unit }) => (
-  <div className="glass p-4">
+  <div className="px-4 py-4">
     <div className="flex items-center gap-2 text-text-dim">
       <Icon size={14} />
       <span className="text-xs font-medium">{label}</span>
@@ -645,7 +659,7 @@ const StatCard: React.FC<{ icon: any; label: string; value: string; unit: string
 const ProfileMenuItem: React.FC<{ icon: any; label: string; danger?: boolean; onClick?: () => void }> = ({ icon: Icon, label, danger, onClick }) => (
   <button
     onClick={onClick}
-    className="w-full h-14 px-4 flex items-center justify-between glass group transition-colors hover:bg-white/[0.02]"
+    className="w-full h-14 px-1 flex items-center justify-between group transition-[background-color,transform] duration-150 active:scale-[0.985] active:bg-white/[0.04]"
   >
     <div className="flex items-center gap-3">
       <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center', danger ? 'bg-red-500/10 text-red-400' : 'bg-white/[0.04] text-white/80')}>

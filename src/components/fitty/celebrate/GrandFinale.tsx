@@ -8,7 +8,7 @@
 //   G5 is Home itself: the dialog fades away onto it.
 // Owner (2026-12-13, after the phone review: "fewer screens and taps"): the finale is one
 // sequence with two taps. G1 plays and moves into the chest by itself (the chest's own
-// "Tap the chest!" is the opening; it also opens itself); CLAIM REWARDS is the first tap; G3
+// "Tap the chest!" is the opening; it never opens itself); CLAIM REWARDS is the first tap; G3
 // plays and moves on by itself; CONTINUE on the league is the second, and goes Home. A tap
 // anywhere hurries a self-playing beat. Nothing past the chest runs before the server has
 // answered the claim, and nothing but the user ever closes the finale.
@@ -319,6 +319,8 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
   const [streaks, setStreaks] = useState<Record<CatKind, number> | null>(null);
   const [opened, setOpened] = useState(false);
   const [claim, setClaim] = useState(false);
+  // the closed chest's button was pressed: it opens as soon as it has landed
+  const [openAsk, setOpenAsk] = useState(false);
   // The league's rank beat (count, rise, settle) has landed: its CONTINUE shows. Never stuck:
   // a tap anywhere settles the beat, and LEAGUE_CTA_CAP_MS shows the button whatever happens.
   const [leagueLanded, setLeagueLanded] = useState(false);
@@ -454,9 +456,9 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     if (step === 'chest') {
       if (reward === null) { ask(); return; }
       if (!reward || claim) return;
-      // CLAIM REWARDS is up from CTA_AT_MS, once the server has answered. Pressed before the chest
-      // has opened by itself, the chest settles open and the meter takes the amount at once.
-      if (!opened) setSkippedStep(step);
+      // the closed chest's button opens it (owner, 2027-01-01); once it is open the same button claims
+      if (!opened) { setOpenAsk(true); return; }
+      movedAt.current = Date.now();
       setClaim(true);
       return;
     }
@@ -478,7 +480,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
     return () => window.clearTimeout(id);
   }, [step, leagueLanded]);
 
-  const label = step === 'chest' ? (reward === null ? t('Try again') : t('CLAIM REWARDS')) : t('CONTINUE');
+  const label = step === 'chest' ? (reward === null ? t('Try again') : opened ? t('CLAIM REWARDS') : openAsk ? t('Opening…') : t('Tap to open!')) : t('CONTINUE');
   // Every screen has its button by CTA_AT_MS (Codex r8), while its beat plays on: a self-playing
   // beat (it still moves on by itself), the chest once the server has answered (it used to wait
   // for the chest to open), the league before its rank beat has landed.
@@ -525,7 +527,7 @@ export const GrandFinale: React.FC<{ onClose: (claimed: boolean) => void }> = ({
         {step === 'lockup' && <Lockup streaks={streaks} master={master} still={still} />}
         {step === 'chest' && (
           <>
-            <GrandChest reward={reward} still={still} streak={master} claim={claim} onOpened={onChestOpened} onClaimed={claimed} />
+            <GrandChest reward={reward} still={still} streak={master} claim={claim} openAsk={openAsk} onOpened={onChestOpened} onClaimed={claimed} />
             {reward === null && (
               <p className="mb-2 max-w-xs text-sm text-center" style={{ color: WHITE }} data-testid="grand-offline">
                 {t("Couldn't reach the server. Your Grand Chest is saved for today: try again when you're online.")}

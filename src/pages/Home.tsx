@@ -347,7 +347,8 @@ export const Home: React.FC = () => {
     // The same number the Steps card shows (background counter first), not
     // Health Connect alone — which left the mission at 0 for everyone else.
     // No permission = not counting: show "Set up", not a misleading 0/10,000.
-    steps: liveSteps.source !== 'none' && !liveSteps.needsPermission ? liveSteps.steps : null,
+    // Steps typed in from a watch count whatever the phone's own counter does.
+    steps: liveSteps.manual > 0 || (liveSteps.source !== 'none' && !liveSteps.needsPermission) ? liveSteps.steps : null,
     streak: profile?.streak || 0,
     stepGoal,
   });

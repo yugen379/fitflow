@@ -120,6 +120,8 @@ const FOREGROUND_NOTE = isIosApp()
   ? 'On iPhone, steps are counted while FitFlow is open.'
   : 'Steps are only counted while FitFlow is open. Turn on background counting to keep counting with the app closed.';
 
+const addManualSteps = (count: number): Promise<boolean> => pedometer.addManualSteps(count);
+
 export const useSteps = ({
   deviceSteps = null,
   enabled = true,
@@ -132,6 +134,8 @@ export const useSteps = ({
   disableBackgroundCounting: () => Promise<void>;
   requestNotifications: () => Promise<void>;
   openBatterySettings: () => Promise<void>;
+  /** Steps from a watch, on top of what the phone counted today. */
+  addManualSteps: (count: number) => Promise<boolean>;
 } => {
   const [snapshot, setSnapshot] = useState<StepSnapshot>(() => snapshotFrom(localDateKey(), 0, 0));
   const [status, setStatus] = useState<PedometerStatus>('idle');
@@ -168,7 +172,7 @@ export const useSteps = ({
         distanceKm: snap.distanceKm,
         calories: snap.calories,
         activeMs: snap.activeMs,
-        source: 'client',
+        source: snap.manual > 0 ? 'client+typed' : 'client',
       }).then(
         (wrote) => { if (wrote) pedometer.noteSyncError(null); },
         (error: any) => pedometer.noteSyncError(String(error?.code || error?.message || error).slice(0, 90)),
@@ -186,7 +190,7 @@ export const useSteps = ({
       // copy is only for web / a second device (it can hold a stale-high day).
       if (isBackgroundStepsSupported()) return;
       const remote = await fetchStepDay(uid, localDateKey());
-      if (!cancelled && remote > 0 && stepOwner() === uid) await pedometer.adoptDeviceCount(remote);
+      if (!cancelled && remote > 0 && stepOwner() === uid) await pedometer.adoptCloudTotal(remote);
     })();
     return () => {
       cancelled = true;
@@ -399,6 +403,7 @@ export const useSteps = ({
       disableBackgroundCounting,
       requestNotifications,
       openBatterySettings: openBattery,
+      addManualSteps,
     }),
     [
       snapshot,

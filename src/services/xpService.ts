@@ -164,7 +164,7 @@ const stepsUp = async (uid: string): Promise<void> => {
     if (stepOwner() !== uid) return; // the steps on this phone are another account's
     const s = pedometer.getSnapshot();
     if (s.date !== localDay()) return;
-    const write = upsertStepDay(uid, { day: s.date, steps: s.steps, distanceKm: s.distanceKm, calories: s.calories, activeMs: s.activeMs, source: 'client' }, { force: true });
+    const write = upsertStepDay(uid, { day: s.date, steps: s.steps, distanceKm: s.distanceKm, calories: s.calories, activeMs: s.activeMs, source: s.manual > 0 ? 'client+typed' : 'client' }, { force: true });
     await Promise.race([write, new Promise((r) => setTimeout(r, STEPS_UP_MS))]);
   } catch (err) {
     reportSwallowed('xpService.stepsUp', err, { uid });

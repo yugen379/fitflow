@@ -18,7 +18,7 @@ export interface WeekDay { key: string; date: Date; state: 'done' | 'freeze' | '
 export interface WinData {
   week: WeekDay[];
   mission: Mission | null;
-  /** Meals logged today (the meal quest: Log 3 meals). */
+  /** Meals logged today. */
   meals?: number;
 }
 

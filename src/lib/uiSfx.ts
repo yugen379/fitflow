@@ -19,6 +19,7 @@
 // Uses winSfx's sound switch; winSfx itself is not changed. Files: public/sounds/ui (credits in docs/SOUND.md).
 // Device mute: on iPhone, Web Audio follows the ring/silent switch; on Android it plays on the
 // media stream, so the media volume governs it (the page cannot read the ringer mode).
+import { unlockWithTouch, wake } from './audioUnlock';
 import { soundWanted } from '../components/fitty/winSfx';
 import { isVictoryOpen } from '../components/fitty/fittyVictory';
 
@@ -76,6 +77,7 @@ export const uiTakes = (kind: UiSound): string[] => Array.from({ length: VOICES[
 export const uiVoice = (kind: UiSound): { gain: number; max: number } => ({ gain: VOICES[kind].gain, max: VOICES[kind].max });
 
 let ctx: AudioContext | null = null;
+unlockWithTouch(() => ctx);
 let gestured = false;
 const buffers: Record<string, AudioBuffer> = {};
 let loading = false;
@@ -146,7 +148,7 @@ const start = (kind: UiSound, via: string): void => {
     if (!ctx) { ctx = new AudioContext(); loadFiles(); }
     const h = hook();
     if (h) h.ctx = ctx;
-    if (ctx.state === 'suspended') void ctx.resume();
+    wake(ctx);
     const take = pickTake(kind);
     scheduleUiSound(ctx, kind, ctx.currentTime, take ? buffers[take] : undefined);
     h?.log.push({ kind, at: lastAt, via, take: take ?? 'synth' });

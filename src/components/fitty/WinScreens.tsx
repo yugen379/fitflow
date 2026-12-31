@@ -1023,7 +1023,7 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   const title = kind === 'workout'
     ? (completion === 100 ? t('Perfect Workout!') : t('Workout Complete!'))
     : kind === 'meal'
-      // owner spec header: the meal flow is the 3 of 3 meals mission, never a macro target
+      // owner spec header: the meal flow is the day's calories reached (owner, 2027-01-01), never a macro target
       ? t('Meal Logged!')
       : t('Step Goal Smashed!');
   const n = (v: number | undefined) => (v === undefined ? null : v);
@@ -1133,27 +1133,28 @@ const SummaryBody: React.FC<{ kind: CatKind; stats: WinStats | null; streak: num
   );
 };
 
-/** Meals the meal mission needs (owner file: Meals 3/3). */
-const MEAL_GOAL = 3;
-
 /** Screen 4's quest card: the day's quest for this activity, its bar filling to where it now is. */
-const QuestStripImpl: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, meals = 0, still }) => {
-  const task = mission?.tasks.find((x) => x.id === kind);
-  // The meal quest is the meal mission (owner file, 2026-12-13): 3 of 3 meals logged.
-  const target = kind === 'meal' ? MEAL_GOAL : task?.target ?? 1;
-  const met = kind === 'meal' ? meals >= MEAL_GOAL : task?.state === 'done' || task?.state === 'over';
-  const current = met ? target : Math.min(kind === 'meal' ? meals : task?.current ?? 0, target);
-  const pct = target ? Math.round((current / target) * 100) : 0;
-  const label = kind === 'workout' ? t('Complete 1 workout') : kind === 'meal' ? t('Log 3 meals') : t('Walk {n} steps', { n: target.toLocaleString() });
+const QuestStripImpl: React.FC<{ kind: CatKind; mission: Mission | null; meals?: number; still: boolean }> = ({ kind, mission, still }) => {
+  // The meal quest is the calorie row (owner, 2027-01-01): eaten today out of the day's target.
+  const food = kind === 'meal';
+  const units = useUnits();
+  const task = mission?.tasks.find((x) => x.id === (food ? 'calories' : kind));
+  const energy = (v: number) => (food ? Math.round(units.energyValue(v)) : v);
+  const target = energy(task?.target ?? 1);
+  const met = !!task && taskCounts(task.state);
+  // calories count as reached from 85%: the number stays the true one, the bar takes its finished colour
+  const current = food ? energy(task?.current ?? 0) : met ? target : Math.min(task?.current ?? 0, target);
+  const pct = target ? Math.min(100, Math.round((current / target) * 100)) : 0;
+  const label = kind === 'workout' ? t('Complete 1 workout') : kind === 'meal' ? t('Reach your calorie goal') : t('Walk {n} steps', { n: target.toLocaleString() });
   return (
     <div className="w-full max-w-sm pt-14" data-testid="win-quest-strip">
       <p className="text-xs font-bold uppercase tracking-wide" style={{ color: DIM }}>{t('Daily Quest')}</p>
       <div className="mt-1 flex items-baseline justify-between gap-3">
         <p className="font-display text-xl font-bold" style={{ color: WHITE }}>{label}</p>
-        <p className="text-sm tabular-nums" style={{ color: DIM }}>{current.toLocaleString()} / {target.toLocaleString()}</p>
+        <p className="text-sm tabular-nums" style={{ color: DIM }}>{current.toLocaleString()} / {target.toLocaleString()}{food ? ` ${units.energyUnit}` : ''}</p>
       </div>
       <div className="mt-2 h-3 overflow-hidden" style={{ background: LINE, clipPath: BAR }}>
-        <motion.div className="h-full w-full" style={{ background: pct >= 100 ? ACCENT : WHITE, clipPath: BAR }}
+        <motion.div className="h-full w-full" style={{ background: met ? ACCENT : WHITE, clipPath: BAR }}
           initial={{ x: still ? `${pct - 100}%` : '-100%' }} animate={{ x: `${pct - 100}%` }}
           transition={still ? { duration: 0 } : { ...SPRING, stiffness: 260, damping: 26, delay: 0.05 }} />
       </div>

@@ -383,7 +383,7 @@ const MissionRow: React.FC<{
           )}
           {/* Partial progress updates quietly: the count rolls like an odometer, no modal. */}
           <RollNumber value={shown(task.current)} format={(n) => n.toLocaleString()} />
-          <span className="text-text-dim font-medium">/{shown(task.target).toLocaleString()}</span>
+          <span className="text-text-dim font-medium">/{shown(task.target).toLocaleString()}{task.unit === 'kcal' ? ` ${units.energyUnit}` : ''}</span>
         </span>
         <span className="relative w-5 h-5 flex items-center justify-center shrink-0">
           {burst > 0 && !still && (

@@ -1,9 +1,9 @@
 // Watches small logs and plays the meal mission's flow on the meal that completes it.
 //
 // Owner file (2026-12-13, "just as it says"): never show a reward screen on partial
-// progress (Meal 1 of 3, Meal 2 of 3, water, check-ins). Progress fills quietly on Home's
-// Today's Mission. Only the 3rd meal of the day, the one that completes the meal mission
-// (Meals 3/3), starts the full meal flow in the victory stage (summary, category streak,
+// progress (a meal below the day's calories, water, check-ins). Progress fills quietly on Home's
+// Today's Mission. Only the meal that reaches the day's calorie target (owner, 2027-01-01;
+// it was the 3rd meal) starts the full meal flow in the victory stage (summary, category streak,
 // badge, Silver quest chest), then the Grand Finale when all three missions are done.
 // This replaces the earlier full-screen chest on every meal / water / check-in log and the
 // first-meal common chest. Small logs keep the inline micro-reaction CLAUDE.md s5 allows
@@ -11,7 +11,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { dayKey } from '../../services/retentionUtils';
-import { MISSION_MEALS } from '../../services/missionUtils';
+import { taskCounts } from '../../services/missionUtils';
 import { XP_AWARDED_EVENT, type XpAwardedDetail } from '../../services/xpService';
 import { celebrateTask, fittyReact } from './fittyVictory';
 import { winStatsFor } from './winStats';
@@ -37,16 +37,17 @@ export const LogChestHost: React.FC = () => {
       const uid = prof?.uid ?? '';
       if (!uid || !prof) return;
       const today = dayKey(new Date());
-      if (readKey(mealMissionKey(uid)) === today) return; // the 4th meal and later: nothing
-      fittyReact('meal'); // the inline nod for every meal; the full flow only on the 3rd
+      if (readKey(mealMissionKey(uid)) === today) return; // the target was already reached today: nothing
+      fittyReact('meal'); // the inline nod for every meal; the full flow only when it reaches the target
       // the meal's numbers (dataService) join the XP the server just paid
       const stats = { ...(winStatsFor('meal') ?? {}), xp: Promise.resolve({ awarded: d.awarded, capped: d.awarded <= 0 }) };
-      // Did this meal complete Meals 3/3? Read today once the meal has landed, once more
-      // 1.5 s later if today's count had not caught up yet. Below 3: quiet, nothing shows.
+      // Did this meal reach the day's calories? Read today once the meal has landed, once more
+      // 1.5 s later if today's total had not caught up yet. Below it: quiet, nothing shows.
       const check = (retry: boolean): void => {
         void loadWinData(prof).then((w) => {
           if (readKey(mealMissionKey(uid)) === today) return;
-          if ((w.meals ?? 0) >= MISSION_MEALS) {
+          const food = w.mission?.tasks.find((task) => task.id === 'calories');
+          if (food && taskCounts(food.state)) {
             writeKey(mealMissionKey(uid), today);
             celebrateTask('meal', stats);
           } else if (retry) window.setTimeout(() => check(false), 1500);

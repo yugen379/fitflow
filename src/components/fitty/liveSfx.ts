@@ -10,6 +10,7 @@
 //    no sound effects; his voice stays. Device mute: Android plays Web Audio on the media stream (media volume)
 //  - ducked under his voice: the SFX bus drops ~7 dB while a voice line is heard (voiceChannel.voiceBusy), checked only
 //    while a hit is pending or sounding (no endless loop on a kept-alive Home)
+import { wake } from '../../lib/audioUnlock';
 import { sampleFor, sfxEngine, soundWanted, type SampleName } from './winSfx';
 import { voiceBusy } from './voiceChannel';
 
@@ -54,7 +55,7 @@ const engine = (): { c: AudioContext; out: GainNode } | null => {
   const c = sfxEngine();
   if (!c) return null;
   if (busCtx !== c || !bus) { busCtx = c; bus = c.createGain(); bus.connect(c.destination); }
-  if (c.state === 'suspended') void c.resume().catch(() => {});
+  wake(c);
   return { c, out: bus };
 };
 

@@ -25,7 +25,7 @@ import { db } from "./db";
 import { markFriendStreaksActed } from "./friendStreaks";
 import { noteFriendWorkout } from "./friendWorkouts";
 import {
-  FULL_DAY_MULT, calorieTargetFor, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
+  FULL_DAY_MULT, calorieTargetFor, caloriesReached, clampStepGoal, comboWindow, dayBefore, fullDayBonus, localDayStartMs, missingForFullDay, multiplierFor,
   type FullDayMissing,
 } from "./comboCore";
 import { formCheckXpForRecord } from "./formCheckXp";
@@ -363,8 +363,8 @@ export const TRIFECTA_CHEST_XP = 100;
 export const TRIFECTA_BONUS_XP = 100;
 export type QuestKind = keyof typeof QUEST_CHEST_XP;
 const QUEST_KINDS = Object.keys(QUEST_CHEST_XP) as QuestKind[];
-/** The meal quest is the meal MISSION: 3 meals logged today (owner file, 2026-12-13, "Meals (3/3)").
- * Nothing is paid or shown on meal 1 or 2; the meal flow and its Silver chest come with the 3rd. */
+/** The meal quest is the food MISSION: the day's calorie target reached (owner, 2027-01-01). App versions up to 1.6.41
+ * still count 3 meals, so 3 logged meals keep paying too. */
 export const QUEST_MEALS = 3;
 
 const boostActiveAt = (u: Record<string, any>, now: number): boolean =>
@@ -394,7 +394,7 @@ const dayFacts = async (tx: FirebaseFirestore.Transaction, uid: string, u: Recor
 
 export const questDone = (kind: QuestKind, f: DayFacts): boolean =>
   kind === "workout" ? f.workouts >= 1
-    : kind === "meal" ? f.meals >= QUEST_MEALS
+    : kind === "meal" ? caloriesReached(f.consumed, f.target) || f.meals >= QUEST_MEALS
       : f.steps >= clampStepGoal(f.stepGoal);
 
 const clampedOffset = (u: Record<string, any>): number =>
@@ -403,7 +403,7 @@ const clampedOffset = (u: Record<string, any>): number =>
 export interface QuestChestResult { awarded: number; points: number; level: number; duplicate?: boolean; notDone?: boolean }
 
 /**
- * A category's daily quest chest: workout 15, meal 20 (when the 3rd meal of the day is logged; owner 2026-12-13), steps 25 XP, once per
+ * A category's daily quest chest: workout 15, meal 20 (when the day's calories are reached; owner 2027-01-01), steps 25 XP, once per
  * kind per local day, only when that quest is really done today. Ledger
  * `quest_<kind>_<day>`, so the league trigger counts it like any award.
  * Not multiplied: a fixed chest amount is what the screen promises.
@@ -438,7 +438,7 @@ export interface TrifectaResult {
 }
 
 /**
- * All three daily missions complete (the three quests: a workout, 3 meals, the step goal):
+ * All three daily missions complete (the three quests: a workout, the day's calories, the step goal):
  * the Grand Chest (+100) and the Trifecta bonus (+100), once per local day,
  * as one ledger entry `trifecta_<day>` (xp 200) for the league trigger.
  * Starts the 2x XP boost: 30 minutes from now, and tomorrow's first award.

@@ -2,14 +2,15 @@
 // steps each count their own days in a row, next to the master streak (profile.streak,
 // still the one master number). Counted from the real records only:
 //   workout  a saved workout on that day (workouts collection)
-//   meal     the meal mission done that day: 3 logged meals (meals collection; owner file 2026-12-13)
+//   meal     the day's calorie target reached (meals collection; owner, 2027-01-01)
 //   steps    the step goal reached on that day (step_days, today: Home's live count)
 import { collection, getDocs, limit, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from '../../../lib/firestore';
 import { dayKey } from '../../../services/retentionUtils';
 import { fetchStepDay, fetchStepHistory } from '../../../services/stepSyncService';
 import { readStepGoal } from '../../../services/stepGoal';
-import { MISSION_MEALS } from '../../../services/missionUtils';
+import { caloriesReached } from '../../../services/missionUtils';
+import { computeDailyTargets } from '../../../lib/nutritionTargets';
 import { stepsKnownFor } from '../winStats';
 import type { UserProfile } from '../../../types';
 import type { WeekDay } from '../winData';
@@ -40,20 +41,24 @@ const toDate = (v: unknown): Date | null => {
   return null;
 };
 
-/** Records that complete the mission in one day: a workout, 3 meals (MISSION_MEALS). */
-const perDay = (coll: 'meals' | 'workouts'): number => (coll === 'meals' ? MISSION_MEALS : 1);
+/** Until this day a meal day was 3 logged meals: those days stay earned, so nobody loses a streak to the new rule. */
+const CALORIE_RULE_FROM = '2027-01-02';
+/** Did that day's food finish the food mission? */
+export const foodDayDone = (profile: UserProfile, day: Date, meals: number, kcal: number): boolean =>
+  caloriesReached(kcal, computeDailyTargets(profile, day).calories) || (meals >= 3 && dayKey(day) < CALORIE_RULE_FROM);
 
 /** Days (dayKey) whose records of this collection complete that mission. */
-const daysWith = async (uid: string, coll: 'meals' | 'workouts'): Promise<Set<string>> => {
+const daysWith = async (profile: UserProfile, coll: 'meals' | 'workouts'): Promise<Set<string>> => {
+  const uid = profile.uid;
   const snap = await getDocs(query(collection(db, coll), where('userId', '==', uid), where('timestamp', '>=', since(LOOKBACK_DAYS))));
-  const count = new Map<string, number>();
+  const count = new Map<string, { at: Date; n: number; kcal: number }>();
   snap.forEach((d) => {
     // a write still pending has no server time yet: it is today's
-    const k = dayKey(toDate(d.data().timestamp) ?? new Date());
-    count.set(k, (count.get(k) ?? 0) + 1);
+    const at = toDate(d.data().timestamp) ?? new Date();
+    const was = count.get(dayKey(at));
+    count.set(dayKey(at), { at, n: (was?.n ?? 0) + 1, kcal: (was?.kcal ?? 0) + (Number(d.data().calories) || 0) });
   });
-  const need = perDay(coll);
-  return new Set([...count].filter(([, n]) => n >= need).map(([k]) => k));
+  return new Set([...count].filter(([, v]) => coll === 'workouts' || foodDayDone(profile, v.at, v.n, v.kcal)).map(([k]) => k));
 };
 
 const stepDays = async (profile: UserProfile): Promise<Set<string>> => {
@@ -105,13 +110,13 @@ const build = (uid: string, kind: CatKind, done: Set<string>): CatStreak => {
 };
 
 const fullDoneDays = (profile: UserProfile, kind: CatKind): Promise<Set<string>> =>
-  kind === 'steps' ? stepDays(profile) : daysWith(profile.uid, kind === 'meal' ? 'meals' : 'workouts');
+  kind === 'steps' ? stepDays(profile) : daysWith(profile, kind === 'meal' ? 'meals' : 'workouts');
 
 // ── Speed (perf, 2026-12-13) ─────────────────────────────────────────────
 // Past days do not change, so the 120-day scan runs at most once a day per kind and
 // is kept on the device; a win then only asks whether TODAY is done (one small read).
-// v2: a meal day became 3 meals (owner file 2026-12-13), so the old 1-meal cache is not reused
-const pastKey = (uid: string, kind: CatKind) => `ff_catdays2_${uid}_${kind}`;
+// v3: a meal day became the calorie target (owner, 2027-01-01), so the 3-meal cache is not reused
+const pastKey = (uid: string, kind: CatKind) => `ff_catdays3_${uid}_${kind}`;
 const yesterdayKey = (): string => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)); };
 
 const readPast = (uid: string, kind: CatKind): Set<string> | null => {
@@ -136,10 +141,10 @@ const todayDone = async (profile: UserProfile, kind: CatKind): Promise<boolean> 
     return steps >= readStepGoal(uid, profile.stepGoal);
   }
   const coll = kind === 'meal' ? 'meals' : 'workouts';
-  const need = perDay(coll);
-  const snap = await getDocs(query(collection(db, coll),
-    where('userId', '==', uid), where('timestamp', '>=', since(0)), limit(need)));
-  return snap.size >= need;
+  const mine = query(collection(db, coll), where('userId', '==', uid), where('timestamp', '>=', since(0)));
+  if (kind === 'workout') return (await getDocs(query(mine, limit(1)))).size >= 1;
+  const snap = await getDocs(mine);
+  return foodDayDone(profile, new Date(), snap.size, snap.docs.reduce((sum, d) => sum + (Number(d.data().calories) || 0), 0));
 };
 
 const doneDays = async (profile: UserProfile, kind: CatKind): Promise<Set<string>> => {

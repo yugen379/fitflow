@@ -38,6 +38,8 @@ import type { DayBar } from '../components/3d/StepBars3D';
 import { useStepGoal } from '../hooks/useStepGoal';
 import { saveStepGoal } from '../services/stepGoal';
 import { StepGoalSheet, StepGoalIcon } from '../components/StepGoalSheet';
+import { Rise, FillBar } from '../components/Rise';
+import { AddStepsSheet, AddStepsIcon } from '../components/AddStepsSheet';
 import { t, msg, tDyn, getLanguage } from '../i18n/i18n';
 import { HealthNote } from '../components/HealthNote';
 
@@ -83,10 +85,9 @@ const lastNDates = (n: number): Date[] =>
   });
 
 const Metric: React.FC<{ icon: React.ReactNode; value: string; label: string }> = ({ icon, value, label }) => (
-  <div className="glass-spatial px-3 py-3 text-center">
-    <span className="inline-flex text-text-mute">{icon}</span>
-    <p className="num text-base font-bold text-white tabular-nums mt-1 leading-none">{value}</p>
-    <p className="text-[10px] uppercase tracking-[0.12em] text-text-mute mt-1">{label}</p>
+  <div className="min-w-0 px-3 first:pl-0">
+    <p className="num text-xl font-bold text-white tabular-nums leading-none">{value}</p>
+    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-text-dim"><span className="text-text-mute">{icon}</span>{label}</p>
   </div>
 );
 
@@ -106,6 +107,7 @@ export const Steps: React.FC = () => {
   // The user's own daily goal (owner, 2026-12-12), edited from the header button.
   const stepGoal = useStepGoal();
   const [goalSheet, setGoalSheet] = useState(false);
+  const [addSheet, setAddSheet] = useState(false);
 
   const [horizon, setHorizon] = useState<Horizon>('week');
   const [history, setHistory] = useState<Record<string, number>>({});
@@ -244,6 +246,17 @@ export const Steps: React.FC = () => {
             {t('Every step today')}
           </h1>
         </div>
+        {/* Steps from a watch, beside the goal (owner, 2027-01-01). */}
+        <button
+          type="button"
+          onClick={() => { void haptic('light'); setAddSheet(true); }}
+          aria-label={t('Add steps')}
+          title={t('Add steps')}
+          data-testid="add-steps-button"
+          className="w-12 h-12 rounded-xl border border-white/[0.08] bg-white/[0.03] flex items-center justify-center text-white active:scale-95 transition-transform shrink-0"
+        >
+          <AddStepsIcon size={20} />
+        </button>
         {/* Top-right, where a settings gear would sit: set your own step goal. */}
         <button
           type="button"
@@ -255,6 +268,7 @@ export const Steps: React.FC = () => {
         >
           <StepGoalIcon size={20} />
         </button>
+        <AddStepsSheet open={addSheet} today={Math.round(live.steps)} onClose={() => setAddSheet(false)} onAdd={live.addManualSteps} />
         {/* Inside the header row, not the page stack: space-y would put a margin on the fixed overlay. */}
         <StepGoalSheet
           open={goalSheet}
@@ -266,8 +280,8 @@ export const Steps: React.FC = () => {
         />
       </div>
 
-      <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.weighty} className="glass-spatial p-5">
-        <p className="text-eyebrow text-accent inline-flex items-center gap-1.5">
+      <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.weighty} className="px-1 pt-3">
+        <p className="text-sm text-text-dim inline-flex items-center gap-1.5">
           <Footprints size={12} aria-hidden="true" />
           {live.source === 'background-service'
             ? t('Counting in the background')
@@ -279,14 +293,21 @@ export const Steps: React.FC = () => {
                   ? t('Estimated from motion on this device')
                   : t('Not counting yet')}
         </p>
-        <p className="num text-5xl font-bold text-white tabular-nums leading-none mt-2">
-          <AnimatedNumber value={Math.round(live.steps)} />
+        <p className="num font-display text-[64px] font-bold text-white tabular-nums leading-none mt-3 tracking-tight" data-testid="steps-hero">
+          <AnimatedNumber value={Math.round(live.steps)} format={(n) => Math.round(n).toLocaleString()} />
         </p>
-        <p className="text-xs text-text-dim mt-1.5">
+        <FillBar pct={(live.steps / Math.max(1, stepGoal)) * 100} className="mt-5 h-2" label={t('Step goal')} />
+        <p className="num text-sm text-text-dim tabular-nums mt-3">
           {t('of {n}', { n: stepGoal.toLocaleString() })} · {live.cadence > 0 ? t('{n} steps/min', { n: live.cadence }) : t('stopped')}
         </p>
 
-        <div className="grid grid-cols-3 gap-2 mt-4">
+        {live.manual > 0 ? (
+          <p className="num text-xs text-text-dim tabular-nums mt-1" data-testid="steps-typed">
+            {t('{n} of them added by you', { n: live.manual.toLocaleString() })}
+          </p>
+        ) : null}
+
+        <div className="grid grid-cols-3 divide-x divide-white/[0.08] mt-6 py-5 border-y border-white/[0.08]">
           <Metric icon={<MapPin size={14} />} value={units.formatDistance(live.distanceKm)} label={t('Distance')} />
           <Metric icon={<Flame size={14} />} value={units.formatEnergyNumber(Math.round(live.calories))} label={units.energyUnit} />
           <Metric icon={<Timer size={14} />} value={formatActiveTime(live.activeMs)} label={t('Active')} />
@@ -342,7 +363,7 @@ export const Steps: React.FC = () => {
       <button
         type="button"
         onClick={() => { void haptic('light'); navigate('/track-activity'); }}
-        className="glass w-full p-5 flex items-center gap-4 text-left"
+        className="w-full px-1 py-4 flex items-center gap-4 text-left border-b border-white/[0.08] active:scale-[0.985] active:bg-white/[0.04] transition-[background-color,transform] duration-150"
       >
         <div className="w-11 h-11 rounded-xl bg-accent/12 border border-accent/25 flex items-center justify-center shrink-0">
           <MapPin size={20} className="text-accent" aria-hidden="true" />
@@ -352,46 +373,6 @@ export const Steps: React.FC = () => {
           <p className="text-xs text-text-dim mt-0.5">{t('GPS route, pace, splits — walk, run or ride.')}</p>
         </div>
       </button>
-
-      {/* Sensor diagnostic.
-          "It isn't counting" and "it forgot my steps" have several distinct
-          causes that look identical from outside: the listener never attached,
-          the browser is not delivering devicemotion, events arrive but never
-          clear the threshold, or they count fine and the Firestore mirror
-          silently fails. `step_days` was empty on the server for an entire
-          release without anything surfacing. These are the numbers that tell
-          the difference. */}
-      <section className="glass-spatial p-5" aria-labelledby="diag-heading">
-        <p className="text-eyebrow text-accent">{t('Sensor')}</p>
-        <h2 id="diag-heading" className="font-display text-base font-semibold text-white mt-0.5">
-          {t('What the sensor is doing')}
-        </h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 mt-3">
-          {[
-            [t('Listening'), diag.listening ? t('yes') : t('NO')],
-            [t('Motion events'), `${diag.samples}`],
-            [t('Rate'), diag.hz > 0 ? `${diag.hz} Hz` : t('none')],
-            [t('Last event'), diag.lastSampleAgoMs === null ? t('never') : t('{n}s ago', { n: Math.round(diag.lastSampleAgoMs / 1000) })],
-            [t('Steps counted'), `${diag.steps}`],
-            [t('Saving to cloud'), diag.syncing ? t('on') : t('OFF')],
-          ].map(([k, v]) => (
-            <div key={k} className="min-w-0">
-              <dt className="text-[10px] uppercase tracking-[0.12em] text-text-mute">{k}</dt>
-              <dd className="num text-sm text-white tabular-nums truncate">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {syncError ? (
-          <p className="num text-[10px] text-accent-2 mt-3 leading-relaxed break-words">
-            {t('Save failed: {error}', { error: syncError })}
-          </p>
-        ) : null}
-        {diag.samples === 0 ? (
-          <p className="text-[11px] text-text-mute mt-3 leading-relaxed">
-            {t('No motion events at all. This browser is not delivering them — a phone with the screen on and this tab open is required, and a desktop browser has no motion sensor.')}
-          </p>
-        ) : null}
-      </section>
 
       <BackgroundStepsCard
         status={live.background}
@@ -449,7 +430,7 @@ export const Steps: React.FC = () => {
       </section>
 
       {/* Horizon summary */}
-      <section className="grid grid-cols-3 gap-3">
+      <section className="grid grid-cols-3 divide-x divide-white/[0.08] py-5 border-y border-white/[0.08]">
         <Metric icon={<Footprints size={14} />} value={horizonTotals.total.toLocaleString()} label={t('Total')} />
         <Metric icon={<TrendingUp size={14} />} value={horizonTotals.best.toLocaleString()} label={t('Best day')} />
         <Metric
@@ -509,6 +490,46 @@ export const Steps: React.FC = () => {
             other: formatDistanceIn(live.distanceKm, { system: units.prefs.system === 'imperial' ? 'metric' : 'imperial' }),
           })}
         </p>
+      </section>
+
+      {/* Sensor diagnostic.
+          "It isn't counting" and "it forgot my steps" have several distinct
+          causes that look identical from outside: the listener never attached,
+          the browser is not delivering devicemotion, events arrive but never
+          clear the threshold, or they count fine and the Firestore mirror
+          silently fails. `step_days` was empty on the server for an entire
+          release without anything surfacing. These are the numbers that tell
+          the difference. */}
+      <section className="glass-spatial p-5" aria-labelledby="diag-heading">
+        <p className="text-eyebrow text-accent">{t('Sensor')}</p>
+        <h2 id="diag-heading" className="font-display text-base font-semibold text-white mt-0.5">
+          {t('What the sensor is doing')}
+        </h2>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 mt-3">
+          {[
+            [t('Listening'), diag.listening ? t('yes') : t('NO')],
+            [t('Motion events'), `${diag.samples}`],
+            [t('Rate'), diag.hz > 0 ? `${diag.hz} Hz` : t('none')],
+            [t('Last event'), diag.lastSampleAgoMs === null ? t('never') : t('{n}s ago', { n: Math.round(diag.lastSampleAgoMs / 1000) })],
+            [t('Steps counted'), `${diag.steps}`],
+            [t('Saving to cloud'), diag.syncing ? t('on') : t('OFF')],
+          ].map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="text-[10px] uppercase tracking-[0.12em] text-text-mute">{k}</dt>
+              <dd className="num text-sm text-white tabular-nums truncate">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {syncError ? (
+          <p className="num text-[10px] text-accent-2 mt-3 leading-relaxed break-words">
+            {t('Save failed: {error}', { error: syncError })}
+          </p>
+        ) : null}
+        {diag.samples === 0 ? (
+          <p className="text-[11px] text-text-mute mt-3 leading-relaxed">
+            {t('No motion events at all. This browser is not delivering them — a phone with the screen on and this tab open is required, and a desktop browser has no motion sensor.')}
+          </p>
+        ) : null}
       </section>
 
       <HealthNote about="steps" />

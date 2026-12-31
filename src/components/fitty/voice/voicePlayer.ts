@@ -16,7 +16,7 @@
 //    buffered audio, not a fetch: it lands on the animation frame it was timed to (proof:voiceplayer).
 // It is an <audio> element, not a Web Audio buffer, because voiceChannel (the one-voice rule) works
 // on media elements; winSfx's say() makes a fresh Audio per call, which fetches and decodes late.
-import { soundWanted } from '../winSfx';
+import { soundWanted, speakThroughEngine } from '../winSfx';
 import { speakThrough, takeVoice } from '../voiceChannel';
 import { SPOKEN_MS } from './spokenMs';
 import { PHRASE_MS } from './phraseMs';
@@ -183,6 +183,7 @@ export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (()
   let el: HTMLAudioElement | null = null;
   let cut = 0;
   let ended = false;
+  let quiet: (() => void) | null = null;
   const end = () => { if (ended) return; ended = true; window.clearTimeout(cut); opts.onEnd?.(); };
   const timer = window.setTimeout(() => {
     if (!soundWanted()) { end(); return; }
@@ -194,13 +195,17 @@ export const sayMoment = (moment: VoiceMoment, opts: SayMomentOptions = {}): (()
     try { a.currentTime = 0; } catch { /* not seekable yet: it starts at 0 anyway */ }
     a.onended = () => { if (owner.get(a) === token) end(); };
     takeVoice(a); // the one voice: whatever was speaking stops now
-    a.play().then(() => (PHRASE_MS[clip.src.split('/').pop()?.replace(/\.mp3.*$/, '') ?? ''] ?? []).forEach((ms, i) => window.setTimeout(() => { if (owner.get(a) === token && !a.paused) opts.onPhrase?.(i); }, ms))).catch(() => end()); // sound refused: the picture carries on
+    a.play().then(() => (PHRASE_MS[clip.src.split('/').pop()?.replace(/\.mp3.*$/, '') ?? ''] ?? []).forEach((ms, i) => window.setTimeout(() => { if (owner.get(a) === token && !a.paused) opts.onPhrase?.(i); }, ms))).catch(() => {
+      if (ended || owner.get(a) !== token) { end(); return; }
+      quiet = speakThroughEngine(clip.src, end); // refused as a media element (iPhone): the sound engine says it
+    });
     // a recorded line never runs past its slot into the next screen
-    if (clip.maxSec > 0) cut = window.setTimeout(() => { if (owner.get(a) === token) { a.pause(); end(); } }, clip.maxSec * 1000 + 150);
+    if (clip.maxSec > 0) cut = window.setTimeout(() => { if (owner.get(a) === token) { a.pause(); quiet?.(); end(); } }, clip.maxSec * 1000 + 150);
   }, Math.max(0, opts.delayMs ?? 0));
   return () => {
     window.clearTimeout(timer);
     if (el && owner.get(el) === token) el.pause();
+    quiet?.();
     end();
   };
 };

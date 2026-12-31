@@ -102,6 +102,9 @@ const usable = (value: unknown, min: number, max: number): number | null => {
  */
 export const MAX_PLAUSIBLE_DAILY_STEPS = 200_000;
 
+/** The most a day may reach with steps typed in by hand: firestore.rules refuses a day above it. */
+export const MAX_TYPED_DAY_STEPS = 100_000;
+
 /**
  * Steps that are not a real, non-negative count contribute nothing.
  *

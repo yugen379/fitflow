@@ -7,6 +7,8 @@
 // The short synthesised UI tones in winSfx are not voices and do not use it.
 
 let current: HTMLMediaElement | null = null;
+/** A voice playing through the sound engine instead of a media element (winSfx speakThroughEngine). */
+let engineStop: (() => void) | null = null;
 
 const silence = (el: HTMLMediaElement): void => {
   try {
@@ -19,8 +21,18 @@ const audible = (el: HTMLMediaElement): boolean => !el.paused && !el.ended && !e
 
 /** `el` is about to be heard: whatever else was speaking stops. */
 export const takeVoice = (el: HTMLMediaElement): void => {
+  engineStop?.();
   if (current && current !== el) silence(current);
   current = el;
+};
+
+/** A voice without a media element takes over; `stop` ends it when the next one starts. Returns how it gives the voice back. */
+export const holdVoice = (stop: () => void): (() => void) => {
+  engineStop?.();
+  if (current) silence(current);
+  current = null;
+  engineStop = stop;
+  return () => { if (engineStop === stop) engineStop = null; };
 };
 
 /** `el` has finished or been stopped. */
@@ -29,7 +41,7 @@ export const dropVoice = (el: HTMLMediaElement): void => {
 };
 
 /** Something is being heard right now. */
-export const voiceBusy = (): boolean => current !== null && audible(current);
+export const voiceBusy = (): boolean => engineStop !== null || (current !== null && audible(current));
 
 /**
  * Follows a media element for its whole life: it takes the voice whenever it

@@ -2,7 +2,8 @@
 // public/sounds/LICENSES.md) are decoded once into AudioBuffers by warmSfx, so a play is a
 // buffer start with no fetch or decode. Until a file is ready, or if it fails to load, the
 // short synthesised version plays instead. All follow the same mute switch as the victory clip.
-import { playVoice } from './voiceChannel';
+import { holdVoice, playVoice } from './voiceChannel';
+import { unlockWithTouch, wake } from '../../lib/audioUnlock';
 
 export const SOUND_KEY = 'ff_victory_sound';
 // Read at most every half second: a drumroll asks for it many times in one frame.
@@ -20,6 +21,7 @@ export const soundWanted = (): boolean => {
 export const soundChanged = (): void => { wanted = null; };
 
 let ctx: AudioContext | null = null;
+unlockWithTouch(() => ctx);
 
 /** Builds the audio engine ahead of time (perf, 2026-12-13): creating it is the slowest part
  *  of the first sound (100+ ms on a mid phone), and it used to happen mid-animation. */
@@ -149,7 +151,7 @@ const sample = (name: SampleName, rate = 1, level = 1, cut?: number, skip = 0): 
   const buf = buffers[name];
   if (!buf || !ctx) { warmSfx(); return false; }
   try {
-    if (ctx.state === 'suspended') void ctx.resume();
+    wake(ctx);
     const stack = stackGain(name);
     if (stack === null) return true;
     level *= stack;
@@ -197,7 +199,7 @@ const tone = (freq: number, at: number, length: number, type: OscillatorType, le
   if (!soundWanted()) return;
   try {
     ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
+    wake(ctx);
     const start = ctx.currentTime + at;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -213,16 +215,44 @@ const tone = (freq: number, at: number, length: number, type: OscillatorType, le
   } catch { /* no audio on this device */ }
 };
 
+/**
+ * A voice clip through the sound engine, for when the phone refused to play it as a media element
+ * (Safari on iPhone: only from inside a tap; the engine is awake since the last touch). It is the
+ * one voice too. Returns a stop function.
+ */
+export const speakThroughEngine = (src: string, onEnd?: () => void): (() => void) => {
+  warmSfx();
+  const c = ctx;
+  let node: AudioBufferSourceNode | null = null;
+  let over = false;
+  const end = () => { if (over) return; over = true; letGo(); onEnd?.(); };
+  const stop = () => { try { node?.stop(); } catch { /* not started */ } end(); };
+  const letGo = holdVoice(stop);
+  if (!c || c.state !== 'running') { end(); return stop; }
+  fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((d) => c.decodeAudioData(d)).then((buf) => {
+    if (over) return;
+    node = c.createBufferSource();
+    node.buffer = buf;
+    node.onended = end;
+    node.connect(c.destination);
+    node.start();
+  }).catch(end);
+  return stop;
+};
+
 /** Fitty speaks, as the one voice (any other voice stops). Returns a stop function, so a closed screen goes quiet. */
 export const say = (src: string, delayMs = 0, onEnd?: () => void): (() => void) => {
   if (!soundWanted()) return () => {};
   let audio: HTMLAudioElement | null = null;
+  let quiet: (() => void) | null = null;
+  let left = false;
   const timer = window.setTimeout(() => {
     audio = new Audio(src);
     audio.onended = () => onEnd?.();
-    playVoice(audio).catch(() => onEnd?.()); // sound refused: the picture carries on
+    // refused as a media element: the sound engine says it
+    playVoice(audio).catch(() => { if (left) onEnd?.(); else quiet = speakThroughEngine(src, onEnd); });
   }, delayMs);
-  return () => { window.clearTimeout(timer); audio?.pause(); onEnd?.(); };
+  return () => { left = true; window.clearTimeout(timer); audio?.pause(); quiet?.(); onEnd?.(); };
 };
 
 /** One of the sound files by name, at `level` (live Fitty's reaction cues). Muted: nothing. Not ready yet: silent (no synth). */

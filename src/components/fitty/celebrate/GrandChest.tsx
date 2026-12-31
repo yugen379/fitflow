@@ -2,8 +2,8 @@
 // Redesigned the same day (owner: "smooth it, it looks AI slop"): one calm stage on
 // pure black. The gold chest (the same ChestArt family as the bronze/silver/gold
 // chests) drops in with one clean bounce and a 3 px nudge, breathes under one soft
-// gold light, then opens by itself (review 2026-12-13: no closed "Tap the chest!" hold; a tap
-// only opens it sooner): 1.2 s after it lands, one rattle carrying three growing drumroll
+// gold light, then waits for a tap (owner, 2027-01-01: it never opens
+// by itself). The tap: one rattle carrying three growing drumroll
 // ticks and taps (0.55 s to the lid) -> the lid swings up with a 0.3 s gold bloom, one gold ring and a few sparks,
 // and ONE small confetti burst. The rewards rise out of the chest one after the
 // other (a single Energy orb, the 2x XP potion when a boost was paid) and bob there;
@@ -67,7 +67,6 @@ export const grandConfetti = (streak: number): string[] => {
 export interface TrifectaReward { chest: number; bonus: number; points: number; boostUntil: number }
 
 const LAND_MS = 560;      // the drop spring touches down (nudge + thump here)
-const AUTO_MS = 1200;     // after landing, it waits this long for a tap, then opens itself
 const SQUASH_MS = 140;    // anticipation before the first rattle
 const RATTLE_MS = 180;    // one rattle = two 90 ms swings
 const POP_MS = SQUASH_MS + RATTLE_MS * 3;   // the lid opens
@@ -237,11 +236,13 @@ export const GrandChest: React.FC<{
   streak: number;
   /** CLAIM REWARDS was pressed. */
   claim: boolean;
+  /** The screen's own button was pressed on the closed chest. */
+  openAsk?: boolean;
   /** The rewards are out and hovering: the parent shows CLAIM REWARDS. */
   onOpened: () => void;
   /** The balls reached the counter: the parent moves on. */
   onClaimed: () => void;
-}> = ({ reward, still, streak, claim, onOpened, onClaimed }) => {
+}> = ({ reward, still, streak, claim, openAsk = false, onOpened, onClaimed }) => {
   const { accent } = TIER_ACCENT[tierForStreak(streak)];
   // read from a ref by the opening: a streak that lands while this screen is up changes the colours, never opens the chest again
   const streakNow = useRef(streak);
@@ -364,9 +365,12 @@ export const GrandChest: React.FC<{
     });
   }, [still]);
 
+  /** The person has tapped it: only then may it open (owner, 2027-01-01). */
+  const asked = useRef(false);
   const open = useCallback(() => {
     if (opened.current || !ready) return;
     opened.current = true;
+    asked.current = true;
     if (still) { fireLid(); setRisen(true); setBurstDone(true); setPhase('hover'); onOpened(); return; }
     // every cue of the opening is on the stage's timeline: the state, the sound, the tap and the motion of a beat start in one frame
     const later = (ms: number, fn: () => void) => { timers.current.push(stage.at(ms, fn)); };
@@ -415,12 +419,13 @@ export const GrandChest: React.FC<{
     return stage.every(IDLE_CYCLE_S * 1000, () => chestHop(rig, 0.8), 500);
   }, [phase, still, stage, rig]);
 
-  // tap it, or it opens by itself 1.2 s after landing (once the server has answered)
+  // It never opens by itself: a tap on the chest, or on the button (openAsk). A skip while it was
+  // already opening puts it back to 'ready' for a frame: the tap was given, so it opens at once.
   useEffect(() => {
-    if (phase !== 'ready' || !ready || !(started || still)) return;
-    const id = window.setTimeout(open, still ? 0 : AUTO_MS);
+    if (phase !== 'ready' || !ready || !(started || still) || !(openAsk || asked.current)) return;
+    const id = window.setTimeout(open, 0);
     return () => window.clearTimeout(id);
-  }, [phase, ready, open, still, started]);
+  }, [phase, ready, open, still, started, openAsk]);
 
   // CLAIM REWARDS: the orb splits into six balls that fly to the counter
   useEffect(() => {
@@ -436,7 +441,7 @@ export const GrandChest: React.FC<{
 
   const isOpen = phase === 'open' || phase === 'hover' || phase === 'flying' || phase === 'done';
   // a skipped chest passes through 'ready' for one frame on its way to open: its title does not flick back to "Opening…"
-  const titleOpen = isOpen || (still && ready && phase === 'ready');
+  const titleOpen = isOpen || (still && ready && phase === 'ready' && asked.current);
   const chest = reward?.chest ?? 0;
   // the meter lands on the account's Energy (reward.points, the bonus included): it rises by the chest from points - chest (proof:grandprize)
   const before = reward ? Math.max(0, reward.points - reward.chest) : 0;
@@ -483,16 +488,20 @@ export const GrandChest: React.FC<{
       {/* The top row (48 px) belongs to the Energy counter; the title starts 24 px under it, so the
           two never crowd each other (review 2026-12-13). The finale pads 56 px above this. */}
       <p ref={kicker} className="mt-7 text-[13px] font-bold uppercase tracking-[0.2em] text-center" style={{ color: MUTED }}>{t('GRAND CHEST')}</p>
-      {/* It opens by itself, so the line says so (a tap on the chest still opens it sooner). It comes
+      {/* It waits for the tap, and the line says so. It comes
           in with the chest, not over Rive's splash; its line is kept from the start */}
-      <motion.h2 ref={title} key={!started && !still ? 'wait' : titleOpen ? 'open' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
+      <motion.h2 ref={title} key={!started && !still ? 'wait' : titleOpen ? 'open' : phase === 'rattle' ? 'opening' : 'shut'} initial={still ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
         className="mt-2 font-display text-[28px] font-bold text-center leading-tight" style={{ color: WHITE, visibility: started || still ? undefined : 'hidden' }}>
-        {titleOpen ? t('Rewards unlocked') : t('Opening…')}
+        {titleOpen ? t('Rewards unlocked') : phase === 'rattle' ? t('Opening…') : t('Tap to open!')}
       </motion.h2>
 
-      <div ref={box} className="relative mt-2 w-full flex-1 min-h-0" style={{ minHeight: 340 }}
-        onClick={phase === 'ready' ? open : undefined} role={phase === 'ready' && ready ? 'button' : undefined}
-        aria-label={phase === 'ready' && ready ? t('Open the Grand Chest') : undefined}>
+      <div ref={box} className="relative mt-2 w-full flex-1 min-h-0" style={{ minHeight: 340 }}>
+        {/* Only the chest itself takes the tap. The whole middle of the screen used to, so a thumb
+            resting beside the chest opened it (owner, 2027-01-01). */}
+        {phase === 'ready' && ready && (
+          <button type="button" onClick={open} aria-label={t('Open the Grand Chest')} data-testid="grand-chest-tap" data-no-skip
+            className="absolute left-1/2 top-[58%] z-10 h-[230px] w-[250px] -translate-x-1/2 -translate-y-1/2 rounded-xl" />
+        )}
         {/* ── The World: light, particles behind, the chest, particles in front. The camera moves these and
             nothing else. It fades in under the title, so the drop never crosses it. ── */}
         <div className="absolute inset-0" style={{ clipPath: WORLD_CLIP }}>
@@ -592,8 +601,7 @@ export const GrandChest: React.FC<{
       </div>
 
       <p className="mt-2 h-5 text-sm text-center" style={{ color: MUTED }} data-testid="grand-chest-hint">
-        {/* a quiet hint only: it opens by itself, a tap just opens it sooner */}
-        {reward === undefined ? t('Getting your rewards…') : phase === 'ready' && !still ? t('Tap the chest!') : ''}
+        {reward === undefined ? t('Getting your rewards…') : ''}
       </p>
 
       {phase === 'flying' && flyFrom && <BallFlight from={flyFrom} onArrive={onArrive} onDone={onDone} clear={clearOf} />}

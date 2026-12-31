@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Rise } from '../components/Rise';
+import { SPRING } from '../lib/motion';
 import { useAfterFirstPaint } from '../hooks/useAfterFirstPaint';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -64,7 +66,9 @@ export const Settings: React.FC = () => {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { showToast } = useToast();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // "Delete account" on the You page opens Settings with the question already up.
+  const askDelete = (useLocation().state as { askDelete?: boolean } | null)?.askDelete === true;
+  const [confirmDelete, setConfirmDelete] = useState(askDelete);
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(confirmDelete, () => { setConfirmDelete(false); return true; });
   const [deleting, setDeleting] = useState(false);
@@ -555,14 +559,6 @@ export const Settings: React.FC = () => {
             {exporting ? <Loader2 className="animate-spin text-text-dim" size={16} /> : <ChevronRight size={16} className="text-text-dim" />}
           </Row>
         </button>
-        <button
-          onClick={() => setConfirmDelete(true)}
-          className="w-full text-left"
-        >
-          <Row icon={Trash2} label={t('Delete account')} sub={t('Permanently remove everything')} danger>
-            <ChevronRight size={16} className="text-accent-2" />
-          </Row>
-        </button>
       </Section>
 
       <Section title={t('Legal')}>
@@ -585,10 +581,17 @@ export const Settings: React.FC = () => {
 
       <button
         onClick={signOut}
-        className="w-full glass h-12 flex items-center justify-center gap-2 text-accent-2 font-semibold"
+        className="mt-4 w-full h-[52px] rounded-xl bg-white/[0.05] flex items-center justify-center gap-2 text-white font-semibold active:scale-[0.98] transition-transform duration-150"
       >
         <LogOut size={16} />
         {t('Sign out')}
+      </button>
+
+      {/* Under Sign out (owner, 2027-01-01), as the last thing in Settings */}
+      <button onClick={() => setConfirmDelete(true)} className="w-full text-left border-y border-white/[0.08]">
+        <Row icon={Trash2} label={t('Delete account')} sub={t('Permanently remove everything')} danger>
+          <ChevronRight size={16} className="text-accent-2" />
+        </Row>
       </button>
 
       <p className="text-center text-xs text-text-mute pt-2">
@@ -662,9 +665,17 @@ const PRESET_SUB: Record<UnitPreset | 'custom', string> = {
   custom: msg('Custom — pick one to reset'),
 };
 
+/** The switch: the knob has a little weight, so a flip is felt as well as seen. */
+const SwitchKnob: React.FC<{ on: boolean }> = ({ on }) => (
+  <div className={cn('flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200', on ? 'bg-accent' : 'bg-white/[0.14]')}>
+    <motion.div className="h-6 w-6 rounded-full bg-white" initial={false} animate={{ x: on ? 20 : 0 }} transition={SPRING.snap} />
+  </div>
+);
+
 function Segmented<T extends string>({ options, value, onChange, ariaLabel }: {
   options: { id: T; label: string }[]; value: T | null; onChange: (v: T) => void; ariaLabel: string;
 }) {
+  const pill = React.useId();
   return (
     <div role="radiogroup" aria-label={ariaLabel} className="flex shrink-0 bg-surface rounded-xl p-1 border border-white/[0.06]">
       {options.map(o => (
@@ -673,9 +684,10 @@ function Segmented<T extends string>({ options, value, onChange, ariaLabel }: {
           role="radio"
           aria-checked={value === o.id}
           onClick={() => { if (value !== o.id) onChange(o.id); }}
-          className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-all', value === o.id ? 'bg-accent text-bg' : 'text-text-dim')}
+          className={cn('relative min-h-9 px-3 rounded-lg text-xs font-semibold transition-colors duration-200', value === o.id ? 'text-bg' : 'text-text-dim')}
         >
-          {o.label}
+          {value === o.id && <motion.span layoutId={pill} className="absolute inset-0 rounded-lg bg-accent" transition={SPRING.snap} />}
+          <span className="relative">{o.label}</span>
         </button>
       ))}
     </div>
@@ -692,9 +704,7 @@ const AiSwitch: React.FC = () => {
   return (
     <button type="button" role="switch" aria-checked={on} data-testid="ai-switch" onClick={() => void flip()} className="w-full text-left">
       <Row icon={Sparkles} label={t('AI features')} sub={on ? t('On. Google Gemini answers') : t('Off. Tap to turn on')}>
-        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
-          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
-        </div>
+        <SwitchKnob on={on} />
       </Row>
     </button>
   );
@@ -718,9 +728,7 @@ const SoundSwitch: React.FC = () => {
   return (
     <button type="button" role="switch" aria-checked={on} data-sfx="none" data-testid="sound-switch" onClick={flip} className="w-full text-left">
       <Row icon={on ? Volume2 : VolumeX} label={t('Sounds')} sub={on ? t('Taps, logs and celebrations — tap to mute') : t('Disabled — tap to enable')}>
-        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
-          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
-        </div>
+        <SwitchKnob on={on} />
       </Row>
     </button>
   );
@@ -748,23 +756,21 @@ const FittySfxSwitch: React.FC = () => {
   return (
     <button type="button" role="switch" aria-checked={on} aria-disabled={!all} data-sfx="none" data-testid="fitty-sfx-switch" onClick={flip} className={cn('w-full text-left', !all && 'opacity-50')}>
       <Row icon={on ? Volume1 : VolumeX} label={t('Fitty sound effects')} sub={!all ? t('Off while Sounds is off') : on ? t('His pops, moves and wake-up chirp') : t('Disabled — tap to enable')}>
-        <div className={cn('w-11 h-6 rounded-full p-0.5 transition-colors', on ? 'bg-accent' : 'bg-white/[0.1]')}>
-          <div className={cn('w-5 h-5 rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-5' : 'translate-x-0')} />
-        </div>
+        <SwitchKnob on={on} />
       </Row>
     </button>
   );
 };
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="space-y-2">
-    <h3 className="text-eyebrow text-text-dim px-1">{title}</h3>
-    <div className="glass overflow-hidden divide-y divide-white/[0.04]">{children}</div>
-  </div>
+  <Rise className="pt-3">
+    <h3 className="font-display text-lg font-bold text-white tracking-tight">{title}</h3>
+    <div className="mt-2 border-y border-white/[0.08] divide-y divide-white/[0.08] [&>button]:block [&>button]:transition-[background-color,transform] [&>button]:duration-150 [&>button:active]:scale-[0.985] [&>button:active]:bg-white/[0.04] [&>a:active]:bg-white/[0.04]">{children}</div>
+  </Rise>
 );
 
 const Row: React.FC<{ icon: any; label: string; sub?: string; danger?: boolean; children?: React.ReactNode }> = ({ icon: Icon, label, sub, danger, children }) => (
-  <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+  <div className="flex min-h-[60px] items-center justify-between gap-3 px-1 py-3">
     <div className="flex items-center gap-3 min-w-0">
       <div className={cn(
         'w-9 h-9 rounded-lg flex items-center justify-center shrink-0',

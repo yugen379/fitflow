@@ -17,7 +17,7 @@ import { useUnits } from '../../hooks/useUnits';
 import { dayKey } from '../../services/retentionUtils';
 import { QuestScreen, StatsScreen, StreakScreen } from './WinScreens';
 import { isPerfectWeek } from './PerfectWeekBar';
-import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, QUEST_SETTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
+import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_MS, type ChestLevel, type Combo } from './ChestScreen';
 import { holdRiveWarm, setFittyStreak, warmRive } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS, warmNumbers } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
@@ -115,8 +115,6 @@ const BEAT_HOLD_MS: Partial<Record<Step, number>> = { summary: 200, catStreak: 2
 // The button's own clock (CTA_AT_MS, CTA_SETTLE_MS) is in motionKit: the Grand Finale shares it.
 /** The beat that is leaving fades out under the one coming in: the beats overlap, never a cut to black. */
 const BEAT_OVERLAP_S = 0.32;
-/** The quest bar fills, then the chest rattles. */
-const QUEST_BAR_MS = 380;
 /** The quest chest's `shake` kicks its lid off its seat this long after the rattle starts (drawn frame 8.4):
  *  the rattle's tap lands there and its sound starts its hit (SHAKE_HIT_MS into the slice) before it. */
 const QUEST_KNOCK_MS = 140;
@@ -436,7 +434,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   }, [uid, data?.mission?.complete]);
 
   // Owner (2026-12-12): any log today opens the Basic chest, the meal mission done
-  // (3 of 3 meals since 2026-12-13) the Good Day chest. No Epic. Each one once a day;
+  // (the day's calories, owner 2027-01-01) the Good Day chest. No Epic. Each one once a day;
   // the meal flow's quest chest counts as the Good Day one (see the step writes).
   const calories = data?.mission?.tasks.find((task) => task.id === 'calories');
   const chestLevel = !data?.mission ? -1 : calories?.state === 'done' ? 1 : 0;
@@ -582,7 +580,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
     // the activity streak carries the master flame in its background: the master
     // streak screen is not shown again today
     if (step === 'catStreak') write(`ff_streak_screen_${uid}`, today);
-    // The meal row done is 3 of 3 meals now: the meal flow's own quest chest is that
+    // The food row done is the day's calories reached: the meal flow's own quest chest is that
     // celebration, so a later win today does not offer the Good Day chest for it again.
     if (step === 'quest' && cat === 'meal' && chestLevel === 1) write(`ff_chest_${uid}`, `${today}:1`);
     if (step === 'quests' && data?.mission) {
@@ -721,9 +719,9 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   useEffect(() => {
     if (step === 'summary' && (still || (settledStep === 'summary' && mascotDown && summaryCounted))) land('summary');
   }, [step, still, settledStep, mascotDown, summaryCounted, land]);
-  // The quest chest opens by itself once the quest bar has filled and the chest is on
-  // screen (spec: bar fills, chest drops in, rattles, lid pops), then its Energy hovers
-  // until Continue. The rattle's sound and tap land with the chest's `shake`; the lid's
+  // The quest chest opens only when the person taps it or its button (owner, 2027-01-01: it
+  // used to open by itself after 2 s, under a button that still said "Tap"). Three taps are
+  // the chances to upgrade, the next one opens it; then its Energy hovers until Continue. The rattle's sound and tap land with the chest's `shake`; the lid's
   // sound lands 150 ms after `open`, on the frame the lid snaps up.
   const [questOpenAt, setQuestOpenAt] = useState(0);
   const [questArt, setQuestArt] = useState(false);
@@ -737,8 +735,6 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   advanceNow.current = advance;
   const leaveSoon = useCallback(() => { window.setTimeout(() => advanceNow.current(), CTA_SETTLE_MS); }, []);
   useEffect(() => { if (rush && flown) leaveSoon(); }, [rush, flown, leaveSoon]);
-  const questStart = useRef(0);
-  useEffect(() => { if (step === 'quest' && !questStart.current) questStart.current = Date.now(); }, [step]);
   const onQuestArt = useCallback(() => setQuestArt(true), []);
   useEffect(() => {
     if (step !== 'quest' || questOpenAt) return;
@@ -750,7 +746,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
       window.setTimeout(() => { sfx.open(); window.setTimeout(() => { void haptic('heavy'); }, OPEN_TAP_MS); }, QUEST_LID_SFX_MS);
     };
     // reduced motion or a skip: straight to the open chest
-    if (skipped || (still && !CHEST_TAP_UPGRADE)) {
+    if (skipped) {
       const id = window.setTimeout(() => { if (!questRattle) { sfx.shake(); void haptic('heavy'); } openNow(); }, 0);
       return () => window.clearTimeout(id);
     }
@@ -758,17 +754,11 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
       const id = window.setTimeout(openNow, QUEST_RATTLE_MS);
       return () => window.clearTimeout(id);
     }
-    if (!questArt) return;
-    // the quest bar fills first, and never before the chest has landed and settled
-    const wait = Math.max((CHEST_TAP_UPGRADE ? 2180 : QUEST_BAR_MS) - (Date.now() - questStart.current), QUEST_SETTLE_MS);
-    const id = window.setTimeout(() => setQuestRattle(true), wait);
-    return () => window.clearTimeout(id);
-  }, [step, still, skipped, questOpenAt, questArt, questRattle]);
+  }, [step, skipped, questOpenAt, questRattle]);
   const tapQuestUpgrade = () => {
-    if (step !== 'quest' || questOpenAt) return;
-    // After the three cosmetic chances, the chest itself returns to its original
-    // tap-to-hurry behavior and opens with the server-paid reward unchanged.
-    if (questUpgradeTaps >= 3) { setSkippedStep(step); return; }
+    if (step !== 'quest' || questOpenAt || questRattle || !questArt) return;
+    // After the three cosmetic chances this tap opens it, with the server-paid reward unchanged.
+    if (questUpgradeTaps >= 3) { setQuestRattle(true); return; }
     const next = questUpgradeTaps + 1;
     setQuestUpgradeTaps(next);
     sfx.tap(next - 1);
@@ -781,7 +771,6 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
       sfx.upgrade(current + 1);
       void haptic('heavy');
     } else void haptic('medium');
-    if (next === 3) setQuestRattle(true);
   };
   // the rattle's sound and tap land on the lid's first knock, not on the trigger (proof:sfxsync)
   useEffect(() => {
@@ -811,6 +800,8 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
     if (!isSkipTap(e.target)) return;
     if (autoNow) { hurry(); return; }
     if (skipped) return;
+    // a closed chest opens only on the chest or its button
+    if (step === 'quest' && !questOpenAt) return;
     // the jump has no settled pose of its own: skipping it moves on
     // (owner, 2026-12-16: only CONTINUE moves on; a tap on the video used to skip it)
     if (step === 'clip') return;
@@ -819,7 +810,9 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   const press = () => {
     if (Date.now() - movedAt.current < 600) return;
     if (step === 'quest') {
-      if (CHEST_TAP_UPGRADE && !questOpenAt && questUpgradeTaps < 3) { tapQuestUpgrade(); return; }
+      if (!questOpenAt) { tapQuestUpgrade(); return; }
+      // quick taps on the chest must not run on into Continue
+      if (Date.now() - questOpenAt < 900) return;
       if (flown) { advance(); return; }
       // Continue is up from CTA_AT_MS, while the chest is still paying. Pressed then, the chest
       // opens (if it had not), the meter takes the whole amount at once, and the flow leaves.
@@ -972,7 +965,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
       {shown === 'catStreak' && catData && <CategoryStreakScreen data={catData} masterIgnite={!seen.streak} masterStreak={streak} onLanded={onStreakLanded} />}
       {shown === 'badge' && cat && catData && <BadgeScreen kind={cat} streak={catData.count} masterStreak={streak} unlocked={!catData.everBadge} onLanded={onBadgeLanded} />}
       {shown === 'quest' && cat && (
-        <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-kind={cat} data-fly={fly} data-flown={flown}>
+        <div className="flex w-full flex-1 min-h-0 flex-col items-center" data-testid="win-quest-chest" data-open={!!questOpenAt} data-kind={cat} data-fly={fly} data-flown={flown}>
           <QuestStrip kind={cat} mission={data?.mission ?? null} meals={data?.meals ?? 0} still={still || settled} />
           <ChestScreen xpToday={Math.max(xpToday, gained)} total={profile?.points ?? Math.max(xpToday, gained)} taps={CHEST_TAP_UPGRADE ? questUpgradeTaps : questOpenAt ? CHEST_TAPS : 0} open={!!questOpenAt}
             streak={streak} earned={0} combo={1}
@@ -1014,7 +1007,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
             disabled={locked || ctaHidden} aria-disabled={locked || ctaHidden} aria-hidden={ctaHidden || undefined} tabIndex={ctaHidden ? -1 : undefined}
             data-locked={locked ? 'true' : 'false'} data-auto={ctaHidden ? 'true' : 'false'} data-cta={ctaKind}
             style={{ opacity: locked ? 0.45 : 1, pointerEvents: locked || ctaHidden ? 'none' : undefined }}>
-            {CHEST_TAP_UPGRADE && step === 'quest' && !questOpenAt ? (questUpgradeTaps === 0 ? t('Tap for a chance to upgrade!') : questUpgradeTaps === 2 ? t('1 chance left!') : t('Tap! Tap!')) : chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
+            {CHEST_TAP_UPGRADE && step === 'quest' && !questOpenAt ? (questUpgradeTaps === 0 ? t('Tap for a chance to upgrade!') : questUpgradeTaps >= 3 ? t('Tap to open!') : questUpgradeTaps === 2 ? t('1 chance left!') : t('Tap! Tap!')) : chestClosed ? (taps < CHEST_TAPS - 1 ? t('Tap! Tap!') : t('Tap to open!')) : claim ? t('Claim reward') : step === 'badge' ? t('Equip & continue') : t('Continue')}
           </motion.button>
         </motion.div>
       </div>

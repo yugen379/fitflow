@@ -119,8 +119,12 @@ export interface MissionSnapshot {
   stepGoal?: number;
 }
 
-/** Meals logged today that complete the meal mission (the server's QUEST_MEALS, functions/src/xp.ts). */
-export const MISSION_MEALS = 3;
+/**
+ * The food mission is calories eaten against the day's own target (owner, 2027-01-01: "meals shouldn't be 3, it should
+ * be how many calories"). Reached from 85% of the target, over it included: the same line as caloriesReached in
+ * functions/src/comboCore.ts, so the row, the streak and the server's rewards agree.
+ */
+export const caloriesReached = (consumed: number, target: number): boolean => target > 0 && consumed >= target * 0.85;
 
 export type MissionTaskId = 'workout' | 'calories' | 'steps';
 export type MissionTaskState = 'done' | 'next' | 'pending' | 'over';
@@ -201,24 +205,22 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     },
   };
 
-  // Meals — the meal mission is 3 meals logged today (owner file 2026-12-13, "Meals (3/3)").
-  // The row id stays 'calories' so every consumer keeps its key. Meal 1 and 2 are partial
-  // progress: the row fills quietly, nothing celebrates. Once all 3 are in, eating past
-  // 115% of the calorie target still flips the row to 'over': it COUNTS as done
-  // (taskCounts), but the action steers correction ("Review meals").
+  // Calories — eaten today out of the day's target, e.g. 1,340/1,900 (owner, 2027-01-01; it was "Meals x/3").
+  // Past 115% of the target the row flips to 'over': it COUNTS as done (taskCounts),
+  // but the action steers correction ("Review meals").
   const calOver = cal > targets.calories * 1.15;
-  const mealsDone = meals >= MISSION_MEALS;
+  const calDone = caloriesReached(cal, targets.calories);
   const calories: MissionTask = {
     id: 'calories',
     icon: '🥗',
-    label: t('Meals'),
-    current: Math.min(meals, MISSION_MEALS),
-    target: MISSION_MEALS,
-    unit: 'meals',
-    pct: pctOf(meals, MISSION_MEALS),
-    state: mealsDone ? (calOver ? 'over' : 'done') : 'pending',
+    label: t('Calories'),
+    current: Math.round(cal),
+    target: targets.calories,
+    unit: 'kcal',
+    pct: pctOf(cal, targets.calories),
+    state: calOver ? 'over' : calDone ? 'done' : 'pending',
     action: {
-      label: mealsDone && calOver ? t('Review meals') : meals === 0 ? t('Log first meal') : t('Log meal'),
+      label: calOver ? t('Review meals') : meals === 0 ? t('Log first meal') : t('Log meal'),
       route: '/track',
     },
   };
