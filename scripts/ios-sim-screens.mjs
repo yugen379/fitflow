@@ -21,12 +21,14 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
 const PORT = 8123;
 const REMOTE = `<script>/* ff-test-remote */(function(){var B='http://127.0.0.1:${PORT}';
 function post(p,b){return fetch(B+p,{method:'POST',body:JSON.stringify(b)}).catch(function(){});}
-var W=window.Worker;if(W){window.__workers=[];window.Worker=function(u,o){var w=new W(u,o);window.__workers.push(w);return w;};window.Worker.prototype=W.prototype;}
+var P=performance,L=P.now();window.__gaps=[];setInterval(function(){var n=P.now();if(n-L>700)window.__gaps.push([Math.round(L),Math.round(n-L)]);L=n;},100);
+var W=window.Worker;if(W){window.__workers=[];window.Worker=function(u,o){try{if(/riveWorker/.test(String(u))&&localStorage.getItem('ff_test_nofitty'))throw new Error('off for this test');}catch(e){if(/off for/.test(e.message))throw e;}var w=new W(u,o);window.__workers.push(w);return w;};window.Worker.prototype=W.prototype;}
 addEventListener('error',function(e){if(e.message)post('/error',{m:String(e.message)});});
 var w=console.warn;console.warn=function(){try{post('/note',{m:Array.prototype.map.call(arguments,String).join(' ').slice(0,300)});}catch(e){}return w.apply(console,arguments);};
 addEventListener('unhandledrejection',function(e){post('/error',{m:String(e.reason&&e.reason.message||e.reason)});});
@@ -145,6 +147,28 @@ if (UDID) {
   phone = { launch: () => page.goto(`http://127.0.0.1:${web.address().port}`), stop: () => {}, shot: (f) => page.screenshot({ path: f }), look: () => {}, alive: () => true, end: async () => { await browser.close(); web.close(); } };
 }
 
+/** The colour of one pixel of a PNG (8 bit RGB or RGBA, as simctl and Playwright write them). */
+const pixel = (file, fx, fy) => {
+  const b = fs.readFileSync(file), w = b.readUInt32BE(16), h = b.readUInt32BE(20), n = b[25] === 6 ? 4 : 3, wide = b[24] / 8, bpp = n * wide; const parts = [];
+  for (let i = 8; i < b.length;) { const len = b.readUInt32BE(i); if (b.toString('latin1', i + 4, i + 8) === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + len)); i += len + 12; }
+  const raw = zlib.inflateSync(Buffer.concat(parts)), row = w * bpp, Y = Math.round(fy * h), X = Math.round(fx * w); let up = Buffer.alloc(row), cur;
+  for (let y = 0; y <= Y; y++) { const f = raw[y * (row + 1)]; cur = Buffer.from(raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1)));
+    for (let i = 0; i < row; i++) { const a = i >= bpp ? cur[i - bpp] : 0, u = up[i], c = i >= bpp ? up[i - bpp] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = u; else if (f === 3) v = (a + u) >> 1; else if (f === 4) { const q = a + u - c, pa = Math.abs(q - a), pb = Math.abs(q - u), pc = Math.abs(q - c); v = pa <= pb && pa <= pc ? a : pb <= pc ? u : c; } cur[i] = (cur[i] + v) & 255; }
+    up = cur; }
+  return [0, 1, 2].map((k) => cur[X * bpp + k * wide]);
+};
+/** How long until what the page has now is really on the screen: a marker is put on it and looked for in a picture. null = not in time.
+ *  (On the simulated iPhone a picture can show the page before, though the app itself says it has moved on.) */
+let hue = 0;
+const onScreen = async (ms = 40000) => {
+  hue = (hue + 1) % 2; const want = hue ? [255, 0, 255] : [0, 0, 255], f = path.join(SHOTS, '_marker.png'), t0 = Date.now(); let took = null;
+  const put = await run(`document.getElementById('ff-mark')?.remove(); const d = document.createElement('div'); d.id = 'ff-mark'; d.style.cssText = 'position:fixed;left:0;top:40%;width:100%;height:20%;z-index:2147483647;pointer-events:none;background:rgb(${want})'; document.body.append(d); return 1`, 30000);
+  const near = (c) => c.every((v, i) => Math.abs(v - want[i]) < 60);
+  while (put && Date.now() - t0 < ms) { await phone.shot(f); if (near(pixel(f, 0.5, 0.5))) { took = Date.now() - t0; break; } await sleep(150); }
+  await run(`document.getElementById('ff-mark')?.remove(); return 1`);
+  for (let i = 0; took !== null && i < 40; i++) { await sleep(150); await phone.shot(f); if (!near(pixel(f, 0.5, 0.5))) break; }
+  fs.rmSync(f, { force: true }); return took;
+};
 const go = (route) => run(`history.pushState({}, '', ${JSON.stringify(route)}); dispatchEvent(new PopStateEvent('popstate', { state: {} })); return 1`);
 /** Words a person can really see: on the screen, with nothing on top of them. (Until 2027-01-01 the words behind a win screen counted.) */
 const SEE = `(window.__see = window.__see || ((w) => { const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = it.nextNode());) { if (!n.data.toLowerCase().includes(w.toLowerCase())) continue; const g = document.createRange(); g.selectNodeContents(n); const b = g.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; if (!b.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue; const top = document.elementFromPoint(x, y), own = n.parentElement; if (top && (top.contains(own) && top !== document.body && top !== document.documentElement || own.contains(top))) return true; } return false; }))`;
@@ -209,7 +233,8 @@ try {
   }
   // How long Home leaves the person waiting: the longest time the page answered nothing in its first 60 s.
   let longest = 0; { const end = Date.now() + 60000; let last = Date.now(); while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); } }
-  ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms`);
+  ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms; the page's own gaps [at, ms]: ${JSON.stringify(await run('return window.__gaps'))}`);
+  { const f = path.join(SHOTS, '_marker.png'); await phone.shot(f); ok('CONTROL: without the marker its colour is not found', !pixel(f, 0.5, 0.5).every((v, i) => Math.abs(v - [255, 0, 255][i]) < 60)); fs.rmSync(f, { force: true }); }
   await run(`const g = navigator.geolocation; window.__asked = 0; for (const k of ['getCurrentPosition', 'watchPosition']) { const f = g[k].bind(g); g[k] = (...a) => { window.__asked++; return f(...a); }; } return 1`);
   const bad = [];
   for (const [name, route, words] of PAGES) {
@@ -219,9 +244,9 @@ try {
     await sleep(2500); // the figure in the lab and the short notices need a moment more
     if (name === 'lab' || name === 'train') await sleep(4500);
     const info = await run(`return { broke: /Something broke/i.test(document.body.innerText), wide: document.documentElement.scrollWidth - innerWidth, w: innerWidth, h: innerHeight }`, 6000);
-    await phone.shot(`${SHOTS}/${name}.png`);
-    const why = [!shown && `"${words}" is not to be seen`, !info && 'no answer', info?.broke && 'Something broke', info?.wide > 1 && `${info.wide} px too wide`, errors.length && `error: ${errors.slice(0, 3).join(' | ')}`].filter(Boolean);
-    console.log(`      ${name}: ${why.length ? why.join(', ') : 'fine'} ${JSON.stringify(info)}`);
+    const late = await onScreen(); await phone.shot(`${SHOTS}/${name}.png`);
+    const why = [late === null && 'not on the screen in 40 s', !shown && `"${words}" is not to be seen`, !info && 'no answer', info?.broke && 'Something broke', info?.wide > 1 && `${info.wide} px too wide`, errors.length && `error: ${errors.slice(0, 3).join(' | ')}`].filter(Boolean);
+    console.log(`      ${name}: ${why.length ? why.join(', ') : 'fine'} ${JSON.stringify(info)} on the screen after ${late} ms`);
     if (why.length) bad.push(`${name}: ${why.join(', ')}`);
   }
   const under = await run(`const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000'; document.body.append(d); const a = ${seen('Delete your account')}; d.remove(); return [a, ${seen('Delete your account')}]`);
@@ -235,7 +260,7 @@ try {
   // Coach: the AI question, "Not now", and the app's own answer.
   await run(`localStorage.removeItem('ff_ai_consent'); return 1`); await go('/coach'); await until(`${READY} && document.querySelector('textarea')`); await sleep(1500);
   ok('the coach page is the one to be seen', await until(`(() => { const b = document.querySelector('textarea')?.getBoundingClientRect(); const e = b && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e?.tagName === 'TEXTAREA'; })()`, 15000), String(await run(`const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return location.pathname + ' ' + e?.outerHTML.slice(0, 200)`)));
-  await phone.shot(`${SHOTS}/coach_start.png`);
+  await onScreen(); await phone.shot(`${SHOTS}/coach_start.png`);
   const ask = (q) => run(`const b = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(q)}); b.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return 1`);
   const press = (words) => run(`const b = [...document.querySelectorAll('button')].find((e) => e.innerText.trim() === ${JSON.stringify(words)} && e.getBoundingClientRect().width); b?.click(); return !!b`);
   await ask('What should I eat after my workout?');
@@ -256,6 +281,15 @@ try {
   const back = await until(`${READY} && document.body.innerText.includes('MISSION')`, 60000);
   await sleep(3000); await phone.shot(`${SHOTS}/home_light.png`);
   ok('after closing and opening the app the person is still signed in', back);
+  // The same start with and without Fitty's thread: what does he cost the rest of the app?
+  for (const off of [false, true, false, true]) {
+    await run(`localStorage.${off ? "setItem('ff_test_nofitty', '1')" : "removeItem('ff_test_nofitty')"}; return 1`); phone.stop(); await sleep(1500); await phone.launch(); const t0 = Date.now();
+    await until(`${READY} && document.body.innerText.includes('MISSION')`, 60000); const home = Date.now() - t0, first = await onScreen(); const took = [];
+    for (const route of ['/track', '/steps', '/', '/workout', '/pro']) { await go(route); await sleep(400); took.push(await onScreen()); }
+    const gaps = await run('return window.__gaps');
+    console.log(`      start ${off ? 'WITHOUT' : 'with'} his thread: Home after ${home} ms, on the screen +${first}; five page changes on the screen after ${took.join(', ')} ms; silent (at, ms) ${JSON.stringify(gaps)}`);
+  }
+  await run(`localStorage.removeItem('ff_test_nofitty'); return 1`);
   ok('the app is still running at the end', phone.alive());
   ok('Fitty was never started again on the page\'s own thread', !notes.some((n) => /on this thread instead/.test(n)), notes.join(' | '));
 } catch (e) { ok('the run finished', false, e.stack); }
