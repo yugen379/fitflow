@@ -140,6 +140,8 @@ export const scheduleUiSound = (on: BaseAudioContext, kind: UiSound, at: number,
 };
 
 let lastAt = -Infinity;
+/** When the last tap that sounded was made (its own time stamp, not when a busy phone got round to it). */
+let lastTouch = -Infinity;
 let pending: number | null = null;
 
 const start = (kind: UiSound, via: string): void => {
@@ -212,7 +214,11 @@ export const installUiSfx = (): void => {
     if (!e.isTrusted && !flags().allowUntrusted) return;
     if (flags().allowUntrusted) gestured = true;
     const kind = uiSoundFor(e.target as Element | null);
-    if (kind) uiSound(kind, e.type);
+    if (!kind) return;
+    // two touches of one double tap can be handled far apart on a busy phone: compare the touches themselves
+    if (e.timeStamp - lastTouch < UI_SFX_GAP_MS && !flags().noThrottle) return;
+    lastTouch = e.timeStamp;
+    uiSound(kind, e.type);
   };
   const touched = (e: Event) => {
     if (e.isTrusted) gestured = true;

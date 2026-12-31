@@ -492,9 +492,16 @@ const touchScroll = async (p) => {
   const card = visible(p, WATER_CARD);
   await card.scrollIntoViewIfNeeded();
   await p.waitForTimeout(400);
-  const box = await card.boundingBox();
-  const x = box.x + box.width / 2, y0 = box.y + box.height / 2;
-  const onButton = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('button')?.textContent?.match(/tap to add/i), [x, y0]);
+  // a fresh page may still move or be covered on a busy machine: measure once the button really is under the point
+  let x, y0, onButton = false;
+  for (let i = 0; i < 40 && !onButton; i++) {
+    if (i) { await p.waitForTimeout(300); await card.scrollIntoViewIfNeeded(); }
+    const box = await card.boundingBox();
+    if (!box) continue;
+    x = box.x + box.width / 2; y0 = box.y + box.height / 2;
+    onButton = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('button')?.textContent?.match(/tap to add/i), [x, y0]);
+  }
+  if (!onButton) console.log('  over the button:', await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200), [x, y0]));
   const scrollTop = () => p.evaluate(() => Math.max(window.scrollY, document.scrollingElement?.scrollTop ?? 0, ...[...document.querySelectorAll('main, [data-scroll], .overflow-y-auto')].map((e) => e.scrollTop)));
   const top0 = await scrollTop();
   const m = await mark(p);

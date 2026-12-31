@@ -471,7 +471,7 @@ try {
     res.main.gtaps = r.taps.filter((x) => x.step.startsWith('G:')).length;
     console.log(`  ${C.d}finale length to the home: ${res.main.length} ms with ${res.main.gtaps} taps (${r.taps.filter((x) => x.step.startsWith('G:')).map((x) => `${x.step} ${x.text}`).join(', ')}); beats: ${cr.map((x) => `${x.step} ${x.lengthMs} ms`).join(', ')}${C.x}`);
     // owner 2026-12-16 ("after each one ... a button ... like Duolingo"): REPLACES "two taps": one press per screen
-check('2 choreography', 'the finale reaches the home in four presses, one per screen (lockup CONTINUE, CLAIM REWARDS, boost CONTINUE, league CONTINUE) and under 20 s for a reader', res.main.gtaps === 4 && res.main.length !== null && res.main.length < 20000, `${res.main.length} ms, ${res.main.gtaps} taps`);
+check('2 choreography', 'the finale reaches the home in five presses (lockup CONTINUE, the tap that opens the chest [owner 2027-01-01], CLAIM REWARDS, boost CONTINUE, league CONTINUE) and under 20 s for a reader', res.main.gtaps === 5 && res.main.length !== null && res.main.length < 20000, `${res.main.length} ms, ${res.main.gtaps} taps`);
     section('3) Layout (360 x 790)');
     const shifts = Object.entries(r.gp.cta).filter(([s]) => s.startsWith('G:'));
     check('3 motion', 'the button never moves in layout once it is shown (per beat, layout box)', shifts.length >= 3 && shifts.every(([, c]) => c.max - c.min <= 1 && c.lmax - c.lmin <= 1), shifts.map(([s, c]) => `${s} ${c.max - c.min}px`).join(', '));
