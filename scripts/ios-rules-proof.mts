@@ -87,6 +87,11 @@ const day = formatCoachContext(eater, [{ name: 'Protein shake', calories: 160, p
 const said = await Promise.all(['What should I eat after my workout?', 'How do I do a proper squat?', 'How can I sleep better?'].map((s) => askCoach(`${s}\n\n${day}`, [], eater)));
 ok('the coach without the AI answers the question asked, not the food logged', /2200 kcal/.test(said[0]) && /brace your core/.test(said[1]) && /7–9 hours/.test(said[2]), said.join('\n      '));
 ok('CONTROL: other words do change its answer', new Set(said).size === 3);
+const { soonOrCached } = await import('../src/lib/coachContext');
+const after = (ms: number, v: string) => new Promise<string>((res) => setTimeout(() => res(v), ms));
+const t0 = Date.now(), slow = await soonOrCached(after(1500, 'server'), async () => 'phone', 100);
+ok('a slow database does not hold the coach back: the meals on the phone are used', slow === 'phone' && Date.now() - t0 < 700, `${slow} ${Date.now() - t0} ms`);
+ok('CONTROL: a quick database answer is still the one used', await soonOrCached(after(10, 'server'), async () => 'phone', 500) === 'server');
 const { isProviderAvailable } = await import('../src/lib/authProviders');
 ok('CONTROL: without that line Google sign-in would show', isProviderAvailable('google.com', true));
 console.log(`\n${pass}/${pass + fail} passed`);

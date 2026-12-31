@@ -39,18 +39,34 @@ export const formatCoachContext = (
   ].filter(Boolean).join('\n').slice(0, 1400); // the proxy clips the whole message at 2000 chars
 };
 
+/**
+ * The server's answer, or after `ms` whatever the phone already has. A slow database read used to
+ * hold the question back for as long as it took (30 s measured), with the coach just "thinking".
+ */
+export const soonOrCached = async <T,>(server: Promise<T>, cached: () => Promise<T>, ms = 3000): Promise<T> => {
+  const LATE = Symbol('late');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof LATE>((res) => { timer = setTimeout(() => res(LATE), ms); });
+  server.catch(() => {}); // it may still fail after we stopped waiting
+  try {
+    const first = await Promise.race([server, late]);
+    return first === LATE ? await cached() : (first as T);
+  } finally { clearTimeout(timer); }
+};
+
 /** Reads today's meals (one-shot) and formats them. Never throws. */
 export const buildCoachContext = async (profile: Partial<UserProfile> | null | undefined): Promise<string> => {
   let meals: TodayMeal[] = [];
   if (profile?.uid) {
     try {
-      const [{ collection, query, where, orderBy, getDocs }, { db }] = await Promise.all([
+      const [{ collection, query, where, orderBy, getDocs, getDocsFromCache }, { db }] = await Promise.all([
         import('firebase/firestore'), import('./firestore'),
       ]);
       const start = new Date(); start.setHours(0, 0, 0, 0);
-      const snap = await getDocs(query(collection(db, 'meals'),
+      const today = query(collection(db, 'meals'),
         where('userId', '==', profile.uid), where('timestamp', '>=', start),
-        orderBy('timestamp', 'desc'))); // same shape as Track's query, so it uses the same index
+        orderBy('timestamp', 'desc')); // same shape as Track's query, so it uses the same index
+      const snap = await soonOrCached(getDocs(today), () => getDocsFromCache(today));
       meals = snap.docs.map(d => d.data() as TodayMeal);
     } catch { /* offline or rules: answer without meals rather than fail */ }
   }
