@@ -216,7 +216,7 @@ class Player {
           say({ type: 'playing', id: this.id });
         });
       },
-      onLoadError: () => this.fail('rive runtime could not load the file'),
+      onLoadError: (e) => this.fail(`rive runtime could not load the file: ${String(e?.data ?? '')}`),
     });
   }
 

@@ -10,6 +10,9 @@
  * Not set (this laptop): the same run in Playwright's WebKit, to test the test. Then IOS_DIST
  * is the prepared folder.
  *
+ * IOS_ONLY=fitty ("[fitty]" in the commit message): only Fitty's own thread, started several ways,
+ * with the real error of each (the runtime calls every one "may be corrupt").
+ *
  * Nothing here touches the live server: accounts and data live in the emulators, and the AI
  * address of the test build is this script, which only counts the calls.
  * The remote must never be in a build people get: `prepare` refuses a build that is not a
@@ -34,6 +37,19 @@ if (process.argv[2] === 'prepare') {
   if (!js.some((f) => fs.readFileSync(`${dist}/assets/${f}`, 'utf8').includes('__e2eSignIn'))) { console.error('not a test build: refusing to add the test remote'); process.exit(1); }
   const html = fs.readFileSync(`${dist}/index.html`, 'utf8');
   if (!html.includes('ff-test-remote')) fs.writeFileSync(`${dist}/index.html`, html.replace('<head>', `<head>${REMOTE}`));
+  // Fitty's thread for the probe: `nofin` = without the browser's clean-up of forgotten objects. Errors are told as they are.
+  const w = js.find((f) => f.startsWith('riveWorker-')), wp = `${dist}/assets/${w}`; let src = fs.readFileSync(wp, 'utf8');
+  if (!src.includes('/* ff-real-error */')) {
+    const m = src.match(/(\w+)&&\1\.isHandledError\?\1\.message:"Problem loading file; may be corrupt!"/g);
+    if (m?.length !== 1) { console.error('the runtime reports its errors another way'); process.exit(1); }
+    const v = m[0].split('&&')[0];
+    src = src.replace(m[0], () => `/* ff-real-error */(${v}&&(${v}.stack||${v}.message)||String(${v}))`); fs.writeFileSync(wp, src);
+  }
+  fs.writeFileSync(`${dist}/assets/ff-probe-worker.js`, `const q=[];self.onmessage=(e)=>q.push(e);const o=new URL(self.location.href).searchParams;
+if(o.get('nofin'))globalThis.FinalizationRegistry=class{register(){}unregister(){}};
+for(const k of ['error','warn']){console[k]=(...a)=>self.postMessage({type:'log',m:a.map((x)=>x&&x.stack||String(x)).join(' ').slice(0,900)});}
+await import('./${w}');const go=self.onmessage;for(const e of q)go(e);`);
+  fs.copyFileSync('node_modules/@rive-app/canvas/rive_fallback.wasm', `${dist}/rive/rive_fallback.wasm`);
   console.log('test remote added'); process.exit(0);
 }
 
@@ -100,7 +116,7 @@ if (UDID) {
   // Apple's own pictures show 9:41 and a full battery.
   sim('status_bar', UDID, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--wifiBars', '3', '--cellularBars', '4');
 } else {
-  const { webkit } = await import('playwright');
+  const { [process.env.IOS_BROWSER || 'webkit']: webkit } = await import('playwright');
   const DIST = path.resolve(process.env.IOS_DIST);
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg' };
   const web = http.createServer((q, r) => { let f = path.join(DIST, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); }).listen(0, '127.0.0.1');
@@ -122,6 +138,28 @@ try {
   ok('the app starts and answers', await until(`typeof window.__e2eSignIn === 'function'`, 60000), `${polls} polls, ${errors.join(' | ')}`);
   ok('CONTROL: the page check says no to words that are not there', !(await until(`document.body.innerText.includes('no such words 4711')`, 1500)));
   await run(`localStorage.setItem('ff-theme', 'dark'); localStorage.setItem('ff_stickers', 'off'); localStorage.setItem('ff_ai_consent', 'no'); const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('ff_weekly_recap_') ? '1' : g.call(this, k); }; return 1`);
+  if (process.env.IOS_ONLY === 'fitty') {
+    console.log(`      ${JSON.stringify(await run(`return { ua: navigator.userAgent, cores: navigator.hardwareConcurrency, off: typeof OffscreenCanvas, fin: typeof FinalizationRegistry }`))}`);
+    const works = [];
+    for (const [name, o] of [['as in the app', {}], ['no clean-up of forgotten objects', { nofin: 1 }], ['compatibility engine', { wasm: 'rive_fallback' }], ['his own colour', { tint: null }], ['small file', { file: 'fitty_rig' }], ['as in the app, again', {}]]) {
+      const c = { nofin: 0, wasm: 'rive', tint: 'blaze', file: 'fitty_live', ...o };
+      const out = await run(`const c = ${JSON.stringify(c)}, t0 = performance.now(), log = [], at = () => Math.round(performance.now() - t0);
+        const w = new Worker('/assets/ff-probe-worker.js' + (c.nofin ? '?nofin=1' : ''), { type: 'module' });
+        const u = (p) => new URL(p, location.href).href, cv = document.createElement('canvas'); cv.width = 480; cv.height = 780;
+        cv.style.cssText = 'position:fixed;inset:0;margin:auto;width:240px;height:390px;z-index:99999;background:#000'; document.body.append(cv); const off = cv.transferControlToOffscreen();
+        const end = await new Promise((done) => { setTimeout(() => done('no answer in 75 s'), 75000);
+          w.onerror = (e) => done('worker error: ' + e.message);
+          w.onmessage = (e) => { const m = e.data; if (m.type === 'log') { if (log.length < 6 && !/deprecated/.test(m.m)) log.push(at() + ' ms ' + m.m); return; } if (m.type === 'fired') return; log.push(at() + ' ms ' + m.type + (m.ok === undefined ? '' : ' ' + m.ok)); if (m.type === 'fail') done(m.reason); if (m.type === 'playing') setTimeout(() => done('PLAYS'), 4000); };
+          w.postMessage({ type: 'mount', id: 1, canvas: off, wasm: u('/rive/' + c.wasm + '.wasm'), src: u('/animations/' + c.file + '.riv'), tint: c.tint, stateMachine: 'MascotSM', alignBottom: true, numbers: {}, bools: {}, rehearsal: { width: 846, height: 1376, blocks: 8, stateMachine: 'MascotSM' } }, [off]); });
+        window.__probe = () => { w.terminate(); cv.remove(); }; return { end, log };`, 90000);
+      if (out?.end === 'PLAYS') works.push(name);
+      await phone.shot(`${SHOTS}/fitty_${works.length}_${name.replace(/\W+/g, '_')}.png`);
+      await run('window.__probe?.(); return 1');
+      console.log(`      ${name}: ${out ? `${out.end}\n        ${out.log.join('\n        ')}` : 'the page did not answer'}`);
+    }
+    ok('Fitty plays on his own thread as in the app', works.includes('as in the app'), `works: ${works.join(', ') || 'none'}`);
+    console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
+  }
   const signed = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 30000);
   ok('signs in', signed === 'in', JSON.stringify(signed));
 

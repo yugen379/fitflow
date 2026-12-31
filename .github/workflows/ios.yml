@@ -91,11 +91,14 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -40
       - name: Walk through the signed-in app
+        env:
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           export SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if 'Pro Max' in x['name']]; print(d[-1]['udid'])")
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl install "$SIM_UDID" build/sim/Build/Products/Release-iphonesimulator/App.app
+          if [[ "$MSG" == *"[fitty]"* ]]; then export IOS_ONLY=fitty; fi
           IOS_SHOTS=shots firebase emulators:exec --only auth,firestore "node scripts/ios-sim-screens.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
