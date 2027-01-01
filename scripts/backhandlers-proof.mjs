@@ -10,6 +10,9 @@ const walk = (d) => readdirSync(d).flatMap((n) => {
 });
 // Page-transition wrapper is the route itself, not an overlay.
 const EXEMPT = ['SpatialPageTransition.tsx'];
+// iPhones have no Back button: this one counts only while App.tsx shows it in the iPhone app alone.
+const app = readFileSync('src/App.tsx', 'utf8');
+const iphoneOnly = (src, name) => { const uses = src.split('<' + name).length - 1; return uses > 0 && uses === src.split('{isIosApp() && <' + name + ' />}').length - 1; };
 const overlayLines = (s) => s.split('\n').filter((l) => /fixed inset-0|fixed inset-x-0/.test(l) && !/pointer-events-none/.test(l));
 const covered = (s) => /useBackHandler\(/.test(s);
 
@@ -19,6 +22,7 @@ const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS
 let overlays = 0;
 for (const f of walk('src')) {
   if (EXEMPT.some((e) => f.endsWith(e))) continue;
+  if (f.endsWith('AiConsentSheet.tsx')) { ok('AiConsentSheet is shown in the iPhone app only', iphoneOnly(app, 'AiConsentSheet')); continue; }
   const s = readFileSync(f, 'utf8');
   const n = overlayLines(s).length;
   if (!n) continue;
@@ -31,6 +35,8 @@ ok('found the overlays (guard against a broken scan)', overlays >= 20);
 const sample = readFileSync('src/pages/Profile.tsx', 'utf8');
 ok('control: Profile with the handler passes', covered(sample));
 ok('control: Profile WITHOUT the handler is flagged', !covered(sample.replace(/useBackHandler\(/g, 'noop(')));
+
+ok('control: AiConsentSheet shown everywhere is flagged', !iphoneOnly(app.replace('isIosApp() && <AiConsentSheet', 'true && <AiConsentSheet'), 'AiConsentSheet'));
 
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
