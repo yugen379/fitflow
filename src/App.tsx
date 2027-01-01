@@ -14,7 +14,6 @@ import { EmailPasswordForm } from './components/EmailPasswordForm';
 import { FacebookSignInButton, AppleSignInButton } from './components/SocialSignInButtons';
 import { isProviderAvailable } from './lib/authProviders';
 import { isIosApp } from './lib/platform';
-import { AiConsentSheet } from './components/AiConsentSheet';
 import { useToast } from './hooks/useToast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { WifiOff } from 'lucide-react';
@@ -51,6 +50,9 @@ const Track = lazy(() => import('./pages/Track').then(m => ({ default: m.Track }
 const Workout = lazy(() => import('./pages/Workout').then(m => ({ default: m.Workout })));
 const Community = lazy(() => import('./pages/Community').then(m => ({ default: m.Community })));
 const Profile = lazy(() => import('./pages/Profile').then(m => ({ default: m.Profile })));
+// iPhone only, and on the side: a plain import put the animation library into every start, Android's too (proof:perf).
+// Until it is there the AI is simply not asked and nothing is sent (lib/aiConsent.ts).
+const AiConsentSheet = lazy(() => import('./components/AiConsentSheet').then((m) => ({ default: m.AiConsentSheet })).catch(() => ({ default: () => null })));
 const Wellness = lazyPage('wellness', (m) => m.Wellness);
 const Explore = lazyPage('explore', (m) => m.Explore);
 const Library = lazyPage('library', (m) => m.Library);
@@ -417,7 +419,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <Suspense fallback={null}><FittyIntro /></Suspense>
-        {isIosApp() && <AiConsentSheet />}
+        <Suspense fallback={null}>{isIosApp() && <AiConsentSheet />}</Suspense>
         <Router>
           <Routes>
             {/* ONE layout route for every signed-in page. React Router keeps a

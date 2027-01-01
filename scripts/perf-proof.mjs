@@ -105,12 +105,11 @@ console.log(`\n${C.b}${C.c}Part B — first paint does not wait for JS${C.x}\n`)
 
 check('index.html ships an inline splash', html.includes('id="ff-splash"'));
 check('the splash is styled inline (no external stylesheet dependency)', /<style>[\s\S]*#ff-splash/.test(html));
-check(
-  'the Google Fonts stylesheet is non-blocking',
-  /fonts\.googleapis\.com[^>]*media="print"/.test(html),
-  'a plain <link rel="stylesheet"> to a third party blocks first paint',
-);
-check('a <noscript> font fallback is present', /<noscript>[\s\S]*fonts\.googleapis\.com/.test(html));
+// the fonts are in the app itself since 1.6.42 (src/fonts.css): nothing may be asked of a third party before the first paint
+const foreignStyle = (h) => /<link[^>]+rel="stylesheet"[^>]+href="https?:|<link[^>]+href="https?:[^>]+rel="stylesheet"|fonts\.googleapis\.com\/css/.test(h);
+check('no stylesheet or font comes from a third party', !foreignStyle(html), 'it would block the first paint');
+check('the fonts are part of the app', /<link rel="preload"[^>]+\.woff2"/.test(html));
+check('CONTROL: the third-party check rejects a Google Fonts link', foreignStyle('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">'));
 check(
   'Google Identity is not a boot-time script tag',
   !/<script[^>]+accounts\.google\.com\/gsi\/client/.test(html),

@@ -637,11 +637,29 @@
 
   /* Heatmap cell entrance (StreakHeatmap) — one CSS animation instead of 91
      motion components. Opacity + transform only, so it runs on the compositor. */
+  /* the tapped dock icon squashes, springs up and lands; five sparks behind it (layout/FloatingDock.tsx TabIcon) */
+  @keyframes ff-dock-hit {
+    0%   { transform: translateY(0) scale(1, 1); }
+    20%  { transform: translateY(1px) scale(1.25, 0.72); }
+    50%  { transform: translateY(-5px) scale(0.86, 1.2); }
+    78%  { transform: translateY(0) scale(1.06, 0.95); }
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+  .ff-dock-hit { transform-origin: 50% 100%; animation: ff-dock-hit 460ms ease-out both; }
+  @keyframes ff-dock-spark {
+    0%   { transform: translate(0, 0); opacity: 0; }
+    50%  { opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+  }
+  .ff-dock-spark { animation: ff-dock-spark 420ms ease-out 120ms both; }
   @keyframes ff-cell-in {
     from { opacity: 0; transform: scale(0.8); }
     to   { opacity: 1; transform: scale(1); }
   }
   .ff-cell-in { animation: ff-cell-in 200ms ease-out both; }
+  /* a dock tab shown again: its entrances are over at once (layout/DockTabs.tsx). Shortened, not removed: an animation taken away and
+     given back starts from the beginning */
+  main[data-back] :is(.ff-cell-in, .ff-pop, .ff-fade-in, .ff-fade-dim, .ff-rise, .stagger-in > *) { animation-duration: 1ms !important; animation-delay: 0s !important; }
   @media (prefers-reduced-motion: reduce) {
     .ff-cell-in { animation: none; }
   }

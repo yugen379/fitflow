@@ -1150,7 +1150,8 @@ export const Track: React.FC = () => {
       {recentLogs.length > 0 && (
         <div className="space-y-2">
           <p className="text-eyebrow text-text-dim px-1">{t('Re-log in one tap')}</p>
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
+          {/* ends before the + button, which lies over the right end of this row when the page is at its top */}
+          <div className="flex gap-2 overflow-x-auto pb-1 -ml-4 pl-4 mr-[4.25rem] scrollbar-hide">
             {recentLogs.map((m, i) => (
               <motion.button
                 key={i}

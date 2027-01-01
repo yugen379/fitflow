@@ -263,7 +263,8 @@ const INSTRUMENT = () => {
       }
       // The eyes ON SCREEN: the lenses are drawn in the rig's key colour (pure blue, RIG_LENS_KEY; the CSS tier filter
       // recolours them later, drawImage reads them before it), so the eye region is found in the canvas's own pixels and
-      // mapped to the screen; then every element painted over Fitty (the crown, the three badges) that is visible
+      // mapped to the screen (opened on a colour's first day he is drawn in his finished colours from the start, 1.6.45: then the
+      // lenses are the near-white pixels of his head, the top quarter of his figure); then every element painted over Fitty (the crown, the three badges) that is visible
       // (opacity > 0.1) is intersected with it. covered = the largest share of the eye region under one of them.
       if (cv && cv.width) {
         try {
@@ -274,6 +275,12 @@ const INSTRUMENT = () => {
           const d2 = g2.getImageData(0, 0, w, h).data;
           let x0 = Infinity; let y0 = Infinity; let x1 = -1; let y1 = -1; let n = 0;
           for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { const i = (y * w + x) * 4; if (d2[i + 3] > 100 && d2[i + 2] > 170 && d2[i] < 90 && d2[i + 1] < 90) { n += 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+          if (n < 6) { // no key colour: the finished lenses
+            let top = -1; let low = -1;
+            for (let y = 0; y < h; y += 1) { let ink = 0; for (let x = 0; x < w; x += 1) if (d2[(y * w + x) * 4 + 3] > 100) ink += 1; if (ink > 2) { if (top < 0) top = y; low = y; } }
+            n = 0; x0 = Infinity; y0 = Infinity; x1 = -1; y1 = -1;
+            for (let y = Math.max(0, top); y < top + (low - top) * 0.25; y += 1) for (let x = 0; x < w; x += 1) { const i = (y * w + x) * 4; if (d2[i + 3] > 100 && d2[i] > 175 && d2[i + 1] > 175 && d2[i + 2] > 175) { n += 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+          }
           let eye = null; let cover = 0; let by = '';
           if (n >= 6) {
             eye = { l: cr.left + x0, t: cr.top + y0, r: cr.left + x1 + 1, b: cr.top + y1 + 1 };

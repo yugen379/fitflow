@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.45",
+  "version": "1.6.46",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -120,6 +120,7 @@
     "proof:homehero": "node scripts/home-hero-proof.mjs",
     "proof:daychange": "node scripts/fitty-day-change-proof.mjs",
     "proof:hometabs": "node scripts/home-tabs-proof.mjs",
+    "proof:tabreturn": "node scripts/tab-return-proof.mjs",
     "proof:reward": "node scripts/reward-e2e-proof.mjs",
     "proof:perfectweek": "node scripts/perfectweek-proof.mjs",
     "proof:fittysmooth": "node scripts/fitty-smooth-proof.mjs",

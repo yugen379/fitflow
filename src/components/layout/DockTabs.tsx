@@ -21,6 +21,7 @@ import React, { Activity, Suspense, createContext, useContext, useEffect, useLay
 import { ErrorBoundary } from '../ErrorBoundary';
 import { keepLook } from '../../lib/drawAhead';
 import { FirstScreenUp } from '../../lib/firstScreen';
+import { tabReturns } from '../../lib/tabReturn';
 import { LiquidSkeleton } from './SpatialPageTransition';
 
 // Why <Activity> and not `content-visibility: hidden` (which keeps a hidden
@@ -115,6 +116,7 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
 
   return (
     <>
+      <ReturnWatch path={isTab ? pathname : null} />
       {tabs.filter((t) => visited.includes(t.path)).map(({ path }) => {
         return (
           <Activity key={path} mode={path === pathname ? 'visible' : 'hidden'}>
@@ -125,6 +127,20 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
     </>
   );
 };
+
+/** Stands before the tabs in the tree, so its layout effect runs before those of the page that is shown again. */
+const ReturnWatch: React.FC<{ path: string | null }> = ({ path }) => {
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (!path) return;
+    if (opened.current) tabReturns();
+    opened.current = true;
+  }, [path]);
+  return null;
+};
+
+/** The CSS entrances of a tab shown again are over at once for this long (index.css, main[data-back]). */
+const BACK_MS = 1500;
 
 /**
  * A short opacity fade when a tab is revealed. Opacity only: a transform here
@@ -139,10 +155,17 @@ const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNo
   const ref = useRef<HTMLElement>(null);
   const [generation, setGeneration] = useState(0);
   const [wasActive, setWasActive] = useState(active);
+  const [back, setBack] = useState(false);
   if (wasActive !== active) {
     setWasActive(active);
     if (!active) setGeneration((g) => g + 1);
+    else setBack(true);
   }
+  useEffect(() => {
+    if (!active || !back) return undefined;
+    const timer = window.setTimeout(() => setBack(false), BACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, back]);
   useLayoutEffect(() => {
     if (active) ref.current?.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
   }, [active]);
@@ -159,7 +182,7 @@ const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNo
   return (
     <TabVisibleContext.Provider value={active}>
       <CanvasGenerationContext.Provider value={generation}>
-        <main ref={ref} className="relative">{children}</main>
+        <main ref={ref} className="relative" data-back={back || undefined}>{children}</main>
       </CanvasGenerationContext.Provider>
     </TabVisibleContext.Provider>
   );

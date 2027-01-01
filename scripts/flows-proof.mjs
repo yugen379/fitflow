@@ -183,7 +183,8 @@ const barFill = () => page.evaluate(() => {
   for (const bar of document.querySelectorAll('[class*="from-accent-soft"]')) {
     const track = bar.parentElement;
     const tw = track ? track.getBoundingClientRect().width : 0;
-    if (tw > 50) return bar.getBoundingClientRect().width / tw;
+    // the bar slides into its track (1.6.44), so its own width says nothing: count the part that lies inside
+    if (tw > 50) { const t = track.getBoundingClientRect(), b = bar.getBoundingClientRect(); return Math.max(0, Math.min(b.right, t.right) - Math.max(b.left, t.left)) / tw; }
   }
   return -1;
 });

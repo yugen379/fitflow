@@ -685,6 +685,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       if (!seen.current || was) return;
       lastTouch.current = Date.now();
       headOut.current = isHeadOut();
+      if (isScrolling()) rig.current?.calm?.(260); // his tab is being shown: the page gets the frames first
       kick();
     });
     io.observe(box.current);

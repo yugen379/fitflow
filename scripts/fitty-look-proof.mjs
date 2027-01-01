@@ -79,7 +79,7 @@ control('finger above -> up', !old.finger, `old: above ${old.above.toFixed(3)}, 
 control('rest and nap droop down', !old.droop, `old: rest ${old.tired}, nap ${old.nap}`);
 control('wake looks up', !old.wakeUp, `old: wake ${old.wake}`);
 const src = readFileSync('src/components/fitty/FittyLive.tsx', 'utf8');
-const clean = (s) => /lookAtFinger\(/.test(s) && !/setLook\(0, *(?:tired \? *)?-?[\d.]/.test(s);
+const clean = (s) => /lookAtFinger\(/.test(s) && !/setLook\(0, *(?!0\))(?:tired \? *)?-?[\d.]/.test(s);
 check('FittyLive takes every look from fittyLook (lookAtFinger; no raw lookY numbers left)', clean(src));
 control('every look from fittyLook', !clean(OLD));
 

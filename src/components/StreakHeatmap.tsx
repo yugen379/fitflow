@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useInView } from 'motion/react';
 import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firestore';
 import { useAuth } from '../hooks/useAuth';
@@ -39,6 +40,9 @@ export const StreakHeatmap: React.FC<Props> = ({ className }) => {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [maxCount, setMaxCount] = useState(1);
+  // the squares come in when they are seen, not far below the screen while the tab is still opening
+  const box = useRef<HTMLDivElement>(null);
+  const inView = useInView(box, { once: true });
 
   useEffect(() => {
     if (!profile?.uid) return;
@@ -116,7 +120,7 @@ export const StreakHeatmap: React.FC<Props> = ({ className }) => {
   const totalSessions = Object.values(counts).reduce<number>((a, b) => a + (b as number), 0);
 
   return (
-    <div className={className}>
+    <div ref={box} className={className}>
       <div className="flex justify-between items-end mb-3">
         <div>
           {/* "Activity", not "Consistency": the RetentionCard right above it on
@@ -131,9 +135,10 @@ export const StreakHeatmap: React.FC<Props> = ({ className }) => {
       </div>
 
       {loading ? (
-        <div className="grid grid-flow-col grid-rows-7 gap-1">
+        // one soft pulse for the whole grid: 91 squares with a moving shine each were painted again in every frame of the first opening
+        <div className="grid grid-flow-col grid-rows-7 gap-1 pulse-soft">
           {Array.from({ length: WEEKS * DAYS }).map((_, i) => (
-            <div key={i} className="w-3 h-3 rounded-sm bg-white/[0.04] shimmer" />
+            <div key={i} className="w-3 h-3 rounded-sm bg-white/[0.04]" />
           ))}
         </div>
       ) : (
@@ -149,7 +154,7 @@ export const StreakHeatmap: React.FC<Props> = ({ className }) => {
               <div
                 key={c.key}
                 title={c.label}
-                className="aspect-square rounded-sm ff-cell-in"
+                className={`aspect-square rounded-sm ${inView ? 'ff-cell-in' : 'opacity-0'}`}
                 style={{
                   backgroundColor: colorFor(c.count),
                   gridColumn: c.col + 1,

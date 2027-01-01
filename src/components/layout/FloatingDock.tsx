@@ -236,24 +236,22 @@ const FloatingDockImpl: React.FC = () => {
 // Duolingo-style tab hit: the icon squashes down, springs up taller than itself,
 // lands, and a small lime burst pops behind it. Only on becoming active; reduced
 // motion keeps it still.
+// CSS keyframes (index.css ff-dock-hit, ff-dock-spark), so the graphics chip plays them by itself: they run in the very moment the new tab
+// is put on screen, and as script-driven values they took part of each of those frames (owner's phone, 2027-01-02).
+const SPARKS = Array.from({ length: 5 }, (_, i) => {
+  const ang = -Math.PI / 2 + ((i - 2) / 4) * Math.PI * 1.1;
+  return { '--dx': `${(Math.cos(ang) * 17).toFixed(1)}px`, '--dy': `${(Math.sin(ang) * 17).toFixed(1)}px` } as React.CSSProperties;
+});
 const TabIcon: React.FC<{ icon: React.ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' }>; active: boolean }> = ({ icon: Icon, active }) => {
   const still = !!useReducedMotion();
   const hit = active && !still;
   return (
-    <motion.span key={active ? 'on' : 'off'} className="relative inline-flex" style={{ originY: 1 }}
-      initial={hit ? { scaleX: 1, scaleY: 1, y: 0 } : false}
-      animate={hit ? { scaleX: [1, 1.25, 0.86, 1.06, 1], scaleY: [1, 0.72, 1.2, 0.95, 1], y: [0, 1, -5, 0, 0] } : { scaleX: 1, scaleY: 1, y: 0 }}
-      transition={hit ? { duration: 0.46, times: [0, 0.2, 0.5, 0.78, 1], ease: 'easeOut' } : { duration: 0 }}>
+    <span key={active ? 'on' : 'off'} className={cn('relative inline-flex', hit && 'ff-dock-hit')}>
       <Icon size={21} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
-      {hit && Array.from({ length: 5 }, (_, i) => {
-        const ang = -Math.PI / 2 + ((i - 2) / 4) * Math.PI * 1.1;
-        return (
-          <motion.span key={i} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full bg-accent"
-            initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: Math.cos(ang) * 17, y: Math.sin(ang) * 17, opacity: [0, 1, 0] }}
-            transition={{ duration: 0.42, delay: 0.12, ease: 'easeOut' }} />
-        );
-      })}
-    </motion.span>
+      {hit && SPARKS.map((to, i) => (
+        <span key={i} aria-hidden="true" style={to} className="ff-dock-spark pointer-events-none absolute left-1/2 top-1/2 h-[3px] w-[3px] -ml-[1.5px] -mt-[1.5px] rounded-full bg-accent" />
+      ))}
+    </span>
   );
 };
 

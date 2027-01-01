@@ -32,6 +32,8 @@ export const formatCoachContext = (
   const mm = String(now.getMinutes()).padStart(2, '0');
   return [
     `[FitFlow app data for today, local time ${hh}:${mm}. Use it when relevant; do not say you lack it.]`,
+    // "at 198.4 lb body weight" in an answer nobody asked that of (the owner's phone, 2027-01-02)
+    'Answer the way a person talks: whole numbers, and no body weight unless they ask about it.',
     meals.length ? `Meals logged today:\n${lines.join('\n')}` : 'Meals logged today: none yet.',
     `Totals: ${tot.kcal} kcal, P ${tot.p}g, C ${tot.c}g, F ${tot.f}g.`,
     `Daily targets: ${t.calories} kcal, P ${t.proteinG}g, C ${t.carbsG}g, F ${t.fatsG}g.`,

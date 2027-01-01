@@ -19,7 +19,9 @@
 // Uses winSfx's sound switch; winSfx itself is not changed. Files: public/sounds/ui (credits in docs/SOUND.md).
 // Device mute: on iPhone, Web Audio follows the ring/silent switch; on Android it plays on the
 // media stream, so the media volume governs it (the page cannot read the ringer mode).
+import { Capacitor } from '@capacitor/core';
 import { unlockWithTouch, wake } from './audioUnlock';
+import { idleSlice } from './idleQueue';
 import { soundWanted } from '../components/fitty/winSfx';
 import { isVictoryOpen } from '../components/fitty/fittyVictory';
 
@@ -139,6 +141,13 @@ export const scheduleUiSound = (on: BaseAudioContext, kind: UiSound, at: number,
   osc.stop(at + v.len + 0.005);
 };
 
+/** The player and its files ready before the first tap: made inside that tap they held its frame for 25 ms (owner's phone, 2027-01-02).
+ *  It stays silent and suspended until a touch wakes it. */
+const prepare = (): void => {
+  if (ctx || flags().off || !soundWanted()) return;
+  try { ctx = new AudioContext(); loadFiles(); } catch { /* no audio on this device */ }
+};
+
 let lastAt = -Infinity;
 /** When the last tap that sounded was made (its own time stamp, not when a busy phone got round to it). */
 let lastTouch = -Infinity;
@@ -224,6 +233,7 @@ export const installUiSfx = (): void => {
     if (e.isTrusted) gestured = true;
     if (e.type === 'pointerdown' && flags().pointerdown) onTap(e); // proof:uisfx control only: the build that sounded on a scroll
   };
+  if (Capacitor.isNativePlatform()) window.setTimeout(() => { void idleSlice().then(prepare); }, 5000);
   document.addEventListener('pointerdown', touched, { capture: true, passive: true });
   document.addEventListener('keydown', touched, { capture: true, passive: true });
   document.addEventListener('click', (e) => { if (!flags().pointerdown) onTap(e); }, { capture: true, passive: true });
