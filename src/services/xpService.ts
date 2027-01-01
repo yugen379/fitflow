@@ -2,6 +2,7 @@ import { app } from '../lib/firebase';
 import { checkProgressionBadges } from './badgeService';
 import { reportSwallowed } from '../lib/telemetry';
 import { stepOwner } from '../lib/stepOwner';
+import { PRIZE_XP, prizeDone } from './prizeDay';
 
 /**
  * XP is awarded by the SERVER (functions/src/xp.ts) since v1.6.2.
@@ -183,6 +184,9 @@ export const claimQuestChest = async (uid: string, kind: CatKind): Promise<{ awa
   try {
     if (kind === 'steps') await stepsUp(uid);
     const r = await callable<{ kind: CatKind }, QuestChestServer>('claimQuestChest', { kind });
+    // Paid earlier today but its chest was never seen (the app closed first): show it with the amount that was paid.
+    // Nothing is paid twice; `points` already holds it.
+    if (r.duplicate && !prizeDone(uid, kind)) return { awarded: PRIZE_XP[kind], points: r.points };
     return { awarded: r.awarded, points: r.points, ...(r.duplicate ? { duplicate: true } : {}), ...(r.notDone ? { notDone: true } : {}) };
   } catch (err) {
     reportSwallowed('xpService.claimQuestChest', err, { uid, kind });

@@ -24,7 +24,7 @@ export type ToWorker =
   /** `tint`: the streak colour put into his pictures and paints (riveTint.ts); null, his own lime. */
   | { type: 'warm'; wasm: string; src: string; tint: FittyTier | null; rehearsal: Rehearsal }
   | { type: 'room'; blocks: number }
-  | { type: 'mount'; id: number; canvas: OffscreenCanvas; wasm: string; src: string; tint: FittyTier | null; stateMachine: string; alignBottom: boolean; numbers: Record<string, number>; bools: Record<string, boolean>; rehearsal: Rehearsal }
+  | { type: 'mount'; id: number; /** Home's: may be drawn less often while he only stands. */ easy?: boolean; canvas: OffscreenCanvas; wasm: string; src: string; tint: FittyTier | null; stateMachine: string; alignBottom: boolean; numbers: Record<string, number>; bools: Record<string, boolean>; rehearsal: Rehearsal }
   | { type: 'op'; id: number; op: PlayerOp };
 
 export type FromWorker =

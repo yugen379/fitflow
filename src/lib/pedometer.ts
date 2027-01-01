@@ -53,6 +53,7 @@ import {
   MAX_TYPED_DAY_STEPS,
   kmToMiles,
   speedKmhFor,
+  walkingMinutesFor,
 } from './stepFormulas';
 import type { StepBody } from './stepFormulas';
 
@@ -154,7 +155,8 @@ export const snapshotFrom = (
   manual,
   distanceKm: distanceKmFor(steps, body.heightCm),
   calories: caloriesFor(steps, body.weightKg),
-  activeMs,
+  // The phone's own counter reports steps, never time: without this "Active" stayed at 0 after a 10,000-step day.
+  activeMs: Math.max(activeMs, Math.round(walkingMinutesFor(steps) * 60_000)),
   cadence,
   speedKmh: speedKmhFor(cadence, body.heightCm),
 });

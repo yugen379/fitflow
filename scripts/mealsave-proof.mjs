@@ -22,7 +22,7 @@ const STUB = {
   badgeService: `${G} const b = () => trip('badge'); export { b as checkMacroBadge, b as checkWeeklyWorkoutBadge, b as checkSocialBadge, b as checkAndAwardBadge, b as checkChallengeBadge, b as checkSleepBadge, b as checkWellnessBadge };`,
   winStats: `${G} export const setWinStats = (_k, s) => { S.win = s; };`,
 };
-const any = 'export default {}; const f = () => {}; export { f as handleFirestoreError, f as reportSwallowed, f as saveToCatalog }; export const db = {}; export const auth = {};';
+const any = 'export default {}; const f = () => {}; export { f as handleFirestoreError, f as reportSwallowed, f as saveToCatalog }; export const maskBadWords = (s) => s; export const db = {}; export const auth = {};';
 const load = async (cuts) => {
   let hit = 0;
   const out = await build({
@@ -45,15 +45,15 @@ const PLATE = [{ name: 'rice', calories: 260, protein: 5 }, { name: 'chicken', c
 const plate = async (cuts) => {
   const { api, S } = await load(cuts); const t0 = performance.now();
   await api.logMeals('u', PLATE); const ms = Math.round(performance.now() - t0);
-  const firstXp = S.log.indexOf('xp'); await new Promise((r) => setTimeout(r, 1200));
+  await new Promise((r) => setTimeout(r, 2500)); const firstXp = S.log.indexOf('xp');
   return { ms, S, streakFirst: S.log.indexOf('streak done') >= 0 && S.log.indexOf('streak done') < firstXp };
 };
 const hang = async (cuts) => { const { api, S } = await load(cuts); S.hang = true; const t0 = performance.now(); const a = await Promise.race([api.logMeal('u', PLATE[0]), new Promise((r) => setTimeout(() => r('still waiting'), 8000))]); return { a, ms: Math.round(performance.now() - t0), S }; };
-// first save + two streak trips + the other two together = 4 trips
-const LIMIT = 4 * TRIP + 120;
+// the foods go together in one trip, and that is all the button waits for (2027-01-01; streak, XP and badges follow behind it)
+const LIMIT = TRIP + 120;
 
 const a = await plate([]);
-check('a plate of three is done after four trips', a.ms <= LIMIT, `${a.ms} ms, limit ${LIMIT}`);
+check('a plate of three: the button answers after one trip', a.ms <= LIMIT, `${a.ms} ms, limit ${LIMIT}`);
 check('each food saved once', a.S.saved.join() === 'rice,chicken,oil', a.S.saved.join());
 check('the day is marked once, before any XP', a.S.streaks === 1 && a.streakFirst, `marked ${a.S.streaks}x`);
 check('the win card has the plate: 680 kcal, 45 g', a.S.win?.kcal === 680 && a.S.win?.protein === 45, JSON.stringify(a.S.win));
@@ -73,6 +73,8 @@ const n = await load([]); await n.api.logMeal('u', { ...PLATE[0], name: 'x'.repe
 console.log('controls (each must be caught)');
 const TOGETHER = ['const stored = await Promise.all(meals.map((m) => storeMeal(userId, m, {})));', 'const stored: Stored[] = []; for (const m of meals) stored.push(await storeMeal(userId, m, {}));'];
 const NUDGE = ["  if (marksDay && (!eaten || eaten.toDateString() === new Date().toDateString())) void updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }).catch(() => { /* best-effort */ });", "  try { await updateDoc(doc(db, 'users', userId), { lastMealAt: serverTimestamp() }); } catch { /* old */ }"];
+const WAITED = ['    void (async () => {\n      let marksDay', '    await (async () => {\n      let marksDay'];
+const c0 = await plate([WAITED]); check('the button waits for the streak', c0.ms > LIMIT, `${c0.ms} ms`);
 const c1 = await plate([TOGETHER, NUDGE]); check('one food after the other, bookkeeping waited for', c1.ms > LIMIT, `${c1.ms} ms`);
 const c2 = await plate([["  setWinStats('meal', win);", "  setWinStats('meal', { kcal: Number(meal.calories), protein: Number(meal.protein) });"]]); check('the last row on the win card', c2.S.saved.length === 3 && c2.S.win?.kcal === 90, JSON.stringify(c2.S.win));
 const c3 = await plate([['  if (marksDay) { try { await checkAndUpdateStreak(userId, at); }', '  if (marksDay) { try { void checkAndUpdateStreak(userId, at); }']]); check('XP asked for before the streak', c3.S.log.includes('xp') && !c3.streakFirst);

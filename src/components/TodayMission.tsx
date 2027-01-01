@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useInView, useReducedMotion } from 'motion/react';
-import { Mission, MissionTask } from '../services/missionUtils';
+import { Mission, MissionTask, taskCounts } from '../services/missionUtils';
 import { celebrateSession } from '../lib/celebrate';
 import { dayKey } from '../services/retentionUtils';
 import { haptic } from '../lib/haptics';
@@ -9,7 +9,8 @@ import { Dumbbell, Utensils, Footprints, Flame, Check } from 'lucide-react';
 import { t } from '../i18n/i18n';
 import { celebrateTask } from './fitty/fittyVictory';
 import { questClaim } from './fitty/winPrefetch';
-import { rememberSteps } from './fitty/winStats';
+import { rememberSteps, winStatsFor } from './fitty/winStats';
+import { OFFER_AGAIN_MS, mayOfferPrize, notePrizeOffer, wasOffered, type PrizeKind } from '../services/prizeDay';
 import { checkAndUpdateStreak } from '../services/dataService';
 import { caloriesFor, distanceKmFor } from '../lib/stepFormulas';
 import { BadgeCrest } from './fitty/celebrate/BadgeCrest';
@@ -26,6 +27,30 @@ const SPRING = { type: 'spring', stiffness: 380, damping: 22, mass: 0.8 } as con
 const STAGGER = 0.09;
 /** Perfect day: the rings and ticks turn the app gold token. */
 const GOLD = '#FFB800';
+
+/** Runs `fn` after `ms`, and only with the app on screen: a prize is never played to a phone in a pocket. */
+const whenSeen = (ms: number, fn: () => void): (() => void) => {
+  const day = dayKey(new Date());
+  let timer = 0;
+  // back on screen: the wait starts again, so the counts are fresh; on another day yesterday's row gives nothing
+  const arm = () => {
+    window.clearTimeout(timer);
+    if (document.visibilityState === 'hidden') return;
+    timer = window.setTimeout(() => { stop(); if (dayKey(new Date()) === day) fn(); }, ms);
+  };
+  const stop = () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', arm); };
+  document.addEventListener('visibilitychange', arm);
+  arm();
+  return stop;
+};
+/** Plays a prize that may be given now. One that was tried before today is claimed first and only plays if it is really paid. */
+const give = (uid: string, kind: PrizeKind, play: () => void): void => {
+  if (!mayOfferPrize(uid, kind)) return;
+  const again = wasOffered(uid, kind);
+  notePrizeOffer(uid, kind);
+  if (!again) { play(); return; }
+  void questClaim(uid, kind).then((r) => { if (r && r.awarded > 0) play(); });
+};
 
 /** True while a celebration (victory stage, chest, Grand Finale) covers Home. */
 const overlayOpen = (): boolean => !!document.querySelector('[aria-modal="true"]');
@@ -63,9 +88,9 @@ const RollNumber: React.FC<{ value: number; format?: (n: number) => string; clas
     <motion.span animate={controls} className={`inline-flex tabular-nums ${className}`} style={{ ...style, transformOrigin: '50% 60%' }}>
       {chars.map((ch, i) => (
         /[0-9]/.test(ch) ? (
-          <span key={`c${n - i}`} style={col}>
-            <AnimatePresence initial={false} mode="popLayout" custom={dir}>
-              <motion.span key={ch} custom={dir} style={{ display: 'inline-block' }}
+          <span key={`c${n - i}`} style={{ ...col, display: 'inline-grid' }}>
+            <AnimatePresence initial={false} mode="sync" custom={dir}>
+              <motion.span key={ch} custom={dir} style={{ display: 'block', gridArea: '1 / 1' }}
                 variants={{ enter: (d: number) => ({ y: d > 0 ? '100%' : '-100%' }), center: { y: '0%' }, exit: (d: number) => ({ y: d > 0 ? '-100%' : '100%' }) }}
                 initial={still ? false : 'enter'} animate="center" exit={still ? undefined : 'exit'} transition={SPRING}>
                 {ch}
@@ -146,6 +171,15 @@ export const TodayMission: React.FC<Props> = ({
     void import('../services/reviewService').then((m) => m.maybeAskForReview('daily_goal')).catch(() => {});
   }, [mission.complete, loading, uid]);
 
+  // A prize that could not be paid (offline) is asked for again: back online, back in the app, and every OFFER_AGAIN_MS.
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const again = () => { if (document.visibilityState !== 'hidden') setRetry((n) => n + 1); };
+    const id = window.setInterval(again, OFFER_AGAIN_MS + 5000);
+    window.addEventListener('online', again); document.addEventListener('visibilitychange', again);
+    return () => { window.clearInterval(id); window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again); };
+  }, []);
+
   // Fitty jumps once per local day, the first time the step goal is seen as
   // reached (usually on opening the app: the walking happens with it closed).
   const steps = mission.tasks.find((task) => task.id === 'steps');
@@ -160,10 +194,7 @@ export const TodayMission: React.FC<Props> = ({
     if (loading || !uid || !stepsReached) return;
     // The delay lets the step source refresh after a tab is revealed; a stale
     // total drops back to zero and this timer is cancelled.
-    const timer = window.setTimeout(() => {
-      const key = `ff_steps_victory_${uid}_${dayKey(new Date())}`;
-      if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, '1');
+    return whenSeen(1500, () => give(uid, 'steps', () => {
       const count = stepCountRef.current;
       void checkAndUpdateStreak(uid).catch(() => {}); // the step goal keeps the streak
       // The summary's Energy card (owner 2026-12-18, option A): the steps quest chest is this win's Energy. The claim is
@@ -171,9 +202,21 @@ export const TodayMission: React.FC<Props> = ({
       // promise: one server call. 0 paid is "already collected" (duplicate) or "steps not on the server yet" (notDone).
       const xp = questClaim(uid, 'steps').then((r) => (r ? { awarded: r.awarded, capped: r.awarded <= 0, duplicate: !!r.duplicate, notDone: !!r.notDone } : null));
       celebrateTask('steps', { steps: count, km: Math.round(distanceKmFor(count) * 10) / 10, kcal: Math.round(caloriesFor(count)), xp });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [stepsReached, loading, uid]);
+    }));
+  }, [stepsReached, loading, uid, retry]);
+
+  // The workout and calories prizes start where they are logged. If one never reached the screen (the app closed, the
+  // log was sent later), Home sees the finished row and gives it here, so every finished row gets its prize.
+  const workoutDone = mission.tasks.some((task) => task.id === 'workout' && taskCounts(task.state));
+  const caloriesDone = mission.tasks.some((task) => task.id === 'calories' && taskCounts(task.state));
+  useEffect(() => {
+    if (loading || !uid || (!workoutDone && !caloriesDone)) return;
+    return whenSeen(5000, () => {
+      for (const [done, kind] of [[workoutDone, 'workout'], [caloriesDone, 'meal']] as const) {
+        if (done) give(uid, kind, () => { const s = winStatsFor(kind); celebrateTask(kind, { ...s, xp: s?.xp ?? questClaim(uid, kind) }); });
+      }
+    });
+  }, [workoutDone, caloriesDone, loading, uid, retry]);
 
   const perfect = !loading && mission.complete;
   const still = !!useReducedMotion();

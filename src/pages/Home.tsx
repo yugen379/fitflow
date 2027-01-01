@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { query, collection, where, onSnapshot, addDoc, serverTimestamp, updateDoc, doc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { auth, handleFirestoreError } from '../lib/firebase';
 import { db, safeUnsubscribe } from '../lib/firestore';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { Footprints, WifiOff, Calendar, HeartPulse, ChefHat, ChevronRight, Droplets, Moon, BookOpen, Leaf, Users } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { checkAndAwardBadge } from '../services/badgeService';
@@ -46,6 +46,10 @@ import { cancelSticker, showSticker } from '../components/fitty/stickerBus';
 import { setSheetScene } from '../components/fitty/stickerScenes';
 import { fittyReact } from '../components/fitty/fittyVictory';
 import { syncWidget } from '../services/widgetService';
+import { dayActivity } from '../lib/stepFormulas';
+
+/** Workout types done on foot: TrackActivity's GPS walk and run, and the Library's two. */
+const ON_FOOT: ReadonlySet<string> = new Set(['Walking', 'Running', 'Treadmill Run', 'Incline Walk']);
 
 /** Daily hydration target. Was hard-coded as 3000 in three separate places. */
 const WATER_GOAL_ML = 3000;
@@ -75,7 +79,7 @@ export const Home: React.FC = () => {
   const [permsOpen, setPermsOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [daysSinceWorkout, setDaysSinceWorkout] = useState<number | null>(null);
-  const navigate = useNavigate();
+  const navigate = useNav();
   // Steps / distance / calories from Health Connect — auto-refreshes on app
   // resume and on an interval; the OS counts steps in the background for us.
   const { metrics: activity, status: activityStatus, connect: connectActivity } = useTodayActivity(
@@ -146,6 +150,7 @@ export const Home: React.FC = () => {
   }, [profile?.uid]);
 
   const dayKey = useDayKey();
+  const dayLogs = React.useRef({ key: '', meals: [] as any[], workouts: [] as any[], water: [] as any[], sleep: [] as any[] });
   useEffect(() => {
     if (!profile?.uid) return;
 
@@ -177,16 +182,19 @@ export const Home: React.FC = () => {
       where('timestamp', '>=', today)
     );
 
-    let meals: any[] = [];
-    let workouts: any[] = [];
-    let waterLogs: any[] = [];
-    let sleepLogs: any[] = [];
+    // kept while Home is behind another tab: started empty, each return counted today up from zero again, one list after the other
+    const key = `${profile.uid}|${dayKey}`;
+    if (dayLogs.current.key !== key) dayLogs.current = { key, meals: [], workouts: [], water: [], sleep: [] };
+    const logs = dayLogs.current;
 
     const updateSummary = () => {
+      const { meals, workouts, water: waterLogs, sleep: sleepLogs } = logs;
       const caloriesConsumed = meals.reduce((acc, m) => acc + m.calories, 0);
       const proteinConsumed = meals.reduce((acc, m) => acc + (m.protein || 0), 0);
       const caloriesBurned = workouts.reduce((acc, w) => acc + (w.caloriesBurned || 0), 0);
       const workoutMinutes = workouts.reduce((acc, w) => acc + (w.duration || 0), 0);
+      // walks and runs: made of the same steps the counter has
+      const onFoot = workouts.filter((w) => ON_FOOT.has(w.type));
       const currentWater = waterLogs.reduce((acc, w) => acc + w.amount, 0);
       // A watch's night (Health Connect) is the measured figure; adding a
       // typed estimate on top of it would count the same night twice.
@@ -197,34 +205,38 @@ export const Home: React.FC = () => {
       
       setWater(currentWater);
       setSleep(currentSleep);
-      setSummary({
+      const next = {
+        day: dayKey,
         caloriesConsumed,
         proteinConsumed,
         caloriesBurned,
         workoutMinutes,
+        footKcal: onFoot.reduce((acc, w) => acc + (w.caloriesBurned || 0), 0),
+        footMinutes: onFoot.reduce((acc, w) => acc + (w.duration || 0), 0),
         mealCount: meals.length,
         workoutCount: workouts.length
-      });
+      };
+      setSummary((was: any) => (was && Object.entries(next).every(([k, v]) => was[k] === v) ? was : next));
       setLoading(false);
     };
 
     const unsubMeals = onSnapshot(mealsQ, (snap) => {
-      meals = snap.docs.map(doc => doc.data());
+      logs.meals = snap.docs.map(doc => doc.data());
       updateSummary();
     });
 
     const unsubWorkouts = onSnapshot(workoutsQ, (snap) => {
-      workouts = snap.docs.map(doc => doc.data());
+      logs.workouts = snap.docs.map(doc => doc.data());
       updateSummary();
     });
 
     const unsubWater = onSnapshot(waterQ, (snap) => {
-      waterLogs = snap.docs.map(doc => doc.data());
+      logs.water = snap.docs.map(doc => doc.data());
       updateSummary();
     });
 
     const unsubSleep = onSnapshot(sleepQ, (snap) => {
-      sleepLogs = snap.docs.map(doc => doc.data());
+      logs.sleep = snap.docs.map(doc => doc.data());
       updateSummary();
     });
 
@@ -328,6 +340,9 @@ export const Home: React.FC = () => {
   // device sensor fills in for PWA users who have no wearable at all.
   // The user's own daily step goal (set on /steps); 10,000 until they pick one.
   const stepGoal = useStepGoal();
+  // the same object while nothing in it changed: his card then sits out every other change on this page
+  const fittyInput = React.useMemo(() => ({ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0, stepGoal }),
+    [recoveryScore, summary?.workoutCount, summary?.workoutMinutes, stepGoal]);
   const liveSteps = useSteps({
     deviceSteps: activityStatus === 'connected' && activity ? activity.steps : null,
     uid: profile?.uid,
@@ -351,6 +366,16 @@ export const Home: React.FC = () => {
     steps: liveSteps.manual > 0 || (liveSteps.source !== 'none' && !liveSteps.needsPermission) ? liveSteps.steps : null,
     streak: profile?.streak || 0,
     stepGoal,
+  });
+
+  // "Burned" and "Active" under the mission: the steps count, not the workouts alone.
+  const moved = dayActivity({
+    steps: mission.tasks.find((task) => task.id === 'steps')?.current ?? 0,
+    weightKg: profile?.weight,
+    workoutKcal: summary?.caloriesBurned || 0,
+    workoutMinutes: summary?.workoutMinutes || 0,
+    footKcal: summary?.footKcal || 0,
+    footMinutes: summary?.footMinutes || 0,
   });
 
   // The whole mission done: the server pays the full-day x10 (it checks the day
@@ -469,7 +494,7 @@ export const Home: React.FC = () => {
               stepGoal,
               caloriesConsumed: summary?.caloriesConsumed || 0,
               calorieTarget: nutritionTargets.calories,
-              proteinG: summary?.proteinG || 0,
+              proteinG: summary?.proteinConsumed || 0,
               proteinTargetG: nutritionTargets.proteinG,
               recovery: recoveryScore,
               workoutsToday: summary?.workoutCount || 0,
@@ -487,16 +512,17 @@ export const Home: React.FC = () => {
         streak={profile?.streak || 0}
         perfectDay={!loading && mission.complete}
         activeToday={loading || mission.done > 0}
-        input={{ recoveryScore, workoutsToday: summary?.workoutCount || 0, workoutMinutes: summary?.workoutMinutes || 0, stepGoal }}
+        input={fittyInput}
       />
 
       <TodayMission
         streak={profile?.streak || 0}
         mission={mission}
-        loading={loading}
+        // yesterday's totals still stand while the new day's are on their way
+        loading={loading || (!!summary && summary.day !== dayKey)}
         uid={profile?.uid}
-        caloriesBurned={summary?.caloriesBurned || 0}
-        activeMinutes={summary?.workoutMinutes || 0}
+        caloriesBurned={moved.kcal}
+        activeMinutes={moved.minutes}
         onAction={onMissionAction}
       />
 
@@ -533,6 +559,7 @@ export const Home: React.FC = () => {
           proteinConsumed: summary?.proteinConsumed || 0,
           waterMl: water,
           trainedToday: (summary?.workoutCount || 0) > 0,
+          stepGoalReached: mission.tasks.some((task) => task.id === 'steps' && task.state === 'done'),
           mealsLogged: summary?.mealCount || 0,
           sleepHours: sleep,
           streak: profile?.streak || 0,
@@ -619,14 +646,12 @@ export const Home: React.FC = () => {
             transition={{ type: 'spring', stiffness: 120, damping: 22 }}
             className="absolute bottom-0 left-0 w-full bg-accent-3/15 z-0"
           >
-            <motion.div
-              className="absolute -top-2 left-0 w-full h-3"
+            <div
+              className="ff-hydro-wave absolute -top-2 left-0 w-full h-3"
               style={{
                 background: 'radial-gradient(ellipse at center top, rgba(125,211,252,0.7), transparent 70%)',
                 filter: 'blur(2px)',
               }}
-              animate={{ x: ['-20%', '20%', '-20%'] }}
-              transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
             />
           </motion.div>
         </motion.button>

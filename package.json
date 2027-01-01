@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.6.42",
+  "version": "1.6.43",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -41,6 +41,8 @@
     "screens:motions": "node scripts/exercise-screens.mjs",
     "proof:mealsave": "node scripts/mealsave-proof.mjs",
     "proof:perf": "node scripts/perf-proof.mjs",
+    "proof:prizes": "tsx scripts/prizes-proof.mjs",
+    "proof:movebag": "tsx scripts/movebag-proof.mts", "proof:fittyrest": "node scripts/fitty-rest-proof.mjs",
     "proof:steps": "tsx scripts/steps-proof.mjs",
     "proof:iphonesound": "node scripts/iphonesound-proof.mjs",
     "proof:manualsteps": "npx tsx scripts/manualsteps-proof.mjs",

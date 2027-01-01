@@ -16,7 +16,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../../lib/useNav';
 import { Bell, Droplets, Footprints, Salad, X, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -258,7 +258,7 @@ export const NotificationCenter: React.FC<{
   history?: HistoryItem[];
   className?: string;
 }> = ({ context, history = [], className }) => {
-  const navigate = useNavigate();
+  const navigate = useNav();
   const [open, setOpen] = useState(false);
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(open, () => { setOpen(false); return true; });

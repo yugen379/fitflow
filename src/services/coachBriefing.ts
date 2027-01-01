@@ -29,6 +29,8 @@ export interface CoachContext {
   proteinConsumed?: number;           // grams, today
   waterMl?: number;                   // today
   trainedToday?: boolean;
+  /** Today's step goal is reached: that keeps the streak on its own. */
+  stepGoalReached?: boolean;
   mealsLogged?: number;               // today
   sleepHours?: number;                // last night
   streak?: number;
@@ -307,7 +309,7 @@ export const buildBriefing = (ctxIn: CoachContext): CoachBriefing => {
   }
 
   // 6) Streak protection — high priority because a lapse is costly.
-  if (streak >= 3 && (pod === 'evening' || pod === 'night') && nothingLogged && !trained && waterPct < 0.3) {
+  if (streak >= 3 && (pod === 'evening' || pod === 'night') && nothingLogged && !trained && !ctx.stepGoalReached && waterPct < 0.3) {
     candidates.push({
       id: 'streak-risk',
       icon: '🔥',

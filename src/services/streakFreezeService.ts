@@ -99,6 +99,8 @@ export const spendStreakFreeze = async (
         updatedAt: serverTimestamp(),
       });
     }
+    // the next visit works the streak out again, with this freeze in it
+    try { localStorage.removeItem(`ff_visit_done_${uid}`); } catch { /* private mode */ }
     return { ok: true, day: target };
   } catch {
     return { ok: false, reason: 'error' };

@@ -127,12 +127,14 @@ export const logMeals = async (userId: string, meals: NewMeal[]): Promise<string
   return withinSaveWait((async () => {
     // Every food is handed over at once: sent one by one, closing the app on a dead line lost all but the first.
     const stored = await Promise.all(meals.map((m) => storeMeal(userId, m, {})));
-    let marksDay = true;
-    for (const [i, s] of stored.entries()) {
-      if (!s.landed) continue;
-      await finishMeal(userId, meals[i], s.id, undefined, plate, marksDay);
-      marksDay = false;
-    }
+    void (async () => {
+      let marksDay = true;
+      for (const [i, s] of stored.entries()) {
+        if (!s.landed) continue;
+        await finishMeal(userId, meals[i], s.id, undefined, plate, marksDay);
+        marksDay = false;
+      }
+    })().catch(() => { /* best-effort */ });
     return stored[0].answer;
   })());
 };
@@ -206,7 +208,11 @@ const finishMeal = async (userId: string, meal: NewMeal, id: string, at: number 
 const saveMeal = async (userId: string, meal: NewMeal, options: WriteOptions = {}): Promise<string> => {
   const stored = await storeMeal(userId, meal, options);
   const win = { kcal: Math.round(Number(meal.calories) || 0), protein: Math.round(Number(meal.protein) || 0) };
-  if (stored.landed) await finishMeal(userId, meal, stored.id, options.at, win, true);
+  if (stored.landed) {
+    const rest = finishMeal(userId, meal, stored.id, options.at, win, true);
+    // the button answers once the meal itself is saved; only the replay of the offline queue has to see the rest through
+    if (options.queueOnFailure === false) await rest; else void rest.catch(() => { /* best-effort */ });
+  }
   return stored.answer;
 };
 

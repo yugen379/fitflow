@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from 'react';
-import { AppRouter as Router } from './lib/AppRouter';
+import { AppRouter as Router, swapNow } from './lib/AppRouter';
 import { Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { installBackButton, setBackFallback } from './lib/backButton';
 import { AuthProvider, useAuth } from './hooks/useAuth';
@@ -120,7 +120,7 @@ const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) 
       if (pathname === '/') return false;
       const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
       if (!DOCK_PATHS.has(pathname) && idx > 0) navigate(-1);
-      else navigate('/');
+      else requestAnimationFrame(() => { window.setTimeout(() => swapNow(() => navigate('/')), 0); });
       return true;
     });
   }, [pathname, navigate]);

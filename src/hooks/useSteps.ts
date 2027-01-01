@@ -150,11 +150,23 @@ export const useSteps = ({
 
   // ── Subscribe to the local store ──────────────────────────────────────────
   useEffect(() => {
+    // The phone hands over a batch of steps as many single readings, and each one drew the whole page again. The first
+    // change shows at once, then at most one every 250 ms, always ending on the latest. Counting and saving are not touched.
+    let timer = 0;
+    let waiting: [StepSnapshot, PedometerStatus] | null = null;
+    const same = (a: StepSnapshot, b: StepSnapshot) => (Object.keys(b) as (keyof StepSnapshot)[]).every((k) => a[k] === b[k]);
+    const apply = (n: StepSnapshot, s: PedometerStatus) => { setSnapshot((p) => (same(p, n) ? p : n)); setStatus(s); };
+    const open = () => {
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (waiting) { const [n, s] = waiting; waiting = null; apply(n, s); open(); }
+      }, 250);
+    };
     const unsubscribe = pedometer.subscribe((next, nextStatus) => {
-      setSnapshot(next);
-      setStatus(nextStatus);
+      if (timer) { waiting = [next, nextStatus]; return; }
+      apply(next, nextStatus); open();
     });
-    return unsubscribe;
+    return () => { unsubscribe(); window.clearTimeout(timer); };
   }, []);
 
   // ── Firestore mirror ──────────────────────────────────────────────────────

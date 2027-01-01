@@ -29,7 +29,7 @@
 
 import React, { useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { ChevronRight, Flame, Footprints, MapPin, Timer } from 'lucide-react';
 
 import { cn } from '../lib/utils';
@@ -116,7 +116,7 @@ export const StepHubWidget: React.FC<StepHubWidgetProps> = ({
   onEnable,
   className,
 }) => {
-  const navigate = useNavigate();
+  const navigate = useNav();
   const units = useUnits();
   const cardRef = useRef<HTMLDivElement>(null);
   const reduced = prefersReducedMotion();

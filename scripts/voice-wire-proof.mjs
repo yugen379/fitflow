@@ -248,7 +248,7 @@ const INSTRUMENTS = () => {
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) W.__long.push({ t: e.startTime, d: e.duration }); }).observe({ type: 'longtask', buffered: true }); } catch { /* no longtask API */ }
   try {
     localStorage.clear();
-    localStorage.setItem('ff_stickers', 'off');
+    localStorage.setItem('ff_stickers', 'off'); localStorage.setItem('ff_fitty_show', 'off'); // his self-started moves: proof:movebag
     const d = new Date();
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     // every win today is the quick hit (no voiced video clip): the summary speaks

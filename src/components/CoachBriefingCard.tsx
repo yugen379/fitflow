@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { MessageCircle, ChevronRight, Droplets, Utensils, Dumbbell, Moon, Footprints, Target, type LucideIcon } from 'lucide-react';
 import { getCoachBriefing, type CoachContext, type CoachBriefing } from '../services/geminiService';
 import { buildBriefing } from '../services/coachBriefing';
@@ -31,7 +31,7 @@ interface Props {
 // with one-tap actions. Degrades gracefully: a stale briefing stays on screen
 // while a new one loads, and it never blocks on the network.
 export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, onWater }) => {
-  const navigate = useNavigate();
+  const navigate = useNav();
   const [briefing, setBriefing] = useState<CoachBriefing | null>(null);
   const [loading, setLoading] = useState(true);
   const pushedRef = useRef(false);
@@ -40,7 +40,7 @@ export const CoachBriefingCard: React.FC<Props> = ({ uid, ctx, online = true, on
   // stable subset so we don't refire on every render.
   const ctxKey = JSON.stringify([
     ctx.hour, ctx.goal, ctx.weightKg, ctx.caloriesConsumed, ctx.proteinConsumed,
-    ctx.waterMl, ctx.trainedToday, ctx.mealsLogged, ctx.sleepHours, ctx.streak,
+    ctx.waterMl, ctx.trainedToday, ctx.stepGoalReached, ctx.mealsLogged, ctx.sleepHours, ctx.streak,
     ctx.preferredWorkoutHour, ctx.daysSinceLastWorkout, ctx.unitSystem, online,
   ]);
 

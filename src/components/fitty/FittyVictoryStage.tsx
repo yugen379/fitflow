@@ -21,6 +21,7 @@ import { CHEST_CLOSE_MS, CHEST_TAPS, ChestScreen, QUEST_AMOUNT_MS, QUEST_RATTLE_
 import { holdRiveWarm, setFittyStreak, warmRive } from './celebrate/rive/RiveAsset';
 import { COUNT_HOLD_MS, COUNT_MS, warmNumbers } from './celebrate/Odometer';
 import { claimFullDay, comboToday } from '../../services/xpService';
+import { markPrizeDone, prizeWaiting } from '../../services/prizeDay';
 import { questClaim } from './winPrefetch';
 import { loadCatStreak, type CatKind, type CatStreak } from './celebrate/categoryStreaks';
 import { CategoryStreakScreen, warmWeekdays } from './celebrate/CategoryStreakScreen';
@@ -32,7 +33,7 @@ import { shareWinCard, warmWinCard, type WinCardKind } from './shareCard';
 const asCombo = (m: number): Combo => (m >= 10 ? 10 : m >= 5 ? 5 : 1);
 import { XpCharge } from './XpCharge';
 import { loadWinData, type WinData } from './winData';
-import { winStatsFor } from './winStats';
+import { stepsKnownFor, winStatsFor } from './winStats';
 import { AnimatePresence, motion } from 'motion/react';
 import { CTA_AT_MS, CTA_SETTLE_MS, isSkipTap, physOut, PRESS, SkipContext, SPRING, springAt } from './celebrate/motionKit';
 import { OPEN_TAP_MS, say, SOUND_KEY, sfx, soundChanged, soundWanted } from './winSfx';
@@ -340,6 +341,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   const { energyUnit } = useUnits();
   const uid = profile?.uid ?? '';
   const today = dayKey(new Date());
+  const [openedDay] = useState(today);
   const cat = asCat(kind);
   const [still, setStill] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [ended, setEnded] = useState(false);
@@ -474,7 +476,14 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
   const onClose = useCallback(() => {
     if (closed.current) return;
     closed.current = true;
+    // This prize has been seen. One that could not be paid (offline) stays open and is offered again (services/prizeDay).
+    const paid = (questReward ?? 0) > 0;
+    if (uid && cat && paid) markPrizeDone(uid, cat, openedDay);
     leave();
+    // not paid yet: the Grand Prize needs the same records on the server, so it waits too (GrandFinaleHost asks again)
+    if (cat && !paid) return;
+    // another single prize is still to come: the Grand Prize follows that one. (No step count on this device: its steps prize is the phone's.)
+    if (uid && prizeWaiting(uid, [cat, stepsKnownFor(uid, today) === null ? 'steps' : null])) return;
     if (!uid || read(`ff_grand_${uid}`) === today) return;
     // The log that finished the last mission (a meal included) goes straight into the
     // Grand Finale. If today's numbers had not loaded yet, they are read once more.
@@ -485,7 +494,7 @@ const VictoryFlow: React.FC<FittyVictoryStageProps> = ({ kind, streak, onClose: 
     };
     if (data?.mission) { if (data.mission.complete) grand(); return; }
     if (profile) void loadWinData(profile).then((d) => { if (d.mission?.complete) grand(); }).catch(() => {});
-  }, [leave, uid, data, today, profile]);
+  }, [leave, uid, data, today, profile, cat, questReward, openedDay]);
   // A tap on what looks like the last screen while this activity's streak, badge or chest
   // are still loading waits for them, instead of closing before they could show.
   const [waited, setWaited] = useState(false);

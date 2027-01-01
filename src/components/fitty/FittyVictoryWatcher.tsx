@@ -2,8 +2,10 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import { FITTY_VICTORY_EVENT, isFittyTaskKind, isVictoryOpen, setVictoryOpen, stopWatching, takeEarlyWins, type FittyTaskKind } from './fittyVictory';
 import { FittyErrorBoundary } from './FittyCharacter';
 import { showSticker } from './stickerBus';
+import { clearWinStats } from './winStats';
 import { tierForStreak } from './fittyTier';
 import { dayKey } from '../../services/retentionUtils';
+import { notePrizeOffer, prizeDone } from '../../services/prizeDay';
 import { useAuth } from '../../hooks/useAuth';
 import { prefetchWin, warmWins } from './winPrefetch';
 import { warmSfx } from './winSfx';
@@ -37,15 +39,11 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
   const push = useCallback((kind: FittyTaskKind) => {
     // Workout 1/1 (owner file 2026-12-13): the flow plays when the mission reaches 100%,
     // once a day. A second workout the same day is not new progress: no reward screen.
-    // (Steps and meals keep their own once-a-day keys where they are detected.)
+    // The mark is set when its chest has been seen (services/prizeDay), not here: a prize the app closed on comes back.
     const uid = profileRef.current?.uid;
-    if (kind === 'workout' && uid) {
-      const key = `ff_workout_victory_${uid}`;
-      const today = dayKey(new Date());
-      try {
-        if (localStorage.getItem(key) === today) return;
-        localStorage.setItem(key, today);
-      } catch { /* private mode: play it */ }
+    if (uid && (kind === 'workout' || kind === 'meal' || kind === 'steps')) {
+      if (prizeDone(uid, kind)) return;
+      notePrizeOffer(uid, kind);
     }
     prefetchWin(profileRef.current, kind);
     setQueue((q) => {
@@ -59,6 +57,8 @@ export const FittyVictoryWatcher: React.FC<{ uid?: string; streak?: number; poin
     // He flexes once the win screens are gone (StickerHost waits for them).
     showSticker('flex');
   }, []);
+  const whose = useRef(uid);
+  useEffect(() => { if (uid && whose.current && whose.current !== uid) clearWinStats(); if (uid) whose.current = uid; }, [uid]);
   const next = useCallback(() => setQueue((q) => q.slice(1)), []);
 
   useEffect(() => {

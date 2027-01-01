@@ -180,7 +180,12 @@ class Player {
   private clocked = false;
   private asleep = false;
 
-  constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean, tint: FittyTier | null) { tintCanvas(canvas, tintFor(tint)); }
+  /** A move is on until then (performance.now()). */
+  private busy = 0;
+  /** He only stands and breathes, or is not drawn at all. */
+  get resting(): boolean { return this.asleep || (this.easy && this.playing && performance.now() > this.busy); }
+
+  constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean, tint: FittyTier | null, private easy = false) { tintCanvas(canvas, tintFor(tint)); }
 
   private fail(reason: string): void { if (surfaceLost()) { die('graphics surface lost'); return; } if (!this.gone) say({ type: 'fail', id: this.id, reason }); }
 
@@ -272,6 +277,9 @@ class Player {
 
   run(op: PlayerOp): void {
     const r = this.rive;
+    // a move, a squash or a change of his clock is drawn at the full rate
+    if (op.op === 'fire') this.busy = performance.now() + (op.name === 'react-poke' || op.name === 'hype' ? 1600 : 5600);
+    else if (op.op === 'play' || (op.op === 'pose' && (op.sx !== this.pose.sx || op.sy !== this.pose.sy))) this.busy = Math.max(this.busy, performance.now() + 400);
     switch (op.op) {
       case 'fire': case 'number': case 'bool':
         if (!this.playing || !this.vm) { this.queued.push(op); return; }
@@ -288,7 +296,7 @@ class Player {
         this.pose = { sx: op.sx, sy: op.sy };
         if (this.zoom.anchor === 1) this.zoom = { ...this.zoom, anchor: SOLES_AT };
         this.layOut();
-        if (held) r?.drawFrame();
+        if (held && !this.asleep) r?.drawFrame();
         return;
       }
       case 'play': {
@@ -303,6 +311,7 @@ class Player {
         if (!this.asleep) return;
         this.asleep = false;
         if (r && this.clock.left > 0) { if (this.takeClock(r)) this.clock.resumed = true; r.startRendering(); }
+        else r?.drawFrame(); // his clock stands still (a nap): the pose he was given meanwhile
         return;
       case 'size':
         if (this.canvas.width === op.width && this.canvas.height === op.height) return;
@@ -322,6 +331,8 @@ class Player {
 }
 
 const players = new Map<number, Player>();
+// 2027-01-01: at 90 drawings a second a standing Fitty kept the owner's phone hot, and a hot phone drops frames everywhere
+scope.__ffEasy = (): boolean => players.size > 0 && [...players.values()].every((p) => p.resting);
 
 scope.onmessage = (e: MessageEvent<ToWorker>) => {
   if (dead) return;
@@ -330,7 +341,7 @@ scope.onmessage = (e: MessageEvent<ToWorker>) => {
   if (m.type === 'warm') { useWasm(m.wasm); void fileOf(m.src, m.tint).then(async (f) => { if (f) await rehearse(m.src, m.tint, f, m.rehearsal); say({ type: 'warm', src: m.src, ok: !!f }); }); return; }
   if (m.type === 'mount') {
     useWasm(m.wasm);
-    const p = new Player(m.id, m.canvas, m.alignBottom, m.tint);
+    const p = new Player(m.id, m.canvas, m.alignBottom, m.tint, !!m.easy);
     players.set(m.id, p);
     p.start(m).catch((err) => say({ type: 'fail', id: m.id, reason: String(err) }));
     return;

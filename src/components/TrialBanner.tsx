@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Crown, Clock, ChevronRight } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { useAuth } from '../hooks/useAuth';
 import { allFeaturesFree, getEntitlement } from '../lib/billing';
 import { purchaseUiAllowed } from '../services/playBillingService';
@@ -15,7 +15,7 @@ import { t } from '../i18n/i18n';
  */
 export const TrialBanner: React.FC<{ className?: string }> = ({ className }) => {
   const { profile } = useAuth();
-  const navigate = useNavigate();
+  const navigate = useNav();
 
   if (!profile || allFeaturesFree()) return null;
 

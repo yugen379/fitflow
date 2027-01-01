@@ -1052,6 +1052,14 @@ body:has([data-testid="fitty-victory"]) .ff-toasts { top: 0.75rem; bottom: auto;
 :root[data-theme="light"] .btn-chunky:active:not(:disabled) { box-shadow: 0 0 0 #2A5C00; }
 /* The shine that sweeps a progress segment as it fills. */
 @keyframes ff-shine { from { transform: translateX(-120%); } to { transform: translateX(220%); } }
+/* Home's water card: moved by the phone's own compositor, not by a script on every frame (2027-01-01) */
+@keyframes ff-hydro-wave { 0%, 100% { transform: translateX(-20%); } 50% { transform: translateX(20%); } }
+.ff-hydro-wave { animation: ff-hydro-wave 6s ease-in-out infinite; }
+/* Fuel's three glasses, the same way */
+@keyframes ff-vessel-wave { from { transform: translateX(0); } to { transform: translateX(var(--go)); } }
+.ff-vessel-wave { animation: ff-vessel-wave 5s linear infinite; }
+/* Fitty has a squash of his own: shrinking his live canvas as well cost frames each time a scroll began on him */
+[data-testid="fitty-live"]:not(:disabled):active { scale: none; transition: none; }
 .ff-shine { animation: ff-shine 700ms cubic-bezier(0.22, 1, 0.36, 1) 1; }
 @media (prefers-reduced-motion: reduce) {
   .ff-shine { animation: none; opacity: 0; }

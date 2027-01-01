@@ -15,7 +15,7 @@ import {
   SCROLL_HOLD_MS, SCROLL_HOME_TAU_MS, ScrollSteps, Squash, TAP_HOLD_MS, TAP_TAU_MS, TIRED_LOOK_Y, WAKE_FOLDED_MS, WAKE_HIT_MS, WAKE_MS, WAKE_RATE, WAKE_TAIL_AT_MS, WAKE_TAIL_RATE,
   awayDepth, coverOpen, lookAtFinger, sleepAura, sleepLookY, textFocused, type AwayDepth,
 } from './fittyLook';
-import { LIVE_CLOSEUPS, LIVE_PEAKS, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, voiceRoomMs, x3Key } from './liveBeats';
+import { LIVE_CLOSEUPS, LIVE_PEAKS, MoveBag, TIER_INDEX, pickVersion, planBeats, starMs, voiceMs, voiceRoomMs, x3Key } from './liveBeats';
 import { cancelPending, ctxAtPerf, playHitAt, wakeAudio, warmLiveSfx } from './liveSfx';
 
 /**
@@ -60,6 +60,12 @@ const CAMERA_ANCHOR = 1 - 0.037, CAMERA_IN_MS = 150, CAMERA_OUT_MS = 300, CAMERA
  *  on a busy phone) must not leave the video up for good. His still stands in while it loads; only a real load failure
  *  (a missing or broken file, a runtime error) falls back to the Fitty video. */
 const HOME_RIG_WAIT_MS = 0;
+/** His big moves in turn (MoveBag): one as the app opens, one after SHOW_AFTER_MS alone on screen, one on every second tap.
+ *  Kept for the whole session, so switching tabs never starts the same moves again. 'ff_fitty_show' = 'off' stops the ones he starts himself (proofs). */
+const bag = new MoveBag();
+const SHOW_AFTER_MS = 9000;
+let shownOnOpen = false;
+const showOn = (): boolean => { try { return localStorage.getItem('ff_fitty_show') !== 'off'; } catch { return true; } };
 /** When the app was last seen (ms epoch), so a cold start after a day away opens with him asleep. */
 const SEEN_KEY = 'ff_fitty_seen';
 /** This page load already asked how long the app was closed. */
@@ -145,6 +151,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   /** A log's nod that waits for a sheet to close. */
   const nod = useRef(false);
   const zs = useRef<(HTMLElement | null)[]>([]);
+  /** A sheet lies over him (water, the bell): blurred and dark, and each frame of his behind it was a new blur. */
+  const [covered, setCovered] = useState(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const lastTouch = useRef(Date.now());
@@ -168,7 +176,9 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const restIn = (ms: number, f: () => void = () => rest()) => { window.clearTimeout(restT.current); restT.current = window.setTimeout(f, ms); };
   const clear = () => { window.clearTimeout(restT.current); timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; stopVoice.current?.(); stopVoice.current = null; };
   const onScreen = () => { const el = box.current; return !!el && el.getClientRects().length > 0 && document.visibilityState === 'visible'; };
-  const live = () => seen.current && !pausedRef.current && document.visibilityState === 'visible';
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
+  const live = () => seen.current && !pausedRef.current && !coveredRef.current && document.visibilityState === 'visible';
   /** A full-screen win is over him: he makes no sound. */
   const hushed = () => pausedRef.current || isVictoryOpen();
   /** Something is over Home, or you are typing: he starts nothing of his own. A tap right on him counts even while a field has the focus. */
@@ -221,7 +231,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (now > G.hold && Math.abs(G.sx) + Math.abs(G.sy) < 0.01) G.tau = awake ? HOME_TAU_MS : 600;
     const moving = Math.abs(tx - G.x) + Math.abs(ty - G.y) > 0.002;
     if (reduced) return;
-    if (awake ? springing || moving || now < G.hold || (!!bored.current && live()) : live()) {
+    if (live() && (!awake || springing || moving || now < G.hold || !!bored.current)) {
       // asleep and settled: about 12 frames a second
       if (!awake && now > napFrom.current) slowT.current = window.setTimeout(() => { slowT.current = 0; raf.current = requestAnimationFrame((t) => step.current(t)); }, NAP_TICK_MS);
       else raf.current = requestAnimationFrame((t) => step.current(t));
@@ -229,7 +239,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   };
   const kick = () => {
     if (slowT.current) { window.clearTimeout(slowT.current); slowT.current = 0; }
-    if (!raf.current && !reduced) raf.current = requestAnimationFrame((t) => step.current(t));
+    if (!raf.current && !reduced && live()) raf.current = requestAnimationFrame((t) => step.current(t));
   };
   // (zeroed too: Home is only hidden behind another tab, its refs live on, and kick() starts nothing while one of these is set)
   useEffect(() => () => { cancelAnimationFrame(raf.current); window.clearTimeout(slowT.current); raf.current = 0; slowT.current = 0; lastStep.current = 0; }, []);
@@ -238,6 +248,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!paused) { kick(); return; }
     stopVoice.current?.(); stopVoice.current = null; cancelPending();
   }, [paused]);
+  // the sheet over him has gone: his loop goes on
+  useEffect(() => { if (!covered) kick(); }, [covered]);
   /** Turn to a point on screen and hold it. */
   const lookAt = (clientX: number, clientY: number, holdMs = TAP_HOLD_MS) => {
     const el = box.current;
@@ -494,7 +506,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   };
 
   // `tapped`: a poke from a finger (the card shows its own tap ripple, no sparks); a poke from a log gets a small burst
-  const play = useCallback((what: FittyLiveReaction, tapped = false) => {
+  // `show`: one of his big moves with no win behind it: this version, no praise; from a tap with its sounds, by himself silent
+  const play = useCallback((what: FittyLiveReaction, tapped = false, show: '' | '2' | '3' | null = null) => {
     // a log before his artwork plays: he nods once he is up (the card keeps its meal line until then). Not `rig.current`: that is
     // there as soon as the player mounts, and a nod then was heard and not seen (review, 2026-12-23)
     if (!reduced && !up.current && what === 'poke' && !tapped) { nod.current = true; return; }
@@ -522,7 +535,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     G.hold = 0; G.sx = 0; G.sy = 0; G.tau = HOME_TAU_MS;
     // one of three versions at random; the third one plays at his streak tier (number `tier`, set before the trigger). A rig
     // without the third versions (fire returns false: no such trigger) plays version 1 or 2 instead.
-    const v = pickVersion(Math.random());
+    const v = show ?? pickVersion(Math.random());
     let trigger = `react-${what}${v}`;
     let beats = trigger;
     if (v === '3') {
@@ -536,6 +549,13 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     busyUntil.current = Date.now() + REACT_MS;
     bigUntil.current = performance.now() + REACT_MS;
     kick();
+    if (show !== null) {
+      if (tapped) { playHitAt('pop', null); scheduleBeats(beats, true); } else { const star = starMs(beats); if (star != null) later(star, () => aura.current?.burst()); }
+      // a tap: the card's own tap line, where this move leaves room for it
+      if (tapped) moved.current?.('poke', voiceMs(beats));
+      restIn(REACT_MS);
+      return;
+    }
     if (!isVictoryOpen()) {   // a full-screen win is talking: the card stays quiet under it
       scheduleBeats(beats, true);
       const [moment, fallback] = VOICE[what];
@@ -647,6 +667,8 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     const io = new IntersectionObserver((es) => {
       const was = seen.current;
       seen.current = es[es.length - 1].isIntersecting;
+      // out of view his loop stops, so his eyes go home at once: he must not come back still looking where the last scroll went
+      if (!seen.current) { const G = gaze.current; G.x = 0; G.y = 0; G.sx = 0; G.sy = 0; G.tx = 0; G.ty = 0; G.hold = 0; if (depth.current === 'awake') setLook(0, 0); }
       if (!seen.current || was) return;
       lastTouch.current = Date.now();
       headOut.current = isHeadOut();
@@ -659,6 +681,9 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
 
   // Left alone on screen he dozes; back after a long time away (or opened again after one) he is asleep, then wakes.
   // Not under the intro, a sheet or a full-screen win (their own voice and moment): the interval below waits for them, however long.
+  const taps = useRef(0);
+  /** He already showed a move in this quiet spell. */
+  const showedAt = useRef(0);
   const wakeSoon = () => { wakeAt.current = performance.now() + 1200; };
   const awayOnOpen = useRef<AwayDepth | null>(null);
   useEffect(() => {
@@ -667,11 +692,24 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (!opened) { opened = true; awayOnOpen.current = awayDepth(Date.now() - (readSeen() || Date.now())); } // the app was opened: once, not each time Home is shown
     writeSeen();
     const id = window.setInterval(() => {
+      setCovered(!pausedRef.current && coverOpen());
       if (blocked()) { lastTouch.current = Date.now(); perkUp(); return; }
       if (wakeAt.current && performance.now() >= wakeAt.current && live()) { wakeAt.current = 0; wake(false); return; }
       if (nod.current && up.current && onScreen() && Date.now() >= busyUntil.current) { nod.current = false; play('poke'); return; }
       if (depth.current !== 'awake' || !live() || Date.now() < busyUntil.current) return;
       const alone = Date.now() - lastTouch.current;
+      if (!tiredRef.current && up.current && !textFocused() && showOn()) {
+        const opening = !shownOnOpen && alone > 1200;
+        if (opening || (alone > SHOW_AFTER_MS && showedAt.current !== lastTouch.current)) {
+          shownOnOpen = true;
+          const m = bag.next();
+          const from = opening ? 0 : lastTouch.current;
+          play(m.what, false, m.v);
+          // the quiet spell runs on behind the move (play counts as a touch): after it he may get bored and doze off
+          if (from) { lastTouch.current = from; showedAt.current = from; }
+          return;
+        }
+      }
       if (alone > AWAY_AFTER_MS) goAway('doze');
       else if (alone > BORED_MS && !bored.current && !tiredRef.current) {
         bored.current = performance.now();
@@ -706,7 +744,15 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (d) { goAway(d, true); wakeSoon(); }
   };
 
-  const tap = () => { onTap?.(); play('poke', true); };
+  const tap = () => {
+    onTap?.();
+    // every second tap is answered with his next big move; asleep, tired or mid-move it stays the poke
+    if (depth.current === 'awake' && !tiredRef.current && !reduced && rig.current && Date.now() >= busyUntil.current && !blocked(true)) {
+      taps.current += 1;
+      if (taps.current % 2 === 0 && showOn()) { const m = bag.next(); play(m.what, true, m.v); return; }
+    }
+    play('poke', true);
+  };
   const dim = (charge === 'exhausted' ? 0.7 : charge === 'low' ? 0.85 : 1) * sleepDim;
   const still = <FittyStandStill tier={tier} testId="fitty-live-still" />;
   return (
@@ -716,13 +762,13 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       {/* his hit area when the top of the box is headroom over other rows (a click on it is the button's click) */}
       {hitTop != null && <span aria-hidden="true" data-hit="fitty" style={{ position: 'absolute', left: 0, right: 0, top: hitTop, bottom: 0, pointerEvents: 'auto' }} />}
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired or asleep */}
-      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused} slow={asleep} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
+      <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused || covered} slow={asleep} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
         <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out' }}>
           {reduced || art.mode === 'fallback' ? still : (
             <>
               {look.keyed && <FittyLensFilter tier={tier} />}
               {/* while the rig loads, his still stands where he will (never an empty box: CLAUDE.md s5) */}
-              <RiveAsset ref={rig} name="fitty_live" recolours fallback={still} placeholder={<FittyStandStill tier={tier} tinted testId="fitty-live-still" />} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
+              <RiveAsset ref={rig} name="fitty_live" recolours restUnseen paused={paused || covered} fallback={still} placeholder={<FittyStandStill tier={tier} tinted testId="fitty-live-still" />} {...art.props} timeoutMs={HOME_RIG_WAIT_MS} alignBottom numbers={numbers}
                 onPlaying={() => { art.props.onPlaying?.(); onRigPlaying(); }}
                 className="pointer-events-none absolute left-1/2"
                 style={{ position: 'absolute', bottom: 0, height: '100%', aspectRatio: '480 / 780', transform: 'translateX(-50%)', filter: look.filter }} />

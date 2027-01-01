@@ -40,8 +40,8 @@ export const prefetchWin = (profile: UserProfile | null | undefined, kind: Fitty
 };
 
 /** At idle after Home: fill the category-streak cache so no win waits for a long read. */
-export const warmWins = (profile: UserProfile | null | undefined): void => {
-  if (profile?.uid) warmCatStreaks(profile);
+export const warmWins = async (profile: UserProfile | null | undefined): Promise<void> => {
   // the celebration's Rive files, player chunk and wasm: the first win does not wait on the network
   if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) warmRive();
+  if (profile?.uid) await warmCatStreaks(profile);
 };

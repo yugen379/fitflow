@@ -15,9 +15,13 @@ export interface WinStats {
   xp?: Promise<{ awarded: number; capped?: boolean; duplicate?: boolean; notDone?: boolean } | null>;
 }
 
-const latest: Partial<Record<string, WinStats>> = {};
-export const setWinStats = (kind: string, stats: WinStats): void => { latest[kind] = stats; };
-export const winStatsFor = (kind: string): WinStats | null => latest[kind] ?? null;
+let latest: Partial<Record<string, { day: string; stats: WinStats }>> = {};
+const dayNow = (): string => new Date().toDateString();
+export const setWinStats = (kind: string, stats: WinStats): void => { latest[kind] = { day: dayNow(), stats }; };
+/** Today's only: yesterday's numbers must never stand on today's screen. */
+export const winStatsFor = (kind: string): WinStats | null => { const hit = latest[kind]; return hit && hit.day === dayNow() ? hit.stats : null; };
+/** Another account signed in. */
+export const clearWinStats = (): void => { latest = {}; };
 
 /** Home knows the live step count; the quest screen borrows it. */
 let knownSteps: { uid: string; day: string; steps: number } | null = null;

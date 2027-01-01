@@ -265,11 +265,11 @@ export const buildMission = (snapIn: MissionSnapshot): Mission => {
     if (t.id === next && t.state === 'pending') t.state = 'next';
   }
 
-  // Streak-risk: evening, an established streak, and nothing on the board.
+  // Streak-risk: evening, an established streak, and nothing on the board (the step goal keeps the streak too).
   // Warning UI only — nothing is ever deducted. Losing the streak IS the
   // penalty; the app's job is to prevent it, not to pile on.
   const urgency: Mission['urgency'] =
-    streak >= 3 && hour >= 19 && workouts === 0 && meals === 0 ? 'streak-risk' : 'normal';
+    streak >= 3 && hour >= 19 && workouts === 0 && meals === 0 && !stepsDone ? 'streak-risk' : 'normal';
 
   // Lower-case task names for the mid-sentence slot ("calories first").
   const nextLabel = next === 'workout' ? t('workout') : next === 'calories' ? t('meals') : next === 'steps' ? t('steps') : '';

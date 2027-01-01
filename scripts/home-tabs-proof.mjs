@@ -97,6 +97,7 @@ const open = async (init = {}) => {
   const ctx = await browser.newContext({ viewport: { width: 411, height: 903 }, deviceScaleFactor: 1, colorScheme: 'dark' });
   await ctx.addInitScript((kv) => {
     let off = 0; const real = Date.now.bind(Date); Date.now = () => real() + off; window.__skip = (ms) => { off += ms; };
+    localStorage.setItem('ff_fitty_show', 'off');
     for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v === '@daysago' ? String(Date.now() - 2 * 86400000) : v);
   }, init);
   const page = await ctx.newPage();

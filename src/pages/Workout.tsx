@@ -16,7 +16,8 @@ import { generateWorkoutPlan } from '../services/geminiService';
 import { checkAndAwardBadge, checkWorkoutTimeBadge, checkCalorieBadge } from '../services/badgeService';
 import { analyzeProgression, updateProgression } from '../services/progressionService';
 import { useToast } from '../hooks/useToast';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { ProgressionLog } from '../types';
 import { prefetchHandlers } from '../lib/prefetch';
 import { AnatomyViewer } from '../components/3d/AnatomyViewer';
@@ -78,11 +79,21 @@ const prescription = (ex: any): string => {
   return `${s} × ${r}`;
 };
 
+/** Listens for a plan handed over by the Library. Apart from the page, so a change of address draws this empty piece again and not all of Train. */
+const PlanFromRoute: React.FC<{ take: (location: { pathname: string; state: unknown }) => void }> = ({ take }) => {
+  const location = useLocation();
+  const latest = useRef(take);
+  latest.current = take;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { latest.current(location); }, [location.state]);
+  return null;
+};
+
 export const Workout: React.FC = () => {
   const { profile } = useAuth();
   const units = useUnits();
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const reduceMotion = useReducedMotion();
   const [activeWorkout, setActiveWorkout] = useState<string | null>(null);
   const [timer, setTimer] = useState(0);
@@ -352,11 +363,10 @@ export const Workout: React.FC = () => {
   // The plan is consumed exactly once: `replace` clears it from history state so
   // a back-navigation, or a remount from a hot reload, cannot silently restart
   // the session on top of one already in progress.
-  const location = useLocation();
   // Remembers WHICH plan was consumed, not just "one was": the Train tab now
   // stays alive between visits, so a boolean would block every later plan.
   const planStartedRef = useRef<unknown>(null);
-  useEffect(() => {
+  const takePlan = (location: { pathname: string; state: unknown }) => {
     const plan = (location.state as any)?.startPlan;
     if (!plan || planStartedRef.current === plan) return;
     const exercises = Array.isArray(plan.exercises) ? plan.exercises : [];
@@ -373,8 +383,7 @@ export const Workout: React.FC = () => {
       superset: e.superset,
       ...(e.bodyweight === true ? { bodyweight: true } : {}),
     })), plan.type ? plan.name : undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state]);
+  };
 
   // The session is kept on the phone while it runs and comes back if the app was closed (lib/workoutDraft). After the plan effect
   // on purpose: a plan started just now wins over an old draft.
@@ -576,6 +585,7 @@ export const Workout: React.FC = () => {
 
   return (
     <div className="pb-28 pt-4 px-4 space-y-5">
+      <PlanFromRoute take={takePlan} />
       {/* Header */}
       <div className="flex justify-between items-end pt-2">
         <div>

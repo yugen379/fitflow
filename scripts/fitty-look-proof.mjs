@@ -153,6 +153,7 @@ const lookRun = async (old) => {
   serveOld = old;
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 480, height: 1100 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  await ctx.addInitScript(() => { localStorage.setItem('ff_fitty_show', 'off'); });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));

@@ -47,17 +47,20 @@ const look = (el: Element): string => {
 /** Keeps the look of a dock screen for the next start, once per app version. Call it when the screen is at rest. */
 export const keepLook = (name: string, els: ReadonlyArray<Element | null>): void => {
   try {
+    // a small mark per screen: reading the kept screens themselves (up to 400,000 characters each) stalled a tap 6 s into every visit
+    if (localStorage.getItem(`${KEY}:${name}`) === String(VERSION)) return;
     const looks = read();
-    if (looks[name]?.v === VERSION) return;
+    if (looks[name]?.v === VERSION) { localStorage.setItem(`${KEY}:${name}`, String(VERSION)); return; }
     const html = els.map((el) => (el ? look(el) : '')).join('');
     if (!html || html.length > MAX_CHARS) return;
     looks[name] = { v: VERSION, html };
     localStorage.setItem(KEY, JSON.stringify(looks));
+    localStorage.setItem(`${KEY}:${name}`, String(VERSION));
   } catch { /* storage full or blocked: the next start is as before */ }
 };
 
 /** Signed out: the next person's start draws nothing of this one's screens. */
-export const forgetLooks = (): void => { try { localStorage.removeItem(KEY); } catch { /* blocked */ } };
+export const forgetLooks = (): void => { try { Object.keys(localStorage).filter((k) => k.startsWith(KEY)).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ } };
 
 const frame = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => done()); });
 const wait = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });

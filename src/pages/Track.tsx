@@ -30,7 +30,7 @@ import { LoadingBar } from '../components/LoadingBar';
 import { collection, query, where, orderBy, onSnapshot, getDocs, limit } from 'firebase/firestore';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { useToast } from '../hooks/useToast';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { computeDailyTargets } from '../lib/nutritionTargets';
 import { useBackHandler } from '../lib/backButton';
 import { useTabVisible } from '../components/layout/DockTabs';
@@ -73,7 +73,7 @@ export const Track: React.FC = () => {
   // kJ / oz are shown and typed, and converted once on the way in.
   const units = useUnits();
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const [search, setSearch] = useState('');
   const [aiOpen, setAiOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);

@@ -133,6 +133,10 @@ export interface RiveAssetProps {
   calm?: boolean;
   /** Fitty stays up for long (Home): a new streak colour is put into his pictures once no win is open. */
   recolours?: boolean;
+  /** Home: he rests while out of view (his own thread only; RivePlayer's canvas does that by itself). */
+  restUnseen?: boolean;
+  /** Covered by something opaque: he rests. */
+  paused?: boolean;
   /** Not playing this long after mount: give up and show `fallback` (onFail is called). */
   timeoutMs?: number;
   /** The file is loaded and its canvas shows (a free-plan file plays Rive's splash first). */
@@ -387,7 +391,7 @@ export const setFittyStreak = (streak: number): void => { colourMoves = tierMayC
 const tintIn = (style?: CSSProperties): FittyTier | null => (/^url\(#fitty-lens-(blaze|frost|legend)\)$/.exec(String(style?.filter ?? ''))?.[1] ?? null) as FittyTier | null;
 
 const RiveAssetImpl = (
-  { name, skin, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, recolours = false, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
+  { name, skin, fallback, placeholder, stateMachine, src, numbers, bools, className, style, ariaLabel, alignBottom, disabled = false, drawn = false, calm = false, recolours = false, restUnseen, paused, timeoutMs, onReady, onPlaying, onFail }: RiveAssetProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const url = src ?? urlOf(name);
@@ -479,6 +483,8 @@ const RiveAssetImpl = (
         bools={bools}
         ariaLabel={ariaLabel}
         alignBottom={alignBottom}
+        restUnseen={restUnseen}
+        paused={paused}
         style={{ width: '100%', height: '100%', opacity: status === 'playing' ? 1 : 0 }}
         onReady={() => onReady?.()}
         onPlaying={() => {

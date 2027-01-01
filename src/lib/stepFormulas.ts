@@ -159,6 +159,23 @@ export const distanceKmFor = (steps: number, heightCm?: number | null): number =
 export const caloriesFor = (steps: number, weightKg?: number | null): number =>
   usableSteps(steps) * kcalPerStepFor(weightKg);
 
+/** Minutes of walking behind `steps`, at the assumed cadence. An estimate: a step counter stores no time. */
+export const walkingMinutesFor = (steps: number): number => usableSteps(steps) / WALKING_CADENCE_SPM;
+
+/**
+ * Home's "Burned" and "Active": the day's steps plus the workouts. A GPS walk or run is made of the same steps, so of
+ * those two only the larger is counted, never both.
+ */
+export const dayActivity = (d: {
+  steps: number; weightKg?: number | null;
+  workoutKcal: number; workoutMinutes: number;
+  /** The part of the workouts that was done on foot (GPS walk or run). */
+  footKcal: number; footMinutes: number;
+}): { kcal: number; minutes: number } => ({
+  kcal: Math.round(Math.max(0, d.workoutKcal - d.footKcal) + Math.max(d.footKcal, caloriesFor(d.steps, d.weightKg))),
+  minutes: Math.round(Math.max(0, d.workoutMinutes - d.footMinutes) + Math.max(d.footMinutes, walkingMinutesFor(d.steps))),
+});
+
 /** Km/h implied by a cadence, at this user's stride. */
 export const speedKmhFor = (cadenceSpm: number, heightCm?: number | null): number => {
   const c = Number(cadenceSpm);

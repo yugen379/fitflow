@@ -244,7 +244,7 @@ const open = async ({ old = false, init = {}, rand = null, nofb = false, noX3 = 
   serveOld = old; noFallback = nofb;
   vite.moduleGraph.invalidateAll();
   const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark' });
-  await ctx.addInitScript((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v === '@daysago' ? String(Date.now() - 2 * 86400000) : v); }, init);
+  await ctx.addInitScript((kv) => { localStorage.setItem('ff_fitty_show', 'off'); for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v === '@daysago' ? String(Date.now() - 2 * 86400000) : v); }, init);
   if (rand != null) await ctx.addInitScript((r) => { Math.random = () => r; }, rand);
   const page = await ctx.newPage();
   if (noX3) await page.route('**/animations/fitty_live.riv', (r) => r.fulfill({ status: 200, contentType: 'application/octet-stream', body: NO_X3_RIG }));

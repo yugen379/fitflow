@@ -88,7 +88,7 @@ const h = React.createElement;
 const q = new URLSearchParams(location.search);
 const streak = Number(q.get('streak') || 3);
 const tired = q.get('tired') === '1';
-try { localStorage.setItem('ff_theme', 'dark'); sessionStorage.setItem('ff_fitty_rest', '1'); } catch {}
+try { localStorage.setItem('ff_fitty_show', 'off'); localStorage.setItem('ff_theme', 'dark'); sessionStorage.setItem('ff_fitty_rest', '1'); } catch {}
 const input = tired ? { recoveryScore: 12, workoutsToday: 0, sleepHours: 4, steps: 200, waterMl: 0 } : { recoveryScore: 82, workoutsToday: 1, sleepHours: 8, steps: 9000, waterMl: 2000 };
 window.__log = () => fittyReact();
 createRoot(document.getElementById('root')).render(h('main', { style: { background: '#000', padding: '300px 16px 24px' } },

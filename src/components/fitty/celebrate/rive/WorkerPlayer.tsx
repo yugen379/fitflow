@@ -20,6 +20,10 @@ export interface WorkerPlayerProps {
   style?: CSSProperties;
   ariaLabel?: string;
   alignBottom?: boolean;
+  /** Home: he stops drawing while he is scrolled out of view, and is drawn less often while he only stands. */
+  restUnseen?: boolean;
+  /** Something opaque covers him: he stops drawing once the move under way is done. */
+  paused?: boolean;
   onReady: () => void;
   onPlaying: () => void;
   onFail: (reason: string) => void;
@@ -157,7 +161,7 @@ const roomFor = (height: number): void => {
 const LOAD_TIMEOUT_MS = 45_000;
 
 /** One Fitty on the thread: its canvas, and (once bound) the names it answers to. */
-interface Live { id: number; key: string; host: HTMLElement; canvas: HTMLCanvasElement; names: { fire: Set<string>; number: Set<string>; bool: Set<string> } | null }
+interface Live { id: number; key: string; host: HTMLElement; canvas: HTMLCanvasElement; names: { fire: Set<string>; number: Set<string>; bool: Set<string> } | null; playing?: boolean }
 /** Fittys in a hidden dock tab: asleep, kept with their canvas, so the tab shows him at once. One whose tab has gone for good is ended. */
 const asleep = new Set<Live>();
 const endLive = (l: Live): void => {
@@ -169,7 +173,7 @@ const endLive = (l: Live): void => {
 const sweep = (): void => { [...asleep].forEach((l) => { if (!l.host.isConnected) endLive(l); }); };
 
 const WorkerPlayerImpl = (
-  { src, stateMachine, tint = null, numbers, bools, className, style, ariaLabel, alignBottom, onReady, onPlaying, onFail }: WorkerPlayerProps,
+  { src, stateMachine, tint = null, numbers, bools, className, style, ariaLabel, alignBottom, restUnseen = false, paused = false, onReady, onPlaying, onFail }: WorkerPlayerProps,
   ref: React.ForwardedRef<RiveAssetHandle>,
 ) => {
   const box = useRef<HTMLDivElement | null>(null);
@@ -194,6 +198,22 @@ const WorkerPlayerImpl = (
   };
   const opRef = useRef(op);
   opRef.current = op;
+
+  // Resting: the thread stops drawing while nobody can see him (2027-01-01: he was drawn at the full rate under every win and with
+  // Home scrolled away). Never before his first frame, never a hidden tab's (that one sleeps already), never in the middle of a move.
+  const unseen = useRef(false);
+  const moveUntil = useRef(0);
+  const restTimer = useRef(0);
+  const restNow = useRef<() => void>(() => {});
+  restNow.current = () => {
+    window.clearTimeout(restTimer.current);
+    const l = live.current;
+    if (!l?.playing || asleep.has(l)) return;
+    if (!paused && !unseen.current) { opRef.current({ op: 'wake' }); return; }
+    const left = moveUntil.current - performance.now();
+    if (left > 0) { restTimer.current = window.setTimeout(() => restNow.current(), left); return; }
+    opRef.current({ op: 'sleep' });
+  };
 
   useEffect(() => {
     const host = box.current;
@@ -246,13 +266,13 @@ const WorkerPlayerImpl = (
         window.clearTimeout(timer);
         mine.names = { fire: new Set(m.triggers), number: new Set(m.numbers), bool: new Set(m.bools) };
         cb.current.onReady();
-      } else if (m.type === 'playing') cb.current.onPlaying();
+      } else if (m.type === 'playing') { mine.playing = true; cb.current.onPlaying(); restNow.current(); }
       else if (m.type === 'fired') traceImpact('rive-fire', stateMachine, m.name);
       else if (m.type === 'fail') { window.clearTimeout(timer); cb.current.onFail(m.reason); }
     });
     try {
       const off = canvas.transferControlToOffscreen();
-      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), tint, stateMachine, alignBottom: !!alignBottom, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
+      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), tint, stateMachine, alignBottom: !!alignBottom, easy: restUnseen, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
       if (broken) throw new Error('no worker');
     } catch (e) {
       window.clearTimeout(timer);
@@ -267,6 +287,20 @@ const WorkerPlayerImpl = (
     };
   }, [src, stateMachine, alignBottom, tint]);
 
+  // after the effect above: the player has to be there
+  useEffect(() => {
+    const host = box.current;
+    if (!restUnseen || !host || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((es) => { unseen.current = !es[es.length - 1].isIntersecting; restNow.current(); }, { rootMargin: '120px 0px' });
+    io.observe(host);
+    return () => { io.disconnect(); window.clearTimeout(restTimer.current); unseen.current = false; };
+  }, [restUnseen]);
+  useEffect(() => {
+    // the cover needs a moment to be opaque
+    if (paused) moveUntil.current = Math.max(moveUntil.current, performance.now() + 400);
+    restNow.current();
+  }, [paused]);
+
   const key = JSON.stringify([numbers ?? {}, bools ?? {}]);
   useEffect(() => { if (live.current) opRef.current({ op: 'apply', ...values.current }); }, [key]);
 
@@ -275,7 +309,11 @@ const WorkerPlayerImpl = (
       const n = live.current?.names;
       if (n && !n.fire.has(trigger)) return false;
       if (/^react-(?!poke)/.test(trigger)) roomFor(heightRef.current());
+      moveUntil.current = Math.max(moveUntil.current, performance.now() + (trigger === 'react-poke' || trigger === 'hype' ? 1600 : 5600));
+      const l = live.current;
+      if (l?.playing && !asleep.has(l)) opRef.current({ op: 'wake' }); // he may be resting out of view: the move plays now, not late
       opRef.current({ op: 'fire', name: trigger });
+      restNow.current();
       return true;
     },
     setNumber(path, value) {

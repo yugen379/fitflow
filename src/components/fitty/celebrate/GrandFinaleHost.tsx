@@ -7,13 +7,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
 import { dayKey } from '../../../services/retentionUtils';
-import { setVictoryOpen, useVictoryOpen } from '../fittyVictory';
+import { isVictoryOpen, setVictoryOpen, useVictoryOpen } from '../fittyVictory';
+import { stepsKnownFor } from '../winStats';
+import { runInTurn } from '../../../lib/idleQueue';
 import { loadWinData } from '../winData';
+import { prizeWaiting } from '../../../services/prizeDay';
 import { GrandFinale } from './GrandFinale';
 import { warmConfetti } from './confettiWorker';
 import { warmRive } from './rive/RiveAsset';
 import { warmSfx } from '../winSfx';
-import { warmVoice } from '../voice/voicePlayer';
+import { warmVoiceInTurn } from '../voice/voicePlayer';
 
 export const GRAND_FINALE_EVENT = 'fitty:grand-finale';
 /** Sent when a claimed Grand Finale closes: the app lands on Home, where the Perfect Day state is (Grand Screen 5). */
@@ -34,17 +37,23 @@ export const GrandFinaleHost: React.FC = () => {
   // firework and chime do not pay for them mid-animation (perf, 2026-12-13).
   useEffect(() => {
     if (!uid) return;
+    // one at a time, a drawn frame between them, held while a win is up: all at once they stalled the first scrolls (2027-01-01)
+    let gone = false;
+    const rules = { held: isVictoryOpen, stopped: () => gone };
     const id = window.setTimeout(() => {
-      warmConfetti(); warmSfx(); warmRive();
       // his finale and chest lines too: probed and buffered now, not in the lockup's first second
-      void warmVoice(['finale', 'chestwait', 'chest'], false);
+      void runInTurn([warmConfetti, warmSfx, () => warmRive(), () => warmVoiceInTurn(['finale', 'chestwait', 'chest'], false, rules)], rules);
     }, 6000);
-    return () => window.clearTimeout(id);
+    return () => { gone = true; window.clearTimeout(id); };
   }, [uid]);
+  const retried = useRef('');
   useEffect(() => {
     if (!uid) return;
     const onGrand = () => {
       if (openRef.current || read(shownKey(uid)) === dayKey(new Date())) return;
+      // another win is still up or waiting: never on top of it. The check below brings the Grand Prize once the screen is free.
+      if (isVictoryOpen()) { forget(`ff_grand_${uid}`); return; }
+      retried.current = dayKey(new Date()); // shown: closed without a claim, it waits for the next app start
       setOpen(true);
     };
     window.addEventListener(GRAND_FINALE_EVENT, onGrand);
@@ -52,18 +61,18 @@ export const GrandFinaleHost: React.FC = () => {
   }, [uid]);
   // A Grand Chest still waiting today (claim failed, skipped, or the app closed
   // mid-way): offer it again once per app session, when nothing else is on screen.
-  const retried = useRef('');
   useEffect(() => {
     if (!profile || !uid || busy || open) return;
     const today = dayKey(new Date());
     if (retried.current === today || read(shownKey(uid)) === today) return;
     let live = true;
     const id = window.setTimeout(() => {
-      retried.current = today;
       void loadWinData(profile).then((d) => {
-        if (live && d.mission?.complete && read(shownKey(uid)) !== today) window.dispatchEvent(new Event(GRAND_FINALE_EVENT));
+        // a single prize still to be shown goes first; closing it brings this check back
+        if (live && d.mission?.complete && !prizeWaiting(uid, [stepsKnownFor(uid, today) === null ? 'steps' : null]) && read(shownKey(uid)) !== today) window.dispatchEvent(new Event(GRAND_FINALE_EVENT));
       }).catch(() => { /* offline: next session */ });
-    }, 3000);
+    // Home has not read the step count yet: give the steps prize its turn first
+    }, stepsKnownFor(uid, today) === null ? 9000 : 3000);
     return () => { live = false; window.clearTimeout(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, busy, open]);

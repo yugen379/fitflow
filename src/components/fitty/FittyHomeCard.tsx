@@ -58,7 +58,7 @@ export interface FittyHomeCardProps {
  * Colour follows the streak (green -> red d7 -> cyan d14 -> purple d30); a drained
  * Fitty keeps his tired look. One flat surface, no nested cards.
  */
-export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, className = '', perfectDay = false, activeToday = true }) => {
+export const FittyHomeCard = React.memo<FittyHomeCardProps>(({ streak, input, className = '', perfectDay = false, activeToday = true }) => {
   const days = Math.max(0, Math.floor(Number.isFinite(streak) ? streak : 0));
   setFittyStreak(days);
   // the streak rose while Home was open: pop the flame once, with a buzz
@@ -362,4 +362,4 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
       </div>
     </section>
   );
-};
+});

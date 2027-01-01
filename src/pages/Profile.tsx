@@ -5,7 +5,7 @@ import {
   LineChart as LineChartIcon, Plus, Loader2, Zap, TrendingUp, X, Trophy, BarChart3, Flame, Trash2,
 } from 'lucide-react';
 import { streakInk } from '../components/fitty/fittyTier';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { WorkoutHistory } from '../components/WorkoutHistory';
 import { StreakHeatmap } from '../components/StreakHeatmap';
 import { Avatar } from '../components/Avatar';
@@ -56,7 +56,7 @@ export const Profile: React.FC = () => {
   const { profile, signOut } = useAuth();
   const units = useUnits();
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const navigate = useNav();
   // The heatmap and workout list sit below the fold and each query the database.
   const belowFoldReady = useAfterFirstPaint();
   const [weightHistory, setWeightHistory] = useState<any[]>([]);

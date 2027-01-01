@@ -452,7 +452,7 @@ section('E · the real screen is wired the same way');
   check('finishSession takes the once-guard before saving', fin.indexOf('finishGuard.current.take()') > 0 && fin.indexOf('finishGuard.current.take()') < fin.indexOf('logWorkout('));
   check('the win sequence is called exactly once, unchanged', (src.match(/celebrateTask\('workout'/g) || []).length === 1 &&
     /xp: awardFor\(String\(savedId\)\),/.test(fin));
-  check('a new session re-arms the guard', /finishGuard\.current\.reset\(\)/.test(src.slice(src.indexOf('const startSession'), src.indexOf('const location = useLocation()'))));
+  check('a new session re-arms the guard', /finishGuard\.current\.reset\(\)/.test(src.slice(src.indexOf('const startSession'), src.indexOf('const planStartedRef'))));
   check('"Done set" ticks through the set table\'s own tick (combo + rest stay on one path)', /tableHandles\.current\[targetIdx\]\?\.tick\(target\.row\)/.test(src));
   const st = read('src/components/SetTable.tsx');
   check('the table\'s tick and its row button share one function', /onClick=\{\(\) => toggle\(i\)\}/.test(st) && /tick: \(i: number\) => \{ if \(rows\[i\] && !rows\[i\]\.done\) toggle\(i\); \}/.test(st));

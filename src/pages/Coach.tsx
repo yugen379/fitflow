@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, Send, Sparkles, Loader2, Mic } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { useAuth } from '../hooks/useAuth';
 import { useUnits } from '../hooks/useUnits';
 import { PremiumGate } from '../components/PremiumGate';
@@ -30,7 +30,7 @@ const STARTERS = [
 ];
 
 export const Coach: React.FC = () => {
-  const navigate = useNavigate();
+  const navigate = useNav();
   const { profile } = useAuth();
   const units = useUnits();
   const { showToast } = useToast();
@@ -92,9 +92,12 @@ export const Coach: React.FC = () => {
     return () => { alive = false; stopVoiceRef.current?.(); };
   }, []);
 
-  // Load saved conversation on mount
+  // Load saved conversation on mount. Once per person: on each return to the tab it put the saved copy over an answer that had come
+  // in while another tab was open.
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!profile?.uid) return;
+    if (!profile?.uid || loadedFor.current === profile.uid) return;
+    loadedFor.current = profile.uid;
     try {
       const raw = localStorage.getItem(STORAGE_KEY(profile.uid));
       if (raw) setMessages(JSON.parse(raw));

@@ -78,6 +78,9 @@ export const recordActiveDay = async (uid: string, visit = false, doneAt?: Date)
   if (doneDay < day) return recordEarlierDay(uid, doneDay, day);
   // A visit never needs repeating; an action still counts after a visit.
   if (recordedFor && recordedFor.uid === uid && recordedFor.day === day && (visit || !recordedFor.visit)) return;
+  // Nor after a restart: each start read the person's whole history again and rewrote the profile, which drew every screen twice.
+  const visitMark = `${day}|${getLanguage()}`;
+  if (visit) { try { if (localStorage.getItem(`ff_visit_done_${uid}`) === visitMark) return; } catch { /* private mode */ } }
   try {
     // Two separate flags, so a visit and an action can land in either order.
     await setDoc(
@@ -125,6 +128,7 @@ export const recordActiveDay = async (uid: string, visit = false, doneAt?: Date)
       updatedAt: serverTimestamp(),
     });
     recordedFor = { uid, day, visit };
+    if (visit) { try { localStorage.setItem(`ff_visit_done_${uid}`, visitMark); } catch { /* private mode */ } }
 
     // Badges that depend on the streak had no caller at all until now, so
     // "On A Roll", "Consistency King" and "Unstoppable" were displayed in the

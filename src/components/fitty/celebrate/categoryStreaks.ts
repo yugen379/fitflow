@@ -12,6 +12,7 @@ import { readStepGoal } from '../../../services/stepGoal';
 import { caloriesReached } from '../../../services/missionUtils';
 import { computeDailyTargets } from '../../../lib/nutritionTargets';
 import { stepsKnownFor } from '../winStats';
+import { nextTurn } from '../../../lib/idleQueue';
 import type { UserProfile } from '../../../types';
 import type { WeekDay } from '../winData';
 
@@ -176,10 +177,12 @@ export const loadCatStreak = async (profile: UserProfile, kind: CatKind): Promis
 };
 
 /** Fills the past-days cache at idle (Home), so no win ever waits for the 120-day scan. */
-export const warmCatStreaks = (profile: UserProfile): void => {
+export const warmCatStreaks = async (profile: UserProfile): Promise<void> => {
+  // one after the other, a drawn frame between them: three 120-day reads at once landed on the first taps of the day
   for (const kind of CAT_KINDS) {
     if (readPast(profile.uid, kind)) continue;
-    void fullDoneDays(profile, kind).then((done) => keepPast(profile.uid, kind, done)).catch(() => { /* offline: the win reads it */ });
+    try { keepPast(profile.uid, kind, await fullDoneDays(profile, kind)); } catch { /* offline: the win reads it */ }
+    await nextTurn();
   }
 };
 

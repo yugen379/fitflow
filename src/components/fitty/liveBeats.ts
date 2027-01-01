@@ -100,6 +100,27 @@ export const TIER_INDEX = { spark: 0, blaze: 1, frost: 2, legend: 3 } as const;
 /** Which version a reaction plays: '', '2' or '3', one in three each (`rand` in [0, 1)). */
 export const pickVersion = (rand: number): '' | '2' | '3' => (rand < 1 / 3 ? '' : rand < 2 / 3 ? '2' : '3');
 
+/** His big moves on Home, shown one after the other (owner, 2027-01-01: "so many animations", Home showed one). */
+export type ShowMove = { what: 'workout' | 'streak' | 'badge' | 'chest' | 'rank'; v: '' | '2' | '3' };
+export const SHOW_MOVES: readonly ShowMove[] = (['workout', 'streak', 'badge', 'chest', 'rank'] as const).flatMap((what) => (['', '2', '3'] as const).map((v) => ({ what, v })));
+/** Deals every move once in a random order before any comes again, and never the same kind twice in a row while another is left. */
+export class MoveBag {
+  private left: ShowMove[] = [];
+  private last = '';
+  constructor(private readonly rand: () => number = Math.random) {}
+  next(): ShowMove {
+    if (!this.left.length) this.left = [...SHOW_MOVES];
+    const other = this.left.filter((m) => m.what !== this.last);
+    // the kinds with the most versions left go first, so the last few are never all one kind
+    const most = Math.max(...other.map((m) => this.left.filter((x) => x.what === m.what).length), 0);
+    const pool = other.length ? other.filter((m) => this.left.filter((x) => x.what === m.what).length === most) : this.left;
+    const move = pool[Math.min(pool.length - 1, Math.floor(this.rand() * pool.length))];
+    this.left = this.left.filter((m) => m !== move);
+    this.last = move.what;
+    return move;
+  }
+}
+
 /** The latest his voice line starts in a reaction (s; each move's own time is voiceMs): no sound hit is placed after VOICE_AT - 0.15 s. */
 export const VOICE_AT = 4.1;
 const FPS = 60;

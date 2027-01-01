@@ -57,7 +57,7 @@ import { XPBar } from '/src/components/XPBar.tsx';
 const h = React.createElement;
 const q = new URLSearchParams(location.search);
 const light = q.get('theme') === 'light';
-try { localStorage.setItem('ff-theme', light ? 'light' : 'dark'); sessionStorage.setItem('ff_fitty_rest', '1'); } catch {}
+try { localStorage.setItem('ff_fitty_show', 'off'); localStorage.setItem('ff-theme', light ? 'light' : 'dark'); sessionStorage.setItem('ff_fitty_rest', '1'); } catch {}
 const header = h('header', { className: 'flex justify-between items-center pt-2 pb-3', style: q.get('z') ? { position: 'relative', zIndex: 2 } : undefined },
   h('div', null, h('p', { className: 'text-xs text-text-dim' }, 'Good evening'), h('h1', { className: 'font-display text-xl font-bold text-white' }, 'Athlete')),
   h('div', { className: 'flex items-center gap-2' },

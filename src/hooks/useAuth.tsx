@@ -104,6 +104,13 @@ const adoptProfileLanguage = (lang: unknown): void => {
  * is a few seconds of an honest status message, never a dead end.
  */
 
+/** Times the server notes for itself. Nothing in the app shows them, yet each one drew every screen again, several times per logged meal. */
+const UNSEEN = new Set(['updatedAt', 'lastMealAt']);
+const sameProfile = (a: UserProfile, b: UserProfile): boolean => {
+  const sig = (p: UserProfile) => JSON.stringify(Object.entries(p).filter(([k]) => !UNSEEN.has(k)).sort(([x], [y]) => (x < y ? -1 : 1)));
+  return sig(a) === sig(b);
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -261,7 +268,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // creator unlock keys on it, exactly like the server's isProUid —
             // keying on the profile doc's own email made the app say "trial
             // ended" while the server still served Pro (seen on a device).
-            setProfile({ uid: user.uid, ...data, authEmail: user.emailVerified ? (user.email || undefined) : undefined } as UserProfile);
+            const next = { uid: user.uid, ...data, authEmail: user.emailVerified ? (user.email || undefined) : undefined } as UserProfile;
+            setProfile((was) => (was && sameProfile(was, next) ? was : next));
             identify(user.uid, {
               email: user.email || undefined,
               displayName: data.displayName,

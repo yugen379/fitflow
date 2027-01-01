@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Lock, Sparkles, X, Check, Crown } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../lib/useNav';
 import { isProUnlocked, TRIAL_DAYS } from '../lib/billing';
 import { isIosApp } from '../lib/platform';
 import { PRO_FEATURES, type Feature } from '../lib/features';
@@ -47,7 +47,7 @@ const PERKS = [
 
 export const PremiumGate: React.FC<PremiumGateProps> = ({ feature, children, className, unlocked }) => {
   const { profile } = useAuth();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const [showModal, setShowModal] = useState(false);
   // Android Back closes this overlay instead of leaving the page behind it.
   useBackHandler(showModal, () => { setShowModal(false); return true; });

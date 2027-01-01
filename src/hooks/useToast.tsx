@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode, Suspense, lazy } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, ReactNode, Suspense, lazy } from 'react';
 
 import type { Toast, ToastVariant } from '../components/ToastViewport';
 import { noteReviewError } from '../lib/reviewPrompt';
@@ -29,12 +29,14 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }, options?.durationMs ?? 3500);
   }, []);
 
+  // the same object every time: a new one drew every page again when a toast came and when it went
+  const value = useMemo(() => ({ showToast }), [showToast]);
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
         className="ff-toasts fixed bottom-40 left-4 right-4 z-[9999] flex flex-col items-center gap-2 pointer-events-none"
