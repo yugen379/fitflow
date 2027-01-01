@@ -5,6 +5,8 @@
  * scene is still being prepared. three then reads a shader log that is null
  * and throws (seen on the Steps page in the iPhone walk of 2027-01-01). Here
  * the log check is off and a lost canvas is replaced by its flat drawing.
+ * The loss can also come between two calls, before its event: createShader then
+ * gives null and three throws from inside the frame. So each frame is guarded.
  */
 import React, { useState } from 'react';
 import { Canvas, type CanvasProps } from '@react-three/fiber';
@@ -33,7 +35,19 @@ export const SafeCanvas: React.FC<CanvasProps & { fallbackView: React.ReactNode 
           if (gl.domElement.isConnected) setLostKey(canvasKey);
         };
         gl.domElement.addEventListener('webglcontextlost', lost, { once: true });
-        if (gl.getContext().isContextLost()) lost();
+        const ctx = gl.getContext();
+        const gone = () => ctx.isContextLost() || !ctx.createShader(ctx.VERTEX_SHADER);
+        const draw = gl.render.bind(gl);
+        gl.render = (scene, camera) => {
+          if (ctx.isContextLost()) return lost();
+          try {
+            draw(scene, camera);
+          } catch (error) {
+            if (!gone()) throw error; // a real mistake stays visible
+            lost();
+          }
+        };
+        if (ctx.isContextLost()) lost();
         onCreated?.(state);
       }}
     />

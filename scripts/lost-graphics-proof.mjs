@@ -3,7 +3,7 @@
  *
  * iPhone walk, 2027-01-01: "null is not an object (evaluating 'i.getShaderInfoLog(P).trim')" on the Steps page.
  * All six three.js pictures are mounted for real, in Safari's engine and in Chromium. Their contexts are taken away while
- * the shaders are being linked, and again on finished pictures. CONTROL: with the guard switched off the same loss must throw.
+ * the shaders are being linked, just before the first shader is made, and again on finished pictures. CONTROL: with the guard switched off the same loss must throw.
  * Run: npm run proof:lostgraphics
  */
 import { createServer } from 'vite';
@@ -35,8 +35,8 @@ const server = await createServer({
     load: (id) => (id === '/lost-entry.tsx' ? ENTRY : null),
     transform(code, id) {
       if (!/SafeCanvas\.tsx$/.test(id.split('?')[0])) return null;
-      const out = code.replace('gl.debug.checkShaderErrors = false;', 'gl.debug.checkShaderErrors = !!window.__old;').replace('setLostKey(canvasKey)', 'window.__old || setLostKey(canvasKey)');
-      if (out.includes('= !!window.__old') && out.includes('__old || setLostKey')) swapped += 1;
+      const out = code.replace('gl.debug.checkShaderErrors = false;', 'gl.debug.checkShaderErrors = !!window.__old;').replace('setLostKey(canvasKey)', 'window.__old || setLostKey(canvasKey)').replace('if (ctx.isContextLost()) return lost();', 'if (window.__old) return draw(scene, camera); if (ctx.isContextLost()) return lost();');
+      if (out.includes('= !!window.__old') && out.includes('__old || setLostKey') && out.includes('__old) return draw')) swapped += 1;
       return out;
     },
     configureServer(s) { s.middlewares.use(async (q, r, next) => { if (!q.url.startsWith('/lost.html')) return next(); r.setHeader('content-type', 'text/html'); r.end(await s.transformIndexHtml('/lost.html', '<!doctype html><body><div id="root"></div><script type="module" src="/lost-entry.tsx"></script></body>')); }); },
@@ -56,6 +56,8 @@ const open = async (browser, mode, old) => {
       if (gl && /webgl/.test(a[0]) && !gl.__seen) {
         gl.__seen = true; const link = gl.linkProgram;
         gl.linkProgram = function (p) { link.call(this, p); if (!window.__gls.includes(gl)) { window.__gls.push(gl); if (m === 'linking') { gl.getExtension('WEBGL_lose_context').loseContext(); window.__taken += 1; } } };
+        const make = gl.createShader; // 'creating': gone just before the first shader, as in the iPhone walk of run 53084111331
+        gl.createShader = function (t) { if (!window.__gls.includes(gl) && m === 'creating') { window.__gls.push(gl); gl.getExtension('WEBGL_lose_context').loseContext(); window.__taken += 1; } return m === 'creating' ? null : make.call(this, t); }; // an iPhone gives null here
       }
       return gl;
     };
@@ -77,7 +79,9 @@ await Promise.all([['webkit', webkit], ['chromium', chromium]].map(async ([name,
   check(NAMES.every((n) => well.after[n]?.canvas === 1) && !well.errors.length, `${name}: with its graphics every picture is 3D`, `canvas/flat: ${say(well.after)} ${well.errors[0] ?? ''}`);
   const old = await open(browser, 'linking', true);
   check(old.taken >= 6 && old.errors.some((e) => /null/.test(e)) && !flat(old.after), `${name}: CONTROL: without the guard the loss throws and nothing flat is shown`, `taken ${old.taken}, errors ${old.errors.length}: ${old.errors[0] ?? 'none'}`);
-  for (const mode of ['linking', 'finished']) {
+  const early = await open(browser, 'creating', true);
+  check(early.taken >= 6 && early.errors.some((e) => /shaderSource/.test(e)), `${name}: CONTROL: without the guard a loss before the first shader throws as on the iPhone`, `taken ${early.taken}, errors ${early.errors.length}: ${early.errors[0] ?? 'none'}`);
+  for (const mode of ['linking', 'creating', 'finished']) {
     const r = await open(browser, mode, false);
     check(r.taken >= 6 && !r.errors.length, `${name}: graphics taken while ${mode}: nothing throws`, `taken ${r.taken} ${r.errors[0] ?? ''}`);
     check(flat(r.after), `${name}: graphics taken while ${mode}: all six show their flat drawing`, `canvas/flat: ${say(r.after)}`);
