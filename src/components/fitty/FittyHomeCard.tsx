@@ -265,7 +265,9 @@ export const FittyHomeCard: React.FC<FittyHomeCardProps> = ({ streak, input, cla
     const onResize = () => setVh(window.innerHeight);
     window.addEventListener('resize', onResize);
     const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(() => setW(el.clientWidth)) : null;
-    if (el) { ro?.observe(el); setW(el.clientWidth); }
+    // The observer reports the width before the first paint. Reading it here made the phone lay out the whole page in the
+    // middle of every return to Home (181 ms of the tap at 4x slowdown, 2027-01-01).
+    if (ro && el) ro.observe(el); else if (el) setW(el.clientWidth);
     return () => { window.removeEventListener('resize', onResize); ro?.disconnect(); };
   }, []);
   const boxH = Math.round((vh * HERO_SHARE) / FIG);

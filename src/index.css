@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 @source not "../rive";
 
 /* ── Spatial palette ───────────────────────────────────────────────────────
@@ -107,19 +108,6 @@
       radial-gradient(circle at 100% 100%, rgba(0,245,255,0.04) 0%, transparent 45%);
     background-attachment: fixed;
     overflow-x: hidden;
-  }
-  /* iPhone: the page starts below the clock but scrolls up behind it. This strip
-     sits above the top edge, so it shows only there and nowhere else. */
-  html::before {
-    content: '';
-    position: fixed;
-    top: -120px;
-    left: 0;
-    right: 0;
-    height: 120px;
-    background: var(--bg);
-    pointer-events: none;
-    z-index: 40;
   }
 
   /* Neon selection */

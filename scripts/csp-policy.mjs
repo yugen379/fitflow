@@ -53,8 +53,8 @@ export const directives = ({ scriptHashes = inlineScriptHashes(), reportUri = nu
     'https://apis.google.com', 'https://accounts.google.com', 'https://www.google.com', 'https://www.gstatic.com',
     'https://www.recaptcha.net'],
   // React and Motion set style attributes; the instant shell has an inline <style>.
-  'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
-  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
+  'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+  'font-src': ["'self'", 'data:'],
   // Avatars and food / exercise photos come from many hosts (Google, Facebook, DiceBear, Unsplash, Open Food Facts).
   'img-src': ["'self'", 'data:', 'blob:', 'https:'],
   'media-src': ["'self'", 'data:', 'blob:', 'https:'],
@@ -97,7 +97,8 @@ export const policyInFirebaseJson = () => {
 };
 
 if (process.argv[1] && stripDrive('/' + process.argv[1].replace(/\\/g, '/')).endsWith('scripts/csp-policy.mjs')) {
-  const reportUri = reportUriFor(dsnFromEnv());
+  // A machine without the DSN must not drop the address that is already there.
+  const reportUri = reportUriFor(dsnFromEnv()) ?? (/; report-uri (\S+)$/.exec(policyInFirebaseJson() ?? '') || [])[1] ?? null;
   const value = render(directives({ reportUri }));
   if (process.argv.includes('--write')) {
     const path = ROOT + 'firebase.json';

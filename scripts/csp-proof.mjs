@@ -46,7 +46,7 @@ d['connect-src'].push('http://127.0.0.1:*', 'ws://127.0.0.1:*');
 d['frame-src'].push('http://127.0.0.1:*');
 if (CONTROL) {
   d['script-src'] = d['script-src'].filter((s) => !s.startsWith("'sha256-"));
-  d['style-src'] = d['style-src'].filter((s) => s !== 'https://fonts.googleapis.com');
+  d['font-src'] = d['font-src'].filter((s) => s !== "'self'");
 }
 const POLICY = render(d);
 
@@ -167,11 +167,10 @@ if (CONTROL && signed !== true) {
   await collect('/track search');
   check('food search works under the policy', searched);
 
-  // The web fonts load as a print stylesheet and are switched on by script.
-  // If that switch is blocked the app still renders, in the wrong typeface.
-  const fontsOn = await page.evaluate(() => document.getElementById('ff-fonts')?.media).catch(() => null);
-  if (CONTROL) check('control: with the script hash removed the fonts are never switched on', fontsOn !== 'all', String(fontsOn));
-  else check('the web fonts stylesheet is switched on (media=all)', fontsOn === 'all', String(fontsOn));
+  // The fonts come from the app itself. If they are blocked the app still renders, in the wrong typeface.
+  const fontsOn = await page.evaluate(() => [...document.fonts].some((f) => /Inter/.test(f.family) && f.status === 'loaded')).catch(() => false);
+  if (CONTROL) check('control: with the font source removed Inter never loads', !fontsOn, String(fontsOn));
+  else check('Inter is loaded from the app itself', fontsOn, String(fontsOn));
 
   // The GPS street map (flag ?map=street, off by default): style JSON, vector
   // tiles and glyphs from tiles.openfreemap.org, MapLibre's worker from 'self'.

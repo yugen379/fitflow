@@ -35,32 +35,10 @@
     <meta name="twitter:image" content="https://fitflow.com/og-image.svg" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/logo.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Fonts must never block first paint. A plain <link rel="stylesheet"> to a
-         third-party origin holds the render tree hostage to someone else's DNS +
-         TLS + response time; on a cold mobile connection that alone was costing
-         us most of a second before a single pixel appeared. Loading it as a
-         print stylesheet and flipping to `all` on load makes it non-blocking,
-         and font-display:swap (already in the URL) covers the swap-in.
-
-         The flip is done by the inline script further down, NOT by an
-         onload="..." attribute here. A Content-Security-Policy that forbids
-         inline event handlers (ours does, see scripts/csp-policy.mjs) would
-         block the attribute silently, and the fonts would stay "print" for
-         ever. `npm run proof:csp` found that. -->
-    <link
-      id="ff-fonts"
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap"
-      media="print"
-    />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap"
-      />
-    </noscript>
+    <!-- The fonts are in the app itself (src/fonts.css). The two every screen starts with are asked for right away;
+         font-display:swap means they never hold back the first paint. -->
+    <link rel="preload" href="/src/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Google Identity Services is loaded on demand by GoogleSignInButton, not
          here: it is ~80 kB plus a third-party connection that only the signed-out
          login screen ever needs.
@@ -94,16 +72,6 @@
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'dark');
         }
-        // Switch the fonts stylesheet from "print" to "all" once it has loaded
-        // (see the comment on the <link id="ff-fonts"> above). If it is already
-        // loaded, from cache, the load event has passed: flip it now.
-        try {
-          var fonts = document.getElementById('ff-fonts');
-          if (fonts) {
-            var show = function () { fonts.media = 'all'; };
-            if (fonts.sheet) show(); else fonts.addEventListener('load', show);
-          }
-        } catch (e) { /* fonts fall back to the system face */ }
       })();
     </script>
   </head>

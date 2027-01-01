@@ -8,12 +8,29 @@ import Capacitor
 /// (index.html and src/hooks/useTheme.tsx), so this follows it, live.
 class FitFlowViewController: CAPBridgeViewController {
     private var themeColorObservation: NSKeyValueObservation?
+    /// Covers the page where it scrolls up behind the clock.
+    private let clockStrip = UIView()
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        addClockStrip()
         themeColorObservation = webView?.observe(\.themeColor, options: [.initial, .new]) { [weak self] webView, _ in
             DispatchQueue.main.async { self?.follow(webView.themeColor) }
         }
+    }
+
+    private func addClockStrip() {
+        guard let webView = webView else { return }
+        clockStrip.backgroundColor = webView.backgroundColor
+        clockStrip.isUserInteractionEnabled = false // a tap on the clock still scrolls to the top
+        clockStrip.translatesAutoresizingMaskIntoConstraints = false
+        webView.addSubview(clockStrip)
+        NSLayoutConstraint.activate([
+            clockStrip.topAnchor.constraint(equalTo: webView.topAnchor),
+            clockStrip.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            clockStrip.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            clockStrip.bottomAnchor.constraint(equalTo: webView.safeAreaLayoutGuide.topAnchor)
+        ])
     }
 
     private func follow(_ color: UIColor?) {
@@ -21,6 +38,7 @@ class FitFlowViewController: CAPBridgeViewController {
         guard let color = color else { return }
         webView?.backgroundColor = color
         webView?.scrollView.backgroundColor = color
+        clockStrip.backgroundColor = color
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
         guard color.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return }
         let brightness = 0.299 * red + 0.587 * green + 0.114 * blue
