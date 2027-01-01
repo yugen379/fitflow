@@ -258,6 +258,16 @@ try {
   ok('CONTROL: words behind a full-screen cover do not count, the same words without it do', under?.[0] === false && under?.[1] === true, JSON.stringify(under));
   ok(`all ${PAGES.length} pages open in the signed-in app`, bad.length === 0, bad.join('\n      '));
 
+  if (UDID) { // A bright block is scrolled up behind the clock: it must be covered there, and be seen when the strip is switched off.
+    await go('/settings'); await until(`${READY}`, 15000); const f = path.join(SHOTS, 'clock.png');
+    await run(`const d = document.createElement('div'); d.id = 'ff_under'; d.style.cssText = 'position:absolute;top:0;left:0;right:0;height:3000px;z-index:30;background:#f0f'; document.body.append(d); scrollTo(0, 400); return scrollY`);
+    const bright = () => { const p = pixel(f, 0.04, 0.035); return p && [255, 0, 255].every((v, i) => Math.abs(p[i] - v) < 60); };
+    await sleep(3000); await phone.shot(f); const page = pixel(f, 0.04, 0.5), covered = !bright();
+    await run(`const s = document.createElement('style'); s.id = 'ff_nostrip'; s.textContent = 'html::before{display:none!important}'; document.head.append(s); return 1`); await sleep(3000); await phone.shot(f); const open = bright();
+    await run(`document.getElementById('ff_under').remove(); document.getElementById('ff_nostrip').remove(); scrollTo(0, 0); return 1`); fs.rmSync(f, { force: true });
+    ok('CONTROL: without the strip the page shows behind the clock', open, JSON.stringify(pixel && page));
+    ok('a scrolled page does not show behind the clock', covered && page[0] > 195 && page[1] < 60, JSON.stringify(page));
+  }
   ok('no page asks for the location by itself', await run('return window.__asked') === 0, String(await run('return window.__asked')));
   if (!UDID) { await go('/explore'); await sleep(1500); await run(`[...document.querySelectorAll('button')].find((e) => /Start run/.test(e.innerText))?.click()`); await sleep(1000); ok('CONTROL: Start on the Outdoor page does ask', await run('return window.__asked') > 0); }
   await go('/steps'); ok('the steps saved for today are on the screen', await until(seen('6,240'), 8000), String(await run(`return document.body.innerText.slice(0, 300)`)));
