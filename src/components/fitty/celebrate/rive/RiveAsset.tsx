@@ -98,6 +98,8 @@ export interface RiveAssetHandle {
   zoom?(scale: number, anchor: number): void;
   /** Squash and stretch about his soles: width x sx, height x sy (layout bounds only, like zoom). */
   pose?(sx: number, sy: number): void;
+  /** The page is being scrolled for the next `ms`: he may be drawn less often. */
+  calm?(ms: number): void;
   /** The rig's own clock. `rate` 1 = real time; with `stopAfter` (rig seconds from now) it stops there and holds that pose, drawn again
    *  only on the next pose(), until the next play(). False: this runtime cannot (nothing changed). */
   play?(rate: number, stopAfter?: number): boolean;
@@ -385,7 +387,13 @@ type Status = 'loading' | 'splash' | 'playing' | 'failed';
  * his pictures cannot: those days he keeps the filter. Set by the parents that know the streak, before he renders.
  */
 let colourMoves = false;
-export const setFittyStreak = (streak: number): void => { colourMoves = tierMayChange(streak); };
+/** The app was opened with this streak. Opened ON a colour's first day (7, 14, 30), that change is behind him: no filter that day either
+ *  (measured on the owner's phone on day 14, 2027-01-02: it slowed every frame he is in). */
+let openedWith = 0;
+export const setFittyStreak = (streak: number): void => {
+  if (!openedWith && streak > 0) openedWith = streak;
+  colourMoves = tierMayChange(streak) && !(streak === openedWith && !tierMayChange(streak + 1) && tierMayChange(streak - 1));
+};
 
 /** The streak colour asked for as the lens filter (FittyRigLook lensFilterId): on his own thread it goes into his pictures instead. */
 const tintIn = (style?: CSSProperties): FittyTier | null => (/^url\(#fitty-lens-(blaze|frost|legend)\)$/.exec(String(style?.filter ?? ''))?.[1] ?? null) as FittyTier | null;

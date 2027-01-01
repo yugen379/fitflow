@@ -1070,9 +1070,10 @@ body:has([data-testid="fitty-victory"]) .ff-toasts { top: 0.75rem; bottom: auto;
 /* Home: live touches AROUND the video Fitty (FittyHomeTouches.tsx). Opacity and transform only.
    data-away = sleepy (dim aura, slow breathing glow), data-low = Low Flow (dim, slower, never off),
    data-run = 0 off-screen or in the background (paused). */
-.ff-touch-glow { opacity: 0.6; transition: opacity 900ms ease-out; will-change: transform, opacity; }
+/* No will-change here (2027-01-02): eight layers standing still under one soft mask were put together again on every frame of a
+   scroll. An animation makes its own layer while it runs. */
+.ff-touch-glow { opacity: 0.6; transition: opacity 900ms ease-out; }
 .ff-touch-motes { opacity: 1; transition: opacity 900ms ease-out; }
-.ff-touch-fx, .ff-touch-flash { will-change: transform, opacity; }
 [data-away="1"] > [data-touch-layer="back"] .ff-touch-glow { animation: ff-touch-breathe 4.8s ease-in-out infinite; }
 [data-away="1"] > [data-touch-layer="back"] .ff-touch-motes { opacity: 0.35; }
 [data-low="1"] > [data-touch-layer="back"] .ff-touch-glow { opacity: 0.42; animation: ff-touch-breathe-low 6.4s ease-in-out infinite; }

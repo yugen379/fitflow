@@ -53,7 +53,7 @@ const plugin = {
   },
   transform(code, id) {
     const p = id.split('?')[0].replace(/\\/g, '/');
-    if (bad && p.endsWith('/rive/WorkerPlayer.tsx')) return take(code.replace(/\r\n/g, '\n'), [["    opRef.current({ op: 'sleep' });\n  };", '  };']]);
+    if (bad && p.endsWith('/rive/WorkerPlayer.tsx')) return take(code.replace(/\r\n/g, '\n'), [["    opRef.current({ op: 'sleep' });\n  };", '  };'], ["calm(ms) { opRef.current({ op: 'calm', ms }); }", 'calm() {}']]);
     return null;
   },
   configureServer(server) {
@@ -98,7 +98,13 @@ const run = async () => {
   await page.waitForTimeout(1500);
   await count(page, 200);
   const o = { seen: await count(page) };
-  o.easy = await page.workers()[0].evaluate(() => globalThis.__ffEasy());
+  o.easy = await page.workers()[0].evaluate(() => globalThis.__ffGap() > 0);
+  // the page moves a little under a finger, him in view all the time
+  const from = await frames(page), t0 = Date.now();
+  await page.evaluate(() => new Promise((done) => { let i = 0; const go = () => { i += 1; window.scrollTo(0, 40 + 30 * Math.sin(i / 8)); if (i < 90) requestAnimationFrame(go); else done(); }; go(); }));
+  o.scrolling = ((await frames(page)) - from) / ((Date.now() - t0) / 1000);
+  await page.waitForTimeout(700);
+  o.afterScroll = await count(page, 900);
   await page.evaluate(() => window.scrollTo(0, 1500)); await page.waitForTimeout(900);
   o.away = await count(page);
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(600);
@@ -110,13 +116,15 @@ const run = async () => {
   await page.evaluate(() => document.getElementById('cover').remove()); await page.waitForTimeout(900);
   o.uncovered = await count(page);
   await page.locator(HIM).click({ position: { x: 190, y: 250 }, force: true }); await page.waitForTimeout(150);
-  o.easyInMove = await page.workers()[0].evaluate(() => globalThis.__ffEasy());
+  o.easyInMove = await page.workers()[0].evaluate(() => globalThis.__ffGap() > 0);
   o.errors = page.errors; await page.context().close();
   return o;
 };
 const now = await run();
 check('in view he is drawn', now.seen > 20, now.seen.toFixed(0) + ' a second');
 check('standing still he may be drawn at half rate; in a move he may not', now.easy === true && now.easyInMove === false);
+check('the page scrolls beside him: hardly drawn', now.scrolling < 8, now.scrolling.toFixed(1) + ' a second');
+check('the scroll over: drawn again', now.afterScroll > 20, now.afterScroll.toFixed(0) + ' a second');
 check('scrolled out of view: not drawn at all', now.away === 0, now.away.toFixed(1) + ' a second');
 check('back in view: drawn again', now.back > 20, now.back.toFixed(0) + ' a second');
 check('under a sheet: not drawn', now.covered === 0, now.covered.toFixed(1) + ' a second');
@@ -124,6 +132,7 @@ check('the sheet closed: drawn again', now.uncovered > 20, now.uncovered.toFixed
 check('no errors', now.errors.length === 0, now.errors[0] || '');
 bad = true; vite.moduleGraph.invalidateAll();
 const old = await run();
+control('rests while the page scrolls', old.scrolling > 20, old.scrolling.toFixed(0) + ' a second');
 control('rests out of view', old.away > 20, old.away.toFixed(0) + ' a second');
 control('rests under a sheet', old.covered > 20, old.covered.toFixed(0) + ' a second');
 await browser.close(); await vite.close();

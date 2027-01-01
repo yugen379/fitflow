@@ -10,6 +10,8 @@ export type PlayerOp =
   | { op: 'hold' }
   | { op: 'zoom'; scale: number; anchor: number }
   | { op: 'pose'; sx: number; sy: number }
+  /** The page is being scrolled for the next `ms`: he may be drawn at the easy rate, whatever he does. */
+  | { op: 'calm'; ms: number }
   | { op: 'play'; rate: number; stopAfter: number }
   | { op: 'size'; width: number; height: number }
   /** His dock tab is hidden / shown again: he stops drawing and goes on from the same pose. */

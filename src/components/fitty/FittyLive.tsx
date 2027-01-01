@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SCROLL_TAIL_MS, isScrolling } from '../../lib/scrolling';
 import { useReducedMotion } from 'motion/react';
 import { t } from '../../i18n/i18n';
 import { RiveAsset, useRiveArt, type RiveAssetHandle } from './celebrate/rive/RiveAsset';
@@ -143,6 +144,9 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   /** When he got bored (performance.now), 0 = he is not. */
   const bored = useRef(0);
   const squash = useRef(new Squash());
+  /** The box his picture stands in: leaned as a whole while the page scrolls. */
+  const figure = useRef<HTMLDivElement | null>(null);
+  const drawnAt = useRef({ x: 1, y: 1 });
   const greetedAt = useRef(-Infinity);
   /** His box is in view (IntersectionObserver). */
   const seen = useRef(true);
@@ -216,12 +220,19 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       tx = c < 0.4 ? -LOOK_CAP_X : c < 0.5 ? 0 : c < 0.9 ? LOOK_CAP_X : 0; ty = LOOK_CAP_Y; G.tau = 320;
     } else { tx = G.sx; ty += G.sy; }
     tx = Math.max(-LOOK_CAP_X, Math.min(LOOK_CAP_X, tx)); ty = Math.max(-LOOK_CAP_Y, Math.min(capY, ty));
-    const k = 1 - Math.exp(-dt / G.tau);
+    // The page scrolls: he is not drawn (riveWorker `gap`), so his last picture leans as a whole, which costs the phone nothing, and his
+    // eyes wait where they are: they turn the way the page went as soon as he is drawn again.
+    const held = awake && now >= bigUntil.current && isScrolling() && !!rig.current?.calm;
+    const k = held ? 0 : 1 - Math.exp(-dt / G.tau);
     const nx = G.x + (tx - G.x) * k, ny = G.y + (ty - G.y) * k;
     if (Math.abs(nx - G.x) > 0.0005 || Math.abs(ny - G.y) > 0.0005) setLook(nx, ny);
     G.x = nx; G.y = ny;
     const springing = squash.current.step(dt, !awake && folded.current ? 0.975 + 0.018 * Math.sin((now / 3400) * Math.PI * 2) : 1);
-    rig.current?.pose?.(squash.current.x, squash.current.y); // after the look: asleep, this is what draws him
+    const body = figure.current, q = squash.current, at = drawnAt.current;
+    // over what his last picture leans already, so nothing jumps when a scroll begins or ends in the middle of a lean
+    const lean = held ? `scale(${(q.x / at.x).toFixed(4)}, ${(q.y / at.y).toFixed(4)})` : '';
+    if (body && body.style.transform !== lean) body.style.transform = lean;
+    if (!held) { rig.current?.pose?.(q.x, q.y); at.x = q.x; at.y = q.y; } // after the look: asleep, this is what draws him
     if (!awake) zs.current.forEach((z, i) => {
       if (!z) return;
       const p = (((now - napFrom.current) / 2600 - i * 0.5) % 1 + 1) % 1;
@@ -231,7 +242,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     if (now > G.hold && Math.abs(G.sx) + Math.abs(G.sy) < 0.01) G.tau = awake ? HOME_TAU_MS : 600;
     const moving = Math.abs(tx - G.x) + Math.abs(ty - G.y) > 0.002;
     if (reduced) return;
-    if (live() && (!awake || springing || moving || now < G.hold || !!bored.current)) {
+    if (live() && (!awake || held || springing || moving || now < G.hold || !!bored.current)) {
       // asleep and settled: about 12 frames a second
       if (!awake && now > napFrom.current) slowT.current = window.setTimeout(() => { slowT.current = 0; raf.current = requestAnimationFrame((t) => step.current(t)); }, NAP_TICK_MS);
       else raf.current = requestAnimationFrame((t) => step.current(t));
@@ -624,11 +635,13 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
   const isHeadOut = (): boolean => { const r = box.current?.getBoundingClientRect(); return r && r.height ? r.top + r.height * HEAD_AT < 40 : headOut.current; };
   useEffect(() => {
     if (reduced) return undefined;
-    let stopT = 0;
+    let stopT = 0, calmAt = -Infinity;
     const by = () => steps.current.touch(performance.now());
     const key = (e: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) by(); };
     const onScroll = () => {
       const now = performance.now(), dy = steps.current.step(window.scrollY, now);
+      // every scroll, by hand or not, from its first step on: the page gets the frames
+      if (now - calmAt > 60) { calmAt = now; rig.current?.calm?.(SCROLL_TAIL_MS + 60); }
       if (dy === null) { headOut.current = isHeadOut(); return; }
       lastTouch.current = Date.now();
       if (!dy || !onScreen()) return;
@@ -763,7 +776,7 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
       {hitTop != null && <span aria-hidden="true" data-hit="fitty" style={{ position: 'absolute', left: 0, right: 0, top: hitTop, bottom: 0, pointerEvents: 'auto' }} />}
       {/* the sparkle aura around him (back canvas, the rig, front canvas), in his streak-tier colour; dimmer while he is tired or asleep */}
       <FittyAura ref={aura} color={TIER_VISUALS[tier].energyDark} strength={dim} paused={paused || covered} slow={asleep} top={AURA_TOP} className="pointer-events-none" style={{ position: 'absolute', inset: 0 }}>
-        <div className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out' }}>
+        <div ref={figure} className="pointer-events-none absolute inset-0" style={{ opacity: dim, transition: 'opacity 600ms ease-out', transformOrigin: `50% ${CAMERA_ANCHOR * 100}%` }}>
           {reduced || art.mode === 'fallback' ? still : (
             <>
               {look.keyed && <FittyLensFilter tier={tier} />}

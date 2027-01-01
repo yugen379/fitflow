@@ -153,6 +153,7 @@ const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: R
             const t0 = performance.now();
             let full = 0;
             const tick = () => {
+              if (over) return;
               if (whole) full += 1; else whole = step();
               // at least two frames of all of him, once every part has been drawn
               if (full >= 2 && performance.now() - t0 >= REHEARSE_MS) end(); else requestAnimationFrame(tick);
@@ -168,6 +169,9 @@ const rehearse = (src: string, tint: FittyTier | null, riveFile: RiveFile, at: R
   return p;
 };
 
+/** While he only stands and breathes: every second frame of a 90 or 120 Hz screen, every frame of a 60 Hz one. */
+const EASY_FRAME_MS = 15.5;
+
 class Player {
   private rive: Rive | null = null;
   private vm: ViewModelInstance | null = null;
@@ -182,8 +186,20 @@ class Player {
 
   /** A move is on until then (performance.now()). */
   private busy = 0;
-  /** He only stands and breathes, or is not drawn at all. */
-  get resting(): boolean { return this.asleep || (this.easy && this.playing && performance.now() > this.busy); }
+  /** The page scrolls until then: it needs the graphics chip more than he does. */
+  private calm = 0;
+  /** A move of his (not a lean) is on until then. */
+  private fired = 0;
+  /** Time he needs at least between two drawings, ms. 0: none (a move). Each drawing of his holds the whole screen's up by about one
+   *  frame, whatever his size (owner's phone, 2027-01-02: a scroll beside him had 20-30 % late frames, 1-5 % with him not drawn). So
+   *  while the page scrolls a standing Fitty is not drawn (FittyLive leans his last picture instead), and a move goes on slower. */
+  get gap(): number {
+    if (this.asleep) return Infinity;
+    if (!this.easy || !this.playing) return 0;
+    const now = performance.now(), moves = now < this.fired;
+    if (now < this.calm) return moves ? 66 : Infinity;
+    return now < this.busy ? 0 : EASY_FRAME_MS;
+  }
 
   constructor(private id: number, private canvas: OffscreenCanvas, private alignBottom: boolean, tint: FittyTier | null, private easy = false) { tintCanvas(canvas, tintFor(tint)); }
 
@@ -278,7 +294,7 @@ class Player {
   run(op: PlayerOp): void {
     const r = this.rive;
     // a move, a squash or a change of his clock is drawn at the full rate
-    if (op.op === 'fire') this.busy = performance.now() + (op.name === 'react-poke' || op.name === 'hype' ? 1600 : 5600);
+    if (op.op === 'fire') this.fired = this.busy = performance.now() + (op.name === 'react-poke' || op.name === 'hype' ? 1600 : 5600);
     else if (op.op === 'play' || (op.op === 'pose' && (op.sx !== this.pose.sx || op.sy !== this.pose.sy))) this.busy = Math.max(this.busy, performance.now() + 400);
     switch (op.op) {
       case 'fire': case 'number': case 'bool':
@@ -288,6 +304,11 @@ class Player {
         else { const p = this.vm.boolean(op.name); if (p) p.value = op.value; }
         return;
       case 'apply': this.apply(op.numbers, op.bools); return;
+      case 'calm':
+        this.calm = performance.now() + op.ms;
+        // after the hold he goes on from the same pose: the time he was not drawn is not played in one jump
+        if (this.gap === Infinity && r && this.takeClock(r)) this.clock.resumed = true;
+        return;
       case 'hold': if (this.playing) r?.pause(); return;
       case 'zoom': this.zoom = { scale: op.scale, anchor: op.anchor }; this.layOut(); return;
       case 'pose': {
@@ -332,7 +353,7 @@ class Player {
 
 const players = new Map<number, Player>();
 // 2027-01-01: at 90 drawings a second a standing Fitty kept the owner's phone hot, and a hot phone drops frames everywhere
-scope.__ffEasy = (): boolean => players.size > 0 && [...players.values()].every((p) => p.resting);
+scope.__ffGap = (): number => (players.size ? Math.min(...[...players.values()].map((p) => p.gap)) : 0);
 
 scope.onmessage = (e: MessageEvent<ToWorker>) => {
   if (dead) return;

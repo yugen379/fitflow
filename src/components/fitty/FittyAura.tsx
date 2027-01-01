@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import { isScrolling } from '../../lib/scrolling';
 
 /**
  * The sparkle aura around the new Fitty (owner-approved on the phone demo, 2026-12-17: "add the particles to the app";
@@ -159,6 +160,9 @@ function FittyAuraImpl(
     };
 
     const MIN_FRAME_MS = 12.5;
+    /** How long the glow has stood still for a scroll: each draw sends two full-width pictures to the chip, which the scroll needs. Left
+     *  out of its time, so the embers go on from where they stopped. */
+    let rested = 0;
     let raf = 0, last = performance.now(), level = 1;
     const t0 = last;
     let onScreen = true;
@@ -171,7 +175,7 @@ function FittyAuraImpl(
       const { scale: s, anchor: ay } = cam.current;
       for (const g of [bg, fg]) g.setTransform(dpr * s, 0, 0, dpr * s, dpr * (1 - s) * (w / 2), dpr * ((1 - s) * ay * h - top * h));
       bg.globalCompositeOperation = fg.globalCompositeOperation = blend;
-      const t = now - t0;
+      const t = now - t0 - rested;
       const since = now - lastBurst.current;
       const target = (live.current.dim || (since >= DIP_FROM_MS && since <= DIP_TO_MS) ? DIP : 1) * Math.max(0, Math.min(1, live.current.strength));
       level += (target - level) * Math.min(1, dt / 140);
@@ -227,6 +231,7 @@ function FittyAuraImpl(
       raf = 0;
       // a 90 or 120 Hz screen draws it every second frame (45 or 60 a second): slow drifting sparks look the same, and two canvases a
       // frame took the time his own moves need (owner's phone, 2026-12-22)
+      if (isScrolling() && !sparks.current.length && running()) { rested += Math.max(0, now - last); last = now; raf = requestAnimationFrame(frame); return; }
       if (now - last < MIN_FRAME_MS && running()) { raf = requestAnimationFrame(frame); return; }
       const dt = Math.min(live.current.slow ? 100 : 50, now - last); last = now;
       draw(now, dt);

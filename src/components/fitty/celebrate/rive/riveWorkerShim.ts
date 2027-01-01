@@ -95,7 +95,9 @@ export const drawInParts = (canvas: object, parts: number): ((next: boolean) => 
     s.i = 0;
     if (next && most && s.at < parts) {
       s.at += 1;
-      if (s.at === parts) { parted.delete(canvas); partedNow -= 1; }
+      // counted down once only: a rehearsal cut off by its time limit had been counted already, the next canvas then drew uncounted and
+      // the first Fitty never came alive (first start after an install, owner's phone, 2027-01-02; scripts/fitty-parts-proof.mjs)
+      if (s.at === parts) stopParts(canvas);
     }
     s.upTo = (most * s.at) / parts;
     return s.at >= parts;
@@ -196,8 +198,6 @@ if (!g.document) {
  * 60 and 90 Hz screens get every frame. All callbacks of one frame run together, as with the real one.
  */
 const MIN_FRAME_MS = 10.5;
-/** While he only stands and breathes (riveWorker `easy`): every second frame of a 90 or 120 Hz screen, every frame of a 60 Hz one. */
-const EASY_FRAME_MS = 15.5;
 if (!g.HTMLElement && typeof g.requestAnimationFrame === 'function') {
   const real: (cb: (t: number) => void) => number = g.requestAnimationFrame.bind(g);
   let waiting = new Map<number, (t: number) => void>();
@@ -205,7 +205,7 @@ if (!g.HTMLElement && typeof g.requestAnimationFrame === 'function') {
   let asked = false;
   let last = -Infinity;
   const frame = (t: number): void => {
-    if (t - last < (g.__ffEasy?.() ? EASY_FRAME_MS : MIN_FRAME_MS)) { real(frame); return; }
+    if (t - last < Math.max(g.__ffGap?.() ?? 0, MIN_FRAME_MS)) { real(frame); return; }
     last = t;
     asked = false;
     g.__ffFrames = (g.__ffFrames ?? 0) + 1; // read by scripts/fitty-rest-proof.mjs

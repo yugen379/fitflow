@@ -337,6 +337,7 @@ const WorkerPlayerImpl = (
       if (c && c.style.clipPath !== cut) c.style.clipPath = cut;
     },
     pose(sx, sy) { opRef.current({ op: 'pose', sx, sy }); },
+    calm(ms) { opRef.current({ op: 'calm', ms }); },
     play(rate, stopAfter = Infinity) { if (!live.current?.names) return false; opRef.current({ op: 'play', rate, stopAfter }); return true; },
   }), [fileIn]);
 
