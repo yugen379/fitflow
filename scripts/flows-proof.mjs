@@ -362,7 +362,7 @@ section('Track: delete a logged meal');
   const row = page.locator('[aria-label^="Edit Fried Egg"]').first();
   await row.scrollIntoViewIfNeeded().catch(() => {});
   await row.click();
-  const del = page.locator('button', { hasText: /(Delete|Tap to confirm)/ });
+  const del = page.locator('button:visible', { hasText: /(Delete|Tap to confirm)/ }); // visible: the kept-alive You tab has its own "Delete account"
   await del.first().click();   // arms
   await del.first().click();   // confirms
   let gone = false;

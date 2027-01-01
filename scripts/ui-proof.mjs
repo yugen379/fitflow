@@ -654,8 +654,13 @@ console.log(`\n${C.b}Runs: route record, saved route map in history${C.x}`);
   const future = Timestamp.fromMillis(Date.now() + 20 * 86400000);
   const baseDoc = (await db.doc(`users/${UID}`).get()).data();
   const proText = async () => {
+    const t0 = Date.now();
     await page.goto(BASE + '/pro', { waitUntil: 'load', timeout: 45000 });
     await page.waitForTimeout(3000);
+    // A busy laptop can still show the loading bar here: then there is nothing to judge yet.
+    await page.waitForFunction(() => !/Loading your training data/i.test(document.body.innerText), null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    console.log(`  (/pro ready after ${Date.now() - t0} ms, longest allowed 33 s)`);
     return page.locator('body').innerText();
   };
   const setUser = (extra) => db.doc(`users/${UID}`).set({ ...baseDoc, ...extra });
