@@ -13,11 +13,12 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Mesh } from 'three';
 
 import { cn } from '../../lib/utils';
-import { useCanvasKey, useTabVisible } from '../layout/DockTabs';
+import { useTabVisible } from '../layout/DockTabs';
+import { SafeCanvas } from './SafeCanvas';
 import { prefersReducedMotion } from '../../lib/motion';
 import { t } from '../../i18n/i18n';
 
@@ -197,7 +198,6 @@ export const MacroOrbitals: React.FC<{ macros: MacroDatum[]; className?: string 
 }) => {
   const reduced = prefersReducedMotion();
   const [supported] = useState(hasWebGL);
-  const canvasKey = useCanvasKey();
   const [visible, setVisible] = useState(true);
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -224,9 +224,8 @@ export const MacroOrbitals: React.FC<{ macros: MacroDatum[]; className?: string 
           a mostly empty card. h-40 at z=3.3 makes them ~75px. */}
       <div className="relative w-full h-40">
       {supported && !reduced ? (
-        <Canvas
-          // Fresh canvas after a kept-alive tab returns (see useCanvasKey).
-          key={canvasKey}
+        <SafeCanvas
+          fallbackView={<FlatOrbs macros={macros} />}
           frameloop={animate ? 'always' : 'demand'}
           dpr={[1, 2]}
           camera={{ position: [0, 0, 3.3], fov: 40 }}
@@ -234,7 +233,7 @@ export const MacroOrbitals: React.FC<{ macros: MacroDatum[]; className?: string 
           style={{ pointerEvents: 'none' }}
         >
           <Scene macros={macros} animate={animate} pulseKeys={pulseKeys} />
-        </Canvas>
+        </SafeCanvas>
       ) : (
         <FlatOrbs macros={macros} />
       )}

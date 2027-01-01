@@ -17,13 +17,14 @@
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { msg, tDyn } from '../../i18n/i18n';
 import { AdditiveBlending, BufferAttribute, Color, IcosahedronGeometry, Mesh, Points } from 'three';
 
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/motion';
-import { useCanvasKey, useTabVisible } from '../layout/DockTabs';
+import { useTabVisible } from '../layout/DockTabs';
+import { SafeCanvas } from './SafeCanvas';
 
 export type EntityState = 'idle' | 'listening' | 'thinking' | 'responding';
 
@@ -296,7 +297,6 @@ export const AIEntityOrb: React.FC<{ state?: EntityState; className?: string }> 
 }) => {
   const reduced = prefersReducedMotion();
   const [supported] = useState(hasWebGL);
-  const canvasKey = useCanvasKey();
   // The Coach tab is kept alive while you use other tabs; its orb animates
   // every frame, so it stops drawing entirely while the tab is hidden.
   const tabVisible = useTabVisible();
@@ -304,9 +304,8 @@ export const AIEntityOrb: React.FC<{ state?: EntityState; className?: string }> 
   return (
     <div className={cn('relative aspect-square w-full', className)}>
       {supported && !reduced ? (
-        <Canvas
-          // Fresh canvas after a kept-alive tab returns (see useCanvasKey).
-          key={canvasKey}
+        <SafeCanvas
+          fallbackView={<CssOrb state={state} />}
           frameloop={tabVisible ? 'always' : 'never'}
           dpr={[1, 2]}
           camera={{ position: [0, 0, 3.5], fov: 45 }}
@@ -318,7 +317,7 @@ export const AIEntityOrb: React.FC<{ state?: EntityState; className?: string }> 
           <pointLight position={[-2, -1, 2]} intensity={8} color={PROFILES[state].glowColor} />
           <Orb state={state} />
           <Halo state={state} />
-        </Canvas>
+        </SafeCanvas>
       ) : (
         <CssOrb state={state} />
       )}

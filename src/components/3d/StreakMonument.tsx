@@ -12,14 +12,14 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, Color, Mesh, Points } from 'three';
 import { Flame } from 'lucide-react';
 import { streakInk } from '../fitty/fittyTier';
 
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/motion';
-import { useCanvasKey } from '../layout/DockTabs';
+import { SafeCanvas } from './SafeCanvas';
 import { t } from '../../i18n/i18n';
 
 const GOLD = '#FFB800';
@@ -174,7 +174,6 @@ export interface StreakMonumentProps {
 export const StreakMonument: React.FC<StreakMonumentProps> = ({ streak, bestStreak, className }) => {
   const reduced = prefersReducedMotion();
   const [supported] = useState(hasWebGL);
-  const canvasKey = useCanvasKey();
 
   const best = Math.max(bestStreak ?? 0, streak);
   // A 1- or 2-day "record" is not worth a gold trophy — celebrating it read as
@@ -188,9 +187,8 @@ export const StreakMonument: React.FC<StreakMonumentProps> = ({ streak, bestStre
       <div className="flex items-center gap-4">
         <div className="w-28 h-28 shrink-0 -my-1">
           {supported && !reduced ? (
-            <Canvas
-              // Fresh canvas after a kept-alive tab returns (see useCanvasKey).
-              key={canvasKey}
+            <SafeCanvas
+          fallbackView={<CssMonument isBest={isBest} />}
               dpr={[1, 2]}
               camera={{ position: [0, 0, 4] , fov: 45 }}
               gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
@@ -201,7 +199,7 @@ export const StreakMonument: React.FC<StreakMonumentProps> = ({ streak, bestStre
               <pointLight position={[-2, -1, 2]} intensity={9} color={isBest ? GOLD : LIME} />
               <Crystal streak={streak} isBest={isBest} />
               <Sparks count={Math.round(sparks)} isBest={isBest} />
-            </Canvas>
+            </SafeCanvas>
           ) : (
             <CssMonument isBest={isBest} />
           )}

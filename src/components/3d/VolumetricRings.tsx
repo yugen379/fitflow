@@ -17,12 +17,13 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { Points as ThreePoints } from 'three';
 import { AdditiveBlending, BufferAttribute, Color, Mesh } from 'three';
 
 import { cn } from '../../lib/utils';
-import { useCanvasKey, useTabVisible } from '../layout/DockTabs';
+import { useTabVisible } from '../layout/DockTabs';
+import { SafeCanvas } from './SafeCanvas';
 import { prefersReducedMotion } from '../../lib/motion';
 import { t } from '../../i18n/i18n';
 
@@ -259,7 +260,6 @@ export const VolumetricRings: React.FC<{ rings: RingDatum[]; className?: string 
 }) => {
   const reduced = prefersReducedMotion();
   const [supported] = useState(hasWebGL);
-  const canvasKey = useCanvasKey();
   const [visible, setVisible] = useState(true);
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -293,9 +293,8 @@ export const VolumetricRings: React.FC<{ rings: RingDatum[]; className?: string 
   return (
     <div ref={hostRef} className={cn('relative aspect-square w-full max-w-[19rem] mx-auto', className)}>
       {supported && !reduced ? (
-        <Canvas
-          // Fresh canvas after a kept-alive tab returns (see useCanvasKey).
-          key={canvasKey}
+        <SafeCanvas
+          fallbackView={<FlatRings specs={specs} />}
           // `demand` means frames are drawn only when something calls
           // invalidate(). Settled rings cost nothing.
           frameloop={animate ? 'always' : 'demand'}
@@ -305,7 +304,7 @@ export const VolumetricRings: React.FC<{ rings: RingDatum[]; className?: string 
           style={{ pointerEvents: 'none' }}
         >
           <Scene specs={specs} animate={animate} />
-        </Canvas>
+        </SafeCanvas>
       ) : (
         <FlatRings specs={specs} />
       )}

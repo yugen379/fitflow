@@ -14,12 +14,12 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Mesh } from 'three';
 
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/motion';
-import { useCanvasKey } from '../layout/DockTabs';
+import { SafeCanvas } from './SafeCanvas';
 import { t } from '../../i18n/i18n';
 
 export interface DayBar {
@@ -163,15 +163,13 @@ export const StepBars3D: React.FC<{ bars: DayBar[]; goal: number; className?: st
 }) => {
   const reduced = prefersReducedMotion();
   const [supported] = useState(hasWebGL);
-  const canvasKey = useCanvasKey();
 
   return (
     <div className={cn('relative w-full', className)}>
       <div className="h-44">
         {supported && !reduced ? (
-          <Canvas
-            // Fresh canvas after a kept-alive tab returns (see useCanvasKey).
-            key={canvasKey}
+          <SafeCanvas
+          fallbackView={<FlatBars bars={bars} goal={goal} />}
             frameloop="demand"
             dpr={[1, 2]}
             camera={{ position: [0, 1.9, 5.4], fov: 38 }}
@@ -180,7 +178,7 @@ export const StepBars3D: React.FC<{ bars: DayBar[]; goal: number; className?: st
             onCreated={({ invalidate }) => invalidate()}
           >
             <Scene bars={bars} goal={goal} animate={!reduced} />
-          </Canvas>
+          </SafeCanvas>
         ) : (
           <FlatBars bars={bars} goal={goal} />
         )}
