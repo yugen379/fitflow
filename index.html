@@ -83,11 +83,10 @@
         try {
           var stored = localStorage.getItem('ff-theme');
           var theme =
-            stored === 'light' || stored === 'dark'
-              ? stored
-              : window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light';
+            stored === 'light' ||
+            (stored === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches)
+              ? 'light'
+              : 'dark';
           document.documentElement.setAttribute('data-theme', theme);
           document.documentElement.style.colorScheme = theme;
           var meta = document.querySelector('meta[name="theme-color"]');

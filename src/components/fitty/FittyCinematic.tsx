@@ -7,6 +7,8 @@ import { CHARGE_VISUALS, type FittyChargeLevel } from './fittyCharge';
 
 export interface FittyCinematicProps {
   src: string;
+  /** The picture before the film starts; its own first frame, or it jumps. */
+  poster?: string;
   variant: 'full' | 'fast';
   charge: FittyChargeLevel;
   theme: 'dark' | 'light';
@@ -206,6 +208,7 @@ const BehindCharacterParticles: React.FC<{ active: boolean }> = ({ active }) => 
  */
 export const FittyCinematic: React.FC<FittyCinematicProps> = ({
   src,
+  poster = cinematicPosterUrl,
   variant,
   charge,
   theme,
@@ -277,7 +280,7 @@ export const FittyCinematic: React.FC<FittyCinematicProps> = ({
       <video
         ref={videoRef}
         src={src}
-        poster={cinematicPosterUrl}
+        poster={poster}
         autoPlay
         muted={muted}
         playsInline

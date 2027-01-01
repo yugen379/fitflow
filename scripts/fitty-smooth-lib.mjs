@@ -29,7 +29,7 @@ export const CLIPS = [
   { name: 'win-burst', path: 'src/assets/fitty/video/win-burst.mp4' },
   { name: 'fitty-victory-v3', path: 'src/assets/fitty/video/fitty-victory-v3.mp4' },
   { name: 'fitty-welcome', path: 'src/assets/fitty/video/fitty-welcome.mp4' },
-  { name: 'fitty-intro-fast-9x16', path: 'src/assets/fitty/fitty-intro-fast-9x16.mp4' },
+  { name: 'fitty-intro', path: 'src/assets/fitty/fitty-intro.mp4' },
   { name: 'fitty-cinematic-9x16', path: 'src/assets/fitty/fitty-cinematic-9x16.mp4' },
 ];
 

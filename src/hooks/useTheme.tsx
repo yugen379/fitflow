@@ -9,7 +9,8 @@
  *
  * ## Three states, not two
  *
- * 'system' is the default and is a genuinely distinct state from 'dark': it
+ * 'dark' is the default (owner, 2027-01-01), whatever the phone is set to.
+ * 'system' is a genuinely distinct choice: it
  * tracks the OS setting live, so a phone that flips to dark at sunset flips the
  * app with it. Choosing 'light' or 'dark' explicitly pins it and stops
  * following the OS. Storing 'system' as itself (rather than resolving it to a
@@ -35,6 +36,9 @@ export type ResolvedTheme = 'light' | 'dark';
 /** Shared with the inline boot script in `index.html`; keep the two in step. */
 export const THEME_STORAGE_KEY = 'ff-theme';
 
+/** For everyone who never chose. Mirrored in `index.html`. */
+export const DEFAULT_CHOICE: ThemeChoice = 'dark';
+
 interface ThemeContextValue {
   /** What the user picked, including 'system'. */
   choice: ThemeChoice;
@@ -57,9 +61,9 @@ const readStoredChoice = (): ThemeChoice => {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
   } catch {
-    // Private mode or blocked storage — 'system' is a fine default.
+    // Private mode or blocked storage: the default.
   }
-  return 'system';
+  return DEFAULT_CHOICE;
 };
 
 /**
@@ -145,7 +149,7 @@ export const useTheme = (): ThemeContextValue => {
   const context = useContext(ThemeContext);
   if (context) return context;
   return {
-    choice: 'system',
+    choice: DEFAULT_CHOICE,
     theme: 'dark',
     setChoice: () => {},
     cycle: () => {},

@@ -54,11 +54,14 @@ export interface IntroTimings {
   waveMs: number;
   talkMs: number;
   exitMs: number;
-  /** Hard ceiling: the user is NEVER held longer than 2,500 ms. */
+  /** Hard ceiling: whatever happens, the app opens after this. A tap opens it at any time. */
   hardLimitMs: number;
 }
 
-export const INTRO_HARD_LIMIT_MS = 2500;
+/** The film lasts 6.1 s at its real speed (owner, 2027-01-01: never speed it up). */
+export const INTRO_HARD_LIMIT_MS = 10000;
+/** A film that has not started by now is skipped. */
+export const INTRO_START_LIMIT_MS = 2500;
 
 export const getIntroTimings = (variant: IntroVariant): IntroTimings => {
   if (variant === 'reduced') {
@@ -71,8 +74,8 @@ export const getIntroTimings = (variant: IntroVariant): IntroTimings => {
   if (variant === 'skip') {
     return { enterMs: 0, waveMs: 0, talkMs: 0, exitMs: 0, hardLimitMs: 0 };
   }
-  // Full cold-start sequence: ~1.95s nominal, strictly capped at 2.5s
-  return { enterMs: 520, waveMs: 360, talkMs: 850, exitMs: 240, hardLimitMs: INTRO_HARD_LIMIT_MS };
+  // He has landed after `enter`; his line stays for `talk` (the end of the film and a short hold); `exit` is the fade.
+  return { enterMs: 5000, waveMs: 0, talkMs: 1800, exitMs: 350, hardLimitMs: INTRO_HARD_LIMIT_MS };
 };
 
 export interface StatePresentation {

@@ -95,6 +95,8 @@
     color: white;
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
+    /* Every number in the app (owner, 2027-01-01): digits of one width, so nothing wobbles while it counts. */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overscroll-behavior-y: none;

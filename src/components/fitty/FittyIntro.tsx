@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import cinematicFastUrl from '../../assets/fitty/fitty-intro-fast-9x16.mp4';
+import introUrl from '../../assets/fitty/fitty-intro.mp4';
+import introPosterUrl from '../../assets/fitty/fitty-intro-poster.webp';
 import { useAuth } from '../../hooks/useAuth';
-import { useTheme } from '../../hooks/useTheme';
 import { useBackHandler } from '../../lib/backButton';
 import { prefersReducedMotion } from '../../lib/motion';
 import { dayKey, daysBetweenKeys } from '../../services/retentionUtils';
@@ -11,9 +11,9 @@ import { FittyCinematic } from './FittyCinematic';
 import { tierForStreak } from './fittyTier';
 import { setIntroOpen } from './fittyVictory';
 import { resolveFittyCharge, type FittyChargeLevel } from './fittyCharge';
-import { getTapReactionPool, pickNonRepeating, selectGreetingLine } from './fittyLines';
+import { selectGreetingLine } from './fittyLines';
 import {
-  INTRO_HARD_LIMIT_MS,
+  INTRO_START_LIMIT_MS,
   decideLaunchIntro,
   getIntroTimings,
   markLaunchPlayed,
@@ -42,6 +42,9 @@ export interface FittyIntroProps {
   onDone?: () => void;
 }
 
+/** His last picture stays this long before the fade. */
+const HOLD_MS = 700;
+
 const FittyIntroInner: React.FC<FittyIntroProps> = ({
   forcePlay = false,
   overrideCharge = null,
@@ -54,7 +57,6 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
   onDone,
 }) => {
   const { profile, loading: authLoading } = useAuth();
-  const { theme } = useTheme();
   const today = dayKey(new Date());
   const reduced = prefersReducedMotion();
 
@@ -77,9 +79,8 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
   const [state, setState] = useState<FittyState>(() =>
     decisionRef.current.variant === 'reduced' ? 'talk' : 'enter',
   );
-  const [tapCount, setTapCount] = useState(0);
-  const [look, setLook] = useState({ x: 0, y: 0 });
-  const [customLine, setCustomLine] = useState<string | null>(null);
+  const [ended, setEnded] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [videoFailed, setVideoFailed] = useState(false);
   const swipeStartY = useRef<number | null>(null);
   const dismissedRef = useRef(false);
@@ -120,7 +121,7 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
     lastLine: decisionRef.current.lastLine,
   });
 
-  const spokenLine = customLine ?? greeting.line;
+  const spokenLine = greeting.line;
 
   const dismiss = useCallback(() => {
     if (dismissedRef.current) return;
@@ -142,51 +143,26 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
     return true;
   });
 
-  // Drive the intro state machine with a strict <= 2.5s hard ceiling
+  // The film leads, not a clock: it plays to its end at its real speed. The clock only guards against a film that
+  // never starts, or never ends.
+  const timings = getIntroTimings('full');
+  const playing = visible && useFastCinematic;
   useEffect(() => {
-    if (!visible) return;
-    const variant = decisionRef.current.variant;
-    const timings = getIntroTimings(variant);
-    const timers: number[] = [];
+    if (!playing) return;
+    const start = window.setTimeout(() => {
+      if (!((rootRef.current?.querySelector('video')?.currentTime ?? 0) > 0)) dismiss();
+    }, INTRO_START_LIMIT_MS);
+    const cap = window.setTimeout(dismiss, timings.hardLimitMs);
+    return () => { window.clearTimeout(start); window.clearTimeout(cap); };
+  }, [playing, dismiss, timings.hardLimitMs]);
 
-    const hardCap = window.setTimeout(() => {
-      dismiss();
-    }, Math.min(timings.hardLimitMs || INTRO_HARD_LIMIT_MS, INTRO_HARD_LIMIT_MS));
-    timers.push(hardCap);
-
-    if (variant === 'reduced') {
-      timers.push(window.setTimeout(() => setState('exit'), timings.talkMs));
-      timers.push(window.setTimeout(() => dismiss(), timings.talkMs + timings.exitMs));
-    } else {
-      const greetingState = nextGreetingState({
-        daysSinceLastActive: computedMissed,
-        goalDoneToday: overrideGoalDone,
-        streak: liveStreak,
-      });
-      timers.push(window.setTimeout(() => setState('wave'), timings.enterMs));
-      timers.push(window.setTimeout(() => setState(greetingState), timings.enterMs + timings.waveMs));
-      const exitAt = timings.enterMs + timings.waveMs + timings.talkMs;
-      timers.push(window.setTimeout(() => setState('exit'), exitAt));
-      timers.push(
-        window.setTimeout(() => {
-          // Leave as soon as BOTH Fitty greeted AND app auth is ready (hardCap guarantees <= 2.5s)
-          if (!authLoading || variant === 'short') dismiss();
-        }, exitAt + timings.exitMs),
-      );
-    }
-
-    return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-    };
-  }, [visible, authLoading, computedMissed, dismiss, liveStreak, overrideGoalDone]);
-
-  // If exit finished while authLoading was still true, dismiss the instant auth resolves
+  // He stands for a moment, then the app fades in. Until the account is known his last picture stays.
   useEffect(() => {
-    if (visible && state === 'exit' && !authLoading) {
-      const id = window.setTimeout(() => dismiss(), 140);
-      return () => window.clearTimeout(id);
-    }
-  }, [visible, state, authLoading, dismiss]);
+    if (!ended || authLoading) return;
+    const fade = window.setTimeout(() => setState('exit'), HOLD_MS);
+    const done = window.setTimeout(dismiss, HOLD_MS + timings.exitMs);
+    return () => { window.clearTimeout(fade); window.clearTimeout(done); };
+  }, [ended, authLoading, dismiss, timings.exitMs]);
 
   // Owner (2026-12-10): only the owner's Gemini video, never the cut-out
   // puppet. A same-day reopen, reduced motion or a failed video opens the app
@@ -203,23 +179,16 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
     isFirstEverLaunch: overrideFirstLaunch ?? decisionRef.current.isFirstEverLaunch,
   });
 
-  const handleFittyTap = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const next = tapCount + 1;
-    setTapCount(next);
-    setState('tapped');
-    setCustomLine(pickNonRepeating(getTapReactionPool(), spokenLine, next));
-  };
-
-  // Match index.html inline splash background verbatim for zero Android/PWA flash
+  // The film melts into this colour, in the light theme too.
   const bgStyle: React.CSSProperties = {
-    backgroundColor: theme === 'light' ? '#F4F6FB' : '#06070A',
-    paddingTop: 'env(safe-area-inset-top)',
-    paddingBottom: 'env(safe-area-inset-bottom)',
+    backgroundColor: '#04060A',
+    opacity: state === 'exit' ? 0 : 1,
+    transition: `opacity ${timings.exitMs}ms ease-out`,
   };
 
   return (
     <div
+      ref={rootRef}
       data-testid="fitty-intro"
       data-state={state}
       data-charge={activeCharge}
@@ -231,64 +200,56 @@ const FittyIntroInner: React.FC<FittyIntroProps> = ({
       onPointerDown={(e) => {
         swipeStartY.current = e.clientY;
       }}
-      onPointerMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-        setLook({ x: Math.max(-1, Math.min(1, nx)), y: Math.max(-1, Math.min(1, ny)) });
-      }}
       onPointerUp={(e) => {
         if (swipeStartY.current !== null && Math.abs(e.clientY - swipeStartY.current) > 36) {
           dismiss();
         }
         swipeStartY.current = null;
       }}
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center px-6 select-none"
+      className="fixed inset-0 z-[120] select-none"
     >
-      {/* Full-fit 9:16 fast cinematic on cold start (<= 2.5s cap, muted), with automatic 12-layer puppet fallback */}
-      {useFastCinematic ? (
-        <div
-          className="relative flex flex-col items-center justify-center w-full h-full max-w-[420px]"
-          style={{ aspectRatio: '9 / 16', maxHeight: '100dvh' }}
+      {/* As wide as the screen and never cropped: all of him fits on every phone. */}
+      <FittyCinematic
+        src={introUrl}
+        poster={introPosterUrl}
+        variant="fast"
+        charge={activeCharge}
+        theme="dark"
+        tier={tierForStreak(liveStreak)}
+        muted={true}
+        onTimeUpdate={(sec) => {
+          if (sec * 1000 >= timings.enterMs && state === 'enter') {
+            setState(nextGreetingState({ daysSinceLastActive: computedMissed, goalDoneToday: overrideGoalDone, streak: liveStreak }));
+          }
+        }}
+        onEnded={() => setEnded(true)}
+        onError={() => setVideoFailed(true)}
+      />
+      <div
+        className="absolute inset-x-0 bottom-0 px-6 flex flex-col items-center gap-3"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}
+      >
+        {pres.showBubble && (
+          <p
+            data-testid="fitty-speech-pill"
+            className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2/90 border border-white/[0.12] text-sm font-semibold text-white text-center max-w-[300px]"
+          >
+            {spokenLine}
+          </p>
+        )}
+        <button
+          type="button"
+          data-testid="fitty-skip-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            dismiss();
+          }}
+          className="min-h-[48px] px-5 rounded-full text-xs font-semibold"
+          style={{ color: 'rgba(255,255,255,0.65)' }}
         >
-          <div className="absolute inset-0">
-            <FittyCinematic
-              src={cinematicFastUrl}
-              variant="fast"
-              charge={activeCharge}
-              theme={theme}
-              tier={tierForStreak(liveStreak)}
-              muted={true}
-              onEnded={() => {
-                if (!authLoading) dismiss();
-              }}
-              onError={() => setVideoFailed(true)}
-            />
-          </div>
-
-          <div className="relative z-10 mt-auto mb-4 px-4 flex flex-col items-center gap-3">
-            {pres.showBubble && (
-              <p
-                data-testid="fitty-speech-pill"
-                className="fitty-bubble-enter px-4 py-2 rounded-full bg-surface-2/90 border border-white/[0.12] text-sm font-semibold text-white text-center max-w-[300px]"
-              >
-                {spokenLine}
-              </p>
-            )}
-            <button
-              type="button"
-              data-testid="fitty-skip-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                dismiss();
-              }}
-              className="min-h-[48px] px-5 rounded-full text-xs font-semibold text-text-dim"
-            >
-              {t('Tap anywhere to skip')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('Tap anywhere to skip')}
+        </button>
+      </div>
     </div>
   );
 };

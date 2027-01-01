@@ -311,7 +311,7 @@ const makeStore = () => {
   check('greeting plays at most once per session (second call skips)', dSameSession.variant === 'skip');
   check('later launch same day uses short intro (< 0.8s)', dLaterSameDay.variant === 'short' && tShort.hardLimitMs < 800);
   check('reduced motion uses 0.5s still greeting with zero enter/wave motion', dReduced.variant === 'reduced' && tReduced.enterMs === 0 && tReduced.waveMs === 0 && tReduced.talkMs === 500);
-  check('full intro hard ceiling strictly <= 2500 ms', tFull.hardLimitMs <= 2500 && INTRO_HARD_LIMIT_MS <= 2500);
+  check('full intro: room for the 6.1 s film and its hold, and never longer than 10 s', tFull.enterMs + tFull.talkMs >= 6800 && tFull.hardLimitMs <= 10000 && INTRO_HARD_LIMIT_MS <= 10000);
 }
 
 check(
@@ -351,7 +351,8 @@ const ASSET_FILES = [
   'src/assets/fitty/rig-fitty-3d.py',
   'src/assets/fitty/fitty-3d.glb',
   'src/assets/fitty/fitty-cinematic-9x16.mp4',
-  'src/assets/fitty/fitty-intro-fast-9x16.mp4',
+  'src/assets/fitty/fitty-intro.mp4',
+  'src/assets/fitty/fitty-intro-poster.webp',
   'src/assets/fitty/fitty-cinematic-poster.webp',
   'src/assets/fitty/fitty-9x16-video-check.png',
   'src/assets/fitty/fitty-cutout-1x.webp',
@@ -431,11 +432,11 @@ try {
     const t0 = Date.now();
     await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: 120000 });
     const introShown = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
-    const introGone = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 4000 }).then(() => true, () => false);
+    const introGone = await page.locator('[data-testid="fitty-intro"]').waitFor({ state: 'hidden', timeout: 11000 }).then(() => true, () => false);
     const elapsedAfterAppear = Date.now() - t0;
     const appInteractive = await page.locator('h1, button').first().isVisible();
     check('cold app start: Fitty intro shows and exits cleanly', introShown && introGone, `total=${elapsedAfterAppear}ms`);
-    check('cold app start: app is reachable (never blocked past 2.5s cap)', appInteractive && introGone);
+    check('cold app start: app is reachable (never blocked past the 10 s cap)', appInteractive && introGone);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(450);

@@ -128,6 +128,8 @@
     "proof:sfxvariety": "node scripts/sfx-variation-proof.mjs",
     "proof:uisfx": "firebase emulators:exec --only auth,firestore \"node scripts/ui-sfx-proof.mjs\"",
     "proof:lostgraphics": "node scripts/lost-graphics-proof.mjs",
+    "proof:opening": "node scripts/opening-proof.mjs",
+    "proof:tabular": "node scripts/tabular-proof.mjs",
     "proof:celebrate": "node scripts/celebrate-evidence.mjs",
     "proof:sharecard": "node scripts/sharecard-proof.mjs",
     "proof:riveshared": "node scripts/riveshared-proof.mjs",
