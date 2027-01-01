@@ -17,7 +17,7 @@ const WAVE = 'M0 6 Q12.5 0 25 6 T50 6 T75 6 T100 6 T125 6 T150 6 T175 6 T200 6 V
 // Each is 200 units wide in a glass of 100, so 50 units are a quarter of its width. The back one slides right, from one wave further left.
 const WAVES = [
   { left: -50, top: 0, alpha: 0.35, s: 5, go: '25%' },
-  { left: -25, top: 2, alpha: 0.85, s: 3.4, go: '-25%' },
+  { left: -25, top: 0, alpha: 0.85, s: 3.4, go: '-25%' },
 ] as const;
 
 /**

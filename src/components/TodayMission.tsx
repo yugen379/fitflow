@@ -266,7 +266,7 @@ export const TodayMission: React.FC<Props> = ({
                 perfect={perfect}
               />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-display num text-2xl font-bold text-white leading-none inline-flex items-end">
+                <span className="font-display num text-2xl font-bold text-white leading-none inline-flex items-baseline">
                   <RollNumber value={mission.done} />
                   <span className="text-base text-text-dim">/{mission.total}</span>
                 </span>
@@ -417,7 +417,7 @@ const MissionRow: React.FC<{
         <span className={`text-sm font-semibold flex-1 min-w-max ${isNext ? 'text-accent' : 'text-white/85'}`}>{task.label}</span>
         {/* Numbers and status mark travel together, so a wrap never strands the arrow alone. */}
         <span className="ml-auto flex items-center gap-2 shrink-0">
-        <span className={`relative num text-[11px] font-semibold inline-flex items-end ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
+        <span className={`relative num text-[11px] font-semibold inline-flex items-baseline ${isOver ? 'text-accent-2' : 'text-text-dim'}`}>
           {gain && (
             <motion.span key={gain.k} aria-hidden="true" className="pointer-events-none absolute -top-1 left-0 text-[11px] font-bold text-accent tabular-nums"
               initial={{ y: 0, opacity: 0 }} animate={{ y: -18, opacity: [0, 1, 1, 0] }} transition={{ ...SPRING, opacity: { duration: 1.1, times: [0, 0.15, 0.7, 1] } }}>
