@@ -13,7 +13,7 @@ export const setDoc = async (r, v, o) => { D.set(r.path, { ...(o?.merge ? D.get(
 export const getDocs = async (q) => ({ docs: [...D].filter(([k]) => k.startsWith(q.c + '/')).map(([, v]) => ({ data: () => v })) });
 export const query = (c) => ({ c }); export const where = () => 0; export const serverTimestamp = () => 'server';
 const f = () => ({}); export { f as orderBy, f as limit, f as increment, f as writeBatch, f as addDoc, f as deleteDoc, f as getDoc, f as onSnapshot, f as startAfter, f as arrayUnion, f as arrayRemove }; export const Timestamp = {};`;
-const ANY = `const a = async () => {}; export const db = {}; export const auth = {}; export const getLanguage = () => 'en'; export const getFreezeDays = async () => [];
+const ANY = `const a = async () => {}; export const db = {}; export const auth = {}; export const getLanguage = () => 'en'; export const maskBadWords = (s) => s; export const getFreezeDays = async () => [];
 export const handleFirestoreError = (e) => { throw e; }; export const reportSwallowed = (w, e) => { throw new Error(w + ' ' + e); };
 export { a as saveToCatalog, a as addToOfflineQueue, a as dropQueued, a as patchQueued, a as awardXp, a as setWinStats, a as maybeAskForReview, a as checkMacroBadge, a as checkWeeklyWorkoutBadge, a as checkSocialBadge, a as checkAndAwardBadge, a as checkStreakBadge, a as checkChallengeBadge, a as checkSleepBadge, a as checkWellnessBadge };`;
 const REAL = /\/(loggedAt|retentionUtils|analyticsService)$/;
