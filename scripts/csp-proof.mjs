@@ -252,8 +252,8 @@ for (const [v, w] of violations) console.log(`    ${C.d}${w.padEnd(20)} ${v}${C.
 if (CONTROL) {
   check('the broken policy is caught: violations are reported', violations.size > 0, 'no violation seen, so this proof would miss a real one');
   const kinds = [...violations.keys()].join(' ');
-  check('both removed entries show up (inline script and the fonts stylesheet)',
-    /script-src/.test(kinds) && /style-src[^ ]*\s+https:\/\/fonts\.googleapis\.com/.test(kinds), kinds.slice(0, 200));
+  check('both removed entries show up (inline script and the fonts of the app)',
+    /script-src/.test(kinds) && /font-src[^ ]*\s+http\S+\.woff2/.test(kinds), kinds.slice(0, 200));
 } else {
   check('the policy blocked nothing on any screen', violations.size === 0, `${violations.size} distinct violation(s)`);
   check('no page error was thrown', pageErrors.length === 0, pageErrors[0]?.slice(0, 140) || '');
