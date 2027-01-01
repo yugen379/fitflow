@@ -1,7 +1,9 @@
 package com.fitflow.app;
 
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 import com.fitflow.app.steps.BackgroundStepsPlugin;
 import com.fitflow.app.health.SleepPlugin;
 import com.fitflow.app.gps.GpsTrackerPlugin;
@@ -25,5 +27,13 @@ public class MainActivity extends BridgeActivity {
         // Home-screen widget (streak + today's mission); see widget/FitflowWidgetProvider.java.
         registerPlugin(FitflowWidgetPlugin.class);
         super.onCreate(savedInstanceState);
+        // A <video> with no picture yet gets Android's grey play logo; give it a see-through one instead.
+        final Bitmap clear = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+            @Override
+            public Bitmap getDefaultVideoPoster() {
+                return clear;
+            }
+        });
     }
 }

@@ -7,6 +7,7 @@ import { haptic } from '../../lib/haptics';
 import { useBackHandler } from '../../lib/backButton';
 import { t } from '../../i18n/i18n';
 import { TIER_ACCENT, tierForStreak, tierSuitFilter } from './fittyTier';
+import { CLEAR_POSTER } from '../../lib/clearPoster';
 import restSrc from '../../assets/fitty/video/fitty-rest.mp4';
 import powerSrc from '../../assets/fitty/video/fitty-power.mp4';
 import { useClip } from '../../lib/clipStore';
@@ -147,9 +148,9 @@ export const ReentryScreen: React.FC<ReentryProps> = ({ streak, daysLeft, onWork
         {/* a box the shape of the footage, so its sides can fade too */}
         <div className="relative mx-auto h-full max-w-full" style={{ aspectRatio: '9 / 16', maskImage: SIDES, WebkitMaskImage: SIDES }}>
         {/* the tired loop already carries its dimness and weak flickers */}
-        <video src={restClip} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
+        <video src={restClip} poster={CLEAR_POSTER} muted playsInline loop autoPlay={!reduced()} preload="auto" disablePictureInPicture
           className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 0 : 1, transition: 'opacity 280ms' }} />
-        <video ref={power} src={powerClip} muted playsInline preload="auto" disablePictureInPicture
+        <video ref={power} src={powerClip} poster={CLEAR_POSTER} muted playsInline preload="auto" disablePictureInPicture
           className="absolute inset-0 h-full w-full" style={{ ...footage, opacity: waking ? 1 : 0, transition: 'opacity 280ms' }} />
         </div>
       </motion.div>

@@ -4,6 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import burstSrc from '../../assets/fitty/video/win-burst.mp4';
 import { useClip } from '../../lib/clipStore';
+import { CLEAR_POSTER } from '../../lib/clearPoster';
 
 const FADE = 'radial-gradient(closest-side, #000 66%, transparent)';
 
@@ -46,7 +47,7 @@ export const BurstClip: React.FC<{ left: number | string; top: number | string; 
   }, [play]);
   if (gone) return null;
   return (
-    <video ref={setVideo} src={clip} muted playsInline preload="auto" disablePictureInPicture aria-hidden="true"
+    <video ref={setVideo} src={clip} poster={CLEAR_POSTER} muted playsInline preload="auto" disablePictureInPicture aria-hidden="true"
       data-testid="win-burst" onEnded={() => setGone(true)} onError={() => setGone(true)}
       className="pointer-events-none absolute max-w-none -translate-x-1/2 -translate-y-1/2"
       style={{ left, top, opacity: play ? dim : 0, width: size, aspectRatio: '1 / 1', mixBlendMode: 'screen', filter, maskImage: FADE, WebkitMaskImage: FADE }} />

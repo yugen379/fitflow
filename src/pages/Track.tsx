@@ -1048,9 +1048,10 @@ export const Track: React.FC = () => {
         <div className="w-full h-2 bg-white/[0.08] rounded-full overflow-hidden">
           {/* Fills as you log: a spring, so a new meal visibly pushes the bar forward. */}
           <motion.div
-            className="h-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full"
-            initial={{ width: 0 }}
-            animate={{ width: `${Math.min((totalCals / targetCals) * 100, 100)}%` }}
+            className="h-full w-full bg-gradient-to-r from-accent-soft via-accent to-accent-bright rounded-full"
+            // Slid into view, not widened: a growing width laid the page out again on every frame.
+            initial={{ x: '-100%' }}
+            animate={{ x: `${Math.min((totalCals / targetCals) * 100, 100) - 100}%` }}
             transition={{ type: 'spring', stiffness: 90, damping: 20 }}
           />
         </div>

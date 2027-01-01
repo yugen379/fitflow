@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CLEAR_POSTER } from '../../lib/clearPoster';
 import idleSrc from '../../assets/fitty/video/fitty-idle.mp4';
 import pointSrc from '../../assets/fitty/video/fitty-point.mp4';
 import punchSrc from '../../assets/fitty/video/fitty-punch.mp4';
@@ -384,6 +385,7 @@ export const FittyVideo: React.FC<FittyVideoProps> = ({
             key={m}
             ref={refOf(m)}
             src={moveClips[m]}
+            poster={CLEAR_POSTER}
             muted
             playsInline
             // the two rare big clips (rest, power) load only when first needed

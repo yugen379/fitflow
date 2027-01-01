@@ -4,11 +4,11 @@ import React, { Activity, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useBackHandler } from '../../lib/backButton';
 import { haptic } from '../../lib/haptics';
 import { t } from '../../i18n/i18n';
-import { tierForStreak, tierSuitFilter, tierVars } from './fittyTier';
+import { tierForStreak, tierSuitFilter, tierVars, TIER_ACCENT } from './fittyTier';
 // The first win shows the owner's video Fitty, picture and sound (owner decision 2026-12-14).
 import victorySrc from '../../assets/fitty/video/fitty-victory-v3.mp4';
 import { useClip } from '../../lib/clipStore';
-import victoryPoster from '../../assets/fitty/video/fitty-victory-v3-poster.webp';
+import { CLEAR_POSTER } from '../../lib/clearPoster';
 import { FittyRigStill, warmRigStills } from './FittyRigLook';
 import { BurstClip } from './BurstClip';
 import type { FittyTaskKind } from './fittyVictory';
@@ -178,7 +178,6 @@ const cardKindFor = (kind: FittyTaskKind, step: Step): WinCardKind => (step === 
 
 // The clip's first frame is decoded as soon as this screen's code loads (on every platform), so the poster is ready
 // before the video's first frame and the jump never opens on a black box.
-if (typeof Image !== 'undefined') new Image().src = victoryPoster;
 
 /** The number and weekday formatters: making one costs a frame or two, once (2026-12-29: it was paid inside the summary and the streak). */
 const warmFormats = (): void => { warmNumbers(); warmWeekdays(); };
@@ -193,7 +192,6 @@ export const warmVictoryMedia = (): void => {
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (Capacitor.isNativePlatform() || saving || !navigator.serviceWorker?.controller) return;
   void fetch(victorySrc).catch(() => {});
-  void fetch(victoryPoster).catch(() => {});
   void warmVoice(['workout'], 'champ');
 };
 
@@ -223,6 +221,21 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
   const tier = tierForStreak(streak);
   const video = useRef<HTMLVideoElement | null>(null);
   const clip = useClip(victorySrc);
+  // Nothing stands still on this screen (owner, 2027-01-02: "it should not freeze at any moment"): he fades in with the first MOVING
+  // frame, where the clip's first picture used to wait for the player; once the clip is over, its last picture breathes.
+  const [moving, setMoving] = useState(false);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const v = video.current as (HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, md: { mediaTime: number }) => void) => number; cancelVideoFrameCallback?: (id: number) => void }) | null;
+    if (!v) return;
+    // The player presents the clip's first picture up to a second before it starts to run: wait for one further on.
+    const onTime = () => { if (v.currentTime > 0.1) setMoving(true); };
+    let id: number | undefined;
+    const onFrame = (_: number, md: { mediaTime: number }) => { if (md.mediaTime > 0.02) setMoving(true); else id = v.requestVideoFrameCallback?.(onFrame); };
+    id = v.requestVideoFrameCallback?.(onFrame);
+    v.addEventListener('timeupdate', onTime);
+    return () => { if (id !== undefined) v.cancelVideoFrameCallback?.(id); v.removeEventListener('timeupdate', onTime); };
+  }, [still]);
   const soundOn = useRef(sound);
   soundOn.current = sound;
   const voiced = useRef(onVoiced);
@@ -317,15 +330,18 @@ const VictoryClip: React.FC<{ streak: number; onEnded: () => void; still: boolea
       </div>
     );
   }
-  // The owner's video Fitty, visible (owner decision 2026-12-14): the poster is the clip's own first frame, so no black frame shows
-  // while it loads; the clip's black ground melts into the black screen (no crop, no border).
+  // The owner's video Fitty, visible (owner decision 2026-12-14); the clip's black ground melts into the black screen (no crop, no border).
   return (
     <div className="relative h-full max-w-full" style={{ aspectRatio: '9 / 16' }} data-testid="fitty-victory-clip">
-      <video ref={video} src={clip} poster={victoryPoster} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
-        onEnded={onEnded} onError={onFail}
-        style={{ width: '100%', height: '100%', objectFit: 'cover', filter: tierSuitFilter(tier, 'full', 'dark') }} data-testid="fitty-victory-video" />
+      {/* his colour gathers where he will stand, until he moves */}
+      <div aria-hidden="true" className="ff-gather pointer-events-none absolute inset-0" style={{ opacity: moving ? 0 : 1, transition: 'opacity 200ms ease-out' }}>
+        <div className="absolute inset-0" style={{ background: `radial-gradient(38% 26% at 50% 46%, ${TIER_ACCENT[tier]}55, transparent)` }} />
+      </div>
+      <video ref={video} src={clip} poster={CLEAR_POSTER} muted={!sound} playsInline autoPlay preload="auto" disablePictureInPicture
+        onEnded={() => { setOver(true); onEnded(); }} onError={onFail} className={over ? 'ff-breathe' : undefined}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: moving ? 1 : 0, transition: 'opacity 140ms ease-out', filter: tierSuitFilter(tier, 'full', 'dark') }} data-testid="fitty-victory-video" />
       {/* melts the footage's edges into the black screen */}
-      <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 28px 14px #000' }} />
+      <div className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 7%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.55) 93%, #000 100%)', boxShadow: 'inset 0 0 28px 14px #000' }} />
     </div>
   );
 };

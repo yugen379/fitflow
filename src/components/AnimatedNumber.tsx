@@ -13,6 +13,9 @@ interface Props {
   fromZero?: boolean;
 }
 
+/** Shortest time between two drawn values: a count-up reads just as smooth at 30 a second, and a 90 Hz phone keeps its frames. */
+const DRAW_EVERY_MS = 32;
+
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /**
@@ -57,13 +60,18 @@ export const AnimatedNumber: React.FC<Props> = ({
     const scaled = Math.min(duration, Math.max(180, span * 12));
 
     let raf = 0;
+    let drawnAt = -Infinity;
     const t0 = performance.now();
     const tick = (now: number) => {
       const p = Math.min(1, Math.max(0, (now - t0) / scaled));
       const next = from + (to - from) * easeOutCubic(p);
       displayRef.current = next;
-      setDisplay(next);
       if (p < 1) {
+        if (now - drawnAt >= DRAW_EVERY_MS) {
+          drawnAt = now;
+          // Rounded to what is shown, so a frame that would show the same number draws nothing.
+          setDisplay(Number(next.toFixed(decimals)));
+        }
         raf = requestAnimationFrame(tick);
       } else {
         // Land exactly on the target rather than an eased approximation.
@@ -73,7 +81,7 @@ export const AnimatedNumber: React.FC<Props> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
+  }, [value, duration, decimals]);
 
   const rounded = decimals > 0 ? display.toFixed(decimals) : Math.round(display).toString();
 

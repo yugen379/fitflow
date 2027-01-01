@@ -1,3 +1,4 @@
+import { CLEAR_POSTER } from '../lib/clearPoster';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, AlertTriangle, CheckCircle2, Camera as CameraIcon, RefreshCcw, Timer, Aperture } from 'lucide-react';
@@ -429,6 +430,7 @@ export const FormCheck: React.FC<Props> = ({ exerciseName, onClose, streak = 0, 
       <div className="relative flex-1 bg-black overflow-hidden">
         <video
           ref={videoRef}
+          poster={CLEAR_POSTER}
           autoPlay
           playsInline
           muted
