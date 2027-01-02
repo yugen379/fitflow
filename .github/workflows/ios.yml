@@ -100,6 +100,7 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl install "$SIM_UDID" build/sim/Build/Products/Release-iphonesimulator/App.app
           if [[ "$MSG" == *"[fitty]"* ]]; then export IOS_ONLY=fitty; fi
+          if [[ "$MSG" == *"[silent]"* ]]; then export IOS_ONLY=silent SIM_APP="$PWD/build/sim/Build/Products/Release-iphonesimulator/App.app"; fi
           IOS_SHOTS=shots firebase emulators:exec --only auth,firestore "node scripts/ios-sim-screens.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -109,8 +110,8 @@ jobs:
           if-no-files-found: ignore
 
   build-ios:
-    # "[fitty]" in the commit message: only the probe of Fitty's thread, no app build.
-    if: ${{ !contains(github.event.head_commit.message, '[fitty]') }}
+    # "[fitty]" or "[silent]" in the commit message: only that probe, no app build.
+    if: ${{ !contains(github.event.head_commit.message, '[fitty]') && !contains(github.event.head_commit.message, '[silent]') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:

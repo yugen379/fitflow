@@ -13,6 +13,9 @@
  * IOS_ONLY=fitty ("[fitty]" in the commit message): only Fitty's own thread, started several ways,
  * with the real error of each (the runtime calls every one "may be corrupt").
  *
+ * IOS_ONLY=silent ("[silent]"): only the first minute of Home after signing in, three fresh installs. When the page has not answered for
+ * 5 s, Apple's `sample` records what its processes are doing (silent_*.txt beside the pictures).
+ *
  * Nothing here touches the live server: accounts and data live in the emulators, and the AI
  * address of the test build is this script, which only counts the calls.
  * The remote must never be in a build people get: `prepare` refuses a build that is not a
@@ -22,7 +25,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const PORT = 8123;
 const REMOTE = `<script>/* ff-test-remote */(function(){var B='http://127.0.0.1:${PORT}';
@@ -237,8 +240,24 @@ try {
     console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
   }
   // How long Home leaves the person waiting: the longest time the page answered nothing in its first 60 s.
-  let longest = 0; { const end = Date.now() + 60000; let last = Date.now(); while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); } }
+  const listen = async (round) => {
+    let longest = 0, last = Date.now(), caught = 0; const end = Date.now() + 60000;
+    // `sample` stops the process for a moment only; it is started beside the walk, which goes on asking
+    const watch = setInterval(() => { if (!UDID || caught >= 2 || Date.now() - last < 5000 + caught * 6000) return; caught++;
+      spawn('sh', ['-c', `uptime; ps -Ao pid,pcpu,comm -r | head -12; for p in $(pgrep -f 'WebKit.WebContent|WebKit.GPU|App.app/App'); do sample $p 3 -file '${SHOTS}/silent_${round}_${caught}_'$p.txt >/dev/null 2>&1 & done; wait`], { stdio: ['ignore', 'inherit', 'inherit'] }); }, 500);
+    while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); }
+    clearInterval(watch); return longest;
+  };
+  const longest = await listen(1);
   ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms; the page's own gaps [at, ms]: ${JSON.stringify(await run('return window.__gaps'))}`);
+  if (process.env.IOS_ONLY === 'silent') {
+    for (let n = 2; n <= 3; n++) {
+      phone.stop(); sim('uninstall', UDID, ID); sim('install', UDID, process.env.SIM_APP); await sleep(2000); await phone.launch(); await until(`typeof window.__e2eSignIn === 'function' && ${READY}`, 90000);
+      const again = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 40000);
+      const ms = await listen(n); ok(`fresh install ${n}: Home answers`, again === 'in' && ms < 10000, `signed in: ${again}, longest ${ms} ms, gaps ${JSON.stringify(await run('return window.__gaps'))}`);
+    }
+    console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
+  }
   { const f = path.join(SHOTS, '_marker.png'); await phone.shot(f); ok('CONTROL: without the marker its colour is not found', !pixel(f, 0.5, 0.5).every((v, i) => Math.abs(v - [255, 0, 255][i]) < 60)); fs.rmSync(f, { force: true }); }
   await run(`const g = navigator.geolocation; window.__asked = 0; for (const k of ['getCurrentPosition', 'watchPosition']) { const f = g[k].bind(g); g[k] = (...a) => { window.__asked++; return f(...a); }; } return 1`);
   const bad = [];
