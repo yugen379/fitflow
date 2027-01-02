@@ -2,6 +2,7 @@
  * The page's side of Fitty's own thread (riveWorker.ts): the same handle as RivePlayer, with nothing of Rive on this thread.
  * Used for files without the free-plan splash wherever a worker can draw (`riveWorkerOk`); RivePlayer stays the fallback.
  */
+import { Capacitor } from '@capacitor/core';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import type { RiveAssetHandle } from './RiveAsset';
 import { isIosApp } from '../../../../lib/platform';
@@ -47,6 +48,7 @@ let worker: Worker | null = null;
 let broken = false;
 /** He has played on this thread, and how often it was lost since the start. */
 let played = false;
+let onPlayed: (() => void) | null = null;
 let losses = 0;
 const MAX_LOSSES = 3;
 /** What a player hears when its thread was lost but a new one may be started (RiveAsset mounts him again). */
@@ -74,6 +76,7 @@ const thread = (): Worker | null => {
       const m = e.data;
       if (m.type === 'dead') { lostThread(m.reason); return; }
       if (m.type === 'playing') played = true;
+      if (m.type === 'playing' || m.type === 'fail') onPlayed?.();
       if (m.type === 'file') { if (m.ok) { filesIn.add(fileKey(m.src, m.tint)); [...fileWaits].forEach((tell) => tell()); [...warmWaits].forEach((tell) => tell(m.src, null)); } } else if (m.type === 'warm') { if (m.ok) performance.mark('fitty-rive-warm'); [...warmWaits].forEach((tell) => tell(m.src, m.ok)); } else listeners.get(m.id)?.(m);
     };
     // the thread itself could not run: every Fitty on screen falls back, and later ones do not try again
@@ -136,6 +139,17 @@ export const riveWorkerReady = (src: string, stateMachine: string, onFile: () =>
   warmWaits.add(tell);
   warmRiveWorker(src, stateMachine);
   if (broken) tell('', false);
+});
+/**
+ * His first picture on Home keeps the graphics chip 0.3-0.4 s (about 10 GPU programs). It began in the moment the splash left, so Home froze
+ * there. In the Android app the splash now waits until the chip has finished it: at most `FIRST_PLAY_MS`, not at all where no Fitty is.
+ */
+const FIRST_PLAY_MS = 1500;
+const coveredStart = (): boolean => Capacitor.getPlatform() === 'android' && !!document.getElementById('ff-splash');
+export const workerFirstPlay = (): Promise<void> => new Promise((done) => {
+  if (!coveredStart() || played || broken || !listeners.size) { done(); return; }
+  const end = window.setTimeout(done, FIRST_PLAY_MS);
+  onPlayed = () => { onPlayed = null; window.clearTimeout(end); done(); };
 });
 /** The colour he wore last, so a start reads his file in it: the streak is not known yet then. */
 const TINT_KEY = 'ff_fitty_tint';
@@ -272,7 +286,7 @@ const WorkerPlayerImpl = (
     });
     try {
       const off = canvas.transferControlToOffscreen();
-      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), tint, stateMachine, alignBottom: !!alignBottom, easy: restUnseen, ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
+      send({ type: 'mount', id, canvas: off, wasm: wasm(), src: abs(src), tint, stateMachine, alignBottom: !!alignBottom, easy: restUnseen, covered: coveredStart(), ...values.current, rehearsal: rehearsal(stateMachine) }, [off]);
       if (broken) throw new Error('no worker');
     } catch (e) {
       window.clearTimeout(timer);

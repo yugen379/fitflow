@@ -45,7 +45,7 @@ import {
 import { DrawnAsset, warmDrawn, type DrawnName } from '../drawn/DrawnAsset';
 import { isVictoryOpen } from '../../fittyVictory';
 import { tierMayChange, type FittyTier } from '../../fittyTier';
-import WorkerPlayer, { THREAD_LOST, holdWorkerRoom, rememberTint, riveThreadOnly, riveWorkerOk, riveWorkerReady, warmRiveWorker, workerFileIn } from './WorkerPlayer';
+import WorkerPlayer, { THREAD_LOST, holdWorkerRoom, rememberTint, riveThreadOnly, riveWorkerOk, riveWorkerReady, workerFirstPlay, warmRiveWorker, workerFileIn } from './WorkerPlayer';
 
 export type RiveAssetName = 'mascot_celebrate' | 'fitty_rig' | 'fitty_live' | 'badge_crest' | 'reward_chest';
 
@@ -285,7 +285,7 @@ const scheduleGpuWarm = (): void => {
 
 /** Starts his own thread at launch (lib/bootWarm.ts) and settles when he is read and rehearsed. Nothing where he is drawn on the page. */
 export const warmLiveFitty = (onFile: () => void = () => {}): Promise<void> =>
-  (onThread('fitty_live') ? riveWorkerReady(urlOf('fitty_live'), RIVE_STATE_MACHINE.fitty_live, onFile) : Promise.resolve());
+  (onThread('fitty_live') ? riveWorkerReady(urlOf('fitty_live'), RIVE_STATE_MACHINE.fitty_live, onFile).then(workerFirstPlay) : Promise.resolve());
 
 /**
  * While a celebration is mounted the one-time GPU warm never runs (it would stall a frame

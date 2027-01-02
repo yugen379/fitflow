@@ -755,7 +755,10 @@ export const FittyLive: React.FC<FittyLiveProps> = ({ tier, charge, theme, react
     rest();
     const d = awayOnOpen.current;
     awayOnOpen.current = null;
-    if (d) { goAway(d, true); wakeSoon(); }
+    if (!d) return;
+    // behind the splash nobody would see him come back (WorkerPlayer workerFirstPlay)
+    const back = (): void => { if (document.getElementById('ff-splash')) { window.setTimeout(back, 100); return; } if (box.current?.isConnected) { goAway(d, true); wakeSoon(); } };
+    back();
   };
 
   const tap = () => {

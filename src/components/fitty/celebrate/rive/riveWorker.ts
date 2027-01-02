@@ -210,9 +210,13 @@ class Player {
     const riveFile = await fileOf(m.src, m.tint);
     if (this.gone) return;
     if (!riveFile) { this.fail(`missing or not a .riv: ${m.src}`); return; }
-    await rehearse(m.src, m.tint, riveFile, m.rehearsal);
+    const atStart = firstMount && performance.now() < AT_START_MS;
+    // Behind the splash both are drawn side by side and he in one go (WorkerPlayer workerFirstPlay).
+    const covered = atStart && !!m.covered;
+    const practised = rehearse(m.src, m.tint, riveFile, m.rehearsal);
+    if (!covered) await practised;
     if (this.gone) return;
-    const step = firstMount && performance.now() < AT_START_MS ? partsInTurn(drawInParts(this.canvas, FIRST_PARTS)) : null;
+    const step = atStart && !covered ? partsInTurn(drawInParts(this.canvas, FIRST_PARTS)) : null;
     firstMount = false;
     const r = new Rive({
       riveFile, canvas: this.canvas as unknown as HTMLCanvasElement, stateMachines: m.stateMachine, autoplay: true, autoBind: true,
@@ -233,6 +237,8 @@ class Player {
         const drawn = (then: () => void): void => { if (step && !this.gone && !step()) requestAnimationFrame(() => drawn(then)); else requestAnimationFrame(() => requestAnimationFrame(then)); };
         drawn(() => {
           if (this.gone) return;
+          // Reading one pixel back waits for the chip: his first picture alone keeps it 0.3-0.4 s. Once only, later ones would slow him down.
+          if (covered) { try { (this.canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | null)?.getImageData(0, 0, 1, 1); } catch { /* then without */ } }
           this.playing = true;
           performance.mark(`playing ${this.id}`);
           const q = this.queued;

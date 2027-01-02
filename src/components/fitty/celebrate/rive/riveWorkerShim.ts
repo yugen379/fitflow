@@ -169,7 +169,28 @@ const watchSurface = (proto: any): void => {
   };
 };
 
+/**
+ * Android: the runtime's WebGL2 start asked the graphics chip some 50 questions, and his thread stood still for each until the chip, busy behind
+ * the splash, got to it: 2.3 s of waiting in one start (owner's phone, 2027-01-02). Not asked any more: features he never uses (compressed
+ * pictures, timers, the renderer's name, which only matters on a Mac), the list of features a second time, and whether a surface is complete.
+ */
+const UNUSED = /compressed_texture|texture_compression|disjoint_timer|debug_/;
+const COMPLETE = 0x8cd5;
+const askLess = (proto: any): void => {
+  if (!proto) return;
+  const { getExtension, getSupportedExtensions, checkFramebufferStatus } = proto;
+  const lists = new WeakMap<object, string[]>();
+  proto.getExtension = function patched(this: any, name: string) { return UNUSED.test(name) ? null : getExtension.call(this, name); };
+  proto.getSupportedExtensions = function patched(this: any) {
+    let l = lists.get(this);
+    if (!l) { l = ((getSupportedExtensions.call(this) ?? []) as string[]).filter((n) => !UNUSED.test(n)); if (l.length) lists.set(this, l); }
+    return [...l];
+  };
+  proto.checkFramebufferStatus = function patched(this: any, target: number) { return this.isContextLost() ? checkFramebufferStatus.call(this, target) : COMPLETE; };
+};
+
 if (!g.document) {
+  if (/Android/.test(g.navigator?.userAgent ?? '')) askLess(g.WebGL2RenderingContext?.prototype);
   watchSurface(g.OffscreenCanvas?.prototype);
   takePaints(g.OffscreenCanvasRenderingContext2D?.prototype);
   takeBitmaps(g.OffscreenCanvasRenderingContext2D?.prototype, ['drawImage', 'createPattern']);
