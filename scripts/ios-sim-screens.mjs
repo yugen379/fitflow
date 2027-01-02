@@ -248,14 +248,21 @@ try {
     while (Date.now() < end) { const a = await run('return 1', 60000); const now = Date.now(); longest = Math.max(longest, now - last); last = now; if (!a) break; await sleep(200); }
     clearInterval(watch); return longest;
   };
+  /** Apple's own reports of whatever crashed in this run, beside the pictures: who, and the top of the thread that fell. */
+  const crashes = () => { if (!UDID) return 0; const from = path.join(process.env.HOME, 'Library/Logs/DiagnosticReports'); let n = 0;
+    for (const f of fs.existsSync(from) ? fs.readdirSync(from).filter((x) => /\.ips$/.test(x)) : []) { const to = path.join(SHOTS, `crash_${f}`); if (fs.existsSync(to)) continue; fs.copyFileSync(path.join(from, f), to); n++;
+      try { const t = fs.readFileSync(to, 'utf8'), d = JSON.parse(t.slice(t.indexOf('\n') + 1)), th = d.threads.find((x) => x.triggered) ?? d.threads[0];
+        console.log(`      CRASHED: ${d.procName} ${d.captureTime} ${JSON.stringify(d.exception)} ${JSON.stringify(d.termination ?? {})} ${JSON.stringify(d.asi ?? {})}\n        ${th.name ?? th.queue ?? ''}\n        ${th.frames.slice(0, 22).map((x) => `${d.usedImages[x.imageIndex]?.name} ${x.symbol ?? x.imageOffset}`).join('\n        ')}`); } catch (e) { console.log(`      crash report ${f} not read: ${e.message}`); } }
+    return n; };
   const longest = await listen(1);
   ok('Home answers while Fitty is being prepared (never silent for 10 s)', longest < 10000, `${longest} ms`); console.log(`      longest silence ${longest} ms; the page's own gaps [at, ms]: ${JSON.stringify(await run('return window.__gaps'))}`);
   if (process.env.IOS_ONLY === 'silent') {
     for (let n = 2; n <= 3; n++) {
-      phone.stop(); sim('uninstall', UDID, ID); sim('install', UDID, process.env.SIM_APP); await sleep(2000); await phone.launch(); await until(`typeof window.__e2eSignIn === 'function' && ${READY}`, 90000);
+      phone.stop(); for (const a of [['uninstall', UDID, ID], ['install', UDID, process.env.SIM_APP]]) execFileSync('xcrun', ['simctl', ...a]); await sleep(2000); await phone.launch(); await until(`typeof window.__e2eSignIn === 'function' && ${READY}`, 90000);
       const again = await run(`await window.__e2eSignIn(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)}); return 'in'`, 40000);
       const ms = await listen(n); ok(`fresh install ${n}: Home answers`, again === 'in' && ms < 10000, `signed in: ${again}, longest ${ms} ms, gaps ${JSON.stringify(await run('return window.__gaps'))}`);
     }
+    await sleep(15000); crashes();
     console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
   }
   { const f = path.join(SHOTS, '_marker.png'); await phone.shot(f); ok('CONTROL: without the marker its colour is not found', !pixel(f, 0.5, 0.5).every((v, i) => Math.abs(v - [255, 0, 255][i]) < 60)); fs.rmSync(f, { force: true }); }
@@ -324,6 +331,7 @@ try {
     console.log(`      start ${off ? 'WITHOUT' : 'with'} his thread: Home after ${home} ms, on the screen +${first}; five page changes on the screen after ${took.join(', ')} ms; silent (at, ms) ${JSON.stringify(gaps)}`);
   }
   await run(`localStorage.removeItem('ff_test_nofitty'); return 1`);
+  crashes();
   ok('the app is still running at the end', phone.alive());
   ok('Fitty was never started again on the page\'s own thread', !notes.some((n) => /on this thread instead/.test(n)), notes.join(' | '));
 } catch (e) { ok('the run finished', false, e.stack); }
