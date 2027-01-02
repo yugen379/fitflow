@@ -21,7 +21,9 @@ import React, { Activity, Suspense, createContext, useContext, useEffect, useLay
 import { ErrorBoundary } from '../ErrorBoundary';
 import { keepLook } from '../../lib/drawAhead';
 import { FirstScreenUp } from '../../lib/firstScreen';
+import { spawnRipple } from '../ui/WaterRipple';
 import { tabReturns } from '../../lib/tabReturn';
+import { onTour } from '../../lib/tabTour';
 import { LiquidSkeleton } from './SpatialPageTransition';
 
 // Why <Activity> and not `content-visibility: hidden` (which keeps a hidden
@@ -59,6 +61,12 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
   // Derived-state update during render (React's documented pattern): the new
   // tab mounts in the same commit as the navigation, with no extra frame.
   if (isTab && !visited.includes(pathname)) setVisited((v) => (v.includes(pathname) ? v : [...v, pathname]));
+  // Shown for a moment behind the splash (lib/tabTour.ts). Never the open tab, and a real tap on it wins.
+  const [touring, setTouring] = useState<ReadonlyArray<string>>([]);
+  useEffect(() => onTour((paths) => {
+    if (paths.length) setVisited((v) => [...v, ...paths.filter((p) => !v.includes(p))]);
+    setTouring(paths);
+  }), []);
   const visitedRef = useRef(visited);
   visitedRef.current = visited;
 
@@ -119,8 +127,8 @@ export const DockTabs: React.FC<{ tabs: DockTab[]; pathname: string }> = ({ tabs
       <ReturnWatch path={isTab ? pathname : null} />
       {tabs.filter((t) => visited.includes(t.path)).map(({ path }) => {
         return (
-          <Activity key={path} mode={path === pathname ? 'visible' : 'hidden'}>
-            <TabPane path={path} active={path === pathname}>{pages.get(path)}</TabPane>
+          <Activity key={path} mode={path === pathname || touring.includes(path) ? 'visible' : 'hidden'}>
+            <TabPane path={path} active={path === pathname} touring={path !== pathname && touring.includes(path)}>{pages.get(path)}</TabPane>
           </Activity>
         );
       })}
@@ -142,16 +150,13 @@ const ReturnWatch: React.FC<{ path: string | null }> = ({ path }) => {
 /** The CSS entrances of a tab shown again are over at once for this long (index.css, main[data-back]). */
 const BACK_MS = 1500;
 
-/**
- * A short opacity fade when a tab is revealed. Opacity only: a transform here
- * would make this element the containing block for every `position: fixed`
- * sheet inside the page (see SpatialPageTransition), and it runs on the
- * compositor, so it costs the main thread nothing.
- */
-/** A screen open this long has its data and is at rest. */
-const AT_REST_MS = 6000;
+/** A screen open this long has its data and is at rest. Was 6 s: a tab never open that long kept the look of an app ten versions old. */
+const AT_REST_MS = 2500;
 
-const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNode }> = ({ path, active, children }) => {
+/** Over the splash at one brightness step of 255: unseen, but really drawn. */
+const TOUR_STYLE: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 10000, opacity: 0.004, overflow: 'hidden', pointerEvents: 'none', contain: 'strict' };
+
+const TabPane: React.FC<{ path: string; active: boolean; touring: boolean; children: React.ReactNode }> = ({ path, active, touring, children }) => {
   const ref = useRef<HTMLElement>(null);
   const [generation, setGeneration] = useState(0);
   const [wasActive, setWasActive] = useState(active);
@@ -166,9 +171,10 @@ const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNo
     const timer = window.setTimeout(() => setBack(false), BACK_MS);
     return () => window.clearTimeout(timer);
   }, [active, back]);
-  useLayoutEffect(() => {
-    if (active) ref.current?.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
-  }, [active]);
+  // No fade on the whole page: it made the page a layer and then took the layer away, so the phone drew every part of it twice in the
+  // very moment it was shown (You: 50 ms standing still instead of 25, owner's phone, 2027-01-02).
+  // The dock's ripple is the first thing a tap draws: prepared here too.
+  useEffect(() => { if (touring && ref.current) spawnRipple(ref.current, 100, 300, 'lime'); }, [touring]);
   // Its look is kept once per app version, for the next start (lib/drawAhead.ts).
   useEffect(() => {
     if (!active) return;
@@ -182,7 +188,7 @@ const TabPane: React.FC<{ path: string; active: boolean; children: React.ReactNo
   return (
     <TabVisibleContext.Provider value={active}>
       <CanvasGenerationContext.Provider value={generation}>
-        <main ref={ref} className="relative" data-back={back || undefined}>{children}</main>
+        <main ref={ref} className="relative" data-back={back || undefined} style={touring ? TOUR_STYLE : undefined} inert={touring || undefined} aria-hidden={touring || undefined}>{children}</main>
       </CanvasGenerationContext.Provider>
     </TabVisibleContext.Provider>
   );

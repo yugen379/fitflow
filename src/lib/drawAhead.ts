@@ -7,6 +7,8 @@
  * What is drawn is each screen's own last look: its elements with their classes and styles, every letter and digit replaced and every
  * label, link and outside picture taken out, so nothing personal is kept. An old look does no harm, it only prepares a little less.
  */
+import { TOUR } from './tabTour';
+
 declare const __APP_VERSION__: string;
 const KEY = 'ff_draw_ahead';
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
@@ -70,7 +72,9 @@ const EACH_MS = 300;
 /** Draws the kept screens one after the other during the splash, `first` before the others, until all are drawn or `over()` says the real one is there. */
 export const drawAhead = async (first: string, over: () => boolean): Promise<void> => {
   const screens = read();
-  const names = Object.keys(screens).sort((a, b) => Number(b === first) - Number(a === first));
+  // then those the splash does not open for real (lib/tabTour.ts): there is rarely time for all
+  const rank = (n: string): number => (n === first ? 0 : TOUR.includes(n) ? 2 : 1);
+  const names = Object.keys(screens).sort((a, b) => rank(a) - rank(b));
   if (!names.length) return;
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');

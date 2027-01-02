@@ -123,7 +123,8 @@ const DockNav: React.FC = () => {
             <div className="relative flex flex-col items-center justify-center py-2 min-h-[3.25rem]">
               <div
                 className={cn(
-                  'relative flex flex-col items-center justify-center gap-1 transition-colors duration-200',
+                  // no colour fade: it drew the icon, its sparks and the label again on each of its 18 frames, while the tab opens
+                  'relative flex flex-col items-center justify-center gap-1',
                   isActive ? 'text-accent' : 'text-text-dim',
                 )}
               >

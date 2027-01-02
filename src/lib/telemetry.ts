@@ -29,8 +29,9 @@ export const initTelemetry = async () => {
         // or tap-response (INP) data ever reached Sentry. It records Web Vitals
         // for 10% of sessions, so real phones can confirm the 200 ms tap budget
         // that proof:latency enforces in CI.
-        integrations: [mod.browserTracingIntegration()],
-        tracesSampleRate: 0.1,
+        // Not in the installed app (2027-01-02): putting a record of each opened screen together stopped the owner's phone for 31 ms,
+        // a second after the tap. Crash reports stay.
+        ...(import.meta.env.VITE_NATIVE_SHELL === 'true' ? {} : { integrations: [mod.browserTracingIntegration()], tracesSampleRate: 0.1 }),
         replaysSessionSampleRate: 0.05,
         replaysOnErrorSampleRate: 1.0,
       });

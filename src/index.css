@@ -255,7 +255,8 @@
   /* each stat card is its own layer: its number is rewritten on every frame of the count, during the camera move */
   .ff-win-cards > div, .ff-win-cards [data-testid="odometer"] { will-change: transform; }
   /* Fitty breathing (motion board 2026-12-12): transform only, GPU-cheap */
-  .ff-flicker { animation: ff-flicker 1.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  /* will-change: without it the flame was drawn again at each new size, on every frame for as long as Home was open */
+  .ff-flicker { animation: ff-flicker 1.2s ease-in-out infinite; transform-origin: 50% 90%; will-change: transform; }
   @keyframes ff-flicker { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.06) scaleX(0.97); } }
   .ff-gather > div { animation: ff-gather 900ms ease-out both; }
   @keyframes ff-gather { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: scale(1.15); } }
@@ -594,11 +595,16 @@
   .liquid-wave-slow { animation-duration: 5.1s; }
 
   /* ── Breathing glow, for "live"/active surfaces ───────────────────────── */
-  @keyframes ff-breathe {
-    0%, 100% { box-shadow: 0 0 0 1px rgba(204,255,0,0.18), 0 0 28px -6px rgba(204,255,0,0.35); }
-    50%      { box-shadow: 0 0 0 1px rgba(204,255,0,0.34), 0 0 46px -4px rgba(204,255,0,0.55); }
+  /* The bright glow lies over the dim one and fades in and out. As a changing box-shadow it was drawn again on every frame, with the
+     whole header around it, for as long as a dot was on the bell. */
+  @keyframes ff-breathe { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+  .breathing-glow { box-shadow: 0 0 0 1px rgba(204,255,0,0.18), 0 0 28px -6px rgba(204,255,0,0.35); }
+  .breathing-glow:not(.absolute) { position: relative; }
+  .breathing-glow::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(204,255,0,0.34), 0 0 46px -4px rgba(204,255,0,0.55);
+    animation: ff-breathe 3.4s ease-in-out infinite; will-change: opacity;
   }
-  .breathing-glow { animation: ff-breathe 3.4s ease-in-out infinite; }
 
   /* ── Spatial depth on press, without touching layout ─────────────────── */
   .spatial-press {
@@ -611,7 +617,7 @@
     .ripple-effect,
     .liquid-skeleton::after,
     .liquid-wave,
-    .breathing-glow { animation: none; }
+    .breathing-glow::after { animation: none; }
     .liquid-skeleton::after { opacity: 0.35; }
     .btn-laser-glow, .spatial-press { transition: none; }
   }
@@ -645,13 +651,13 @@
     78%  { transform: translateY(0) scale(1.06, 0.95); }
     100% { transform: translateY(0) scale(1, 1); }
   }
-  .ff-dock-hit { transform-origin: 50% 100%; animation: ff-dock-hit 460ms ease-out both; }
+  .ff-dock-hit { transform-origin: 50% 100%; animation: ff-dock-hit 460ms ease-out both; will-change: transform; }
   @keyframes ff-dock-spark {
     0%   { transform: translate(0, 0); opacity: 0; }
     50%  { opacity: 1; }
     100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
   }
-  .ff-dock-spark { animation: ff-dock-spark 420ms ease-out 120ms both; }
+  .ff-dock-spark { animation: ff-dock-spark 420ms ease-out 120ms both; will-change: transform, opacity; }
   @keyframes ff-cell-in {
     from { opacity: 0; transform: scale(0.8); }
     to   { opacity: 1; transform: scale(1); }

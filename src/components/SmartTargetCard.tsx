@@ -45,13 +45,14 @@ export const SmartTargetCard: React.FC<{ compact?: boolean; onApplied?: (kcal: n
         getMealCaloriesSince(profile.uid, WINDOW_DAYS + 1),
         getWeightHistory(profile.uid).then((w) => w || []),
       ]);
-      if (!alive) return;
       const weighIns = (weights as { weight?: number; timestamp?: { toDate?: () => Date } }[])
         .filter((w) => w.timestamp?.toDate)
         .map((w) => ({ date: localDate(w.timestamp!.toDate!()), kg: Number(w.weight) }));
       const intake = dailyIntake(meals.map((m) => ({ date: localDate(m.at), kcal: m.kcal })));
       const r = adaptiveTarget({ weighIns, intake, today: localDate(new Date()), goal: profile.goal, currentTarget: current });
+      // kept also when the page has been left meanwhile: the next visit then has it at once
       cache.set(key, { at: Date.now(), result: r });
+      if (!alive) return;
       setResult(r);
       setLoading(false);
     })().catch(() => { if (alive) setLoading(false); });

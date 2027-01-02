@@ -27,7 +27,7 @@ import { MealRecord } from '../types';
 import { db, safeUnsubscribe } from '../lib/firestore';
 import { landed } from '../lib/landed';
 import { LoadingBar } from '../components/LoadingBar';
-import { collection, query, where, orderBy, onSnapshot, getDocs, limit } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, getDocs, getDocsFromCache, limit } from 'firebase/firestore';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { useToast } from '../hooks/useToast';
 import { useNav } from '../lib/useNav';
@@ -890,30 +890,34 @@ export const Track: React.FC = () => {
   // Recent distinct meals for one-tap re-log — the fastest possible logging path.
   // Pulls the last ~40 logged meals, dedupes by name, keeps the 8 most recent.
   // Waits for today's meals: it used to read once at 0 meals and again when they landed.
+  // The phone's own copy first: the row used to come with the server's answer, half a second into the page, and pushed the rest down.
   useEffect(() => {
     if (!profile?.uid || loading) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDocs(query(
-          collection(db, 'meals'),
-          where('userId', '==', profile.uid),
-          orderBy('timestamp', 'desc'),
-          limit(40),
-        ));
-        const seen = new Set<string>();
-        const distinct: any[] = [];
-        for (const d of snap.docs) {
-          const m = d.data() as any;
-          const key = (m.name || '').toLowerCase().trim();
-          if (!key || seen.has(key) || !(m.calories > 0) || m.calories > MAX_MEAL_KCAL) continue;
-          seen.add(key);
-          distinct.push({ name: m.name, calories: m.calories, protein: m.protein || 0, carbs: m.carbs || 0, fats: m.fats || 0 });
-          if (distinct.length >= 8) break;
-        }
-        if (!cancelled) setRecentLogs(distinct);
-      } catch { if (!cancelled) setRecentLogs([]); }
-    })();
+    let answered = false;
+    const q = query(
+      collection(db, 'meals'),
+      where('userId', '==', profile.uid),
+      orderBy('timestamp', 'desc'),
+      limit(40),
+    );
+    const put = (snap: Awaited<ReturnType<typeof getDocs>>) => {
+      const seen = new Set<string>();
+      const distinct: any[] = [];
+      for (const d of snap.docs) {
+        const m = d.data() as any;
+        const key = (m.name || '').toLowerCase().trim();
+        if (!key || seen.has(key) || !(m.calories > 0) || m.calories > MAX_MEAL_KCAL) continue;
+        seen.add(key);
+        distinct.push({ name: m.name, calories: m.calories, protein: m.protein || 0, carbs: m.carbs || 0, fats: m.fats || 0 });
+        if (distinct.length >= 8) break;
+      }
+      // the same list again draws nothing
+      if (!cancelled) setRecentLogs((old) => (JSON.stringify(old) === JSON.stringify(distinct) ? old : distinct));
+    };
+    getDocsFromCache(q).then((snap) => { if (!answered && !snap.empty) put(snap); }).catch(() => { /* nothing kept yet */ });
+    // no answer from the server: what the phone has stays
+    getDocs(q).then((snap) => { answered = true; put(snap); }).catch(() => {});
     return () => { cancelled = true; };
   }, [profile?.uid, meals.length, loading]);
 

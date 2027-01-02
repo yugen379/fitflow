@@ -5,6 +5,7 @@ import './index.css';
 import { warmGoogleIdentity } from './lib/gsi';
 import { warmDataLayer, preloadAllRoutes, prefetchAllowed } from './lib/prefetch';
 import { hasPersistedAuthSession } from './lib/authSession';
+import { endTour, tourTabs } from './lib/tabTour';
 import { runPreload, INSTALLED_DEADLINE_MS, PRELOAD_DEADLINE_MS, ROUTES_GRACE_MS } from './lib/preload';
 import { drawAhead } from './lib/drawAhead';
 import { firstScreenDrawn, firstScreenIsUp, firstScreenShown } from './lib/firstScreen';
@@ -169,6 +170,8 @@ const boot = async () => {
       if (installed) {
         plan.push({ id: 'motion', weight: 6, run: (part) => warm.then((m) => m.warmMotion(part)) });
         plan.push({ id: 'clips', weight: 4, run: (part) => warm.then((m) => m.warmClips(part)) });
+        // Fuel and You, opened once for real behind the splash (lib/tabTour.ts)
+        plan.push({ id: 'tabs', weight: 2, run: () => firstScreenShown().then(() => tourTabs(window.location.pathname)) });
         plan.push({ id: 'win-screens', weight: 1, run: () => data.then(() => warm).then((m) => m.warmWinScreens()) });
       } else {
         void warm.then((m) => m.warmMotion()).catch(() => {});
@@ -186,6 +189,7 @@ const boot = async () => {
     // Preload is an optimisation. It must never be the reason the app does not
     // start, so any failure falls through to dismissing the splash.
   } finally {
+    endTour();
     dismissSplash();
   }
 };
