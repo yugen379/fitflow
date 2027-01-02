@@ -7,8 +7,7 @@ import { isIosApp } from './platform';
  * So the real pages are shown, over the splash at 0.4% (nobody sees it), while the splash waits for Fitty's preparation anyway. The first
  * tap is then a return.
  *
- * Not on the iPhone: the programs are an Android driver's problem, and since the tour came (1.6.47) the simulator's Home was silent for
- * 21 and 49 s in two of three walks, against 2.5-5.9 s in the five before it.
+ * Not on the iPhone: it cures an Android driver, and nothing was measured there that it would help.
  *
  * Only pages that do nothing but read when they open. NOT Train (asks the AI for a plan, takes up a left workout) and NOT Coach (its
  * orb's WebGL canvas does not survive being hidden again).

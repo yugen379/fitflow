@@ -239,6 +239,8 @@ try {
     ok('no crash reached the page', !errors.some((m) => /bounds|wasm/i.test(m)), errors.join(' | '));
     console.log(`\n${pass}/${pass + fail} passed`); await phone.end(); server.close(); process.exit(fail ? 1 : 0);
   }
+  // A long silence here with a CRASHED: SimMetalHost (AppleParavirtGPU) is GitHub's virtual Mac losing its pretend graphics chip: the page waits
+  // until WebKit's graphics process is back, 40 s on a busy Mac (runs 53276547037, 53278139017). A real iPhone has no such driver.
   // How long Home leaves the person waiting: the longest time the page answered nothing in its first 60 s.
   const listen = async (round) => {
     let longest = 0, last = Date.now(), caught = 0; const end = Date.now() + 60000;
