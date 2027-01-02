@@ -132,6 +132,8 @@ check('it is hidden when the splash leaves, and does not start again', good.afte
 check('a real tap then shows it fully', !!good.real?.shown && good.real.opacity === 1 && good.real.pointer !== 'none' && !good.real.inert, JSON.stringify(good.real));
 const calm = (c) => [c.flame, c.hit, c.spark].every((w) => w.includes('transform')) && c.glow === 'ff-breathe' && c.glowSelf === 'none' && !/shadow/.test(c.keys);
 check('flame, dock icon, sparks and bell dot are not drawn again on every frame', calm(good.css), JSON.stringify(good.css).slice(0, 160));
+const iphone = await run(PORT, { '/lib/tabTour.ts': ['isIosApp())', 'true)'] });
+check('on the iPhone no tab is opened behind the splash (elsewhere one is, above)', !iphone.during?.shown && good.during?.shown === true, JSON.stringify(iphone.during));
 const noCure = await run(PORT, { '/lib/tabReturn.ts': ['skipAnimations = true', 'skipAnimations = false'], '/layout/DockTabs.tsx': ['data-back={back || undefined}', ''] });
 check('CONTROL without the cure the motion entrance replays', noCure.back.m > 300, `not full for ${noCure.back.m} ms`);
 check('CONTROL without the cure the CSS entrance replays', noCure.back.c > 120, `not full for ${noCure.back.c} ms`);
